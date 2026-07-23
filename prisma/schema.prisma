@@ -1,0 +1,130 @@
+// Aydus Portal — data model.
+// Modular by design: Users/Roles/Permissions form the platform backbone;
+// LeaveRequest is the first feature module. Future modules (Kanban, etc.)
+// add their own models without touching this core.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// ─── Identity & access ───────────────────────────────────────────────
+
+model User {
+  id                String     @id @default(cuid())
+  email             String     @unique
+  name              String?
+  image             String?
+  status            String     @default("ACTIVE") // UserStatus enum workaround for sqlite
+
+  // Time-off policy fields (per person).
+  joinDate          DateTime   
+  annualEntitlement Int        @default(18)
+
+  roleId            String
+  role              Role       @relation(fields: [roleId], references: [id])
+
+  userPermissions UserPermission[]
+  leaveRequests   LeaveRequest[] @relation("requester")
+  decisions       LeaveRequest[] @relation("decider")
+
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([roleId])
+  @@index([status])
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique // machine key: SUPER_ADMIN, EMPLOYEE
+  label       String                   // human label: "Super Admin"
+  description String?          
+  isSystem    Boolean          @default(false) // protects built-in roles from deletion
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id              String           @id @default(cuid())
+  key             String           @unique // e.g. "timeoff.approve"
+  label           String                   // "Approve / deny leave"
+  description     String?          
+  category        String                   // grouping in the admin UI, e.g. "Time Off"
+  roles           RolePermission[]
+  userPermissions UserPermission[]
+}
+
+// Per-employee individual permission grants
+model UserPermission {
+  userId       String
+  permissionId String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  grantedAt    DateTime   @default(now())
+
+  @@id([userId, permissionId])
+  @@index([permissionId])
+}
+
+// The join table for default role permissions.
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  grantedAt    DateTime   @default(now())
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+// ─── Time-off module ─────────────────────────────────────────────────
+
+model LeaveRequest {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation("requester", fields: [userId], references: [id])
+
+  startDate   DateTime    
+  endDate     DateTime    
+  workingDays Int
+  reason      String?     
+
+  status      String      @default("PENDING") // LeaveStatus enum workaround for sqlite
+  decidedById String?
+  decidedBy   User?       @relation("decider", fields: [decidedById], references: [id])
+  decidedAt   DateTime?
+  decidedVia  String?     // "In-app" | "Email link"
+
+  // Unique unguessable token for one-click email approve/deny links.
+  token       String      @unique
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([decidedById])
+}
+
+// ─── Audit trail (security) ──────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorEmail String?
+  action     String   // "permission.toggle", "leave.approve", "user.create", ...
+  target     String?  // affected entity id/label
+  meta       String?  // Json not supported in sqlite by default without parsing, fallback to String
+  createdAt  DateTime @default(now())
+
+  @@index([action])
+  @@index([actorEmail])
+}

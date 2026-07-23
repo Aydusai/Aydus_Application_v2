@@ -1,0 +1,350 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
+import { createEmployee, updateEmployee, setUserGrant, type EmployeeInput } from "@/app/actions";
+
+// ==========================================
+// 1. AdminNav Component
+// ==========================================
+
+export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
+  const pathname = usePathname();
+
+  const canManageUsers = userPermissions.includes("users.manage") || userPermissions.includes("roles.assign");
+  const canManagePermissions = userPermissions.includes("permissions.manage");
+
+  const items = [
+    { key: "employees", href: "/admin/employees", label: "Employees", show: canManageUsers },
+    { key: "permissions", href: "/admin/permissions", label: "Permissions", show: canManagePermissions },
+  ].filter((i) => i.show);
+
+  let active = "employees";
+  if (pathname.startsWith("/admin/permissions")) {
+    active = "permissions";
+  }
+
+  return (
+    <>
+      <div className="eyebrow"><span>Aydus</span><span className="dot" /><span>Administration</span></div>
+      <nav style={{ display: "flex", gap: 20, margin: "18px 0 0", fontSize: 14, fontWeight: 500 }}>
+        {items.map((i) => (
+          <Link
+            key={i.key}
+            href={i.href}
+            style={{
+              textDecoration: "none",
+              paddingBottom: 8,
+              color: i.key === active ? "var(--ink)" : "var(--soft)",
+              borderBottom: i.key === active ? "2px solid var(--ink)" : "2px solid transparent",
+            }}
+          >
+            {i.label}
+          </Link>
+        ))}
+      </nav>
+      <hr className="rule" style={{ margin: "0 0 34px" }} />
+    </>
+  );
+}
+
+
+// ==========================================
+// 2. EmployeeForm Component
+// ==========================================
+
+type RoleOption = { id: string; label: string };
+
+export function EmployeeForm({
+  roles,
+  mode,
+  userId,
+  initial,
+}: {
+  roles: RoleOption[];
+  mode: "create" | "edit";
+  userId?: string;
+  initial?: Partial<EmployeeInput>;
+  canAssignRole?: boolean;
+}) {
+  const router = useRouter();
+  const [name, setName] = useState(initial?.name ?? "");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [joinDate, setJoinDate] = useState(initial?.joinDate ?? "");
+  const [status, setStatus] = useState<"ACTIVE" | "EXITED">((initial?.status as "ACTIVE" | "EXITED") ?? "ACTIVE");
+  const [error, setError] = useState("");
+  const [okMsg, setOkMsg] = useState("");
+  const [pending, startT] = useTransition();
+
+  // Find Employee role ID default
+  const defaultRoleId = initial?.roleId ?? roles.find((r) => r.label === "Employee")?.id ?? roles[0]?.id ?? "";
+
+  function submit() {
+    setError(""); setOkMsg("");
+    const payload: EmployeeInput = {
+      name,
+      email,
+      joinDate,
+      annualEntitlement: 18, // Fixed default 18 annual leaves for everyone
+      roleId: defaultRoleId, // Fixed default Employee role
+      status,
+    };
+
+    startT(async () => {
+      const res = mode === "create"
+        ? await createEmployee(payload)
+        : await updateEmployee(userId!, payload);
+      if (!res.ok) { setError(res.message || "Couldn't save."); return; }
+      if (mode === "create") {
+        setName(""); setEmail(""); setJoinDate(""); setStatus("ACTIVE");
+        setOkMsg("Employee added.");
+        router.refresh();
+      } else {
+        setOkMsg("Saved.");
+        router.refresh();
+      }
+    });
+  }
+
+  return (
+    <div className="card" style={{ padding: "24px 24px" }}>
+      {error && <Banner kind="err">{error}</Banner>}
+      {okMsg && <Banner kind="ok">{okMsg}</Banner>}
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
+        <Field label="Full name">
+          <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" />
+        </Field>
+        <Field label="Work email">
+          <input style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@aydus.co" />
+        </Field>
+        <Field label="Join date">
+          <DatePicker value={joinDate} onChange={setJoinDate} />
+        </Field>
+        <Field label="Status">
+          <select style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }} value={status} onChange={(e) => setStatus(e.target.value as "ACTIVE" | "EXITED")}>
+            <option value="ACTIVE">Active</option>
+            <option value="EXITED">Exited</option>
+          </select>
+        </Field>
+      </div>
+
+      <div style={{ marginTop: 24 }}>
+        <button className="btn" onClick={submit} disabled={pending}>
+          {pending ? "Saving…" : mode === "create" ? "Add employee" : "Save changes"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label style={{ display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 9px" }}>
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function Banner({ kind, children }: { kind: "err" | "ok"; children: React.ReactNode }) {
+  return (
+    <div
+      className={kind === "err" ? "badge-err" : "badge-ok"}
+      style={{ display: "block", padding: "10px 14px", borderRadius: 10, fontSize: 13.5, marginBottom: 18, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}
+    >
+      {children}
+    </div>
+  );
+}
+
+const inputStyle: React.CSSProperties = {
+  width: "100%", fontFamily: "var(--font-serif)", fontSize: 18, color: "var(--ink)",
+  background: "transparent", border: 0, borderBottom: "1px solid var(--line)",
+  padding: "6px 2px 11px", outline: "none",
+};
+
+
+// ==========================================
+// 3. PermissionMatrix Component (Per-Employee)
+// ==========================================
+
+export type MatrixEmployee = { id: string; name: string | null; email: string };
+export type MatrixPerm = { key: string; label: string; description?: string | null; category: string };
+
+export function PermissionMatrix({
+  employees,
+  permissions,
+  grants,
+}: {
+  employees: MatrixEmployee[];
+  permissions: MatrixPerm[];
+  grants: Record<string, string[]>; // userId -> array of permission keys
+}) {
+  const [state, setState] = useState<Record<string, Set<string>>>(() => {
+    const s: Record<string, Set<string>> = {};
+    for (const emp of employees) s[emp.id] = new Set(grants[emp.id] ?? []);
+    return s;
+  });
+  const [pending, startT] = useTransition();
+  const [error, setError] = useState("");
+
+  const byCategory = useMemo(() => {
+    const map = new Map<string, MatrixPerm[]>();
+    for (const p of permissions) {
+      if (!map.has(p.category)) map.set(p.category, []);
+      map.get(p.category)!.push(p);
+    }
+    return [...map.entries()];
+  }, [permissions]);
+
+  function has(userId: string, key: string) {
+    return state[userId]?.has(key) ?? false;
+  }
+
+  function toggle(userId: string, key: string) {
+    if (pending) return;
+    const enabled = !has(userId, key);
+    setError("");
+
+    setState((prev) => {
+      const next = { ...prev, [userId]: new Set(prev[userId]) };
+      if (enabled) next[userId].add(key);
+      else next[userId].delete(key);
+      return next;
+    });
+
+    startT(async () => {
+      const res = await setUserGrant(userId, key, enabled);
+      if (!res.ok) {
+        setState((prev) => {
+          const next = { ...prev, [userId]: new Set(prev[userId]) };
+          if (enabled) next[userId].delete(key);
+          else next[userId].add(key);
+          return next;
+        });
+        setError(res.message || "Couldn't save that change.");
+      }
+    });
+  }
+
+  if (employees.length === 0) {
+    return (
+      <div className="card" style={{ padding: "36px 24px", textAlign: "center" }}>
+        <p className="serif muted" style={{ fontSize: 18, margin: 0 }}>
+          No employees added yet.
+        </p>
+        <p className="faint" style={{ fontSize: 13, marginTop: 8 }}>
+          Add employees in the Employees tab to customize feature permissions per employee.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {error && (
+        <div className="badge-err" style={{ display: "block", padding: "10px 14px", borderRadius: 10, fontSize: 13, margin: "0 0 16px", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
+          {error}
+        </div>
+      )}
+
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
+          <thead>
+            <tr>
+              <th style={{ textAlign: "left", padding: "0 0 14px", width: "35%" }} />
+              {employees.map((emp) => (
+                <th key={emp.id} style={{ padding: "0 12px 14px", textAlign: "center", minWidth: 140 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
+                    {emp.name || emp.email.split("@")[0]}
+                  </div>
+                  <div className="faint" style={{ fontSize: 11, fontWeight: 400, marginTop: 2 }}>
+                    {emp.email}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {byCategory.map(([category, perms]) => (
+              <CategoryRows
+                key={category}
+                category={category}
+                perms={perms}
+                employees={employees}
+                has={has}
+                toggle={toggle}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function CategoryRows({
+  category, perms, employees, has, toggle,
+}: {
+  category: string;
+  perms: MatrixPerm[];
+  employees: MatrixEmployee[];
+  has: (userId: string, key: string) => boolean;
+  toggle: (userId: string, key: string) => void;
+}) {
+  return (
+    <>
+      <tr>
+        <td colSpan={employees.length + 1} style={{ padding: "22px 0 8px", fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 }}>
+          {category}
+        </td>
+      </tr>
+      {perms.map((p) => (
+        <tr key={p.key} style={{ borderTop: "1px solid var(--line)" }}>
+          <td style={{ padding: "14px 12px 14px 0" }}>
+            <div style={{ fontSize: 14.5, fontWeight: 500 }}>{p.label}</div>
+            {p.description && <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>{p.description}</div>}
+          </td>
+          {employees.map((emp) => {
+            const on = has(emp.id, p.key);
+            return (
+              <td key={emp.id} style={{ textAlign: "center", padding: "10px 12px" }}>
+                <Toggle on={on} onClick={() => toggle(emp.id, p.key)} />
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={onClick}
+      title={on ? "Enabled for employee" : "Disabled for employee"}
+      style={{
+        width: 40, height: 24, borderRadius: 999, border: "1px solid var(--line)",
+        background: on ? "var(--ink)" : "var(--paper)",
+        position: "relative", cursor: "pointer",
+        transition: "background .15s", verticalAlign: "middle",
+      }}
+    >
+      <span
+        style={{
+          position: "absolute", top: 2, left: on ? 18 : 2, width: 18, height: 18, borderRadius: "50%",
+          background: on ? "var(--paper)" : "var(--soft)", transition: "left .15s",
+        }}
+      />
+    </button>
+  );
+}

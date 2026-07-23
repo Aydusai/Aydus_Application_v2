@@ -1,0 +1,549 @@
+import { PrismaClient } from "@prisma/client";
+import { randomBytes } from "crypto";
+import nodemailer, { type Transporter } from "nodemailer";
+import { auth } from "@/auth";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+
+export type LeaveStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
+export type UserStatus = "ACTIVE" | "EXITED";
+
+// ==========================================
+// 1. Roles & Permissions Catalog (formerly rbac.ts)
+// ==========================================
+
+export const PERMISSIONS = [
+  // Time Off
+  { key: "timeoff.request",   label: "Request leave",        category: "Time Off",       description: "Submit their own leave requests." },
+  { key: "timeoff.view_own",  label: "View own requests",    category: "Time Off",       description: "See their own leave history and balance." },
+  { key: "timeoff.approve",   label: "Approve / deny leave", category: "Time Off",       description: "Decide on pending leave requests." },
+  { key: "timeoff.view_all",  label: "View all requests",    category: "Time Off",       description: "See every employee's leave requests." },
+
+  // Modules
+  { key: "kanban.view",       label: "Access Kanban boards", category: "Modules",        description: "View and manage team Kanban task boards." },
+
+  // Administration
+  { key: "users.manage",      label: "Manage employees",     category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
+  { key: "roles.assign",      label: "Assign roles",         category: "Administration", description: "Change which role a user has." },
+  { key: "permissions.manage",label: "Toggle permissions",   category: "Administration", description: "Control what each role can do (this screen)." },
+  { key: "audit.view",        label: "View audit log",       category: "Administration", description: "Read the security/audit trail." },
+] as const;
+
+export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
+
+export const ROLES = [
+  { name: "SUPER_ADMIN", label: "Super Admin", isSystem: true,  description: "Admin account with full control." },
+  { name: "EMPLOYEE",    label: "Employee",    isSystem: true,  description: "Standard employee. Features enabled via Admin panel." },
+] as const;
+
+export type RoleName = (typeof ROLES)[number]["name"];
+
+/** Default grants applied on seed. Super Admin is handled specially (gets all). */
+export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
+  SUPER_ADMIN: PERMISSIONS.map((p) => p.key), // everything
+  EMPLOYEE:    ["timeoff.request", "timeoff.view_own", "kanban.view"],
+};
+
+/**
+ * Permissions that must ALWAYS belong to SUPER_ADMIN and can never be toggled
+ * off (prevents locking yourself out of the permission screen).
+ */
+export const LOCKED_FOR_SUPER_ADMIN: PermissionKey[] = ["permissions.manage"];
+
+
+// ==========================================
+// 2. Date & Leave Math Helpers (formerly leave.ts)
+// ==========================================
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Parse "YYYY-MM-DD" → UTC-midnight Date, or null. */
+export function parseISODate(s: string | null | undefined): Date | null {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return isNaN(dt.getTime()) ? null : dt;
+}
+
+/** UTC-midnight Date → "YYYY-MM-DD". */
+export function toISODate(d: Date): string {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+
+/** "1 Nov 2025" */
+export function fmtDate(d: Date): string {
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** Inclusive count of Mon–Fri days between two dates (Sat/Sun excluded). */
+export function countWorkingDays(start: Date, end: Date): number {
+  if (end < start) return 0;
+  let count = 0;
+  const d = new Date(start.getTime());
+  while (d <= end) {
+    const day = d.getUTCDay();
+    if (day !== 0 && day !== 6) count++;
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return count;
+}
+
+export type LeaveWindow = { start: Date; end: Date; label: string };
+
+/**
+ * The rolling leave-year window (18-day cycle) that `ref` falls into, based on
+ * the join-date anniversary.
+ */
+export function leaveWindow(joinDate: Date, ref: Date): LeaveWindow {
+  const jm = joinDate.getUTCMonth();
+  const jd = joinDate.getUTCDate();
+  let start = new Date(Date.UTC(ref.getUTCFullYear(), jm, jd));
+  if (start > ref) start = new Date(Date.UTC(ref.getUTCFullYear() - 1, jm, jd));
+  const end = new Date(Date.UTC(start.getUTCFullYear() + 1, jm, jd));
+  end.setUTCDate(end.getUTCDate() - 1); // inclusive last day
+  return { start, end, label: `${fmtDate(start)} – ${fmtDate(end)}` };
+}
+
+
+// ==========================================
+// 3. Authentication & Access Control (formerly authz.ts)
+// ==========================================
+
+export type SessionUser = {
+  id: string;
+  email?: string | null;
+  name?: string | null;
+  image?: string | null;
+  role: string;
+  roleLabel: string;
+  status: string;
+  permissions: string[];
+};
+
+/** The signed-in user, or null. */
+export async function currentUser(): Promise<SessionUser | null> {
+  const session = await auth();
+  return (session?.user as SessionUser) ?? null;
+}
+
+/** Require a signed-in user in a server component; redirects to /login if not. */
+export async function requireUser(): Promise<SessionUser> {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  return user;
+}
+
+/** Permission check helper (pure). */
+export function can(user: SessionUser | null, key: PermissionKey): boolean {
+  return !!user?.permissions?.includes(key);
+}
+
+/**
+ * Require a specific permission in a server component; redirects home if the
+ * user lacks it. (API routes use `guardApi` instead — see lib/api-guard.)
+ */
+export async function requirePermission(key: PermissionKey): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!can(user, key)) redirect("/?denied=1");
+  return user;
+}
+
+
+// ==========================================
+// 4. Audit Log Helpers (formerly audit.ts)
+// ==========================================
+
+/** Append a security/audit entry. Never throws (best-effort). */
+export async function audit(entry: {
+  actorId?: string | null;
+  actorEmail?: string | null;
+  action: string;
+  target?: string | null;
+  meta?: Record<string, unknown>;
+}) {
+  try {
+    await prisma.auditLog.create({
+      data: {
+        actorId: entry.actorId ?? null,
+        actorEmail: entry.actorEmail ?? null,
+        action: entry.action,
+        target: entry.target ?? null,
+        meta: entry.meta ? JSON.stringify(entry.meta) : undefined,
+      },
+    });
+  } catch (e) {
+    console.error("audit log failed:", e);
+  }
+}
+
+
+// ==========================================
+// 5. Mailing Integration (formerly mail.ts)
+// ==========================================
+
+const COMPANY = process.env.COMPANY_NAME || "Aydus";
+const HR_EMAIL = process.env.HR_EMAIL || "";
+const BASE_URL = process.env.AUTH_URL || "http://localhost:3000";
+
+let cached: Transporter | null = null;
+function transport(): Transporter | null {
+  if (cached) return cached;
+  if (!process.env.SMTP_HOST) return null;
+  cached = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: Number(process.env.SMTP_PORT || 587) === 465,
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+  });
+  return cached;
+}
+
+/** Send email. Best-effort: logs and continues if SMTP isn't configured. */
+export async function sendMail(opts: {
+  to: string | string[];
+  subject: string;
+  html: string;
+  replyTo?: string;
+}) {
+  const t = transport();
+  if (!t) {
+    console.warn(`[mail] SMTP not configured — skipping: "${opts.subject}"`);
+    return;
+  }
+  try {
+    await t.sendMail({
+      from: process.env.MAIL_FROM || `${COMPANY} <no-reply@aydus.co>`,
+      ...opts,
+    });
+  } catch (e) {
+    console.error("[mail] send failed:", e);
+  }
+}
+
+// -- HTML fragments (inline styles for email-client support)
+function esc(s: unknown): string {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export function emailShell(heading: string, body: string): string {
+  const serif = 'Georgia,"Times New Roman",serif';
+  const sans = "Helvetica,Arial,sans-serif";
+  return (
+    '<div style="margin:0;padding:0;background:#f4f1ea;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;padding:36px 12px;"><tr><td align="center">' +
+    '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#faf8f3;border:1px solid #e2ddd1;border-radius:16px;overflow:hidden;">' +
+    `<tr><td style="padding:26px 36px 0;font-family:${sans};"><span style="font-size:11px;letter-spacing:2.6px;text-transform:uppercase;color:#8a8578;font-weight:700;">aydus &nbsp;·&nbsp; Time Off</span></td></tr>` +
+    '<tr><td style="padding:18px 36px 0;"><div style="height:1px;background:#e2ddd1;"></div></td></tr>' +
+    `<tr><td style="padding:24px 36px 34px;"><h1 style="margin:0 0 18px;font-family:${serif};font-weight:500;font-size:28px;line-height:1.1;color:#17150f;">${esc(heading)}</h1>${body}</td></tr>` +
+    `<tr><td style="padding:16px 36px;border-top:1px solid #e2ddd1;font-family:${sans};"><span style="color:#b0aa9c;font-size:11.5px;">Sent automatically by the ${esc(COMPANY)} portal.</span></td></tr>` +
+    "</table></td></tr></table></div>"
+  );
+}
+
+export function detailTable(rows: string): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:1px solid #e2ddd1;">${rows}</table>`;
+}
+
+export function detailRow(label: string, value: string): string {
+  return (
+    "<tr>" +
+    `<td style="padding:12px 0;border-bottom:1px solid #e8e3d8;font-family:Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#98917f;width:140px;vertical-align:top;">${esc(label)}</td>` +
+    `<td style="padding:12px 0;border-bottom:1px solid #e8e3d8;font-family:Georgia,serif;font-size:16px;color:#17150f;">${esc(value)}</td></tr>`
+  );
+}
+
+export function warnBanner(text: string): string {
+  return `<div style="background:#f6ece0;border:1px solid #e6cba6;border-radius:10px;padding:12px 15px;margin:0 0 22px;font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#8a4b12;">⚠ &nbsp;${esc(text)}</div>`;
+}
+
+export function emailButton(url: string, label: string, bg: string, fg: string, bordered = false): string {
+  const border = bordered ? "border:1.5px solid #17150f;" : `border:1.5px solid ${bg};`;
+  return `<a href="${url}" style="display:inline-block;padding:13px 32px;background:${bg};color:${fg};text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;letter-spacing:.3px;border-radius:999px;${border}">${esc(label)}</a>`;
+}
+
+export function twoButtons(approveUrl: string, denyUrl: string): string {
+  return (
+    '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 6px;"><tr>' +
+    `<td style="padding-right:12px;">${emailButton(approveUrl, "Approve", "#17150f", "#faf8f3")}</td>` +
+    `<td>${emailButton(denyUrl, "Deny", "#faf8f3", "#17150f", true)}</td>` +
+    "</tr></table>"
+  );
+}
+
+
+// ==========================================
+// 6. Leave Balance & Submission / Approval database operations (formerly timeoff.ts)
+// ==========================================
+
+export type Balance = {
+  entitlement: number;
+  used: number;
+  remaining: number;
+  windowLabel: string;
+  cycleEnd: string;
+  joinDateLabel: string;
+};
+
+type UserForBalance = {
+  id: string;
+  name: string | null;
+  email: string;
+  joinDate: Date;
+  annualEntitlement: number;
+};
+
+/** Current balance for a user, for the leave-year that `ref` falls in. */
+export async function getBalance(user: UserForBalance, ref: Date = new Date()): Promise<Balance> {
+  const win = leaveWindow(user.joinDate, ref);
+  const rows = await prisma.leaveRequest.findMany({
+    where: {
+      userId: user.id,
+      status: { in: ["APPROVED", "PENDING"] },
+      startDate: { gte: win.start, lte: win.end },
+    },
+    select: { workingDays: true },
+  });
+  const used = rows.reduce((s, r) => s + r.workingDays, 0);
+  return {
+    entitlement: user.annualEntitlement,
+    used,
+    remaining: user.annualEntitlement - used,
+    windowLabel: win.label,
+    cycleEnd: fmtDate(win.end),
+    joinDateLabel: fmtDate(user.joinDate),
+  };
+}
+
+/** Active users whose role can approve leave (recipients of the request email). */
+async function getApprovers(): Promise<{ name: string | null; email: string }[]> {
+  const users = await prisma.user.findMany({
+    where: {
+      status: "ACTIVE",
+      role: { permissions: { some: { permission: { key: "timeoff.approve" } } } },
+    },
+    select: { name: true, email: true },
+  });
+  return users;
+}
+
+export type SubmitResult =
+  | { ok: false; message: string }
+  | { ok: true; message: string; workingDays: number; balance: Balance & { after: number; over: number } };
+
+/** Create a leave request (status PENDING) and notify approvers. */
+export async function createLeaveRequest(
+  userId: string,
+  input: { startDate: string; endDate: string; reason?: string }
+): Promise<SubmitResult> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return { ok: false, message: "User not found." };
+
+  const start = parseISODate(input.startDate);
+  const end = parseISODate(input.endDate);
+  if (!start || !end) return { ok: false, message: "Please choose valid dates." };
+  if (end < start) return { ok: false, message: "End date cannot be before the start date." };
+
+  const workingDays = countWorkingDays(start, end);
+  if (workingDays < 1) {
+    return { ok: false, message: "That range has no working days — Saturday & Sunday are excluded." };
+  }
+
+  const bal = await getBalance(user, start);
+  const after = bal.remaining - workingDays;
+  const over = after < 0 ? -after : 0;
+
+  const token = randomBytes(24).toString("base64url");
+  const req = await prisma.leaveRequest.create({
+    data: {
+      userId: user.id,
+      startDate: start,
+      endDate: end,
+      workingDays,
+      reason: input.reason?.trim() || null,
+      status: "PENDING",
+      token,
+    },
+  });
+
+  await audit({ actorId: user.id, actorEmail: user.email, action: "leave.request", target: req.id,
+    meta: { startDate: input.startDate, endDate: input.endDate, workingDays } });
+
+  // Notify approvers (email with in-app link + one-click buttons).
+  await notifyApprovers({
+    reqId: req.id, token, name: user.name || user.email, email: user.email,
+    startDate: input.startDate, endDate: input.endDate, workingDays,
+    reason: input.reason?.trim() || "", balance: bal, after, over,
+  });
+
+  let message = `Your request was submitted. ${COMPANY} will email you once it's reviewed.`;
+  if (over > 0) {
+    message += ` This request is ${workingDays} working day(s) — ${workingDays - over} paid leave(s) + ${over} unpaid leave(s).`;
+  } else {
+    message += ` If approved, you'll have ${after} of ${bal.entitlement} paid leaves left.`;
+  }
+
+  return { ok: true, message, workingDays, balance: { ...bal, after, over } };
+}
+
+export type DecisionResult =
+  | { ok: false; message: string }
+  | { ok: true; status: "APPROVED" | "DENIED"; employeeName: string; workingDays: number; alreadyDecided?: boolean; message: string };
+
+/** Approve or deny a request. Used by the in-app dashboard AND email links. */
+export async function decideLeaveRequest(args: {
+  requestId: string;
+  action: "approve" | "deny";
+  via: "In-app" | "Email link";
+  token?: string;      // required for email path
+  deciderId?: string;  // set for in-app path
+  deciderEmail?: string;
+}): Promise<DecisionResult> {
+  const req = await prisma.leaveRequest.findUnique({
+    where: { id: args.requestId },
+    include: { user: true },
+  });
+  if (!req) return { ok: false, message: "We couldn't find that leave request." };
+  if (args.token !== undefined && req.token !== args.token) {
+    return { ok: false, message: "This approval link is not valid." };
+  }
+
+  const employeeName = req.user.name || req.user.email;
+
+  if (req.status !== "PENDING") {
+    return {
+      ok: true, status: req.status as "APPROVED" | "DENIED", alreadyDecided: true,
+      employeeName, workingDays: req.workingDays,
+      message: `This request was already ${req.status.toLowerCase()}. No action taken.`,
+    };
+  }
+
+  const newStatus: LeaveStatus = args.action === "approve" ? "APPROVED" : "DENIED";
+  await prisma.leaveRequest.update({
+    where: { id: req.id },
+    data: {
+      status: newStatus,
+      decidedById: args.deciderId ?? null,
+      decidedAt: new Date(),
+      decidedVia: args.via,
+    },
+  });
+
+  await audit({ actorId: args.deciderId ?? null, actorEmail: args.deciderEmail ?? null,
+    action: `leave.${args.action}`, target: req.id, meta: { via: args.via } });
+
+  // Recompute the requester's balance now the status changed.
+  const bal = await getBalance(req.user, req.startDate);
+
+  await notifyEmployeeDecision({
+    to: req.user.email, name: employeeName, decision: newStatus,
+    startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
+    workingDays: req.workingDays, reason: req.reason || "", balance: bal,
+  });
+  if (newStatus === "APPROVED" && HR_EMAIL) {
+    await notifyHr({
+      name: employeeName, email: req.user.email,
+      startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
+      workingDays: req.workingDays, balance: bal,
+    });
+  }
+
+  return {
+    ok: true, status: newStatus as "APPROVED" | "DENIED", employeeName, workingDays: req.workingDays,
+    message: `${employeeName}'s leave (${req.workingDays} working day(s)) has been ${newStatus.toLowerCase()}.`,
+  };
+}
+
+// -- Email composition
+async function notifyApprovers(r: {
+  reqId: string; token: string; name: string; email: string;
+  startDate: string; endDate: string; workingDays: number; reason: string;
+  balance: Balance; after: number; over: number;
+}) {
+  const approvers = await getApprovers();
+  if (approvers.length === 0) return;
+
+  const approveUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=approve`;
+  const denyUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=deny`;
+
+  const warn = r.over > 0
+    ? warnBanner(`Over balance — of these ${r.workingDays} days, ${r.workingDays - r.over} are paid and ${r.over} would be unpaid.`)
+    : "";
+
+  let rows =
+    detailRow("Employee", r.name) +
+    detailRow("Email", r.email) +
+    detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
+    detailRow("Working days", String(r.workingDays)) +
+    detailRow("Reason", r.reason || "—") +
+    detailRow("Paid leaves", `${r.balance.remaining} of ${r.balance.entitlement} left`);
+  rows += r.over > 0
+    ? detailRow("This request", `${r.workingDays - r.over} paid + ${r.over} unpaid`)
+    : detailRow("After this", `${r.after} paid leaves left`);
+  rows += detailRow("Leave year", r.balance.windowLabel);
+
+  const html = emailShell(
+    "New leave request",
+    warn +
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${r.name} has requested <strong>${r.workingDays} working day(s)</strong> of leave.</p>` +
+    detailTable(rows) +
+    twoButtons(approveUrl, denyUrl) +
+    `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/timeoff/approvals" style="color:#4b3fd6;">Approvals dashboard</a>.</p>`
+  );
+
+  await sendMail({
+    to: approvers.map((a) => a.email),
+    replyTo: r.email,
+    subject: `[Leave] ${r.name} — ${r.workingDays} day(s) (${r.startDate} → ${r.endDate})${r.over > 0 ? " ⚠ over balance" : ""}`,
+    html,
+  });
+}
+
+async function notifyEmployeeDecision(r: {
+  to: string; name: string; decision: "APPROVED" | "DENIED";
+  startDate: string; endDate: string; workingDays: number; reason: string; balance: Balance;
+}) {
+  const approved = r.decision === "APPROVED";
+  const rows =
+    detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
+    detailRow("Working days", String(r.workingDays)) +
+    detailRow("Reason", r.reason || "—") +
+    detailRow("Status", approved ? "Approved" : "Denied") +
+    detailRow("Paid leaves left", `${r.balance.remaining} of ${r.balance.entitlement}  ·  ${r.balance.windowLabel}`);
+
+  const html = emailShell(
+    approved ? "Your leave is approved" : "Your leave request was declined",
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${r.name.split(" ")[0]},</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${approved ? "Good news — your leave request has been approved." : "Your leave request was not approved this time. Please reach out to discuss."}</p>` +
+    detailTable(rows)
+  );
+
+  await sendMail({
+    to: r.to,
+    subject: `${approved ? "✅" : "❌"} Leave ${approved ? "Approved" : "Denied"} — ${COMPANY}`,
+    html,
+  });
+}
+
+async function notifyHr(r: {
+  name: string; email: string; startDate: string; endDate: string; workingDays: number; balance: Balance;
+}) {
+  const rows =
+    detailRow("Employee", r.name) +
+    detailRow("Email", r.email) +
+    detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
+    detailRow("Working days", String(r.workingDays)) +
+    detailRow("Status", "Approved") +
+    detailRow("Paid leaves left", `${r.balance.remaining} of ${r.balance.entitlement}`);
+
+  await sendMail({
+    to: HR_EMAIL,
+    subject: `[HR] Leave Approved — ${r.name}`,
+    html: emailShell(
+      "Leave Approved — for your records",
+      `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The following leave has been <strong>approved</strong>.</p>` +
+      detailTable(rows)
+    ),
+  });
+}
