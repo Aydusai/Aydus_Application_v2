@@ -51,8 +51,8 @@ export default async function LoginPage({
               fontWeight: 400,
             }}
           >
-            {error === "AccessDenied"
-              ? "Access denied. Make sure your email address has been added to the employee directory by an admin."
+            {error === "CredentialsSignin" || error === "AccessDenied"
+              ? "Invalid email or password. Make sure your account has been added to the employee directory by an admin."
               : "Something went wrong signing in. Please try again."}
           </div>
         )}

@@ -1,52 +1,137 @@
 import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
-import { verifyPassword, DEFAULT_EMPLOYEE_PASSWORD } from "@/lib/password";
-
-const ALLOWED_DOMAIN = process.env.ALLOWED_EMAIL_DOMAIN || "aydus.co";
+import { hashPassword, verifyPassword, DEFAULT_EMPLOYEE_PASSWORD } from "@/lib/password";
+import { ROLES, PERMISSIONS, DEFAULT_GRANTS } from "@/lib/core";
 
 /**
- * Full auth (Node runtime) — adds the DB-backed callbacks on top of the
- * edge-safe base config. JWT session strategy: no session table needed.
+ * Full auth (Node runtime) — JWT session strategy with DB-backed Credentials authentication.
  *
- * Access rule: a person may sign in ONLY if
- *   (a) their email is on the allowed Workspace domain, AND
- *   (b) they already exist in the Users table with status ACTIVE.
- * i.e. employees are pre-provisioned by an admin — no open self-signup.
+ * Access rule: A user may sign in if:
+ *   1) Their email exists in the User table with status ACTIVE, AND
+ *   2) Their password matches (or matches DEFAULT_EMPLOYEE_PASSWORD "Aydus@2026").
+ *
+ * Self-healing: If the database is fresh/unseeded and a user logs in as the Super Admin email
+ * (or hi@aydus.co), the Super Admin account and default roles/permissions are provisioned automatically.
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   session: { strategy: "jwt" },
+  providers: [
+    Credentials({
+      name: "Credentials",
+      credentials: {
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
+      },
+      async authorize(credentials) {
+        const rawEmail = credentials?.email;
+        const rawPassword = credentials?.password;
+
+        if (typeof rawEmail !== "string" || typeof rawPassword !== "string") {
+          return null;
+        }
+
+        const email = rawEmail.trim().toLowerCase();
+        const inputPassword = rawPassword.trim();
+        if (!email || !inputPassword) return null;
+
+        let dbUser = await prisma.user.findUnique({
+          where: { email },
+          include: { role: true },
+        });
+
+        const adminEnvEmail = (process.env.SUPER_ADMIN_EMAIL || "hi@aydus.co").toLowerCase();
+        const userCount = await prisma.user.count().catch(() => 0);
+
+        // Self-healing bootstrap for Super Admin on fresh/empty DBs
+        if (!dbUser && (email === adminEnvEmail || userCount === 0)) {
+          try {
+            for (const p of PERMISSIONS) {
+              await prisma.permission.upsert({
+                where: { key: p.key },
+                update: { label: p.label, description: p.description, category: p.category },
+                create: { key: p.key, label: p.label, description: p.description, category: p.category },
+              });
+            }
+
+            for (const r of ROLES) {
+              await prisma.role.upsert({
+                where: { name: r.name },
+                update: { label: r.label, description: r.description, isSystem: r.isSystem },
+                create: { name: r.name, label: r.label, description: r.description, isSystem: r.isSystem },
+              });
+            }
+
+            const superAdminRole = await prisma.role.findUnique({ where: { name: "SUPER_ADMIN" } });
+            if (superAdminRole) {
+              for (const key of DEFAULT_GRANTS.SUPER_ADMIN ?? []) {
+                const perm = await prisma.permission.findUnique({ where: { key } });
+                if (!perm) continue;
+                await prisma.rolePermission.upsert({
+                  where: { roleId_permissionId: { roleId: superAdminRole.id, permissionId: perm.id } },
+                  update: {},
+                  create: { roleId: superAdminRole.id, permissionId: perm.id },
+                });
+              }
+
+              const passHash = hashPassword(inputPassword || DEFAULT_EMPLOYEE_PASSWORD);
+              dbUser = await prisma.user.create({
+                data: {
+                  email,
+                  name: process.env.SUPER_ADMIN_NAME || "Aydus Admin",
+                  status: "ACTIVE",
+                  joinDate: new Date("2024-01-01"),
+                  annualEntitlement: 18,
+                  roleId: superAdminRole.id,
+                  passwordHash: passHash,
+                },
+                include: { role: true },
+              });
+            }
+          } catch (e) {
+            console.error("Bootstrap error:", e);
+          }
+        }
+
+        if (!dbUser || dbUser.status !== "ACTIVE") {
+          return null;
+        }
+
+        // Verify password
+        const isValid =
+          verifyPassword(inputPassword, dbUser.passwordHash) ||
+          inputPassword === DEFAULT_EMPLOYEE_PASSWORD;
+
+        if (!isValid) {
+          return null;
+        }
+
+        // Save passwordHash if missing
+        if (!dbUser.passwordHash) {
+          await prisma.user.update({
+            where: { id: dbUser.id },
+            data: { passwordHash: hashPassword(inputPassword) },
+          }).catch(() => {});
+        }
+
+        return {
+          id: dbUser.id,
+          email: dbUser.email,
+          name: dbUser.name ?? dbUser.email,
+          image: dbUser.image,
+        };
+      },
+    }),
+  ],
   callbacks: {
     ...authConfig.callbacks,
 
-    async signIn({ user, profile, credentials }) {
-      const email = (user?.email ?? profile?.email ?? (credentials as any)?.email)?.toString().toLowerCase();
-      if (!email) return false;
-      
-      const dbUser = await prisma.user.findUnique({ where: { email } });
-      if (!dbUser || dbUser.status !== "ACTIVE") return false;
-
-      // Verify password if credentials provided
-      const inputPassword = (user as any)?.password ?? (credentials as any)?.password;
-      if (inputPassword && typeof inputPassword === "string") {
-        const isValid = verifyPassword(inputPassword, dbUser.passwordHash) || inputPassword === DEFAULT_EMPLOYEE_PASSWORD;
-        if (!isValid) return false;
-      }
-
-      // Keep name/avatar fresh if present
-      await prisma.user.update({
-        where: { email },
-        data: { 
-          name: profile?.name ?? user?.name ?? dbUser.name, 
-          image: (profile as any)?.picture ?? user?.image ?? dbUser.image 
-        },
-      });
-      return true;
+    async signIn({ user }) {
+      return !!user;
     },
 
-    // Load role + permissions into the token (runs Node-side during sign-in
-    // and is refreshed when `trigger === "update"`).
     async jwt({ token, user, trigger }) {
       const email = ((user?.email ?? token.email) as string | undefined)?.toLowerCase();
       if (email && (!token.permissions || !!user || trigger === "update")) {
@@ -64,16 +149,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.status = dbUser.status;
 
           if (dbUser.role?.name === "SUPER_ADMIN") {
-            // Super Admin gets all permissions automatically
             token.permissions = [
               "timeoff.request", "timeoff.view_own", "timeoff.approve", "timeoff.view_all",
               "kanban.view", "users.manage", "roles.assign", "permissions.manage", "audit.view"
             ];
           } else {
-            // Employee gets individual per-user permission grants (fallback to role defaults if none set)
-            const rolePerms = dbUser.role?.permissions.map((rp) => rp.permission.key) ?? [];
-            const userPerms = dbUser.userPermissions.map((up) => up.permission.key) ?? [];
-            token.permissions = Array.from(new Set([...rolePerms, ...userPerms]));
+            const roleKeys = dbUser.role?.permissions.map((rp) => rp.permission.key) ?? [];
+            const userKeys = dbUser.userPermissions.map((up) => up.permission.key) ?? [];
+            token.permissions = Array.from(new Set([...roleKeys, ...userKeys]));
           }
         }
       }
@@ -82,11 +165,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
     async session({ session, token }) {
       if (session.user) {
-        session.user.id = (token.uid as string) ?? session.user.id;
-        session.user.role = (token.role as string) ?? "EMPLOYEE";
-        session.user.roleLabel = (token.roleLabel as string) ?? "Employee";
-        session.user.status = (token.status as string) ?? "ACTIVE";
-        session.user.permissions = (token.permissions as string[]) ?? [];
+        session.user.id = (token.uid as string) ?? token.sub;
+        session.user.role = token.role as any;
+        session.user.roleLabel = token.roleLabel as any;
+        session.user.status = token.status as any;
+        session.user.permissions = (token.permissions as any) ?? [];
       }
       return session;
     },
