@@ -33,7 +33,7 @@ export default async function LoginPage({
 
         <h1 style={{ fontSize: 34, marginBottom: 12 }}>Sign in.</h1>
         <p className="serif muted" style={{ fontSize: 17, lineHeight: 1.5, margin: "0 0 28px" }}>
-          Use your Aydus Google account to continue.
+          Use your Google account to continue.
         </p>
 
         {error && (
@@ -52,7 +52,7 @@ export default async function LoginPage({
             }}
           >
             {error === "AccessDenied"
-              ? `That account can't sign in. Make sure you're using your @${domain} account and that an admin has added you.`
+              ? "Access denied. Make sure your email address has been added to the employee directory by an admin."
               : "Something went wrong signing in. Please try again."}
           </div>
         )}
@@ -60,7 +60,7 @@ export default async function LoginPage({
         <SignInButton />
 
         <p className="faint" style={{ fontSize: 12, textAlign: "center", marginTop: 16 }}>
-          @{domain} accounts only.
+          Pre-registered employee accounts only.
         </p>
       </div>
     </main>

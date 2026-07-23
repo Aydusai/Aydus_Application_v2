@@ -21,9 +21,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
     async signIn({ profile, user }) {
       const email = (profile?.email ?? user?.email)?.toLowerCase();
-      if (!email || !email.endsWith("@" + ALLOWED_DOMAIN)) return false;
+      if (!email) return false;
+      
       const dbUser = await prisma.user.findUnique({ where: { email } });
       if (!dbUser || dbUser.status !== "ACTIVE") return false;
+
       // Keep name/avatar fresh if present
       await prisma.user.update({
         where: { email },
