@@ -1,31 +1,14 @@
 import type { NextAuthConfig } from "next-auth";
-import Credentials from "next-auth/providers/credentials";
-
-const ALLOWED_DOMAIN = process.env.ALLOWED_EMAIL_DOMAIN || "aydus.co";
 
 /**
- * Edge-safe config (no database access) — shared by the middleware and the
- * full Node-side auth. DB-dependent callbacks (signIn/jwt/session) live in
- * src/auth.ts so Prisma never runs on the edge.
+ * Edge-safe config (no database access and empty providers array) — used by middleware.ts.
+ * Edge middleware only checks session presence via the `authorized` callback.
  */
 export const authConfig = {
+  secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "aydus-secret-key-2026-super-secure-production-key",
   trustHost: true,
   pages: { signIn: "/login" },
-  providers: [
-    Credentials({
-      name: "Credentials",
-      credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" },
-      },
-      async authorize(credentials) {
-        if (typeof credentials?.email === "string" && typeof credentials?.password === "string") {
-          return { id: "temp", email: credentials.email.trim().toLowerCase(), password: credentials.password };
-        }
-        return null;
-      }
-    }),
-  ],
+  providers: [],
   callbacks: {
     // Route protection for middleware: signed-in users only, except public paths.
     authorized({ auth, request }) {
@@ -33,7 +16,7 @@ export const authConfig = {
       const isPublic =
         pathname === "/login" ||
         pathname.startsWith("/api/auth") ||
-        pathname.startsWith("/api/timeoff/decision") || // token-secured email links
+        pathname.startsWith("/api/timeoff/decision") ||
         pathname.startsWith("/_next") ||
         pathname === "/favicon.ico";
       if (isPublic) return true;
