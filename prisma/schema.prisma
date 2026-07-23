@@ -19,6 +19,7 @@ model User {
   email             String     @unique
   name              String?
   image             String?
+  passwordHash      String?
   status            String     @default("ACTIVE") // UserStatus enum workaround for sqlite
 
   // Time-off policy fields (per person).

@@ -4,6 +4,7 @@
  */
 import { PrismaClient } from "@prisma/client";
 import { PERMISSIONS, ROLES, DEFAULT_GRANTS } from "../src/lib/core";
+import { hashPassword, DEFAULT_EMPLOYEE_PASSWORD } from "../src/lib/password";
 
 const prisma = new PrismaClient();
 
@@ -60,10 +61,11 @@ async function main() {
   const superAdminRole = await prisma.role.findUniqueOrThrow({ where: { name: "SUPER_ADMIN" } });
   const joinDate = new Date(process.env.SUPER_ADMIN_JOIN_DATE || "2024-01-01");
   const entitlement = Number(process.env.DEFAULT_ANNUAL_LEAVES || 18);
+  const defaultPasswordHash = hashPassword(DEFAULT_EMPLOYEE_PASSWORD);
 
   await prisma.user.upsert({
     where: { email },
-    update: { roleId: superAdminRole.id, status: "ACTIVE" },
+    update: { roleId: superAdminRole.id, status: "ACTIVE", passwordHash: defaultPasswordHash },
     create: {
       email,
       name: process.env.SUPER_ADMIN_NAME || "Aydus Admin",
@@ -71,8 +73,18 @@ async function main() {
       joinDate: isNaN(joinDate.getTime()) ? new Date("2024-01-01") : joinDate,
       annualEntitlement: entitlement,
       roleId: superAdminRole.id,
+      passwordHash: defaultPasswordHash,
     },
   });
+
+  // Ensure all existing users without passwordHash get default password set
+  const unhashedUsers = await prisma.user.findMany({ where: { passwordHash: null } });
+  for (const u of unhashedUsers) {
+    await prisma.user.update({
+      where: { id: u.id },
+      data: { passwordHash: defaultPasswordHash },
+    });
+  }
 
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}`);
 }

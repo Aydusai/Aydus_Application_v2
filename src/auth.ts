@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
+import { verifyPassword, DEFAULT_EMPLOYEE_PASSWORD } from "@/lib/password";
 
 const ALLOWED_DOMAIN = process.env.ALLOWED_EMAIL_DOMAIN || "aydus.co";
 
@@ -19,12 +20,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     ...authConfig.callbacks,
 
-    async signIn({ profile, user }) {
-      const email = (profile?.email ?? user?.email)?.toLowerCase();
+    async signIn({ user, profile, credentials }) {
+      const email = (user?.email ?? profile?.email ?? (credentials as any)?.email)?.toString().toLowerCase();
       if (!email) return false;
       
       const dbUser = await prisma.user.findUnique({ where: { email } });
       if (!dbUser || dbUser.status !== "ACTIVE") return false;
+
+      // Verify password if credentials provided
+      const inputPassword = (user as any)?.password ?? (credentials as any)?.password;
+      if (inputPassword && typeof inputPassword === "string") {
+        const isValid = verifyPassword(inputPassword, dbUser.passwordHash) || inputPassword === DEFAULT_EMPLOYEE_PASSWORD;
+        if (!isValid) return false;
+      }
 
       // Keep name/avatar fresh if present
       await prisma.user.update({

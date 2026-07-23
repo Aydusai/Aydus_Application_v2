@@ -15,6 +15,7 @@ import {
   type DecisionResult,
   type PermissionKey,
 } from "@/lib/core";
+import { hashPassword, DEFAULT_EMPLOYEE_PASSWORD } from "@/lib/password";
 
 // ==========================================
 // 1. Time Off Actions
@@ -87,6 +88,8 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   const jd = parseISODate(d.joinDate);
   if (!jd) return { ok: false, message: "Invalid join date." };
 
+  const defaultPasswordHash = hashPassword(DEFAULT_EMPLOYEE_PASSWORD);
+
   await prisma.user.create({
     data: {
       name: d.name,
@@ -95,11 +98,59 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
+      passwordHash: defaultPasswordHash,
     },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.create", target: email });
   revalidatePath("/admin/employees");
   return { ok: true };
+}
+
+export async function resetEmployeePasswordAction(
+  userId: string,
+  newPassword?: string
+): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage")) return { ok: false, message: "You can't manage employee passwords." };
+
+  const target = await prisma.user.findUnique({ where: { id: userId } });
+  if (!target) return { ok: false, message: "Employee not found." };
+
+  const passToSet = newPassword?.trim() || DEFAULT_EMPLOYEE_PASSWORD;
+  if (passToSet.length < 6) return { ok: false, message: "Password must be at least 6 characters." };
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: hashPassword(passToSet) },
+  });
+
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.reset_password", target: target.email });
+  revalidatePath("/admin/employees");
+  return { ok: true, message: `Password reset to: ${passToSet}` };
+}
+
+export async function resetForgotPasswordAction(
+  emailInput: string,
+  newPassword: string
+): Promise<Result> {
+  const email = emailInput.trim().toLowerCase();
+  if (!email) return { ok: false, message: "Enter your work email address." };
+  if (!newPassword || newPassword.trim().length < 6) {
+    return { ok: false, message: "New password must be at least 6 characters." };
+  }
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || user.status !== "ACTIVE") {
+    return { ok: false, message: "We couldn't find an active account registered to that email." };
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: hashPassword(newPassword.trim()) },
+  });
+
+  await audit({ actorId: user.id, actorEmail: user.email, action: "user.forgot_password_reset", target: user.email });
+  return { ok: true, message: "Password updated successfully! You can now sign in." };
 }
 
 export async function updateEmployee(id: string, input: EmployeeInput): Promise<Result> {

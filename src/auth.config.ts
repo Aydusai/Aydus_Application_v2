@@ -16,10 +16,11 @@ export const authConfig = {
       name: "Credentials",
       credentials: {
         email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (typeof credentials?.email === "string") {
-          return { email: credentials.email, name: "Demo User" };
+        if (typeof credentials?.email === "string" && typeof credentials?.password === "string") {
+          return { id: "temp", email: credentials.email.trim().toLowerCase(), password: credentials.password };
         }
         return null;
       }

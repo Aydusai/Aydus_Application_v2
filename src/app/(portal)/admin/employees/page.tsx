@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AdminNav, EmployeeForm } from "../admin-client";
+import { AdminNav, EmployeeForm, ResetPasswordButton } from "../admin-client";
 
 export default async function EmployeesPage() {
   const user = await requireUser();
@@ -54,7 +54,12 @@ export default async function EmployeesPage() {
                   </span>
                 </td>
                 <td style={{ ...td, textAlign: "right" }}>
-                  {canManage && <Link href={`/admin/employees/${u.id}`} className="link" style={{ fontSize: 13 }}>Edit</Link>}
+                  {canManage && (
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+                      <ResetPasswordButton userId={u.id} userEmail={u.email} />
+                      <Link href={`/admin/employees/${u.id}`} className="link" style={{ fontSize: 13 }}>Edit</Link>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}

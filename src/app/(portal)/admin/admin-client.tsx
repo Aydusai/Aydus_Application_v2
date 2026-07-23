@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
-import { createEmployee, updateEmployee, setUserGrant, type EmployeeInput } from "@/app/actions";
+import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, type EmployeeInput } from "@/app/actions";
 
 // ==========================================
 // 1. AdminNav Component
@@ -136,6 +136,35 @@ export function EmployeeForm({
           {pending ? "Saving…" : mode === "create" ? "Add employee" : "Save changes"}
         </button>
       </div>
+    </div>
+  );
+}
+
+export function ResetPasswordButton({ userId, userEmail }: { userId: string; userEmail: string }) {
+  const [msg, setMsg] = useState("");
+  const [pending, startT] = useTransition();
+
+  const handleReset = () => {
+    if (!confirm(`Reset password for ${userEmail} to default "Aydus@2026"?`)) return;
+    startT(async () => {
+      const res = await resetEmployeePasswordAction(userId);
+      setMsg(res.message || "Password reset.");
+      setTimeout(() => setMsg(""), 4000);
+    });
+  };
+
+  return (
+    <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+      {msg && <span className="badge badge-ok" style={{ fontSize: 10 }}>{msg}</span>}
+      <button
+        type="button"
+        className="btn btn-ghost"
+        style={{ padding: "4px 10px", fontSize: 12 }}
+        onClick={handleReset}
+        disabled={pending}
+      >
+        {pending ? "Resetting…" : "Reset Pass"}
+      </button>
     </div>
   );
 }
