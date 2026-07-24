@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useTransition } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { SessionUser } from "@/lib/core";
+import { createCampaignAction } from "@/app/actions";
+import { CampaignMembersModal } from "./campaign-members";
 
 function can(user: SessionUser | null, key: string): boolean {
   return !!user?.permissions?.includes(key);
@@ -74,9 +76,44 @@ function IconClose({ className = "" }: { className?: string }) {
   );
 }
 
-export function SidebarNav({ user, campaigns = [] }: { user: SessionUser; campaigns?: string[] }) {
+export function SidebarNav({
+  user,
+  campaigns = [],
+  canCreateCampaign = false,
+}: {
+  user: SessionUser;
+  campaigns?: { id: string; name: string }[];
+  canCreateCampaign?: boolean;
+}) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Create-campaign inline form
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [createErr, setCreateErr] = useState("");
+  const [creatingPending, startCreate] = useTransition();
+  // Manage-people modal
+  const [membersFor, setMembersFor] = useState<{ id: string; name: string } | null>(null);
+
+  function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setCreateErr("");
+    const name = newName.trim();
+    if (!name) return;
+    startCreate(async () => {
+      const res = await createCampaignAction(name);
+      if (res.ok) {
+        setNewName("");
+        setCreating(false);
+        router.push(`/sheets?c=${res.id}`);
+        router.refresh();
+      } else {
+        setCreateErr(res.message);
+      }
+    });
+  }
 
   useEffect(() => {
     setMobileOpen(false); // close mobile menu on route change
@@ -85,7 +122,6 @@ export function SidebarNav({ user, campaigns = [] }: { user: SessionUser; campai
   const canTimeOff = can(user, "timeoff.request") || can(user, "timeoff.view_own") || can(user, "timeoff.view_all");
   // "Reviewers" — approvers OR anyone granted View-all — go to the requests list.
   const canReview = can(user, "timeoff.approve") || can(user, "timeoff.view_all");
-  const canSheets = can(user, "sheets.view") || can(user, "sheets.manage");
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "roles.assign");
 
   const initials = (user.name || user.email || "U")
@@ -148,32 +184,52 @@ export function SidebarNav({ user, campaigns = [] }: { user: SessionUser; campai
           </Link>
         )}
 
-        {/* Campaigns (Google Sheets, grouped by client/campaign) */}
-        {canSheets && (
-          campaigns.length > 0 ? (
-            <>
-              <div className="sidebar-section-title" style={{ marginTop: 22 }}>Campaigns</div>
-              {campaigns.map((name) => (
-                <Link
-                  key={name}
-                  href={`/sheets?campaign=${encodeURIComponent(name)}`}
-                  className="sidebar-link"
+        {/* Campaigns — private per member; "+" creates, "⋯" manages people */}
+        {(campaigns.length > 0 || canCreateCampaign) && (
+          <>
+            <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
+              <span>Campaigns</span>
+              {canCreateCampaign && (
+                <button
+                  onClick={() => { setCreating((v) => !v); setCreateErr(""); }}
+                  title="New campaign"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
                 >
+                  +
+                </button>
+              )}
+            </div>
+
+            {creating && (
+              <form onSubmit={handleCreate} style={{ padding: "2px 14px 8px" }}>
+                <input
+                  autoFocus
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Campaign name"
+                  disabled={creatingPending}
+                  style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                />
+                {createErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{createErr}</div>}
+              </form>
+            )}
+
+            {campaigns.map((c) => (
+              <div key={c.id} className="sidebar-link" style={{ paddingRight: 6 }}>
+                <Link href={`/sheets?c=${c.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
                   <IconSheets />
-                  <span style={{ flex: 1 }}>{name}</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
                 </Link>
-              ))}
-              <Link href="/sheets" className={`sidebar-link ${isLinkActive("/sheets") ? "active" : ""}`}>
-                <IconSheets />
-                <span style={{ color: "var(--faint)" }}>All sheets</span>
-              </Link>
-            </>
-          ) : (
-            <Link href="/sheets" className={`sidebar-link ${isLinkActive("/sheets") ? "active" : ""}`}>
-              <IconSheets />
-              <span>Sheets</span>
-            </Link>
-          )
+                <button
+                  onClick={() => setMembersFor({ id: c.id, name: c.name })}
+                  title="Manage people"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "0 4px", flexShrink: 0 }}
+                >
+                  ⋯
+                </button>
+              </div>
+            ))}
+          </>
         )}
       </div>
 
@@ -273,6 +329,10 @@ export function SidebarNav({ user, campaigns = [] }: { user: SessionUser; campai
       <aside className={`sidebar-container ${mobileOpen ? "open" : ""}`}>
         {navContent}
       </aside>
+
+      {membersFor && (
+        <CampaignMembersModal campaign={membersFor} onClose={() => setMembersFor(null)} />
+      )}
     </>
   );
 }

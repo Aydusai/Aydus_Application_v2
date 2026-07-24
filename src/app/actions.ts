@@ -366,13 +366,99 @@ export async function setUserGrant(
 }
 
 // ==========================================
-// 4. Sheets (client-campaign Google Sheets)
+// 4. Campaigns & Sheets
 // ==========================================
+
+// A user can access/manage a campaign if they're a Super Admin OR a member.
+// (Every member has full access: view + manage sheets + manage members.)
+async function isCampaignManager(userId: string, role: string, campaignId: string): Promise<boolean> {
+  if (role === "SUPER_ADMIN") return true;
+  const m = await prisma.campaignMember.findUnique({
+    where: { campaignId_userId: { campaignId, userId } },
+  });
+  return !!m;
+}
+
+// -- Campaigns --
+
+type CampaignResult = { ok: false; message: string } | { ok: true; id: string };
+
+export async function createCampaignAction(name: string): Promise<CampaignResult> {
+  const actor = await requireUser();
+  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t create campaigns." };
+  const n = (name || "").trim();
+  if (!n) return { ok: false, message: "Enter a campaign name." };
+  if (n.length > 80) return { ok: false, message: "Campaign name is too long." };
+
+  const clash = await prisma.campaign.findFirst({ where: { name: { equals: n, mode: "insensitive" } } });
+  if (clash) return { ok: false, message: "A campaign with that name already exists." };
+
+  // Creator is auto-added as the first member.
+  const campaign = await prisma.campaign.create({
+    data: { name: n, createdById: actor.id, members: { create: { userId: actor.id } } },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "campaign.create", target: n });
+  revalidatePath("/sheets");
+  return { ok: true, id: campaign.id };
+}
+
+export async function deleteCampaignAction(campaignId: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  const existing = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  if (!existing) return { ok: false, message: "Campaign not found." };
+  await prisma.campaign.delete({ where: { id: campaignId } }); // cascades sheets + members
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "campaign.delete", target: existing.name });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+// -- Campaign members --
+
+export async function listCampaignPeopleAction(
+  campaignId: string
+): Promise<
+  | { ok: false; message: string }
+  | { ok: true; people: { id: string; name: string | null; email: string; isMember: boolean }[] }
+> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  const [users, members] = await Promise.all([
+    prisma.user.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
+    prisma.campaignMember.findMany({ where: { campaignId }, select: { userId: true } }),
+  ]);
+  const memberSet = new Set(members.map((m) => m.userId));
+  return { ok: true, people: users.map((u) => ({ id: u.id, name: u.name, email: u.email, isMember: memberSet.has(u.id) })) };
+}
+
+export async function setCampaignMemberAction(campaignId: string, userId: string, add: boolean): Promise<Result> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  if (add) {
+    await prisma.campaignMember.upsert({
+      where: { campaignId_userId: { campaignId, userId } },
+      update: {},
+      create: { campaignId, userId },
+    });
+  } else {
+    await prisma.campaignMember.deleteMany({ where: { campaignId, userId } });
+  }
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: add ? "campaign.member_add" : "campaign.member_remove", target: `${campaignId}:${userId}` });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+// -- Sheets (within a campaign) --
 
 const sheetSchema = z.object({
   title: z.string().trim().min(1, "Give the sheet a name."),
   url: z.string().trim().url("Enter a valid Google Sheets link."),
-  category: z.string().trim().max(80).optional(),
   description: z.string().trim().max(500).optional(),
 });
 export type SheetInput = z.infer<typeof sheetSchema>;
@@ -381,65 +467,33 @@ function assertGoogleSheet(url: string): boolean {
   return /\/spreadsheets\/d\/[a-zA-Z0-9_-]+/.test(url);
 }
 
-export async function addSheetAction(input: SheetInput): Promise<Result> {
+export async function addSheetAction(campaignId: string, input: SheetInput): Promise<Result> {
   const actor = await requireUser();
-  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t manage sheets." };
-
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
   const parsed = sheetSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
   const d = parsed.data;
   if (!assertGoogleSheet(d.url)) return { ok: false, message: "That doesn’t look like a Google Sheets link." };
 
   await prisma.sheet.create({
-    data: {
-      title: d.title,
-      url: d.url,
-      category: d.category?.trim() || null,
-      description: d.description?.trim() || null,
-      addedById: actor.id,
-    },
+    data: { title: d.title, url: d.url, description: d.description?.trim() || null, campaignId, addedById: actor.id },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.create", target: d.title });
   revalidatePath("/sheets");
   return { ok: true };
 }
 
-export async function updateSheetAction(id: string, input: SheetInput): Promise<Result> {
-  const actor = await requireUser();
-  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t manage sheets." };
-
-  const parsed = sheetSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
-  const d = parsed.data;
-  if (!assertGoogleSheet(d.url)) return { ok: false, message: "That doesn’t look like a Google Sheets link." };
-
-  const existing = await prisma.sheet.findUnique({ where: { id } });
-  if (!existing) return { ok: false, message: "Sheet not found." };
-
-  await prisma.sheet.update({
-    where: { id },
-    data: {
-      title: d.title,
-      url: d.url,
-      category: d.category?.trim() || null,
-      description: d.description?.trim() || null,
-    },
-  });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.update", target: d.title });
-  revalidatePath("/sheets");
-  revalidatePath(`/sheets/${id}`);
-  return { ok: true };
-}
-
 export async function deleteSheetAction(id: string): Promise<Result> {
   const actor = await requireUser();
-  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t manage sheets." };
-
-  const existing = await prisma.sheet.findUnique({ where: { id } });
-  if (!existing) return { ok: false, message: "Sheet not found." };
-
+  const sheet = await prisma.sheet.findUnique({ where: { id } });
+  if (!sheet) return { ok: false, message: "Sheet not found." };
+  if (!sheet.campaignId || !(await isCampaignManager(actor.id, actor.role, sheet.campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
   await prisma.sheet.delete({ where: { id } });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.delete", target: existing.title });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.delete", target: sheet.title });
   revalidatePath("/sheets");
   return { ok: true };
 }

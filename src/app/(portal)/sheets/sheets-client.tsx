@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addSheetAction, deleteSheetAction } from "@/app/actions";
+import { addSheetAction, deleteSheetAction, deleteCampaignAction } from "@/app/actions";
 
 export type SheetItem = {
   id: string;
@@ -11,103 +11,108 @@ export type SheetItem = {
   embedUrl: string;
   editUrl: string;
 };
-export type Campaign = { name: string; sheets: SheetItem[] };
 
-// ── The tabbed browser: campaign chips → sheet-name tabs → embedded view ──
-export function SheetsBrowser({
-  campaigns,
-  canManage,
-  initialCampaign,
+// One campaign: sheet-name tabs → embedded view; add/remove sheets; delete campaign.
+export function CampaignView({
+  campaignId,
+  campaignName,
+  sheets,
 }: {
-  campaigns: Campaign[];
-  canManage: boolean;
-  initialCampaign?: string;
+  campaignId: string;
+  campaignName: string;
+  sheets: SheetItem[];
 }) {
-  const startIdx = Math.max(0, campaigns.findIndex((c) => c.name === initialCampaign));
-  const [campIdx, setCampIdx] = useState(startIdx);
-  const camp = campaigns[campIdx] ?? campaigns[0];
-  const [sheetId, setSheetId] = useState(campaigns[startIdx]?.sheets[0]?.id ?? "");
-
-  function pickCampaign(i: number) {
-    setCampIdx(i);
-    setSheetId(campaigns[i]?.sheets[0]?.id ?? "");
-  }
-
-  const active = camp?.sheets.find((s) => s.id === sheetId) ?? camp?.sheets[0];
+  const [sheetId, setSheetId] = useState(sheets[0]?.id ?? "");
+  const active = sheets.find((s) => s.id === sheetId) ?? sheets[0];
 
   return (
     <div>
-      {/* Campaign chips (only if more than one) */}
-      {campaigns.length > 1 && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18 }}>
-          {campaigns.map((c, i) => (
-            <button
-              key={c.name}
-              onClick={() => pickCampaign(i)}
-              style={{
-                fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600, cursor: "pointer",
-                padding: "6px 14px", borderRadius: 999,
-                border: `1px solid ${i === campIdx ? "var(--ink)" : "var(--line)"}`,
-                background: i === campIdx ? "var(--ink)" : "transparent",
-                color: i === campIdx ? "var(--paper)" : "var(--soft)",
-              }}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Sheet-name tab bar */}
-      <div style={{ display: "flex", gap: 4, overflowX: "auto", borderBottom: "1px solid var(--line)", marginBottom: 16 }}>
-        {camp?.sheets.map((s) => {
-          const on = s.id === active?.id;
-          return (
-            <button
-              key={s.id}
-              onClick={() => setSheetId(s.id)}
-              style={{
-                fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: on ? 600 : 500,
-                whiteSpace: "nowrap", cursor: "pointer", background: "none", border: "none",
-                padding: "10px 14px", color: on ? "var(--ink)" : "var(--soft)",
-                borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1,
-              }}
-            >
-              {s.title}
-            </button>
-          );
-        })}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+        <div className="eyebrow"><span>Aydus</span><span className="dot" /><span>Campaign</span></div>
+        <DeleteCampaignButton campaignId={campaignId} campaignName={campaignName} />
       </div>
+      <hr className="rule" style={{ margin: "18px 0 24px" }} />
 
-      {active ? (
-        <div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-            <div>
-              <div className="serif" style={{ fontSize: 20 }}>{active.title}</div>
-              {active.description && <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>{active.description}</div>}
-            </div>
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              {canManage && <DeleteSheetButton id={active.id} title={active.title} />}
-              <a className="btn" href={active.editUrl} target="_blank" rel="noopener noreferrer" style={{ padding: "10px 20px", fontSize: 13 }}>
-                Open in Google Sheets ↗
-              </a>
-            </div>
+      <h1 style={{ fontSize: "clamp(28px,5vw,40px)", marginBottom: 20 }}>{campaignName}</h1>
+
+      <AddSheetForm campaignId={campaignId} />
+
+      {sheets.length === 0 ? (
+        <p className="muted serif" style={{ fontSize: 17 }}>No sheets in this campaign yet. Add one above.</p>
+      ) : (
+        <>
+          {/* Sheet-name tab bar */}
+          <div style={{ display: "flex", gap: 4, overflowX: "auto", borderBottom: "1px solid var(--line)", marginBottom: 16, marginTop: 6 }}>
+            {sheets.map((s) => {
+              const on = s.id === active?.id;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => setSheetId(s.id)}
+                  style={{
+                    fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: on ? 600 : 500,
+                    whiteSpace: "nowrap", cursor: "pointer", background: "none", border: "none",
+                    padding: "10px 14px", color: on ? "var(--ink)" : "var(--soft)",
+                    borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1,
+                  }}
+                >
+                  {s.title}
+                </button>
+              );
+            })}
           </div>
 
-          <iframe
-            key={active.id}
-            src={active.embedUrl}
-            title={active.title}
-            style={{ width: "100%", height: "72vh", border: "1px solid var(--line)", borderRadius: 12, background: "var(--sheet)" }}
-          />
-          <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
-            If the preview is blank, this sheet is private — use <strong>Open in Google Sheets</strong> above (editing always works there).
-          </p>
-        </div>
-      ) : (
-        <p className="muted serif" style={{ fontSize: 16 }}>No sheets in this campaign yet.</p>
+          {active && (
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
+                <div>
+                  <div className="serif" style={{ fontSize: 20 }}>{active.title}</div>
+                  {active.description && <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>{active.description}</div>}
+                </div>
+                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  <DeleteSheetButton id={active.id} title={active.title} />
+                  <a className="btn" href={active.editUrl} target="_blank" rel="noopener noreferrer" style={{ padding: "10px 20px", fontSize: 13 }}>
+                    Open in Google Sheets ↗
+                  </a>
+                </div>
+              </div>
+
+              <iframe
+                key={active.id}
+                src={active.embedUrl}
+                title={active.title}
+                style={{ width: "100%", height: "72vh", border: "1px solid var(--line)", borderRadius: 12, background: "var(--sheet)" }}
+              />
+              <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
+                If the preview is blank, this sheet is private — use <strong>Open in Google Sheets</strong> above (editing always works there).
+              </p>
+            </div>
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+function DeleteCampaignButton({ campaignId, campaignName }: { campaignId: string; campaignName: string }) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  return (
+    <button
+      className="btn btn-ghost"
+      style={{ padding: "8px 14px", fontSize: 12.5 }}
+      disabled={pending}
+      onClick={() => {
+        if (!confirm(`Delete the "${campaignName}" campaign and all its sheet links? (The Google Sheets themselves are not deleted.)`)) return;
+        startT(async () => {
+          const res = await deleteCampaignAction(campaignId);
+          if (res.ok) { router.push("/sheets"); router.refresh(); }
+          else alert(res.message);
+        });
+      }}
+    >
+      {pending ? "Deleting…" : "Delete campaign"}
+    </button>
   );
 }
 
@@ -120,7 +125,7 @@ function DeleteSheetButton({ id, title }: { id: string; title: string }) {
       style={{ padding: "10px 16px", fontSize: 13 }}
       disabled={pending}
       onClick={() => {
-        if (!confirm(`Remove "${title}" from the portal? (The Google Sheet itself is not deleted.)`)) return;
+        if (!confirm(`Remove "${title}" from this campaign? (The Google Sheet itself is not deleted.)`)) return;
         startT(async () => {
           await deleteSheetAction(id);
           router.refresh();
@@ -132,13 +137,11 @@ function DeleteSheetButton({ id, title }: { id: string; title: string }) {
   );
 }
 
-// ── Add-sheet form (collapsible), for sheets.manage users ──
-export function AddSheetForm() {
+function AddSheetForm({ campaignId }: { campaignId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
-  const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
@@ -146,9 +149,9 @@ export function AddSheetForm() {
   function submit() {
     setErr("");
     startT(async () => {
-      const res = await addSheetAction({ title, url, category, description });
+      const res = await addSheetAction(campaignId, { title, url, description });
       if (!res.ok) { setErr(res.message || "Couldn’t add the sheet."); return; }
-      setTitle(""); setUrl(""); setDescription(""); // keep category for adding several to same campaign
+      setTitle(""); setUrl(""); setDescription("");
       setOpen(false);
       router.refresh();
     });
@@ -156,21 +159,18 @@ export function AddSheetForm() {
 
   if (!open) {
     return (
-      <button className="btn btn-ghost" style={{ padding: "10px 18px", fontSize: 13, marginBottom: 26 }} onClick={() => setOpen(true)}>
+      <button className="btn btn-ghost" style={{ padding: "10px 18px", fontSize: 13, marginBottom: 24 }} onClick={() => setOpen(true)}>
         + Add a sheet
       </button>
     );
   }
 
   return (
-    <div className="card" style={{ padding: "22px 22px", marginBottom: 26 }}>
+    <div className="card" style={{ padding: "22px 22px", marginBottom: 24 }}>
       {err && <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 16, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{err}</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 18 }}>
         <Field label="Sheet name">
           <input style={inp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Content Calendar" />
-        </Field>
-        <Field label="Client / Campaign">
-          <input style={inp} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Veed" />
         </Field>
         <Field label="Google Sheets link">
           <input style={inp} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" />

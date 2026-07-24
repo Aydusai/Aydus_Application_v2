@@ -21,8 +21,7 @@ export const PERMISSIONS = [
 
   // Modules
   { key: "kanban.view",       label: "Access Kanban boards", category: "Modules",        description: "View and manage team Kanban task boards." },
-  { key: "sheets.view",       label: "View sheets",          category: "Modules",        description: "See the embedded Google Sheets." },
-  { key: "sheets.manage",     label: "Manage sheets",        category: "Modules",        description: "Add, edit, and remove sheet links." },
+  { key: "sheets.manage",     label: "Create campaigns",     category: "Sheets",         description: "Create new campaigns. Access to each campaign's sheets is then managed per-campaign (member list)." },
 
   // Administration
   { key: "users.manage",      label: "Manage employees",     category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },

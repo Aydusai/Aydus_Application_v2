@@ -39,6 +39,7 @@ model User {
   leaveRequests   LeaveRequest[] @relation("requester")
   decisions       LeaveRequest[] @relation("decider")
   passwordResetTokens PasswordResetToken[]
+  campaignMemberships CampaignMember[]
 
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -47,20 +48,46 @@ model User {
   @@index([status])
 }
 
-// A registered Google Sheet shown in the Sheets module (embedded view +
-// open-to-edit). We only store the link + a label, never the sheet contents.
-model Sheet {
-  id          String   @id @default(cuid())
-  title       String
-  url         String   @db.Text
-  category    String?  // client / campaign name — sheets are grouped by this
-  description String?  @db.Text
-  addedById   String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+// A campaign groups sheets and has its own member list (private to members;
+// Super Admin sees all). Every member has full access (view + manage sheets +
+// manage members).
+model Campaign {
+  id          String           @id @default(cuid())
+  name        String
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  sheets      Sheet[]
+  members     CampaignMember[]
 
-  @@index([category])
   @@index([createdAt])
+}
+
+model CampaignMember {
+  campaignId String
+  userId     String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([campaignId, userId])
+  @@index([userId])
+}
+
+// A registered Google Sheet (embedded view + open-to-edit). We only store the
+// link + a label, never the sheet contents.
+model Sheet {
+  id          String    @id @default(cuid())
+  title       String
+  url         String    @db.Text
+  description String?   @db.Text
+  campaignId  String?
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  addedById   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([campaignId])
 }
 
 // Password reset — only a HASH of the token is stored, so a DB leak can't be
