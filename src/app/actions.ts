@@ -1,5 +1,6 @@
 "use server";
 
+import { randomBytes, createHash } from "crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +11,7 @@ import {
   parseISODate,
   createLeaveRequest,
   decideLeaveRequest,
+  sendPasswordResetEmail,
   LOCKED_FOR_SUPER_ADMIN,
   type SubmitResult,
   type DecisionResult,
@@ -170,6 +172,65 @@ export async function changeOwnPasswordAction(
 
   await audit({ actorId: dbUser.id, actorEmail: dbUser.email, action: "user.change_own_password", target: dbUser.email });
   return { ok: true, message: "Password updated." };
+}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/**
+ * Public "forgot password": emails a one-time reset link. Always returns a
+ * generic success (never reveals whether an email is registered). Only a HASH
+ * of the token is stored; the raw token lives only in the emailed link.
+ */
+export async function requestPasswordResetAction(emailInput: string): Promise<Result> {
+  const email = (emailInput || "").trim().toLowerCase();
+  const generic = { ok: true, message: "If that email is registered, we’ve sent a reset link. Check your inbox." };
+  if (!email) return { ok: false, message: "Enter your work email address." };
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || user.status !== "ACTIVE") return generic; // don't leak account existence
+
+  // Invalidate any previous unused tokens for this user.
+  await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+
+  const rawToken = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+  await prisma.passwordResetToken.create({
+    data: { tokenHash: sha256(rawToken), userId: user.id, expiresAt },
+  });
+
+  const base = process.env.AUTH_URL || "http://localhost:3000";
+  const url = `${base}/reset-password?token=${encodeURIComponent(rawToken)}`;
+  await sendPasswordResetEmail(user.email, user.name || user.email, url);
+  await audit({ actorId: user.id, actorEmail: user.email, action: "user.request_password_reset", target: user.email });
+
+  return generic;
+}
+
+/** Public: consume a reset token and set a new password. */
+export async function resetPasswordWithTokenAction(rawToken: string, newPassword: string): Promise<Result> {
+  const token = (rawToken || "").trim();
+  const pw = (newPassword || "").trim();
+  if (!token) return { ok: false, message: "Invalid or missing reset link." };
+  if (pw.length < 8) return { ok: false, message: "New password must be at least 8 characters." };
+
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash: sha256(token) },
+    include: { user: true },
+  });
+  if (!record || record.usedAt || record.expiresAt < new Date() || record.user.status !== "ACTIVE") {
+    return { ok: false, message: "This reset link is invalid or has expired. Please request a new one." };
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: record.userId },
+      data: { passwordHash: hashPassword(pw), mustChangePassword: false },
+    }),
+    prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
+  ]);
+  await audit({ actorId: record.userId, actorEmail: record.user.email, action: "user.reset_password_via_token", target: record.user.email });
+
+  return { ok: true, message: "Password updated. You can now sign in." };
 }
 
 export async function updateEmployee(id: string, input: EmployeeInput): Promise<Result> {

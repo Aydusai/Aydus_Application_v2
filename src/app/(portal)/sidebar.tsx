@@ -72,7 +72,8 @@ export function SidebarNav({ user }: { user: SessionUser }) {
   }, [pathname]);
 
   const canTimeOff = can(user, "timeoff.request") || can(user, "timeoff.view_own") || can(user, "timeoff.view_all");
-  const canApprove = can(user, "timeoff.approve");
+  // "Reviewers" — approvers OR anyone granted View-all — go to the requests list.
+  const canReview = can(user, "timeoff.approve") || can(user, "timeoff.view_all");
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "roles.assign");
 
   const initials = (user.name || user.email || "U")
@@ -116,11 +117,11 @@ export function SidebarNav({ user }: { user: SessionUser }) {
         {/* Time Off — approvers go straight to the requests they need to review */}
         {canTimeOff && (
           <Link
-            href={canApprove ? "/timeoff/approvals" : "/timeoff"}
+            href={canReview ? "/timeoff/approvals" : "/timeoff"}
             className={`sidebar-link ${isLinkActive("/timeoff") ? "active" : ""}`}
           >
             <IconTimeOff />
-            <span>{canApprove ? "Leave Requests" : "Time Off"}</span>
+            <span>{canReview ? "Leave Requests" : "Time Off"}</span>
           </Link>
         )}
 

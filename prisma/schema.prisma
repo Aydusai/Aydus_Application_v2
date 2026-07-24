@@ -38,12 +38,27 @@ model User {
   userPermissions UserPermission[]
   leaveRequests   LeaveRequest[] @relation("requester")
   decisions       LeaveRequest[] @relation("decider")
+  passwordResetTokens PasswordResetToken[]
 
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
   @@index([roleId])
   @@index([status])
+}
+
+// Password reset — only a HASH of the token is stored, so a DB leak can't be
+// used to reset anyone's password. Tokens are single-use and expire.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model Role {

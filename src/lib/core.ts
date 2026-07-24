@@ -184,6 +184,9 @@ export async function audit(entry: {
 const COMPANY = process.env.COMPANY_NAME || "Aydus";
 const HR_EMAIL = process.env.HR_EMAIL || "";
 const BASE_URL = process.env.AUTH_URL || "http://localhost:3000";
+// The founder always receives leave-request emails (with Approve/Deny buttons),
+// in addition to any in-app approvers. Override via the FOUNDER_EMAIL env var.
+const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL || "sathyabhargav01@gmail.com";
 
 let cached: Transporter | null = null;
 function transport(): Transporter | null {
@@ -370,6 +373,13 @@ export async function createLeaveRequest(
   await audit({ actorId: user.id, actorEmail: user.email, action: "leave.request", target: req.id,
     meta: { startDate: input.startDate, endDate: input.endDate, workingDays } });
 
+  // Confirmation to the employee that their request was received.
+  await notifyEmployeeSubmitted({
+    to: user.email, name: user.name || user.email,
+    startDate: input.startDate, endDate: input.endDate, workingDays,
+    reason: input.reason?.trim() || "", balance: bal, after, over,
+  });
+
   // Notify approvers (email with in-app link + one-click buttons).
   await notifyApprovers({
     reqId: req.id, token, name: user.name || user.email, email: user.email,
@@ -456,13 +466,30 @@ export async function decideLeaveRequest(args: {
 }
 
 // -- Email composition
+
+/** Password-reset email with a one-time, expiring link. */
+export async function sendPasswordResetEmail(to: string, name: string, resetUrl: string) {
+  const html = emailShell(
+    "Reset your password",
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${name.split(" ")[0]},</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We received a request to reset your ${COMPANY} portal password. Click below to choose a new one. This link expires in 1 hour and can be used once.</p>` +
+    `<p style="margin:0 0 8px;"><a href="${resetUrl}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Reset password</a></p>` +
+    `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you didn’t request this, ignore this email — your password won’t change.</p>`
+  );
+  await sendMail({ to, subject: `Reset your ${COMPANY} password`, html });
+}
+
 async function notifyApprovers(r: {
   reqId: string; token: string; name: string; email: string;
   startDate: string; endDate: string; workingDays: number; reason: string;
   balance: Balance; after: number; over: number;
 }) {
   const approvers = await getApprovers();
-  if (approvers.length === 0) return;
+  // Recipients: the founder (always) + any in-app approvers, de-duplicated.
+  const recipients = Array.from(
+    new Set([FOUNDER_EMAIL, ...approvers.map((a) => a.email)].map((e) => e.trim().toLowerCase()).filter(Boolean))
+  );
+  if (recipients.length === 0) return;
 
   const approveUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=approve`;
   const denyUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=deny`;
@@ -493,9 +520,39 @@ async function notifyApprovers(r: {
   );
 
   await sendMail({
-    to: approvers.map((a) => a.email),
+    to: recipients,
     replyTo: r.email,
     subject: `[Leave] ${r.name} — ${r.workingDays} day(s) (${r.startDate} → ${r.endDate})${r.over > 0 ? " ⚠ over balance" : ""}`,
+    html,
+  });
+}
+
+/** Confirmation to the employee that their request was received (pending). */
+async function notifyEmployeeSubmitted(r: {
+  to: string; name: string;
+  startDate: string; endDate: string; workingDays: number; reason: string;
+  balance: Balance; after: number; over: number;
+}) {
+  const rows =
+    detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
+    detailRow("Working days", String(r.workingDays)) +
+    detailRow("Reason", r.reason || "—") +
+    detailRow("Status", "Pending approval") +
+    detailRow("Paid leaves", `${r.balance.remaining} of ${r.balance.entitlement} left`) +
+    (r.over > 0
+      ? detailRow("This request", `${r.workingDays - r.over} paid + ${r.over} unpaid`)
+      : detailRow("If approved", `${r.after} paid leaves left`));
+
+  const html = emailShell(
+    "Leave request received",
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${r.name.split(" ")[0]},</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We’ve received your leave request. It’s now awaiting approval — you’ll get another email once it’s decided.</p>` +
+    detailTable(rows)
+  );
+
+  await sendMail({
+    to: r.to,
+    subject: `📨 Leave request received — ${COMPANY}`,
     html,
   });
 }
