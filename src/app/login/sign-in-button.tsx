@@ -38,7 +38,7 @@ export function SignInButton() {
       <div>
         <h3 style={{ fontSize: 17, margin: "0 0 6px" }}>Reset your password</h3>
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 16px" }}>
-          Enter your work email and we’ll send you a reset link.
+          Enter your email and we’ll send you a reset link.
         </p>
 
         {forgotErr && <div className="badge-err" style={bannerStyle}>{forgotErr}</div>}
@@ -46,7 +46,7 @@ export function SignInButton() {
 
         <form onSubmit={handleForgot} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div>
-            <label style={labelStyle}>Work email</label>
+            <label style={labelStyle}>Email</label>
             <input required type="email" autoComplete="username" value={forgotEmail}
               onChange={(e) => setForgotEmail(e.target.value)} placeholder="you@aydus.co" style={inputStyle} />
           </div>
@@ -67,7 +67,7 @@ export function SignInButton() {
   return (
     <form onSubmit={handleSignIn} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
-        <label style={labelStyle}>Work email</label>
+        <label style={labelStyle}>Email</label>
         <input required type="email" autoComplete="username" value={email}
           onChange={(e) => setEmail(e.target.value)} placeholder="you@aydus.co" style={inputStyle} />
       </div>

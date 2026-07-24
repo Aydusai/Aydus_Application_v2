@@ -31,10 +31,7 @@ export default async function LoginPage({
         </div>
         <hr className="rule" style={{ margin: "18px 0 28px" }} />
 
-        <h1 style={{ fontSize: 34, marginBottom: 12 }}>Sign in.</h1>
-        <p className="serif muted" style={{ fontSize: 17, lineHeight: 1.5, margin: "0 0 28px" }}>
-          Use your Google account to continue.
-        </p>
+        <h1 style={{ fontSize: 34, marginBottom: 24 }}>Sign in.</h1>
 
         {error && (
           <div
@@ -58,10 +55,6 @@ export default async function LoginPage({
         )}
 
         <SignInButton />
-
-        <p className="faint" style={{ fontSize: 12, textAlign: "center", marginTop: 16 }}>
-          Pre-registered employee accounts only.
-        </p>
       </div>
     </main>
   );
