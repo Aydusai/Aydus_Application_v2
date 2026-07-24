@@ -20,7 +20,7 @@ export default async function EmployeesPage() {
       <AdminNav userPermissions={user.permissions} />
       <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Employees.</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "54ch" }}>
-        Add people, set their join date &amp; leave allowance, assign roles, and mark leavers as Exited.
+        Add people, set their join date, assign roles, and mark leavers as Exited. Everyone gets 18 paid leaves per year.
       </p>
 
       {canManage && (
@@ -35,7 +35,7 @@ export default async function EmployeesPage() {
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
           <thead>
             <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-              <Th>Name</Th><Th>Role</Th><Th>Joined</Th><Th>Leaves</Th><Th>Status</Th><Th />
+              <Th>Name</Th><Th>Role</Th><Th>Joined</Th><Th>Status</Th><Th />
             </tr>
           </thead>
           <tbody>
@@ -47,7 +47,6 @@ export default async function EmployeesPage() {
                 </td>
                 <td style={td}>{u.role?.label ?? "—"}</td>
                 <td style={td}>{fmtDate(u.joinDate)}</td>
-                <td style={td}>{u.annualEntitlement}</td>
                 <td style={td}>
                   <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
                     {u.status === "ACTIVE" ? "Active" : "Exited"}

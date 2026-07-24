@@ -11,17 +11,6 @@ function can(user: SessionUser | null, key: string): boolean {
 }
 
 // Inline SVGs for clean, robust icon rendering
-function IconDashboard({ className = "" }: { className?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <rect x="3" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="14" width="7" height="7" rx="1.5" />
-      <rect x="3" y="14" width="7" height="7" rx="1.5" />
-    </svg>
-  );
-}
-
 function IconTimeOff({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -41,34 +30,6 @@ function IconAdmin({ className = "" }: { className?: string }) {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
       <circle cx="12" cy="10" r="3" />
-    </svg>
-  );
-}
-
-function IconKanban({ className = "" }: { className?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <rect x="3" y="3" width="5" height="18" rx="1.5" />
-      <rect x="11" y="3" width="5" height="12" rx="1.5" />
-      <rect x="19" y="3" width="2" height="8" rx="1" />
-    </svg>
-  );
-}
-
-function IconProjects({ className = "" }: { className?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-    </svg>
-  );
-}
-
-function IconAnalytics({ className = "" }: { className?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <line x1="18" y1="20" x2="18" y2="10" />
-      <line x1="12" y1="20" x2="12" y2="4" />
-      <line x1="6" y1="20" x2="6" y2="14" />
     </svg>
   );
 }
@@ -111,8 +72,8 @@ export function SidebarNav({ user }: { user: SessionUser }) {
   }, [pathname]);
 
   const canTimeOff = can(user, "timeoff.request") || can(user, "timeoff.view_own") || can(user, "timeoff.view_all");
+  const canApprove = can(user, "timeoff.approve");
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "roles.assign");
-  const canKanban = can(user, "kanban.view");
 
   const initials = (user.name || user.email || "U")
     .split(" ")
@@ -152,23 +113,14 @@ export function SidebarNav({ user }: { user: SessionUser }) {
       <div style={{ flex: 1, overflowY: "auto", padding: "0 14px" }}>
         <div className="sidebar-section-title">Core Navigation</div>
 
-        {/* Dashboard */}
-        <Link
-          href="/"
-          className={`sidebar-link ${isLinkActive("/", true) ? "active" : ""}`}
-        >
-          <IconDashboard />
-          <span>Dashboard</span>
-        </Link>
-
-        {/* Time Off */}
+        {/* Time Off — approvers go straight to the requests they need to review */}
         {canTimeOff && (
           <Link
-            href="/timeoff"
+            href={canApprove ? "/timeoff/approvals" : "/timeoff"}
             className={`sidebar-link ${isLinkActive("/timeoff") ? "active" : ""}`}
           >
             <IconTimeOff />
-            <span>Time Off</span>
+            <span>{canApprove ? "Leave Requests" : "Time Off"}</span>
           </Link>
         )}
 
@@ -182,35 +134,6 @@ export function SidebarNav({ user }: { user: SessionUser }) {
             <span>Administration</span>
           </Link>
         )}
-
-        <div className="sidebar-section-title" style={{ marginTop: 22 }}>
-          Modules & Apps
-        </div>
-
-        {/* Kanban Boards */}
-        {canKanban && (
-          <Link
-            href="/kanban"
-            className={`sidebar-link ${isLinkActive("/kanban") ? "active" : ""}`}
-          >
-            <IconKanban />
-            <span style={{ flex: 1 }}>Kanban Boards</span>
-          </Link>
-        )}
-
-        {/* Projects (Future) */}
-        <div className="sidebar-link disabled" style={{ opacity: 0.6, cursor: "not-allowed" }}>
-          <IconProjects />
-          <span style={{ flex: 1 }}>Projects</span>
-          <span className="badge" style={{ fontSize: 9, padding: "1px 6px" }}>Soon</span>
-        </div>
-
-        {/* Analytics (Future) */}
-        <div className="sidebar-link disabled" style={{ opacity: 0.6, cursor: "not-allowed" }}>
-          <IconAnalytics />
-          <span style={{ flex: 1 }}>Analytics</span>
-          <span className="badge" style={{ fontSize: 9, padding: "1px 6px" }}>Soon</span>
-        </div>
       </div>
 
       <hr className="rule" style={{ margin: "14px 16px" }} />

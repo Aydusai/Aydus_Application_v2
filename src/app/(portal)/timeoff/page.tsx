@@ -6,6 +6,9 @@ import { LeaveForm, StatusBadge } from "./timeoff-client";
 
 export default async function TimeOffPage() {
   const sessionUser = await requireUser();
+  // Approvers (admins/founders) don't file leave here — send them to the
+  // requests they need to review instead of the request form.
+  if (can(sessionUser, "timeoff.approve")) redirect("/timeoff/approvals");
   if (!can(sessionUser, "timeoff.request") && !can(sessionUser, "timeoff.view_all")) {
     redirect("/?denied=1");
   }
