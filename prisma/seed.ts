@@ -4,7 +4,7 @@
  */
 import { PrismaClient } from "@prisma/client";
 import { PERMISSIONS, ROLES, DEFAULT_GRANTS } from "../src/lib/core";
-import { hashPassword, DEFAULT_EMPLOYEE_PASSWORD } from "../src/lib/password";
+import { hashPassword, generateTempPassword } from "../src/lib/password";
 
 const prisma = new PrismaClient();
 
@@ -61,28 +61,38 @@ async function main() {
   const superAdminRole = await prisma.role.findUniqueOrThrow({ where: { name: "SUPER_ADMIN" } });
   const joinDate = new Date(process.env.SUPER_ADMIN_JOIN_DATE || "2024-01-01");
   const entitlement = Number(process.env.DEFAULT_ANNUAL_LEAVES || 18);
-  const defaultPasswordHash = hashPassword(DEFAULT_EMPLOYEE_PASSWORD);
 
-  await prisma.user.upsert({
-    where: { email },
-    update: { roleId: superAdminRole.id, status: "ACTIVE", passwordHash: defaultPasswordHash },
-    create: {
-      email,
-      name: process.env.SUPER_ADMIN_NAME || "Aydus Admin",
-      status: "ACTIVE",
-      joinDate: isNaN(joinDate.getTime()) ? new Date("2024-01-01") : joinDate,
-      annualEntitlement: entitlement,
-      roleId: superAdminRole.id,
-      passwordHash: defaultPasswordHash,
-    },
-  });
+  const existing = await prisma.user.findUnique({ where: { email } });
 
-  // Ensure all existing users without passwordHash get default password set
-  const unhashedUsers = await prisma.user.findMany({ where: { passwordHash: null } });
-  for (const u of unhashedUsers) {
+  if (!existing) {
+    // First-ever seed: set the bootstrap password from SUPER_ADMIN_PASSWORD if
+    // provided, otherwise generate a random one and print it in the build logs.
+    // Either way the admin must change it on first sign-in.
+    const envPass = process.env.SUPER_ADMIN_PASSWORD?.trim();
+    const bootstrapPass = envPass && envPass.length >= 8 ? envPass : generateTempPassword();
+
+    await prisma.user.create({
+      data: {
+        email,
+        name: process.env.SUPER_ADMIN_NAME || "Aydus Admin",
+        status: "ACTIVE",
+        joinDate: isNaN(joinDate.getTime()) ? new Date("2024-01-01") : joinDate,
+        annualEntitlement: entitlement,
+        roleId: superAdminRole.id,
+        passwordHash: hashPassword(bootstrapPass),
+        mustChangePassword: true,
+      },
+    });
+    if (!envPass) {
+      console.log(`⚠ Super Admin created with a generated temporary password: ${bootstrapPass}`);
+      console.log("  Set SUPER_ADMIN_PASSWORD in the environment to control this.");
+    }
+  } else {
+    // Idempotent re-seed on every deploy: keep the account current, but NEVER
+    // touch the password (previously this reset it to the default each deploy).
     await prisma.user.update({
-      where: { id: u.id },
-      data: { passwordHash: defaultPasswordHash },
+      where: { email },
+      data: { roleId: superAdminRole.id, status: "ACTIVE" },
     });
   }
 

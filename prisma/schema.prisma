@@ -8,8 +8,11 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")          // pooled connection — app queries
+  directUrl = env("DATABASE_URL_UNPOOLED") // direct connection — migrations / db push
+  // Neon (via Vercel) sets BOTH of these automatically. If your provider gives
+  // only one connection string, set both env vars to that same string.
 }
 
 // ─── Identity & access ───────────────────────────────────────────────
@@ -20,6 +23,9 @@ model User {
   name              String?
   image             String?
   passwordHash      String?
+  // Forces the user to set their own password before using the portal.
+  // True for new accounts and after an admin resets a password.
+  mustChangePassword Boolean   @default(true)
   status            String     @default("ACTIVE") // UserStatus enum workaround for sqlite
 
   // Time-off policy fields (per person).

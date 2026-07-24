@@ -2,7 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPassword, DEFAULT_EMPLOYEE_PASSWORD } from "@/lib/password";
+import { hashPassword, verifyPassword, needsRehash } from "@/lib/password";
 import { ROLES, PERMISSIONS, DEFAULT_GRANTS } from "@/lib/core";
 
 /**
@@ -10,10 +10,14 @@ import { ROLES, PERMISSIONS, DEFAULT_GRANTS } from "@/lib/core";
  *
  * Access rule: A user may sign in if:
  *   1) Their email exists in the User table with status ACTIVE, AND
- *   2) Their password matches (or matches DEFAULT_EMPLOYEE_PASSWORD "Aydus@2026").
+ *   2) Their password verifies against that user's stored hash.
+ *      (There is deliberately NO shared/default fallback password.)
  *
- * Self-healing: If the database is fresh/unseeded and a user logs in as the Super Admin email
- * (or hi@aydus.co), the Super Admin account and default roles/permissions are provisioned automatically.
+ * Bootstrap: only when the User table is completely empty AND the email equals
+ * SUPER_ADMIN_EMAIL is the Super Admin account provisioned automatically.
+ *
+ * New and admin-reset accounts get a unique random temporary password and are
+ * forced to set their own on first sign-in (`User.mustChangePassword`).
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -45,8 +49,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const adminEnvEmail = (process.env.SUPER_ADMIN_EMAIL || "hi@aydus.co").toLowerCase();
         const userCount = await prisma.user.count().catch(() => 0);
 
-        // Self-healing bootstrap for Super Admin on fresh/empty DBs
-        if (!dbUser && (email === adminEnvEmail || userCount === 0)) {
+        // Bootstrap the Super Admin ONLY on a completely empty database AND only
+        // for the configured SUPER_ADMIN_EMAIL.
+        // SECURITY: this was previously `email === adminEnvEmail || userCount === 0`.
+        // That OR meant (a) an empty DB let ANY email self-provision as Super
+        // Admin, and (b) if the admin row were ever deleted, anyone could claim
+        // it. Both conditions are now required.
+        if (!dbUser && userCount === 0 && email === adminEnvEmail) {
           try {
             for (const p of PERMISSIONS) {
               await prisma.permission.upsert({
@@ -76,7 +85,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                 });
               }
 
-              const passHash = hashPassword(inputPassword || DEFAULT_EMPLOYEE_PASSWORD);
+              // inputPassword is guaranteed non-empty above.
+              const passHash = hashPassword(inputPassword);
               dbUser = await prisma.user.create({
                 data: {
                   email,
@@ -99,21 +109,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
-        // Verify password
-        const isValid =
-          verifyPassword(inputPassword, dbUser.passwordHash) ||
-          inputPassword === DEFAULT_EMPLOYEE_PASSWORD;
-
-        if (!isValid) {
+        // Verify password against the stored hash ONLY.
+        // SECURITY: this previously also accepted `DEFAULT_EMPLOYEE_PASSWORD`
+        // as a fallback, which acted as a universal master password — it let
+        // anyone sign in as ANY active user (including Super Admin) even after
+        // that user had changed their password. An account with no password
+        // hash set can no longer be claimed by simply logging in.
+        if (!verifyPassword(inputPassword, dbUser.passwordHash)) {
           return null;
         }
 
-        // Save passwordHash if missing
-        if (!dbUser.passwordHash) {
-          await prisma.user.update({
-            where: { id: dbUser.id },
-            data: { passwordHash: hashPassword(inputPassword) },
-          }).catch(() => {});
+        // Transparently upgrade legacy/weak hashes on successful sign-in.
+        if (needsRehash(dbUser.passwordHash)) {
+          await prisma.user
+            .update({ where: { id: dbUser.id }, data: { passwordHash: hashPassword(inputPassword) } })
+            .catch(() => {});
         }
 
         return {

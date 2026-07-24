@@ -99,7 +99,8 @@ export function EmployeeForm({
       if (!res.ok) { setError(res.message || "Couldn't save."); return; }
       if (mode === "create") {
         setName(""); setEmail(""); setJoinDate(""); setStatus("ACTIVE");
-        setOkMsg("Employee added.");
+        // Includes the one-time temporary password — share it with the employee.
+        setOkMsg(res.message || "Employee added.");
         router.refresh();
       } else {
         setOkMsg("Saved.");
@@ -145,17 +146,27 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
   const [pending, startT] = useTransition();
 
   const handleReset = () => {
-    if (!confirm(`Reset password for ${userEmail} to default "Aydus@2026"?`)) return;
+    if (!confirm(`Generate a new temporary password for ${userEmail}?\n\nThey'll be asked to set their own password at next sign-in.`)) return;
     startT(async () => {
       const res = await resetEmployeePasswordAction(userId);
+      // Stays on screen (no auto-dismiss) so the admin can copy the temp
+      // password and pass it to the employee.
       setMsg(res.message || "Password reset.");
-      setTimeout(() => setMsg(""), 4000);
     });
   };
 
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-      {msg && <span className="badge badge-ok" style={{ fontSize: 10 }}>{msg}</span>}
+      {msg && (
+        <span
+          className="badge badge-ok"
+          style={{ fontSize: 11, userSelect: "all", cursor: "text", textTransform: "none", letterSpacing: 0 }}
+          onClick={() => setMsg("")}
+          title="Copy this, then click to dismiss"
+        >
+          {msg}
+        </span>
+      )}
       <button
         type="button"
         className="btn btn-ghost"

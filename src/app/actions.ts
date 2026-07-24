@@ -15,7 +15,7 @@ import {
   type DecisionResult,
   type PermissionKey,
 } from "@/lib/core";
-import { hashPassword, DEFAULT_EMPLOYEE_PASSWORD } from "@/lib/password";
+import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 
 // ==========================================
 // 1. Time Off Actions
@@ -88,7 +88,9 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   const jd = parseISODate(d.joinDate);
   if (!jd) return { ok: false, message: "Invalid join date." };
 
-  const defaultPasswordHash = hashPassword(DEFAULT_EMPLOYEE_PASSWORD);
+  // A unique random temporary password per account (never a shared company-wide
+  // default). The employee is forced to replace it on first sign-in.
+  const tempPassword = generateTempPassword();
 
   await prisma.user.create({
     data: {
@@ -98,12 +100,13 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
-      passwordHash: defaultPasswordHash,
+      passwordHash: hashPassword(tempPassword),
+      mustChangePassword: true,
     },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.create", target: email });
   revalidatePath("/admin/employees");
-  return { ok: true };
+  return { ok: true, message: `Employee added. Temporary password: ${tempPassword}` };
 }
 
 export async function resetEmployeePasswordAction(
@@ -116,12 +119,13 @@ export async function resetEmployeePasswordAction(
   const target = await prisma.user.findUnique({ where: { id: userId } });
   if (!target) return { ok: false, message: "Employee not found." };
 
-  const passToSet = newPassword?.trim() || DEFAULT_EMPLOYEE_PASSWORD;
+  const passToSet = newPassword?.trim() || generateTempPassword();
   if (passToSet.length < 6) return { ok: false, message: "Password must be at least 6 characters." };
 
   await prisma.user.update({
     where: { id: userId },
-    data: { passwordHash: hashPassword(passToSet) },
+    // Temporary password — the employee must set their own on next sign-in.
+    data: { passwordHash: hashPassword(passToSet), mustChangePassword: true },
   });
 
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.reset_password", target: target.email });
@@ -129,28 +133,43 @@ export async function resetEmployeePasswordAction(
   return { ok: true, message: `Password reset to: ${passToSet}` };
 }
 
-export async function resetForgotPasswordAction(
-  emailInput: string,
+/**
+ * SECURITY: the previous public `resetForgotPasswordAction` was removed.
+ * It reset ANY account's password with no verification (no token, no email
+ * confirmation, no current password), which allowed full account takeover of
+ * any user — including Super Admin — from the public login page.
+ *
+ * Password resets are now admin-only via `resetEmployeePasswordAction` below.
+ * A proper token-based email reset flow can be added once SMTP is verified.
+ */
+
+/** Signed-in user changes their own password (also clears the must-change flag). */
+export async function changeOwnPasswordAction(
+  currentPassword: string,
   newPassword: string
 ): Promise<Result> {
-  const email = emailInput.trim().toLowerCase();
-  if (!email) return { ok: false, message: "Enter your work email address." };
-  if (!newPassword || newPassword.trim().length < 6) {
-    return { ok: false, message: "New password must be at least 6 characters." };
-  }
+  const actor = await requireUser();
 
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user || user.status !== "ACTIVE") {
-    return { ok: false, message: "We couldn't find an active account registered to that email." };
+  const trimmed = (newPassword ?? "").trim();
+  if (trimmed.length < 8) return { ok: false, message: "New password must be at least 8 characters." };
+
+  const dbUser = await prisma.user.findUnique({ where: { id: actor.id } });
+  if (!dbUser) return { ok: false, message: "Account not found." };
+
+  if (!verifyPassword(currentPassword ?? "", dbUser.passwordHash)) {
+    return { ok: false, message: "Your current password is incorrect." };
+  }
+  if (verifyPassword(trimmed, dbUser.passwordHash)) {
+    return { ok: false, message: "Please choose a password different from your current one." };
   }
 
   await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash: hashPassword(newPassword.trim()) },
+    where: { id: dbUser.id },
+    data: { passwordHash: hashPassword(trimmed), mustChangePassword: false },
   });
 
-  await audit({ actorId: user.id, actorEmail: user.email, action: "user.forgot_password_reset", target: user.email });
-  return { ok: true, message: "Password updated successfully! You can now sign in." };
+  await audit({ actorId: dbUser.id, actorEmail: dbUser.email, action: "user.change_own_password", target: dbUser.email });
+  return { ok: true, message: "Password updated." };
 }
 
 export async function updateEmployee(id: string, input: EmployeeInput): Promise<Result> {

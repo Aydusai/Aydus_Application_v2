@@ -5,7 +5,10 @@ import type { NextAuthConfig } from "next-auth";
  * Edge middleware only checks session presence via the `authorized` callback.
  */
 export const authConfig = {
-  secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "aydus-secret-key-2026-super-secure-production-key",
+  // SECURITY: no hardcoded fallback. A predictable, committed secret would let
+  // anyone forge a valid session cookie. AUTH_SECRET MUST be set in the
+  // environment (Vercel → Settings → Environment Variables).
+  secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   trustHost: true,
   pages: { signIn: "/login" },
   providers: [],
