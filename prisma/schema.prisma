@@ -40,6 +40,8 @@ model User {
   decisions       LeaveRequest[] @relation("decider")
   passwordResetTokens PasswordResetToken[]
   campaignMemberships CampaignMember[]
+  ownedBoard          Board?           @relation("BoardOwner")
+  boardMemberships    BoardMember[]
 
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -148,6 +150,51 @@ model RolePermission {
 
   @@id([roleId, permissionId])
   @@index([permissionId])
+}
+
+// ─── Kanban module ───────────────────────────────────────────────────
+
+// A Kanban board. Every user gets one personal DEFAULT board (owner = that
+// user) which can never be deleted and has no member list. Users with the
+// "Manage boards" permission also create CUSTOM boards, each with its own
+// member list. Columns are fixed: Not started / In Progress / Complete.
+model Board {
+  id          String        @id @default(cuid())
+  name        String
+  type        String        @default("CUSTOM") // "DEFAULT" | "CUSTOM"
+  ownerId     String?       @unique             // set for DEFAULT boards (one per user)
+  owner       User?         @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdById String?
+  members     BoardMember[]
+  tasks       Task[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([type])
+}
+
+model BoardMember {
+  boardId   String
+  userId    String
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([boardId, userId])
+  @@index([userId])
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  boardId     String
+  board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  title       String   @db.Text
+  status      String   @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETE
+  order       Int      @default(0)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([boardId])
 }
 
 // ─── Time-off module ─────────────────────────────────────────────────

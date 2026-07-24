@@ -3,7 +3,7 @@
  * Idempotent — safe to run repeatedly (upserts). Run: `npm run db:seed`.
  */
 import { PrismaClient } from "@prisma/client";
-import { PERMISSIONS, ROLES, DEFAULT_GRANTS } from "../src/lib/core";
+import { PERMISSIONS, ROLES, DEFAULT_GRANTS, defaultBoardName } from "../src/lib/core";
 import { hashPassword, generateTempPassword } from "../src/lib/password";
 
 const prisma = new PrismaClient();
@@ -96,7 +96,23 @@ async function main() {
     });
   }
 
-  console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}`);
+  // 5) Personal Kanban boards — every active user gets one "{First}'s Kanban"
+  // board (idempotent; never deletable). Backfills existing accounts too.
+  const activeUsers = await prisma.user.findMany({
+    where: { status: "ACTIVE" },
+    select: { id: true, name: true, email: true },
+  });
+  let boardsCreated = 0;
+  for (const u of activeUsers) {
+    const has = await prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: u.id }, select: { id: true } });
+    if (has) continue;
+    await prisma.board.create({
+      data: { name: defaultBoardName(u), type: "DEFAULT", ownerId: u.id, createdById: u.id },
+    });
+    boardsCreated++;
+  }
+
+  console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }
 
 main()

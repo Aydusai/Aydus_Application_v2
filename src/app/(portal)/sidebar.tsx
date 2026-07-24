@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useTransition } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { SessionUser } from "@/lib/core";
-import { createCampaignAction } from "@/app/actions";
+import { createCampaignAction, createBoardAction } from "@/app/actions";
 import { CampaignMembersModal } from "./campaign-members";
+import { BoardMembersModal } from "./board-members";
 
 function can(user: SessionUser | null, key: string): boolean {
   return !!user?.permissions?.includes(key);
@@ -47,6 +48,16 @@ function IconSheets({ className = "" }: { className?: string }) {
   );
 }
 
+function IconBoard({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <line x1="9" y1="3" x2="9" y2="21" />
+      <line x1="15" y1="3" x2="15" y2="21" />
+    </svg>
+  );
+}
+
 function IconSignOut({ className = "" }: { className?: string }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -76,17 +87,28 @@ function IconClose({ className = "" }: { className?: string }) {
   );
 }
 
+type BoardLink = { id: string; name: string };
+type KanbanData = {
+  canManage: boolean;
+  myBoard: BoardLink;
+  sharedBoards: BoardLink[];
+  teamBoards: BoardLink[];
+};
+
 export function SidebarNav({
   user,
   campaigns = [],
   canCreateCampaign = false,
+  kanban,
 }: {
   user: SessionUser;
   campaigns?: { id: string; name: string }[];
   canCreateCampaign?: boolean;
+  kanban: KanbanData;
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Create-campaign inline form
@@ -94,8 +116,18 @@ export function SidebarNav({
   const [newName, setNewName] = useState("");
   const [createErr, setCreateErr] = useState("");
   const [creatingPending, startCreate] = useTransition();
-  // Manage-people modal
+  // Manage-people modal (campaigns)
   const [membersFor, setMembersFor] = useState<{ id: string; name: string } | null>(null);
+
+  // Create-board inline form
+  const [creatingBoard, setCreatingBoard] = useState(false);
+  const [newBoardName, setNewBoardName] = useState("");
+  const [boardErr, setBoardErr] = useState("");
+  const [boardPending, startBoard] = useTransition();
+  // Manage-board-people modal
+  const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
+  // Team-boards dropdown
+  const [teamOpen, setTeamOpen] = useState(false);
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -114,6 +146,26 @@ export function SidebarNav({
       }
     });
   }
+
+  function handleCreateBoard(e: React.FormEvent) {
+    e.preventDefault();
+    setBoardErr("");
+    const name = newBoardName.trim();
+    if (!name) return;
+    startBoard(async () => {
+      const res = await createBoardAction(name);
+      if (res.ok) {
+        setNewBoardName("");
+        setCreatingBoard(false);
+        router.push(`/kanban?b=${res.id}`);
+        router.refresh();
+      } else {
+        setBoardErr(res.message);
+      }
+    });
+  }
+
+  const activeBoardId = pathname.startsWith("/kanban") ? searchParams.get("b") : null;
 
   useEffect(() => {
     setMobileOpen(false); // close mobile menu on route change
@@ -231,6 +283,90 @@ export function SidebarNav({
             ))}
           </>
         )}
+
+        {/* Kanban — everyone has their own board; "+" creates shared boards,
+            "⋯" manages a shared board's people, and permitted users get a
+            collapsible list of everyone's personal boards. */}
+        <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
+          <span>Kanban</span>
+          {kanban.canManage && (
+            <button
+              onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); }}
+              title="New board"
+              style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
+            >
+              +
+            </button>
+          )}
+        </div>
+
+        {creatingBoard && (
+          <form onSubmit={handleCreateBoard} style={{ padding: "2px 14px 8px" }}>
+            <input
+              autoFocus
+              value={newBoardName}
+              onChange={(e) => setNewBoardName(e.target.value)}
+              placeholder="Board name"
+              disabled={boardPending}
+              style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+            />
+            {boardErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{boardErr}</div>}
+          </form>
+        )}
+
+        {/* The user's own personal board — always present, never deletable */}
+        <Link
+          href={`/kanban?b=${kanban.myBoard.id}`}
+          className={`sidebar-link ${activeBoardId === kanban.myBoard.id ? "active" : ""}`}
+        >
+          <IconBoard />
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{kanban.myBoard.name}</span>
+        </Link>
+
+        {/* Shared boards the user can see */}
+        {kanban.sharedBoards.map((bd) => (
+          <div key={bd.id} className={`sidebar-link ${activeBoardId === bd.id ? "active" : ""}`} style={{ paddingRight: 6 }}>
+            <Link href={`/kanban?b=${bd.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
+              <IconBoard />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
+            </Link>
+            {kanban.canManage && (
+              <button
+                onClick={() => setBoardMembersFor({ id: bd.id, name: bd.name })}
+                title="Manage people"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "0 4px", flexShrink: 0 }}
+              >
+                ⋯
+              </button>
+            )}
+          </div>
+        ))}
+
+        {/* Everyone's personal boards — collapsed by default to keep the panel tidy */}
+        {kanban.teamBoards.length > 0 && (
+          <>
+            <button
+              onClick={() => setTeamOpen((v) => !v)}
+              className="sidebar-link"
+              style={{ width: "100%", background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
+            >
+              <span style={{ fontSize: 11, width: 18, display: "inline-flex", justifyContent: "center" }}>{teamOpen ? "▾" : "▸"}</span>
+              <span>Team boards ({kanban.teamBoards.length})</span>
+            </button>
+            {teamOpen &&
+              kanban.teamBoards.map((bd) => (
+                <Link
+                  key={bd.id}
+                  href={`/kanban?b=${bd.id}`}
+                  className={`sidebar-link ${activeBoardId === bd.id ? "active" : ""}`}
+                  style={{ paddingLeft: 30 }}
+                >
+                  <IconBoard />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
+                </Link>
+              ))}
+          </>
+        )}
       </div>
 
       <hr className="rule" style={{ margin: "14px 16px" }} />
@@ -332,6 +468,10 @@ export function SidebarNav({
 
       {membersFor && (
         <CampaignMembersModal campaign={membersFor} canDelete={canCreateCampaign} onClose={() => setMembersFor(null)} />
+      )}
+
+      {boardMembersFor && (
+        <BoardMembersModal board={boardMembersFor} onClose={() => setBoardMembersFor(null)} />
       )}
     </>
   );

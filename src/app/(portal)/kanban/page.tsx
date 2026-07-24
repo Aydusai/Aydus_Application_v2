@@ -1,7 +1,60 @@
-import { requireUser, requirePermission } from "@/lib/core";
-import { KanbanClient } from "./kanban-client";
+import { redirect } from "next/navigation";
+import { requireUser, can, ensureDefaultBoard, defaultBoardName } from "@/lib/core";
+import { prisma } from "@/lib/prisma";
+import { BoardView, type BoardTask } from "./kanban-client";
 
-export default async function KanbanPage() {
-  const user = await requirePermission("kanban.view");
-  return <KanbanClient user={user} />;
+export default async function KanbanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ b?: string }>;
+}) {
+  const user = await requireUser();
+  const { b } = await searchParams;
+
+  // No board chosen → land on the user's own personal board (create on first use).
+  if (!b) {
+    const mine = await ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" });
+    redirect(`/kanban?b=${mine.id}`);
+  }
+
+  const board = await prisma.board.findUnique({
+    where: { id: b },
+    include: {
+      members: { select: { userId: true } },
+      owner: { select: { id: true, name: true, email: true } },
+      tasks: { orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }] },
+    },
+  });
+  if (!board) redirect("/kanban");
+
+  const viewAll = can(user, "kanban.view_all");
+  const isOwner = board.ownerId === user.id;
+  const isMember = board.members.some((m) => m.userId === user.id);
+  const canView = board.type === "DEFAULT" ? isOwner || viewAll : isMember || viewAll;
+  if (!canView) redirect("/?denied=1");
+
+  // Personal board names always reflect the owner's current name.
+  const displayName =
+    board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
+
+  // Whoever can view a board can edit its tasks (per product decision).
+  const canEdit = canView;
+  const isMyOwnBoard = board.type === "DEFAULT" && isOwner;
+
+  const tasks: BoardTask[] = board.tasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    status: t.status as BoardTask["status"],
+  }));
+
+  return (
+    <BoardView
+      boardId={board.id}
+      boardName={displayName}
+      isPersonal={board.type === "DEFAULT"}
+      isMyOwnBoard={isMyOwnBoard}
+      canEdit={canEdit}
+      tasks={tasks}
+    />
+  );
 }

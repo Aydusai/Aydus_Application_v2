@@ -19,8 +19,11 @@ export const PERMISSIONS = [
   { key: "timeoff.approve",   label: "Approve / deny leave", category: "Time Off",       description: "Decide on pending leave requests." },
   { key: "timeoff.view_all",  label: "View all requests",    category: "Time Off",       description: "See every employee's leave requests." },
 
-  // Modules
-  { key: "kanban.view",       label: "Access Kanban boards", category: "Modules",        description: "View and manage team Kanban task boards." },
+  // Kanban — every user always has their own personal board; these grant reach beyond it.
+  { key: "kanban.view_all",   label: "View all boards",      category: "Kanban",         description: "See everyone's personal Kanban boards (in a dropdown) and every shared board." },
+  { key: "kanban.manage",     label: "Manage boards",        category: "Kanban",         description: "Create and delete shared Kanban boards, and add or remove their members." },
+
+  // Sheets
   { key: "sheets.manage",     label: "Create campaigns",     category: "Sheets",         description: "Create new campaigns. Access to each campaign's sheets is then managed per-campaign (member list)." },
 
   // Administration
@@ -42,7 +45,9 @@ export type RoleName = (typeof ROLES)[number]["name"];
 /** Default grants applied on seed. Super Admin is handled specially (gets all). */
 export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
   SUPER_ADMIN: PERMISSIONS.map((p) => p.key), // everything
-  EMPLOYEE:    ["timeoff.request", "timeoff.view_own", "kanban.view"],
+  // Every user automatically gets their own personal Kanban board, so no Kanban
+  // permission is needed for the baseline. view_all / manage are granted per-person.
+  EMPLOYEE:    ["timeoff.request", "timeoff.view_own"],
 };
 
 /**
@@ -63,6 +68,48 @@ export function parseSheetUrl(raw: string): { id: string | null; editUrl: string
     // /preview renders a clean, frame-friendly view (best-effort for private sheets).
     embedUrl: `https://docs.google.com/spreadsheets/d/${id}/preview`,
   };
+}
+
+// -- Kanban board naming & bootstrap --
+
+/** A person's first name for board labels (falls back to a tidy email prefix). */
+export function firstNameOf(u: { name?: string | null; email: string }): string {
+  const n = (u.name || "").trim();
+  if (n) return n.split(/\s+/)[0];
+  const local = (u.email || "").split("@")[0] || "My";
+  return local.charAt(0).toUpperCase() + local.slice(1);
+}
+
+/** The personal board name for a user, e.g. "Sathya's Kanban". */
+export function defaultBoardName(u: { name?: string | null; email: string }): string {
+  return `${firstNameOf(u)}’s Kanban`;
+}
+
+/**
+ * Ensure a user has their personal (DEFAULT) board, creating it on first need.
+ * There's a unique constraint on ownerId, so a race just re-fetches the winner.
+ */
+export async function ensureDefaultBoard(
+  u: { id: string; name?: string | null; email: string }
+): Promise<{ id: string }> {
+  const existing = await prisma.board.findFirst({
+    where: { type: "DEFAULT", ownerId: u.id },
+    select: { id: true },
+  });
+  if (existing) return existing;
+  try {
+    return await prisma.board.create({
+      data: { name: defaultBoardName(u), type: "DEFAULT", ownerId: u.id, createdById: u.id },
+      select: { id: true },
+    });
+  } catch {
+    const again = await prisma.board.findFirst({
+      where: { type: "DEFAULT", ownerId: u.id },
+      select: { id: true },
+    });
+    if (again) return again;
+    throw new Error("Could not create the personal board.");
+  }
 }
 
 

@@ -501,3 +501,171 @@ export async function deleteSheetAction(id: string): Promise<Result> {
   revalidatePath("/sheets");
   return { ok: true };
 }
+
+// ==========================================
+// 5. Kanban boards & tasks
+// ==========================================
+
+const TASK_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "COMPLETE"] as const;
+type TaskStatus = (typeof TASK_STATUSES)[number];
+
+// Resolve what an actor may do with a board.
+//  - view  : DEFAULT → owner or "view all"; CUSTOM → member or "view all".
+//  - edit  : whoever can view a board can add/remove/move its tasks
+//            (per product decision: permission-holders manage others' boards too).
+//  - manage: only CUSTOM boards, and only with the "Manage boards" permission
+//            (add/remove members, delete). Personal boards are never manageable.
+async function getBoardAccess(actor: { id: string; role: string; permissions: string[] }, boardId: string) {
+  const board = await prisma.board.findUnique({
+    where: { id: boardId },
+    include: { members: { select: { userId: true } } },
+  });
+  if (!board) return null;
+  const viewAll = can(actor as never, "kanban.view_all");
+  const isOwner = board.ownerId === actor.id;
+  const isMember = board.members.some((m) => m.userId === actor.id);
+  const canView = board.type === "DEFAULT" ? isOwner || viewAll : isMember || viewAll;
+  const canManage = board.type === "CUSTOM" && can(actor as never, "kanban.manage");
+  return { board, canView, canEdit: canView, canManage };
+}
+
+type BoardResult = { ok: false; message: string } | { ok: true; id: string };
+
+export async function createBoardAction(name: string): Promise<BoardResult> {
+  const actor = await requireUser();
+  if (!can(actor, "kanban.manage")) return { ok: false, message: "You can’t create boards." };
+  const n = (name || "").trim();
+  if (!n) return { ok: false, message: "Enter a board name." };
+  if (n.length > 80) return { ok: false, message: "Board name is too long." };
+
+  const clash = await prisma.board.findFirst({
+    where: { type: "CUSTOM", name: { equals: n, mode: "insensitive" } },
+  });
+  if (clash) return { ok: false, message: "A board with that name already exists." };
+
+  // Creator is auto-added as the first member.
+  const board = await prisma.board.create({
+    data: { name: n, type: "CUSTOM", createdById: actor.id, members: { create: { userId: actor.id } } },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "board.create", target: n });
+  revalidatePath("/kanban");
+  return { ok: true, id: board.id };
+}
+
+export async function deleteBoardAction(boardId: string): Promise<Result> {
+  const actor = await requireUser();
+  const board = await prisma.board.findUnique({ where: { id: boardId } });
+  if (!board) return { ok: false, message: "Board not found." };
+  if (board.type === "DEFAULT") {
+    return { ok: false, message: "Personal boards can’t be deleted." };
+  }
+  if (!can(actor, "kanban.manage")) {
+    return { ok: false, message: "Only people who can manage boards may delete them." };
+  }
+  await prisma.board.delete({ where: { id: boardId } }); // cascades members + tasks
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "board.delete", target: board.name });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+// -- Board members (CUSTOM boards only) --
+
+export async function listBoardPeopleAction(
+  boardId: string
+): Promise<
+  | { ok: false; message: string }
+  | { ok: true; people: { id: string; name: string | null; email: string; isMember: boolean }[] }
+> {
+  const actor = await requireUser();
+  const access = await getBoardAccess(actor, boardId);
+  if (!access || !access.canManage) {
+    return { ok: false, message: "You can’t manage this board." };
+  }
+  const [users, members] = await Promise.all([
+    prisma.user.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
+    prisma.boardMember.findMany({ where: { boardId }, select: { userId: true } }),
+  ]);
+  const memberSet = new Set(members.map((m) => m.userId));
+  return { ok: true, people: users.map((u) => ({ id: u.id, name: u.name, email: u.email, isMember: memberSet.has(u.id) })) };
+}
+
+export async function setBoardMemberAction(boardId: string, userId: string, add: boolean): Promise<Result> {
+  const actor = await requireUser();
+  const access = await getBoardAccess(actor, boardId);
+  if (!access || !access.canManage) {
+    return { ok: false, message: "You can’t manage this board." };
+  }
+  if (add) {
+    await prisma.boardMember.upsert({
+      where: { boardId_userId: { boardId, userId } },
+      update: {},
+      create: { boardId, userId },
+    });
+  } else {
+    await prisma.boardMember.deleteMany({ where: { boardId, userId } });
+  }
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: add ? "board.member_add" : "board.member_remove", target: `${boardId}:${userId}` });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+// -- Tasks --
+
+function normalizeStatus(s: string): TaskStatus | null {
+  return (TASK_STATUSES as readonly string[]).includes(s) ? (s as TaskStatus) : null;
+}
+
+export async function addTaskAction(boardId: string, title: string, status: string): Promise<Result> {
+  const actor = await requireUser();
+  const access = await getBoardAccess(actor, boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can’t add tasks to this board." };
+
+  const t = (title || "").trim();
+  if (!t) return { ok: false, message: "Enter a task." };
+  if (t.length > 300) return { ok: false, message: "That task is too long." };
+  const st = normalizeStatus(status) ?? "NOT_STARTED";
+
+  const last = await prisma.task.findFirst({
+    where: { boardId, status: st },
+    orderBy: { order: "desc" },
+    select: { order: true },
+  });
+  await prisma.task.create({
+    data: { boardId, title: t, status: st, order: (last?.order ?? 0) + 1, createdById: actor.id },
+  });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+export async function deleteTaskAction(taskId: string): Promise<Result> {
+  const actor = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  if (!task) return { ok: false, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+  await prisma.task.delete({ where: { id: taskId } });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+export async function moveTaskAction(taskId: string, status: string): Promise<Result> {
+  const actor = await requireUser();
+  const st = normalizeStatus(status);
+  if (!st) return { ok: false, message: "Unknown column." };
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  if (!task) return { ok: false, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+
+  const last = await prisma.task.findFirst({
+    where: { boardId: task.boardId, status: st },
+    orderBy: { order: "desc" },
+    select: { order: true },
+  });
+  await prisma.task.update({
+    where: { id: taskId },
+    data: { status: st, order: (last?.order ?? 0) + 1 },
+  });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
