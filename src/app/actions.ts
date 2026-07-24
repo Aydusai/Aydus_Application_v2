@@ -364,3 +364,82 @@ export async function setUserGrant(
   revalidatePath("/admin/permissions");
   return { ok: true };
 }
+
+// ==========================================
+// 4. Sheets (client-campaign Google Sheets)
+// ==========================================
+
+const sheetSchema = z.object({
+  title: z.string().trim().min(1, "Give the sheet a name."),
+  url: z.string().trim().url("Enter a valid Google Sheets link."),
+  category: z.string().trim().max(80).optional(),
+  description: z.string().trim().max(500).optional(),
+});
+export type SheetInput = z.infer<typeof sheetSchema>;
+
+function assertGoogleSheet(url: string): boolean {
+  return /\/spreadsheets\/d\/[a-zA-Z0-9_-]+/.test(url);
+}
+
+export async function addSheetAction(input: SheetInput): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t manage sheets." };
+
+  const parsed = sheetSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  if (!assertGoogleSheet(d.url)) return { ok: false, message: "That doesn’t look like a Google Sheets link." };
+
+  await prisma.sheet.create({
+    data: {
+      title: d.title,
+      url: d.url,
+      category: d.category?.trim() || null,
+      description: d.description?.trim() || null,
+      addedById: actor.id,
+    },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.create", target: d.title });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+export async function updateSheetAction(id: string, input: SheetInput): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t manage sheets." };
+
+  const parsed = sheetSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  if (!assertGoogleSheet(d.url)) return { ok: false, message: "That doesn’t look like a Google Sheets link." };
+
+  const existing = await prisma.sheet.findUnique({ where: { id } });
+  if (!existing) return { ok: false, message: "Sheet not found." };
+
+  await prisma.sheet.update({
+    where: { id },
+    data: {
+      title: d.title,
+      url: d.url,
+      category: d.category?.trim() || null,
+      description: d.description?.trim() || null,
+    },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.update", target: d.title });
+  revalidatePath("/sheets");
+  revalidatePath(`/sheets/${id}`);
+  return { ok: true };
+}
+
+export async function deleteSheetAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t manage sheets." };
+
+  const existing = await prisma.sheet.findUnique({ where: { id } });
+  if (!existing) return { ok: false, message: "Sheet not found." };
+
+  await prisma.sheet.delete({ where: { id } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.delete", target: existing.title });
+  revalidatePath("/sheets");
+  return { ok: true };
+}

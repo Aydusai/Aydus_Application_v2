@@ -34,6 +34,17 @@ function IconAdmin({ className = "" }: { className?: string }) {
   );
 }
 
+function IconSheets({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <line x1="3" y1="9" x2="21" y2="9" />
+      <line x1="3" y1="15" x2="21" y2="15" />
+      <line x1="9" y1="3" x2="9" y2="21" />
+    </svg>
+  );
+}
+
 function IconSignOut({ className = "" }: { className?: string }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -63,7 +74,7 @@ function IconClose({ className = "" }: { className?: string }) {
   );
 }
 
-export function SidebarNav({ user }: { user: SessionUser }) {
+export function SidebarNav({ user, campaigns = [] }: { user: SessionUser; campaigns?: string[] }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -74,6 +85,7 @@ export function SidebarNav({ user }: { user: SessionUser }) {
   const canTimeOff = can(user, "timeoff.request") || can(user, "timeoff.view_own") || can(user, "timeoff.view_all");
   // "Reviewers" — approvers OR anyone granted View-all — go to the requests list.
   const canReview = can(user, "timeoff.approve") || can(user, "timeoff.view_all");
+  const canSheets = can(user, "sheets.view") || can(user, "sheets.manage");
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "roles.assign");
 
   const initials = (user.name || user.email || "U")
@@ -134,6 +146,34 @@ export function SidebarNav({ user }: { user: SessionUser }) {
             <IconAdmin />
             <span>Administration</span>
           </Link>
+        )}
+
+        {/* Campaigns (Google Sheets, grouped by client/campaign) */}
+        {canSheets && (
+          campaigns.length > 0 ? (
+            <>
+              <div className="sidebar-section-title" style={{ marginTop: 22 }}>Campaigns</div>
+              {campaigns.map((name) => (
+                <Link
+                  key={name}
+                  href={`/sheets?campaign=${encodeURIComponent(name)}`}
+                  className="sidebar-link"
+                >
+                  <IconSheets />
+                  <span style={{ flex: 1 }}>{name}</span>
+                </Link>
+              ))}
+              <Link href="/sheets" className={`sidebar-link ${isLinkActive("/sheets") ? "active" : ""}`}>
+                <IconSheets />
+                <span style={{ color: "var(--faint)" }}>All sheets</span>
+              </Link>
+            </>
+          ) : (
+            <Link href="/sheets" className={`sidebar-link ${isLinkActive("/sheets") ? "active" : ""}`}>
+              <IconSheets />
+              <span>Sheets</span>
+            </Link>
+          )
         )}
       </div>
 

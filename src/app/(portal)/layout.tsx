@@ -16,9 +16,21 @@ export default async function PortalLayout({ children }: { children: React.React
   if (!account || account.status !== "ACTIVE") redirect("/login");
   if (account.mustChangePassword) redirect("/change-password");
 
+  // Campaign names (from registered sheets) to show in the sidebar.
+  let campaigns: string[] = [];
+  if (user.permissions.includes("sheets.view") || user.permissions.includes("sheets.manage")) {
+    const rows = await prisma.sheet.findMany({
+      where: { category: { not: null } },
+      select: { category: true },
+      distinct: ["category"],
+      orderBy: { category: "asc" },
+    });
+    campaigns = rows.map((r) => r.category!).filter(Boolean);
+  }
+
   return (
     <div className="portal-wrapper">
-      <SidebarNav user={user} />
+      <SidebarNav user={user} campaigns={campaigns} />
       <div className="portal-content">
         <main className="portal-main">{children}</main>
       </div>

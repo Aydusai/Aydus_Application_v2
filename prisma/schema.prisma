@@ -47,6 +47,22 @@ model User {
   @@index([status])
 }
 
+// A registered Google Sheet shown in the Sheets module (embedded view +
+// open-to-edit). We only store the link + a label, never the sheet contents.
+model Sheet {
+  id          String   @id @default(cuid())
+  title       String
+  url         String   @db.Text
+  category    String?  // client / campaign name — sheets are grouped by this
+  description String?  @db.Text
+  addedById   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+  @@index([createdAt])
+}
+
 // Password reset — only a HASH of the token is stored, so a DB leak can't be
 // used to reset anyone's password. Tokens are single-use and expire.
 model PasswordResetToken {

@@ -21,6 +21,8 @@ export const PERMISSIONS = [
 
   // Modules
   { key: "kanban.view",       label: "Access Kanban boards", category: "Modules",        description: "View and manage team Kanban task boards." },
+  { key: "sheets.view",       label: "View sheets",          category: "Modules",        description: "See the embedded Google Sheets." },
+  { key: "sheets.manage",     label: "Manage sheets",        category: "Modules",        description: "Add, edit, and remove sheet links." },
 
   // Administration
   { key: "users.manage",      label: "Manage employees",     category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
@@ -49,6 +51,20 @@ export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
  * off (prevents locking yourself out of the permission screen).
  */
 export const LOCKED_FOR_SUPER_ADMIN: PermissionKey[] = ["permissions.manage"];
+
+/** Parse a Google Sheets URL → { id, editUrl, embedUrl }. */
+export function parseSheetUrl(raw: string): { id: string | null; editUrl: string; embedUrl: string } {
+  const url = (raw || "").trim();
+  const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  const id = m ? m[1] : null;
+  if (!id) return { id: null, editUrl: url, embedUrl: url };
+  return {
+    id,
+    editUrl: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+    // /preview renders a clean, frame-friendly view (best-effort for private sheets).
+    embedUrl: `https://docs.google.com/spreadsheets/d/${id}/preview`,
+  };
+}
 
 
 // ==========================================
