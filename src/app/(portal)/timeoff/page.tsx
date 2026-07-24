@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, getBalance, fmtDate, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
@@ -21,23 +20,8 @@ export default async function TimeOffPage() {
     take: 20,
   });
 
-  const canApprove = can(sessionUser, "timeoff.approve");
-  const pendingCount = canApprove
-    ? await prisma.leaveRequest.count({ where: { status: "PENDING" } })
-    : 0;
-
   return (
     <div style={{ maxWidth: 640 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
-        <div className="eyebrow"><span>Aydus</span><span className="dot" /><span>Time Off</span></div>
-        {canApprove && (
-          <Link href="/timeoff/approvals" className="link" style={{ fontSize: 13 }}>
-            Approvals{pendingCount > 0 ? ` · ${pendingCount} pending` : ""}
-          </Link>
-        )}
-      </div>
-      <hr className="rule" style={{ margin: "18px 0 30px" }} />
-
       <h1 style={{ fontSize: "clamp(32px,5vw,44px)", marginBottom: 12 }}>Request leave.</h1>
       <p className="serif muted" style={{ fontSize: 18, maxWidth: "46ch", margin: "0 0 36px" }}>
         Add your dates and this goes to the founder for approval. You’ll hear back by email either way.

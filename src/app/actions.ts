@@ -404,6 +404,10 @@ export async function createCampaignAction(name: string): Promise<CampaignResult
 
 export async function deleteCampaignAction(campaignId: string): Promise<Result> {
   const actor = await requireUser();
+  // Deleting a campaign requires the "create campaigns" permission (not just membership).
+  if (!can(actor, "sheets.manage")) {
+    return { ok: false, message: "Only people who can create campaigns may delete them." };
+  }
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
     return { ok: false, message: "You don’t have access to this campaign." };
   }

@@ -28,8 +28,7 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
 
   return (
     <>
-      <div className="eyebrow"><span>Aydus</span><span className="dot" /><span>Administration</span></div>
-      <nav style={{ display: "flex", gap: 20, margin: "18px 0 0", fontSize: 14, fontWeight: 500 }}>
+      <nav style={{ display: "flex", gap: 20, margin: "0 0 0", fontSize: 14, fontWeight: 500 }}>
         {items.map((i) => (
           <Link
             key={i.key}

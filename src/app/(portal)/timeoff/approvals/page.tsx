@@ -32,9 +32,6 @@ export default async function ApprovalsPage() {
 
   return (
     <div style={{ maxWidth: 820 }}>
-      <div className="eyebrow"><span>Aydus</span><span className="dot" /><span>Leave Requests</span></div>
-      <hr className="rule" style={{ margin: "18px 0 30px" }} />
-
       {/* ── Pending approvals ── */}
       <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Pending approvals.</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>

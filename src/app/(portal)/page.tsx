@@ -15,7 +15,6 @@ export default async function Home() {
   // Fallback: no modules available to this user.
   return (
     <div>
-      <div className="eyebrow"><span>Aydus</span><span className="dot" /><span>Portal</span></div>
       <h1 style={{ fontSize: 34, margin: "16px 0 10px" }}>Welcome.</h1>
       <p className="serif muted" style={{ fontSize: 18, maxWidth: "46ch" }}>
         You don’t have access to any modules yet. Please contact an administrator.

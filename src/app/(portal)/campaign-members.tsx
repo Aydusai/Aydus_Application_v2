@@ -1,17 +1,22 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { listCampaignPeopleAction, setCampaignMemberAction } from "@/app/actions";
+import { useRouter } from "next/navigation";
+import { listCampaignPeopleAction, setCampaignMemberAction, deleteCampaignAction } from "@/app/actions";
 
 type Person = { id: string; name: string | null; email: string; isMember: boolean };
 
 export function CampaignMembersModal({
   campaign,
+  canDelete,
   onClose,
 }: {
   campaign: { id: string; name: string };
+  canDelete: boolean;
   onClose: () => void;
 }) {
+  const router = useRouter();
+  const [deleting, startDelete] = useTransition();
   const [people, setPeople] = useState<Person[] | null>(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
@@ -76,6 +81,26 @@ export function CampaignMembersModal({
             ))
           )}
         </div>
+
+        {canDelete && (
+          <>
+            <div style={{ height: 1, background: "var(--line)", margin: "16px 0 14px" }} />
+            <button
+              disabled={deleting}
+              onClick={() => {
+                if (!confirm(`Delete the "${campaign.name}" campaign and all its sheet links? (The Google Sheets themselves are not deleted.)`)) return;
+                startDelete(async () => {
+                  const res = await deleteCampaignAction(campaign.id);
+                  if (res.ok) { onClose(); router.push("/sheets"); router.refresh(); }
+                  else setErr(res.message || "Couldn’t delete the campaign.");
+                });
+              }}
+              style={{ background: "none", border: "1px solid var(--err-ln)", color: "var(--err)", borderRadius: 8, padding: "9px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-sans)" }}
+            >
+              {deleting ? "Deleting…" : "Delete campaign"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

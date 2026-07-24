@@ -331,7 +331,7 @@ export function SidebarNav({
       </aside>
 
       {membersFor && (
-        <CampaignMembersModal campaign={membersFor} onClose={() => setMembersFor(null)} />
+        <CampaignMembersModal campaign={membersFor} canDelete={canCreateCampaign} onClose={() => setMembersFor(null)} />
       )}
     </>
   );

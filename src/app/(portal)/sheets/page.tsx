@@ -49,9 +49,6 @@ export default async function SheetsPage({
 
   return (
     <div style={{ maxWidth: 980 }}>
-      <div className="eyebrow"><span>Aydus</span><span className="dot" /><span>Sheets</span></div>
-      <hr className="rule" style={{ margin: "18px 0 26px" }} />
-
       <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Campaigns.</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "56ch" }}>
         Each campaign keeps its Google Sheets in one place, private to its members. Pick a campaign to open its sheets.

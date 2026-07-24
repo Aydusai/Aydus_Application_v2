@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addSheetAction, deleteSheetAction, deleteCampaignAction } from "@/app/actions";
+import { addSheetAction, deleteSheetAction } from "@/app/actions";
 
 export type SheetItem = {
   id: string;
@@ -12,7 +12,8 @@ export type SheetItem = {
   editUrl: string;
 };
 
-// One campaign: sheet-name tabs → embedded view; add/remove sheets; delete campaign.
+// One campaign: sheet-name tabs (each with a "⋯" to delete) + a "+" to add →
+// embedded view below.
 export function CampaignView({
   campaignId,
   campaignName,
@@ -22,124 +23,121 @@ export function CampaignView({
   campaignName: string;
   sheets: SheetItem[];
 }) {
+  const router = useRouter();
   const [sheetId, setSheetId] = useState(sheets[0]?.id ?? "");
+  const [adding, setAdding] = useState(false);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [pending, startT] = useTransition();
   const active = sheets.find((s) => s.id === sheetId) ?? sheets[0];
+
+  useEffect(() => {
+    if (!menuId) return;
+    const close = () => setMenuId(null);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [menuId]);
+
+  function deleteSheet(id: string, title: string) {
+    setMenuId(null);
+    if (!confirm(`Delete "${title}" from this campaign? (The Google Sheet itself is not deleted.)`)) return;
+    startT(async () => {
+      await deleteSheetAction(id);
+      if (sheetId === id) setSheetId("");
+      router.refresh();
+    });
+  }
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-        <div className="eyebrow"><span>Aydus</span><span className="dot" /><span>Campaign</span></div>
-        <DeleteCampaignButton campaignId={campaignId} campaignName={campaignName} />
-      </div>
-      <hr className="rule" style={{ margin: "18px 0 24px" }} />
+      <h1 style={{ fontSize: "clamp(28px,5vw,40px)", marginBottom: 18 }}>{campaignName}</h1>
 
-      <h1 style={{ fontSize: "clamp(28px,5vw,40px)", marginBottom: 20 }}>{campaignName}</h1>
-
-      <AddSheetForm campaignId={campaignId} />
-
-      {sheets.length === 0 ? (
-        <p className="muted serif" style={{ fontSize: 17 }}>No sheets in this campaign yet. Add one above.</p>
-      ) : (
-        <>
-          {/* Sheet-name tab bar */}
-          <div style={{ display: "flex", gap: 4, overflowX: "auto", borderBottom: "1px solid var(--line)", marginBottom: 16, marginTop: 6 }}>
-            {sheets.map((s) => {
-              const on = s.id === active?.id;
-              return (
-                <button
-                  key={s.id}
-                  onClick={() => setSheetId(s.id)}
-                  style={{
-                    fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: on ? 600 : 500,
-                    whiteSpace: "nowrap", cursor: "pointer", background: "none", border: "none",
-                    padding: "10px 14px", color: on ? "var(--ink)" : "var(--soft)",
-                    borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1,
-                  }}
+      {/* Sheet-name tabs (each with ⋯) + trailing "+" */}
+      <div style={{ display: "flex", gap: 2, flexWrap: "wrap", borderBottom: "1px solid var(--line)", marginBottom: 16 }}>
+        {sheets.map((s) => {
+          const on = !adding && s.id === active?.id;
+          return (
+            <div key={s.id} style={{ position: "relative", display: "flex", alignItems: "center", borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1 }}>
+              <button
+                onClick={() => { setAdding(false); setSheetId(s.id); }}
+                style={{
+                  fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: on ? 600 : 500,
+                  whiteSpace: "nowrap", cursor: "pointer", background: "none", border: "none",
+                  padding: "10px 4px 10px 14px", color: on ? "var(--ink)" : "var(--soft)",
+                }}
+              >
+                {s.title}
+              </button>
+              <button
+                onClick={(e) => { e.stopPropagation(); setMenuId(menuId === s.id ? null : s.id); }}
+                title="Sheet options"
+                disabled={pending}
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: "0 10px 0 2px" }}
+              >
+                ⋯
+              </button>
+              {menuId === s.id && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.12)", zIndex: 20, minWidth: 150, overflow: "hidden" }}
                 >
-                  {s.title}
-                </button>
-              );
-            })}
+                  <button
+                    onClick={() => deleteSheet(s.id, s.title)}
+                    style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--err)" }}
+                  >
+                    Delete sheet
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <button
+          onClick={() => setAdding(true)}
+          title="Add a sheet"
+          style={{
+            fontFamily: "var(--font-sans)", fontSize: 18, lineHeight: 1, cursor: "pointer",
+            background: "none", border: "none", padding: "8px 14px",
+            color: adding ? "var(--ink)" : "var(--soft)",
+            borderBottom: `2px solid ${adding ? "var(--ink)" : "transparent"}`, marginBottom: -1,
+          }}
+        >
+          +
+        </button>
+      </div>
+
+      {adding ? (
+        <AddSheetForm campaignId={campaignId} onDone={() => setAdding(false)} />
+      ) : active ? (
+        <div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
+            <div>
+              <div className="serif" style={{ fontSize: 20 }}>{active.title}</div>
+              {active.description && <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>{active.description}</div>}
+            </div>
+            <a className="btn" href={active.editUrl} target="_blank" rel="noopener noreferrer" style={{ padding: "10px 20px", fontSize: 13 }}>
+              Open in Google Sheets ↗
+            </a>
           </div>
 
-          {active && (
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-                <div>
-                  <div className="serif" style={{ fontSize: 20 }}>{active.title}</div>
-                  {active.description && <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>{active.description}</div>}
-                </div>
-                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <DeleteSheetButton id={active.id} title={active.title} />
-                  <a className="btn" href={active.editUrl} target="_blank" rel="noopener noreferrer" style={{ padding: "10px 20px", fontSize: 13 }}>
-                    Open in Google Sheets ↗
-                  </a>
-                </div>
-              </div>
-
-              <iframe
-                key={active.id}
-                src={active.embedUrl}
-                title={active.title}
-                style={{ width: "100%", height: "72vh", border: "1px solid var(--line)", borderRadius: 12, background: "var(--sheet)" }}
-              />
-              <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
-                If the preview is blank, this sheet is private — use <strong>Open in Google Sheets</strong> above (editing always works there).
-              </p>
-            </div>
-          )}
-        </>
+          <iframe
+            key={active.id}
+            src={active.embedUrl}
+            title={active.title}
+            style={{ width: "100%", height: "72vh", border: "1px solid var(--line)", borderRadius: 12, background: "var(--sheet)" }}
+          />
+          <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
+            If the preview is blank, this sheet is private — use <strong>Open in Google Sheets</strong> above (editing always works there).
+          </p>
+        </div>
+      ) : (
+        <p className="muted serif" style={{ fontSize: 17 }}>No sheets in this campaign yet. Click the <strong>+</strong> above to add one.</p>
       )}
     </div>
   );
 }
 
-function DeleteCampaignButton({ campaignId, campaignName }: { campaignId: string; campaignName: string }) {
+function AddSheetForm({ campaignId, onDone }: { campaignId: string; onDone: () => void }) {
   const router = useRouter();
-  const [pending, startT] = useTransition();
-  return (
-    <button
-      className="btn btn-ghost"
-      style={{ padding: "8px 14px", fontSize: 12.5 }}
-      disabled={pending}
-      onClick={() => {
-        if (!confirm(`Delete the "${campaignName}" campaign and all its sheet links? (The Google Sheets themselves are not deleted.)`)) return;
-        startT(async () => {
-          const res = await deleteCampaignAction(campaignId);
-          if (res.ok) { router.push("/sheets"); router.refresh(); }
-          else alert(res.message);
-        });
-      }}
-    >
-      {pending ? "Deleting…" : "Delete campaign"}
-    </button>
-  );
-}
-
-function DeleteSheetButton({ id, title }: { id: string; title: string }) {
-  const router = useRouter();
-  const [pending, startT] = useTransition();
-  return (
-    <button
-      className="btn btn-ghost"
-      style={{ padding: "10px 16px", fontSize: 13 }}
-      disabled={pending}
-      onClick={() => {
-        if (!confirm(`Remove "${title}" from this campaign? (The Google Sheet itself is not deleted.)`)) return;
-        startT(async () => {
-          await deleteSheetAction(id);
-          router.refresh();
-        });
-      }}
-    >
-      {pending ? "Removing…" : "Remove"}
-    </button>
-  );
-}
-
-function AddSheetForm({ campaignId }: { campaignId: string }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
@@ -151,22 +149,14 @@ function AddSheetForm({ campaignId }: { campaignId: string }) {
     startT(async () => {
       const res = await addSheetAction(campaignId, { title, url, description });
       if (!res.ok) { setErr(res.message || "Couldn’t add the sheet."); return; }
-      setTitle(""); setUrl(""); setDescription("");
-      setOpen(false);
+      onDone();
       router.refresh();
     });
   }
 
-  if (!open) {
-    return (
-      <button className="btn btn-ghost" style={{ padding: "10px 18px", fontSize: 13, marginBottom: 24 }} onClick={() => setOpen(true)}>
-        + Add a sheet
-      </button>
-    );
-  }
-
   return (
-    <div className="card" style={{ padding: "22px 22px", marginBottom: 24 }}>
+    <div className="card" style={{ padding: "22px 22px" }}>
+      <h2 style={{ fontSize: 19, marginBottom: 16 }}>Add a sheet</h2>
       {err && <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 16, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{err}</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 18 }}>
         <Field label="Sheet name">
@@ -180,7 +170,7 @@ function AddSheetForm({ campaignId }: { campaignId: string }) {
         </Field>
       </div>
       <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
-        <button className="btn btn-ghost" style={{ padding: "11px 18px", fontSize: 13 }} onClick={() => { setOpen(false); setErr(""); }}>Cancel</button>
+        <button className="btn btn-ghost" style={{ padding: "11px 18px", fontSize: 13 }} onClick={onDone}>Cancel</button>
         <button className="btn" style={{ padding: "11px 22px", fontSize: 13 }} onClick={submit} disabled={pending}>
           {pending ? "Adding…" : "Add sheet"}
         </button>
