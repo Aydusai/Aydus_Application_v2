@@ -3,6 +3,8 @@
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addSheetAction, deleteSheetAction } from "@/app/actions";
+import { GoalsPanel, type GoalItem, type GoalLogItem } from "./goals-client";
+import { ExternalPanel, type ExternalMeta } from "./external-client";
 
 export type SheetItem = {
   id: string;
@@ -12,17 +14,71 @@ export type SheetItem = {
   editUrl: string;
 };
 
-// One campaign: sheet-name tabs (each with a "⋯" to delete) + a "+" to add →
-// embedded view below.
+type Section = "goals" | "sheets" | "external";
+
+// One campaign, with three top-level sections: Goals · Sheets · External.
 export function CampaignView({
   campaignId,
   campaignName,
   sheets,
+  goals,
+  log,
+  externalNotes,
+  externalMeta,
 }: {
   campaignId: string;
   campaignName: string;
   sheets: SheetItem[];
+  goals: GoalItem[];
+  log: GoalLogItem[];
+  externalNotes: string;
+  externalMeta: ExternalMeta | null;
 }) {
+  const [section, setSection] = useState<Section>("goals");
+
+  const tabs: { id: Section; label: string; count?: number }[] = [
+    { id: "goals", label: "Goals", count: goals.length || undefined },
+    { id: "sheets", label: "Sheets", count: sheets.length || undefined },
+    { id: "external", label: "External" },
+  ];
+
+  return (
+    <div>
+      <h1 style={{ fontSize: "clamp(30px,5vw,44px)", marginBottom: 16, letterSpacing: "-0.01em" }}>{campaignName}</h1>
+
+      {/* Section switcher: Goals · Sheets · External */}
+      <div style={{ display: "flex", gap: 26, borderBottom: "1px solid var(--line)", marginBottom: 26 }}>
+        {tabs.map((t) => {
+          const on = section === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setSection(t.id)}
+              style={{
+                fontFamily: "var(--font-sans)", fontSize: 15, fontWeight: on ? 700 : 500,
+                cursor: "pointer", background: "none", border: "none", padding: "6px 0 12px",
+                color: on ? "var(--ink)" : "var(--soft)",
+                borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1,
+              }}
+            >
+              {t.label}
+              {t.count != null && (
+                <span className="faint" style={{ fontSize: 12, marginLeft: 7, fontWeight: 500 }}>{t.count}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {section === "goals" && <GoalsPanel campaignId={campaignId} goals={goals} log={log} />}
+      {section === "sheets" && <SheetsPanel campaignId={campaignId} sheets={sheets} />}
+      {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
+    </div>
+  );
+}
+
+// ── Sheets section: sheet-name tabs (each with a "⋯" to delete) + a "+" to add ──
+function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: SheetItem[] }) {
   const router = useRouter();
   const [sheetId, setSheetId] = useState(sheets[0]?.id ?? "");
   const [adding, setAdding] = useState(false);
@@ -49,8 +105,6 @@ export function CampaignView({
 
   return (
     <div>
-      <h1 style={{ fontSize: "clamp(28px,5vw,40px)", marginBottom: 18 }}>{campaignName}</h1>
-
       {/* Sheet-name tabs (each with ⋯) + trailing "+" */}
       <div style={{ display: "flex", gap: 2, flexWrap: "wrap", borderBottom: "1px solid var(--line)", marginBottom: 16 }}>
         {sheets.map((s) => {

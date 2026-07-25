@@ -669,3 +669,155 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
   revalidatePath("/kanban");
   return { ok: true };
 }
+
+// ==========================================
+// 6. Campaign Goals & External notes
+// ==========================================
+
+const goalSchema = z.object({
+  title: z.string().trim().min(1, "Give the goal a title.").max(120),
+  description: z.string().trim().max(600).optional(),
+  owner: z.string().trim().max(80).optional(),
+  format: z.enum(["NUMBER", "PERCENT", "CHECK"]),
+  unit: z.string().trim().max(24).optional(),
+  target: z.coerce.number().int().min(1).max(2_000_000_000),
+  deadline: z.string().trim().optional(), // "YYYY-MM-DD" or ""
+});
+export type GoalInput = z.infer<typeof goalSchema>;
+
+// PERCENT goals always run 0–100; CHECK goals are 0/1. NUMBER uses the given target.
+function targetFor(format: string, given: number): number {
+  if (format === "PERCENT") return 100;
+  if (format === "CHECK") return 1;
+  return Math.max(1, given);
+}
+
+export async function createGoalAction(campaignId: string, input: GoalInput): Promise<Result> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  const parsed = goalSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  const deadline = d.deadline ? parseISODate(d.deadline) : null;
+
+  const last = await prisma.goal.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+  await prisma.goal.create({
+    data: {
+      campaignId,
+      title: d.title,
+      description: d.description?.trim() || null,
+      owner: d.owner?.trim() || null,
+      format: d.format,
+      unit: d.format === "NUMBER" ? d.unit?.trim() || null : null,
+      target: targetFor(d.format, d.target),
+      current: 0,
+      deadline: deadline ?? undefined,
+      order: (last?.order ?? 0) + 1,
+      createdById: actor.id,
+    },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.create", target: d.title });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+export async function updateGoalAction(goalId: string, input: GoalInput): Promise<Result> {
+  const actor = await requireUser();
+  const goal = await prisma.goal.findUnique({ where: { id: goalId } });
+  if (!goal) return { ok: false, message: "Goal not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  const parsed = goalSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  const deadline = d.deadline ? parseISODate(d.deadline) : null;
+  const newTarget = targetFor(d.format, d.target);
+
+  await prisma.goal.update({
+    where: { id: goalId },
+    data: {
+      title: d.title,
+      description: d.description?.trim() || null,
+      owner: d.owner?.trim() || null,
+      format: d.format,
+      unit: d.format === "NUMBER" ? d.unit?.trim() || null : null,
+      target: newTarget,
+      // Keep progress sane if the format/target changed (e.g. switched to CHECK).
+      current: Math.min(goal.current, newTarget),
+      deadline: deadline,
+    },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.update", target: d.title });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+export async function deleteGoalAction(goalId: string): Promise<Result> {
+  const actor = await requireUser();
+  const goal = await prisma.goal.findUnique({ where: { id: goalId } });
+  if (!goal) return { ok: false, message: "Goal not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  await prisma.goal.delete({ where: { id: goalId } }); // cascades updates
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.delete", target: goal.title });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+/** The daily-progress action: set a goal's value and log who/when/from→to. */
+export async function setGoalProgressAction(goalId: string, value: number, note?: string): Promise<Result> {
+  const actor = await requireUser();
+  const goal = await prisma.goal.findUnique({ where: { id: goalId } });
+  if (!goal) return { ok: false, message: "Goal not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  let v = Math.round(Number(value));
+  if (!Number.isFinite(v)) return { ok: false, message: "Enter a valid number." };
+  // Clamp: never below 0; CHECK/PERCENT have hard ceilings, NUMBER may overshoot.
+  v = Math.max(0, v);
+  if (goal.format === "CHECK") v = v >= 1 ? 1 : 0;
+  if (goal.format === "PERCENT") v = Math.min(100, v);
+
+  if (v === goal.current) return { ok: true }; // no-op
+
+  const trimmedNote = (note || "").trim().slice(0, 300) || null;
+  await prisma.$transaction([
+    prisma.goal.update({ where: { id: goalId }, data: { current: v } }),
+    prisma.goalUpdate.create({
+      data: {
+        goalId,
+        actorId: actor.id,
+        actorName: actor.name || actor.email || "Someone",
+        fromValue: goal.current,
+        toValue: v,
+        note: trimmedNote,
+      },
+    }),
+  ]);
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.progress", target: goal.title, meta: { from: goal.current, to: v } });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+export async function saveExternalNotesAction(campaignId: string, notes: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  const text = (notes || "").slice(0, 20000);
+  await prisma.campaign.update({
+    where: { id: campaignId },
+    data: {
+      externalNotes: text,
+      externalNotesUpdatedAt: new Date(),
+      externalNotesByName: actor.name || actor.email || null,
+    },
+  });
+  revalidatePath("/sheets");
+  return { ok: true };
+}

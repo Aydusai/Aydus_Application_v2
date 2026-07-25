@@ -61,8 +61,53 @@ model Campaign {
   updatedAt   DateTime         @updatedAt
   sheets      Sheet[]
   members     CampaignMember[]
+  goals       Goal[]
+
+  // "External" tab — a freeform notes page per campaign (links, notes, etc.).
+  externalNotes          String?   @db.Text
+  externalNotesUpdatedAt DateTime?
+  externalNotesByName    String?
 
   @@index([createdAt])
+}
+
+// A tracked goal within a campaign. Every goal is a current/target number under
+// the hood; `format` decides how it reads (plain/compact number, percentage, or
+// a done/not-done milestone) so new goal styles need no schema change.
+model Goal {
+  id          String       @id @default(cuid())
+  campaignId  String
+  campaign    Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  title       String
+  description String?      @db.Text
+  owner       String?      // free-text owner label (e.g. "Matthew")
+  format      String       @default("NUMBER") // "NUMBER" | "PERCENT" | "CHECK"
+  unit        String?      // optional label for NUMBER goals: views, videos, hires…
+  current     Int          @default(0)
+  target      Int          @default(1)
+  deadline    DateTime?
+  order       Int          @default(0)
+  createdById String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  updates     GoalUpdate[]
+
+  @@index([campaignId])
+}
+
+// One entry in a goal's update log — who changed the number, from what to what.
+model GoalUpdate {
+  id        String   @id @default(cuid())
+  goalId    String
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actorName String?
+  fromValue Int
+  toValue   Int
+  note      String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([goalId])
 }
 
 model CampaignMember {

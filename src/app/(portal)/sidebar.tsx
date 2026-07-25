@@ -166,6 +166,7 @@ export function SidebarNav({
   }
 
   const activeBoardId = pathname.startsWith("/kanban") ? searchParams.get("b") : null;
+  const activeCampaignId = pathname.startsWith("/sheets") ? searchParams.get("c") : null;
 
   useEffect(() => {
     setMobileOpen(false); // close mobile menu on route change
@@ -267,7 +268,7 @@ export function SidebarNav({
             )}
 
             {campaigns.map((c) => (
-              <div key={c.id} className="sidebar-link" style={{ paddingRight: 6 }}>
+              <div key={c.id} className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`} style={{ paddingRight: 6 }}>
                 <Link href={`/sheets?c=${c.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
                   <IconSheets />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>

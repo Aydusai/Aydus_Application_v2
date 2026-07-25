@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, parseSheetUrl } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { CampaignView, type SheetItem } from "./sheets-client";
+import type { GoalItem, GoalLogItem } from "./goals-client";
 
 export default async function SheetsPage({
   searchParams,
@@ -21,6 +22,7 @@ export default async function SheetsPage({
       include: {
         sheets: { orderBy: { title: "asc" } },
         members: { select: { userId: true } },
+        goals: { orderBy: { order: "asc" } },
       },
     });
     if (!campaign) redirect("/sheets");
@@ -33,9 +35,55 @@ export default async function SheetsPage({
       return { id: s.id, title: s.title, description: s.description, embedUrl: p.embedUrl, editUrl: p.editUrl };
     });
 
+    const goals: GoalItem[] = campaign.goals.map((g) => ({
+      id: g.id,
+      title: g.title,
+      description: g.description,
+      owner: g.owner,
+      format: g.format as GoalItem["format"],
+      unit: g.unit,
+      current: g.current,
+      target: g.target,
+      deadline: g.deadline ? g.deadline.toISOString() : null,
+    }));
+
+    // Campaign-wide update log (most recent changes across all goals).
+    const goalIds = campaign.goals.map((g) => g.id);
+    const rawLog = goalIds.length
+      ? await prisma.goalUpdate.findMany({
+          where: { goalId: { in: goalIds } },
+          orderBy: { createdAt: "desc" },
+          take: 25,
+          include: { goal: { select: { title: true, format: true, unit: true } } },
+        })
+      : [];
+    const log: GoalLogItem[] = rawLog.map((u) => ({
+      id: u.id,
+      goalTitle: u.goal.title,
+      goalFormat: u.goal.format as GoalItem["format"],
+      goalUnit: u.goal.unit,
+      actorName: u.actorName,
+      fromValue: u.fromValue,
+      toValue: u.toValue,
+      note: u.note,
+      createdAt: u.createdAt.toISOString(),
+    }));
+
     return (
       <div style={{ maxWidth: 980 }}>
-        <CampaignView campaignId={campaign.id} campaignName={campaign.name} sheets={sheets} />
+        <CampaignView
+          campaignId={campaign.id}
+          campaignName={campaign.name}
+          sheets={sheets}
+          goals={goals}
+          log={log}
+          externalNotes={campaign.externalNotes ?? ""}
+          externalMeta={
+            campaign.externalNotesUpdatedAt
+              ? { by: campaign.externalNotesByName, at: campaign.externalNotesUpdatedAt.toISOString() }
+              : null
+          }
+        />
       </div>
     );
   }
