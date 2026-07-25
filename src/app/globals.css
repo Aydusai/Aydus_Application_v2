@@ -244,3 +244,19 @@ h1, h2, h3 {
   }
 }
 
+
+/* ── Navigation loading skeleton (see (portal)/loading.tsx) ── */
+.sk-line, .sk-card {
+  border-radius: 8px;
+  background: linear-gradient(100deg, var(--panel) 30%, var(--sheet) 50%, var(--panel) 70%);
+  background-size: 200% 100%;
+  animation: sk-shimmer 1.3s ease-in-out infinite;
+}
+.sk-card { border: 1px solid var(--line); border-radius: var(--radius, 14px); }
+@keyframes sk-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk-line, .sk-card { animation: none; }
+}

@@ -6,51 +6,52 @@ import { SidebarNav } from "./sidebar";
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
 
-  // Gate: anyone still on a temporary password must set their own before using
-  // the portal. Read from the DB (not the session token) so it clears the
-  // moment the password is changed.
-  const account = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: { mustChangePassword: true, status: true },
-  });
-  if (!account || account.status !== "ACTIVE") redirect("/login");
-  if (account.mustChangePassword) redirect("/change-password");
-
-  // Campaigns the user can see: Super Admin sees all; everyone else sees only
-  // the campaigns they're a member of.
   const isSuper = user.role === "SUPER_ADMIN";
   const canCreateCampaign = user.permissions.includes("sheets.manage");
-  const campaigns = await prisma.campaign.findMany({
-    where: isSuper ? {} : { members: { some: { userId: user.id } } },
-    orderBy: { name: "asc" },
-    select: { id: true, name: true },
-  });
-
-  // ── Kanban: personal board + shared boards + (for view-all) everyone's boards ──
   const kanbanCanManage = user.permissions.includes("kanban.manage");
   const kanbanViewAll = user.permissions.includes("kanban.view_all");
 
-  const myBoardRow = await ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" });
+  // All of the layout's data in ONE parallel wave (was 5 sequential Neon round
+  // trips, which stacked up into a visible lag on every navigation).
+  //  - account   : temp-password / status gate (read live, not from the token)
+  //  - campaigns  : sidebar campaign list
+  //  - myBoardRow : the user's personal board (created on first need)
+  //  - sharedRows : shared Kanban boards the user can see
+  //  - teamRows   : everyone else's personal boards (view-all only)
+  const [account, campaigns, myBoardRow, sharedRows, teamRows] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { mustChangePassword: true, status: true },
+    }),
+    prisma.campaign.findMany({
+      where: isSuper ? {} : { members: { some: { userId: user.id } } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" }),
+    prisma.board.findMany({
+      where: { type: "CUSTOM", ...(kanbanViewAll ? {} : { members: { some: { userId: user.id } } }) },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    kanbanViewAll
+      ? prisma.board.findMany({
+          where: { type: "DEFAULT", ownerId: { not: user.id } },
+          select: { id: true, owner: { select: { name: true, email: true } } },
+        })
+      : Promise.resolve([] as { id: string; owner: { name: string | null; email: string } | null }[]),
+  ]);
+
+  // Gate: anyone still on a temporary password must set their own before using
+  // the portal; deactivated accounts are bounced to login.
+  if (!account || account.status !== "ACTIVE") redirect("/login");
+  if (account.mustChangePassword) redirect("/change-password");
+
   const myBoard = { id: myBoardRow.id, name: defaultBoardName({ name: user.name, email: user.email ?? "" }) };
-
-  const sharedRows = await prisma.board.findMany({
-    where: { type: "CUSTOM", ...(kanbanViewAll ? {} : { members: { some: { userId: user.id } } }) },
-    orderBy: { name: "asc" },
-    select: { id: true, name: true },
-  });
-
-  // Everyone else's personal boards — only for people who can view all boards.
-  let teamBoards: { id: string; name: string }[] = [];
-  if (kanbanViewAll) {
-    const rows = await prisma.board.findMany({
-      where: { type: "DEFAULT", ownerId: { not: user.id } },
-      select: { id: true, owner: { select: { name: true, email: true } } },
-    });
-    teamBoards = rows
-      .filter((r) => r.owner)
-      .map((r) => ({ id: r.id, name: defaultBoardName(r.owner!) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
+  const teamBoards = teamRows
+    .filter((r) => r.owner)
+    .map((r) => ({ id: r.id, name: defaultBoardName(r.owner!) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const kanban = { canManage: kanbanCanManage, myBoard, sharedBoards: sharedRows, teamBoards };
 
