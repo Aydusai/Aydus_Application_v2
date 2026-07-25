@@ -21,7 +21,7 @@ export default async function SheetsPage({
       where: { id: c },
       include: {
         sheets: { orderBy: { title: "asc" } },
-        members: { select: { userId: true } },
+        members: { select: { userId: true, user: { select: { name: true, email: true } } } },
         goals: {
           orderBy: { order: "asc" },
           include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
@@ -32,6 +32,12 @@ export default async function SheetsPage({
 
     const isMember = campaign.members.some((m) => m.userId === user.id);
     if (!isSuper && !isMember) redirect("/?denied=1");
+
+    // People with access to this campaign — used as the goal Owner options.
+    const people = campaign.members
+      .map((m) => m.user.name?.trim() || m.user.email)
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b));
 
     const sheets: SheetItem[] = campaign.sheets.map((s) => {
       const p = parseSheetUrl(s.url);
@@ -60,6 +66,7 @@ export default async function SheetsPage({
           campaignName={campaign.name}
           sheets={sheets}
           goals={goals}
+          people={people}
           externalNotes={campaign.externalNotes ?? ""}
           externalMeta={
             campaign.externalNotesUpdatedAt

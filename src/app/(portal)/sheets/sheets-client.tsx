@@ -3,7 +3,7 @@
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addSheetAction, deleteSheetAction } from "@/app/actions";
-import { GoalsPanel, type GoalItem } from "./goals-client";
+import { GoalsPanel, activeGoalCount, type GoalItem } from "./goals-client";
 import { ExternalPanel, type ExternalMeta } from "./external-client";
 
 export type SheetItem = {
@@ -22,6 +22,7 @@ export function CampaignView({
   campaignName,
   sheets,
   goals,
+  people,
   externalNotes,
   externalMeta,
 }: {
@@ -29,13 +30,14 @@ export function CampaignView({
   campaignName: string;
   sheets: SheetItem[];
   goals: GoalItem[];
+  people: string[];
   externalNotes: string;
   externalMeta: ExternalMeta | null;
 }) {
   const [section, setSection] = useState<Section>("goals");
 
   const tabs: { id: Section; label: string; count?: number }[] = [
-    { id: "goals", label: "Goals", count: goals.length || undefined },
+    { id: "goals", label: "Goals", count: activeGoalCount(goals) || undefined },
     { id: "sheets", label: "Sheets", count: sheets.length || undefined },
     { id: "external", label: "External" },
   ];
@@ -68,7 +70,7 @@ export function CampaignView({
         })}
       </div>
 
-      {section === "goals" && <GoalsPanel campaignId={campaignId} goals={goals} />}
+      {section === "goals" && <GoalsPanel campaignId={campaignId} goals={goals} people={people} />}
       {section === "sheets" && <SheetsPanel campaignId={campaignId} sheets={sheets} />}
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
     </div>

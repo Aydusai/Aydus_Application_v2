@@ -75,7 +75,12 @@ function editableStr(g: GoalItem): string {
 }
 const OK = "var(--ok, #2f9e6b)";
 
-export function GoalsPanel({ campaignId, goals }: { campaignId: string; goals: GoalItem[] }) {
+/** Number of unfinished goals — used for the "Goals" tab badge. */
+export function activeGoalCount(goals: GoalItem[]): number {
+  return goals.filter((g) => fraction(g) < 1).length;
+}
+
+export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; goals: GoalItem[]; people: string[] }) {
   const router = useRouter();
   const [formFor, setFormFor] = useState<GoalItem | "new" | null>(null);
   const [reordering, startReorder] = useTransition();
@@ -141,6 +146,7 @@ export function GoalsPanel({ campaignId, goals }: { campaignId: string; goals: G
         <GoalFormModal
           campaignId={campaignId}
           goal={formFor === "new" ? null : formFor}
+          people={people}
           onClose={() => setFormFor(null)}
         />
       )}
@@ -299,7 +305,7 @@ function GoalRow({
 }
 
 // ── Add / edit goal modal ──
-function GoalFormModal({ campaignId, goal, onClose }: { campaignId: string; goal: GoalItem | null; onClose: () => void }) {
+function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: string; goal: GoalItem | null; people: string[]; onClose: () => void }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
   const [err, setErr] = useState("");
@@ -345,7 +351,14 @@ function GoalFormModal({ campaignId, goal, onClose }: { campaignId: string; goal
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
             <Labeled label="Owner (optional)">
-              <input style={fInp} value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="e.g. Matthew" />
+              <select style={fInp} value={owner} onChange={(e) => setOwner(e.target.value)}>
+                <option value="">— Unassigned —</option>
+                {/* Keep a pre-existing owner selectable even if they're no longer a member. */}
+                {owner && !people.includes(owner) && <option value={owner}>{owner}</option>}
+                {people.map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
             </Labeled>
             <Labeled label="Deadline (optional)">
               <input style={fInp} type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
