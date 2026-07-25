@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, parseSheetUrl } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { CampaignView, type SheetItem } from "./sheets-client";
-import type { GoalItem, GoalLogItem } from "./goals-client";
+import type { GoalItem } from "./goals-client";
 
 export default async function SheetsPage({
   searchParams,
@@ -22,7 +22,10 @@ export default async function SheetsPage({
       include: {
         sheets: { orderBy: { title: "asc" } },
         members: { select: { userId: true } },
-        goals: { orderBy: { order: "asc" } },
+        goals: {
+          orderBy: { order: "asc" },
+          include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
+        },
       },
     });
     if (!campaign) redirect("/sheets");
@@ -35,39 +38,20 @@ export default async function SheetsPage({
       return { id: s.id, title: s.title, description: s.description, embedUrl: p.embedUrl, editUrl: p.editUrl };
     });
 
-    const goals: GoalItem[] = campaign.goals.map((g) => ({
-      id: g.id,
-      title: g.title,
-      description: g.description,
-      owner: g.owner,
-      format: g.format as GoalItem["format"],
-      unit: g.unit,
-      current: g.current,
-      target: g.target,
-      deadline: g.deadline ? g.deadline.toISOString() : null,
-    }));
-
-    // Campaign-wide update log (most recent changes across all goals).
-    const goalIds = campaign.goals.map((g) => g.id);
-    const rawLog = goalIds.length
-      ? await prisma.goalUpdate.findMany({
-          where: { goalId: { in: goalIds } },
-          orderBy: { createdAt: "desc" },
-          take: 25,
-          include: { goal: { select: { title: true, format: true, unit: true } } },
-        })
-      : [];
-    const log: GoalLogItem[] = rawLog.map((u) => ({
-      id: u.id,
-      goalTitle: u.goal.title,
-      goalFormat: u.goal.format as GoalItem["format"],
-      goalUnit: u.goal.unit,
-      actorName: u.actorName,
-      fromValue: u.fromValue,
-      toValue: u.toValue,
-      note: u.note,
-      createdAt: u.createdAt.toISOString(),
-    }));
+    const goals: GoalItem[] = campaign.goals.map((g) => {
+      const u = g.updates[0];
+      return {
+        id: g.id,
+        title: g.title,
+        description: g.description,
+        owner: g.owner,
+        format: g.format as GoalItem["format"],
+        current: g.current,
+        target: g.target,
+        deadline: g.deadline ? g.deadline.toISOString() : null,
+        lastUpdate: u ? { from: u.fromValue, to: u.toValue, at: u.createdAt.toISOString() } : null,
+      };
+    });
 
     return (
       <div style={{ maxWidth: 980 }}>
@@ -76,7 +60,6 @@ export default async function SheetsPage({
           campaignName={campaign.name}
           sheets={sheets}
           goals={goals}
-          log={log}
           externalNotes={campaign.externalNotes ?? ""}
           externalMeta={
             campaign.externalNotesUpdatedAt

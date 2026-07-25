@@ -804,6 +804,37 @@ export async function setGoalProgressAction(goalId: string, value: number, note?
   return { ok: true };
 }
 
+// A goal counts as finished (and sinks to the bottom) once it hits its target.
+function goalIsDone(g: { format: string; current: number; target: number }): boolean {
+  if (g.format === "CHECK") return g.current >= 1;
+  if (g.format === "PERCENT") return g.current >= 100;
+  return g.target > 0 && g.current >= g.target;
+}
+
+/** Move a goal up/down among the ACTIVE (unfinished) goals by swapping order. */
+export async function reorderGoalAction(goalId: string, direction: "up" | "down"): Promise<Result> {
+  const actor = await requireUser();
+  const goal = await prisma.goal.findUnique({ where: { id: goalId } });
+  if (!goal) return { ok: false, message: "Goal not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+
+  const all = await prisma.goal.findMany({ where: { campaignId: goal.campaignId }, orderBy: { order: "asc" } });
+  const active = all.filter((g) => !goalIsDone(g));
+  const idx = active.findIndex((g) => g.id === goalId);
+  if (idx === -1) return { ok: true }; // finished goals aren't reordered
+  const neighbor = direction === "up" ? active[idx - 1] : active[idx + 1];
+  if (!neighbor) return { ok: true }; // already at the edge
+
+  await prisma.$transaction([
+    prisma.goal.update({ where: { id: goal.id }, data: { order: neighbor.order } }),
+    prisma.goal.update({ where: { id: neighbor.id }, data: { order: goal.order } }),
+  ]);
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
 export async function saveExternalNotesAction(campaignId: string, notes: string): Promise<Result> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {

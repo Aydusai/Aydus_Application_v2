@@ -3,7 +3,7 @@
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addSheetAction, deleteSheetAction } from "@/app/actions";
-import { GoalsPanel, type GoalItem, type GoalLogItem } from "./goals-client";
+import { GoalsPanel, type GoalItem } from "./goals-client";
 import { ExternalPanel, type ExternalMeta } from "./external-client";
 
 export type SheetItem = {
@@ -22,7 +22,6 @@ export function CampaignView({
   campaignName,
   sheets,
   goals,
-  log,
   externalNotes,
   externalMeta,
 }: {
@@ -30,7 +29,6 @@ export function CampaignView({
   campaignName: string;
   sheets: SheetItem[];
   goals: GoalItem[];
-  log: GoalLogItem[];
   externalNotes: string;
   externalMeta: ExternalMeta | null;
 }) {
@@ -70,7 +68,7 @@ export function CampaignView({
         })}
       </div>
 
-      {section === "goals" && <GoalsPanel campaignId={campaignId} goals={goals} log={log} />}
+      {section === "goals" && <GoalsPanel campaignId={campaignId} goals={goals} />}
       {section === "sheets" && <SheetsPanel campaignId={campaignId} sheets={sheets} />}
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
     </div>
