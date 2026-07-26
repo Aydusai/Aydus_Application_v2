@@ -240,7 +240,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
         </div>
         <h2 style={{ fontSize: 26, margin: "14px 0 10px" }}>Request submitted.</h2>
         <p className="serif muted" style={{ fontSize: 17, margin: "0 0 22px", maxWidth: "48ch" }}>{done}</p>
-        <button className="link" onClick={() => setDone(null)}>Submit another request</button>
+        <button className="btn btn-ghost" onClick={() => setDone(null)}>Submit another request</button>
       </div>
     );
   }
