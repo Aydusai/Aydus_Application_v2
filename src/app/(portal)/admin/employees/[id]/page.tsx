@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireUser, can, toISODate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AdminNav, EmployeeForm } from "../../admin-client";
+import { AdminNav, EmployeeForm, DeleteEmployeeButton } from "../../admin-client";
 
 export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -10,10 +10,13 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
 
   const { id } = await params;
   const [employee, roles] = await Promise.all([
-    prisma.user.findUnique({ where: { id } }),
+    prisma.user.findUnique({ where: { id }, include: { role: true } }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
   ]);
   if (!employee) notFound();
+
+  // Deletable only if it's not the current user and not the Super Admin account.
+  const canDelete = employee.id !== user.id && employee.role.name !== "SUPER_ADMIN";
 
   return (
     <div>
@@ -39,6 +42,10 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           exitDate: employee.exitDate ? toISODate(employee.exitDate) : "",
         }}
       />
+
+      {canDelete && (
+        <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} />
+      )}
     </div>
   );
 }

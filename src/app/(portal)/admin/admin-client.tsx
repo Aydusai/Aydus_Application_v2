@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
-import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, type EmployeeInput } from "@/app/actions";
+import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, type EmployeeInput } from "@/app/actions";
 
 // ==========================================
 // 1. AdminNav Component
@@ -182,6 +182,40 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
       >
         {pending ? "Resetting…" : "Reset Pass"}
       </button>
+    </div>
+  );
+}
+
+export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; userLabel: string }) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  const [err, setErr] = useState("");
+
+  function remove() {
+    if (!confirm(`Delete ${userLabel}? This permanently removes the account and their leave history. This can’t be undone.`)) return;
+    startT(async () => {
+      const res = await deleteEmployeeAction(userId);
+      if (!res.ok) { setErr(res.message || "Couldn’t delete this employee."); return; }
+      router.push("/admin/employees");
+      router.refresh();
+    });
+  }
+
+  return (
+    <div style={{ marginTop: 26 }}>
+      <div style={{ height: 1, background: "var(--line)", margin: "0 0 18px" }} />
+      {err && <p style={{ color: "var(--err)", fontSize: 13, margin: "0 0 10px" }}>{err}</p>}
+      <button
+        type="button"
+        onClick={remove}
+        disabled={pending}
+        style={{ background: "none", border: "1px solid var(--err-ln)", color: "var(--err)", borderRadius: 999, padding: "10px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-sans)" }}
+      >
+        {pending ? "Deleting…" : "Delete employee"}
+      </button>
+      <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>
+        Removes the account and their leave history. This can’t be undone.
+      </p>
     </div>
   );
 }

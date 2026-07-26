@@ -308,6 +308,31 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   return { ok: true };
 }
 
+/** Permanently delete an employee (and their own leave history). */
+export async function deleteEmployeeAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage")) return { ok: false, message: "You can’t manage employees." };
+  if (id === actor.id) return { ok: false, message: "You can’t delete your own account." };
+
+  const target = await prisma.user.findUnique({ where: { id }, include: { role: true } });
+  if (!target) return { ok: false, message: "Employee not found." };
+  if (target.role.name === "SUPER_ADMIN") {
+    return { ok: false, message: "The Super Admin account can’t be deleted." };
+  }
+
+  // Detach decisions this person made on others' requests, remove their own
+  // requests, then delete the account. (Memberships / personal board / reset
+  // tokens cascade automatically.)
+  await prisma.$transaction([
+    prisma.leaveRequest.updateMany({ where: { decidedById: id }, data: { decidedById: null } }),
+    prisma.leaveRequest.deleteMany({ where: { userId: id } }),
+    prisma.user.delete({ where: { id } }),
+  ]);
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.delete", target: target.email });
+  revalidatePath("/admin/employees");
+  return { ok: true };
+}
+
 // ==========================================
 // 3. Permission Actions
 // ==========================================
