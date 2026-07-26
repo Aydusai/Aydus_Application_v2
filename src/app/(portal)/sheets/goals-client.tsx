@@ -394,7 +394,7 @@ function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: stri
             <input style={fInp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Sales hire" autoFocus />
           </Labeled>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             <Labeled label="Owner (optional)">
               <select style={fInp} value={owner} onChange={(e) => setOwner(e.target.value)}>
                 <option value="">— Unassigned —</option>
@@ -414,7 +414,7 @@ function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: stri
             <input style={fInp} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short context" />
           </Labeled>
 
-          <div style={{ display: "grid", gridTemplateColumns: format === "NUMBER" ? "1fr 1fr" : "1fr", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: format === "NUMBER" ? "repeat(auto-fit, minmax(150px, 1fr))" : "1fr", gap: 14 }}>
             <Labeled label="Type">
               <select style={fInp} value={format} onChange={(e) => setFormat(e.target.value as GoalFormat)}>
                 <option value="NUMBER">Number / count</option>

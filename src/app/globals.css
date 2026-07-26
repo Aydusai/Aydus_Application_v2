@@ -28,6 +28,11 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 
+/* Media & wide content never blow out their container */
+img, svg, video, iframe { max-width: 100%; }
+/* Long words / links wrap instead of forcing horizontal scroll */
+p, span, div, h1, h2, h3, a, label { overflow-wrap: break-word; }
+
 body {
   font-family: var(--font-sans);
   background: var(--paper);
@@ -242,6 +247,17 @@ h1, h2, h3 {
   .portal-main {
     padding: 24px 18px 60px;
   }
+
+  /* Belt-and-braces: no stray horizontal scroll on phones/tablets. The sidebar
+     is position:fixed here, so hiding body overflow-x doesn't affect it. */
+  html, body { overflow-x: hidden; }
+}
+
+/* Phones — tighten spacing and touch targets */
+@media (max-width: 480px) {
+  .portal-main { padding: 18px 14px 56px; }
+  .btn { padding: 12px 20px; font-size: 13.5px; }
+  .card { border-radius: 12px; }
 }
 
 
