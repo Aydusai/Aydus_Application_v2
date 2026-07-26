@@ -19,10 +19,7 @@ export default async function ChangePasswordPage() {
   return (
     <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div className="card" style={{ width: "100%", maxWidth: 430, padding: "44px 40px" }}>
-        <div className="eyebrow">
-          <span>Aydus</span><span className="dot" /><span>Portal</span>
-        </div>
-        <hr className="rule" style={{ margin: "18px 0 28px" }} />
+        <img src="/aydus-logo.svg" alt="Aydus" style={{ height: 30, width: "auto", display: "block", margin: "0 auto 30px" }} />
 
         <h1 style={{ fontSize: 30, marginBottom: 12 }}>
           {forced ? "Set your password." : "Change password."}

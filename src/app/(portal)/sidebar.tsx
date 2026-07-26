@@ -454,8 +454,12 @@ export function SidebarNav({
           >
             <IconMenu />
           </button>
-          <Link href="/" style={{ fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em", textDecoration: "none" }}>
-            aydus
+          <Link href="/" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }} aria-label="Aydus home">
+            {logoError ? (
+              <span style={{ fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em", color: "var(--ink)" }}>aydus</span>
+            ) : (
+              <img src="/aydus-logo.svg" alt="Aydus" onError={() => setLogoError(true)} style={{ height: 20, width: "auto", display: "block" }} />
+            )}
           </Link>
         </div>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--soft)" }}>

@@ -24,12 +24,7 @@ export default async function LoginPage({
       }}
     >
       <div className="card" style={{ width: "100%", maxWidth: 420, padding: "44px 40px" }}>
-        <div className="eyebrow">
-          <span>Aydus</span>
-          <span className="dot" />
-          <span>Portal</span>
-        </div>
-        <hr className="rule" style={{ margin: "18px 0 28px" }} />
+        <img src="/aydus-logo.svg" alt="Aydus" style={{ height: 30, width: "auto", display: "block", margin: "0 auto 30px" }} />
 
         <h1 style={{ fontSize: 34, marginBottom: 24 }}>Sign in.</h1>
 
