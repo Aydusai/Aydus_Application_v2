@@ -192,6 +192,7 @@ export function BoardView({
                         try { e.dataTransfer.setData("text/plain", t.id); } catch { /* some browsers */ }
                       }}
                       onDragEnd={() => { setDragId(null); setOverCol(null); }}
+                      onClick={() => { if (canEdit && !editing) setDetail(t); }}
                       style={{
                         background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12,
                         padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8,
@@ -200,41 +201,48 @@ export function BoardView({
                         transition: "opacity .12s ease, box-shadow .12s ease",
                       }}
                     >
-                      {editing ? (
-                        <input
-                          autoFocus
-                          value={editTitle}
-                          onChange={(e) => setEditTitle(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitRename(); } if (e.key === "Escape") setEditingId(null); }}
-                          onBlur={commitRename}
-                          style={inlineInput}
-                        />
-                      ) : (
-                        <div
-                          onClick={() => canEdit && startRename(t)}
-                          title={canEdit ? "Click to rename" : undefined}
-                          style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, whiteSpace: "pre-wrap", wordBreak: "break-word", cursor: canEdit ? "text" : "default" }}
-                        >
-                          {t.title}
-                        </div>
-                      )}
-
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, minHeight: 20 }}>
-                        {(canEdit || t.description) ? (
-                          <DescIndicator text={t.description ?? ""} onOpen={() => setDetail(t)} />
-                        ) : <span />}
-                        {canEdit && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); removeTask(t.id); }}
-                            title="Remove task"
-                            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: 2 }}
-                            onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
-                            onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
+                      {/* Click the NAME to rename; click the empty space to open the description. */}
+                      <div>
+                        {editing ? (
+                          <input
+                            autoFocus
+                            value={editTitle}
+                            size={Math.max(editTitle.length + 1, 3)}
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitRename(); } if (e.key === "Escape") setEditingId(null); }}
+                            onBlur={commitRename}
+                            onClick={(e) => e.stopPropagation()}
+                            style={renameInput}
+                          />
+                        ) : (
+                          <span
+                            onClick={(e) => { if (canEdit) { e.stopPropagation(); startRename(t); } }}
+                            title={canEdit ? "Click to rename" : undefined}
+                            style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, whiteSpace: "pre-wrap", wordBreak: "break-word", cursor: canEdit ? "text" : "default" }}
                           >
-                            ×
-                          </button>
+                            {t.title}
+                          </span>
                         )}
                       </div>
+
+                      {(canEdit || t.description) && (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, minHeight: 20 }}>
+                          {t.description ? (
+                            <DescIndicator text={t.description} onOpen={() => setDetail(t)} />
+                          ) : <span />}
+                          {canEdit && (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); removeTask(t.id); }}
+                              title="Remove task"
+                              style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: 2 }}
+                              onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
+                              onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -301,6 +309,12 @@ function DescIndicator({ text, onOpen }: { text: string; onOpen: () => void }) {
 const inlineInput: React.CSSProperties = {
   width: "100%", fontFamily: "var(--font-sans)", fontSize: 14, color: "var(--ink)",
   padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none",
+};
+
+// Rename field: sized to its content (via the `size` attr), never full-width.
+const renameInput: React.CSSProperties = {
+  maxWidth: "100%", fontFamily: "var(--font-sans)", fontSize: 14, color: "var(--ink)",
+  padding: "4px 8px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none",
 };
 
 // Task detail — view/edit the description.
