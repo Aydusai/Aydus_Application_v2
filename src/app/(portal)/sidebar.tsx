@@ -203,7 +203,9 @@ export function SidebarNav({
               src="/aydus-logo.png"
               alt="Aydus"
               onError={() => setLogoError(true)}
-              style={{ height: 40, width: "auto", maxWidth: "88%", display: "block", mixBlendMode: "multiply" }}
+              width={878}
+              height={287}
+              style={{ height: 38, width: "auto", display: "block", objectFit: "contain", mixBlendMode: "multiply" }}
             />
           )}
         </Link>
