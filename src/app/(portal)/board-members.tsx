@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { listBoardPeopleAction, setBoardMemberAction, deleteBoardAction } from "@/app/actions";
+import { listBoardPeopleAction, setBoardMemberAction, deleteBoardAction, renameBoardAction } from "@/app/actions";
 
 type Person = { id: string; name: string | null; email: string; isMember: boolean };
 
@@ -19,6 +19,19 @@ export function BoardMembersModal({
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
   const [pending, startT] = useTransition();
+  const [name, setName] = useState(board.name);
+  const [renaming, startRename] = useTransition();
+
+  function rename() {
+    const n = name.trim();
+    if (!n || n === board.name) return;
+    setErr("");
+    startRename(async () => {
+      const res = await renameBoardAction(board.id, n);
+      if (!res.ok) setErr(res.message || "Couldn’t rename the board.");
+      else router.refresh();
+    });
+  }
 
   useEffect(() => {
     let alive = true;
@@ -57,10 +70,26 @@ export function BoardMembersModal({
           <h3 style={{ fontSize: 18, margin: 0 }}>People · {board.name}</h3>
           <button onClick={onClose} style={xBtn} aria-label="Close">✕</button>
         </div>
+        {err && <div className="badge-err" style={bannerStyle}>{err}</div>}
+
+        <label style={fieldLabel}>Board name</label>
+        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") rename(); }} style={inp} />
+          <button
+            className="btn"
+            style={{ padding: "9px 16px", fontSize: 13, whiteSpace: "nowrap" }}
+            disabled={renaming || !name.trim() || name.trim() === board.name}
+            onClick={rename}
+          >
+            {renaming ? "…" : "Rename"}
+          </button>
+        </div>
+
+        <div style={{ height: 1, background: "var(--line)", margin: "0 0 14px" }} />
+
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Tick people who can see and use this board. Everyone on it can add, move, and remove tasks.
         </p>
-        {err && <div className="badge-err" style={bannerStyle}>{err}</div>}
 
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people…" style={inp} />
 
@@ -119,4 +148,8 @@ const inp: React.CSSProperties = {
 const bannerStyle: React.CSSProperties = {
   display: "block", padding: "8px 11px", borderRadius: 8, fontSize: 12.5, marginBottom: 10,
   textTransform: "none", letterSpacing: 0, fontWeight: 400,
+};
+const fieldLabel: React.CSSProperties = {
+  display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase",
+  fontWeight: 600, color: "var(--soft)", margin: "2px 0 7px",
 };

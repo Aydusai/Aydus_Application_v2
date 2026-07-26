@@ -441,6 +441,24 @@ export async function deleteCampaignAction(campaignId: string): Promise<Result> 
   return { ok: true };
 }
 
+export async function renameCampaignAction(campaignId: string, name: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this campaign." };
+  }
+  const n = (name || "").trim();
+  if (!n) return { ok: false, message: "Enter a campaign name." };
+  if (n.length > 80) return { ok: false, message: "Campaign name is too long." };
+  const clash = await prisma.campaign.findFirst({
+    where: { name: { equals: n, mode: "insensitive" }, id: { not: campaignId } },
+  });
+  if (clash) return { ok: false, message: "A campaign with that name already exists." };
+  await prisma.campaign.update({ where: { id: campaignId }, data: { name: n } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "campaign.rename", target: n });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
 // -- Campaign members --
 
 export async function listCampaignPeopleAction(
@@ -454,7 +472,8 @@ export async function listCampaignPeopleAction(
     return { ok: false, message: "You don’t have access to this campaign." };
   }
   const [users, members] = await Promise.all([
-    prisma.user.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
+    // Super Admin is omitted — they have access to everything and can't be toggled.
+    prisma.user.findMany({ where: { status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
     prisma.campaignMember.findMany({ where: { campaignId }, select: { userId: true } }),
   ]);
   const memberSet = new Set(members.map((m) => m.userId));
@@ -592,6 +611,26 @@ export async function deleteBoardAction(boardId: string): Promise<Result> {
   return { ok: true };
 }
 
+export async function renameBoardAction(boardId: string, name: string): Promise<Result> {
+  const actor = await requireUser();
+  const board = await prisma.board.findUnique({ where: { id: boardId } });
+  if (!board) return { ok: false, message: "Board not found." };
+  if (board.type === "DEFAULT") return { ok: false, message: "Personal boards can’t be renamed." };
+  const canManage = can(actor, "kanban.manage") || board.createdById === actor.id;
+  if (!canManage) return { ok: false, message: "Only the board’s creator (or a boards manager) can rename it." };
+  const n = (name || "").trim();
+  if (!n) return { ok: false, message: "Enter a board name." };
+  if (n.length > 80) return { ok: false, message: "Board name is too long." };
+  const clash = await prisma.board.findFirst({
+    where: { type: "CUSTOM", name: { equals: n, mode: "insensitive" }, id: { not: boardId } },
+  });
+  if (clash) return { ok: false, message: "A board with that name already exists." };
+  await prisma.board.update({ where: { id: boardId }, data: { name: n } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "board.rename", target: n });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
 // -- Board members (CUSTOM boards only) --
 
 export async function listBoardPeopleAction(
@@ -606,7 +645,8 @@ export async function listBoardPeopleAction(
     return { ok: false, message: "You can’t manage this board." };
   }
   const [users, members] = await Promise.all([
-    prisma.user.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
+    // Super Admin is omitted — they have access to everything and can't be toggled.
+    prisma.user.findMany({ where: { status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
     prisma.boardMember.findMany({ where: { boardId }, select: { userId: true } }),
   ]);
   const memberSet = new Set(members.map((m) => m.userId));

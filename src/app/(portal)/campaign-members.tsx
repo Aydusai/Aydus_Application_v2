@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { listCampaignPeopleAction, setCampaignMemberAction, deleteCampaignAction } from "@/app/actions";
+import { listCampaignPeopleAction, setCampaignMemberAction, deleteCampaignAction, renameCampaignAction } from "@/app/actions";
 
 type Person = { id: string; name: string | null; email: string; isMember: boolean };
 
@@ -21,6 +21,19 @@ export function CampaignMembersModal({
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
   const [pending, startT] = useTransition();
+  const [name, setName] = useState(campaign.name);
+  const [renaming, startRename] = useTransition();
+
+  function rename() {
+    const n = name.trim();
+    if (!n || n === campaign.name) return;
+    setErr("");
+    startRename(async () => {
+      const res = await renameCampaignAction(campaign.id, n);
+      if (!res.ok) setErr(res.message || "Couldn’t rename the campaign.");
+      else router.refresh();
+    });
+  }
 
   useEffect(() => {
     let alive = true;
@@ -57,10 +70,26 @@ export function CampaignMembersModal({
           <h3 style={{ fontSize: 18, margin: 0 }}>People · {campaign.name}</h3>
           <button onClick={onClose} style={xBtn} aria-label="Close">✕</button>
         </div>
+        {err && <div className="badge-err" style={bannerStyle}>{err}</div>}
+
+        <label style={fieldLabel}>Campaign name</label>
+        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") rename(); }} style={inp} />
+          <button
+            className="btn"
+            style={{ padding: "9px 16px", fontSize: 13, whiteSpace: "nowrap" }}
+            disabled={renaming || !name.trim() || name.trim() === campaign.name}
+            onClick={rename}
+          >
+            {renaming ? "…" : "Rename"}
+          </button>
+        </div>
+
+        <div style={{ height: 1, background: "var(--line)", margin: "0 0 14px" }} />
+
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Tick people who can access this campaign. Members get full access (view + manage sheets + manage people).
         </p>
-        {err && <div className="badge-err" style={bannerStyle}>{err}</div>}
 
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people…" style={inp} />
 
@@ -123,4 +152,8 @@ const inp: React.CSSProperties = {
 const bannerStyle: React.CSSProperties = {
   display: "block", padding: "8px 11px", borderRadius: 8, fontSize: 12.5, marginBottom: 10,
   textTransform: "none", letterSpacing: 0, fontWeight: 400,
+};
+const fieldLabel: React.CSSProperties = {
+  display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase",
+  fontWeight: 600, color: "var(--soft)", margin: "2px 0 7px",
 };
