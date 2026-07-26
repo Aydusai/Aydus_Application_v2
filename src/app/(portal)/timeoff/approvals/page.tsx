@@ -78,7 +78,7 @@ export default async function ApprovalsPage() {
               <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
                 <thead>
                   <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-                    <Th>Employee</Th><Th>Dates</Th><Th>Days</Th><Th>Decided</Th><Th>Status</Th>{canDecide && <Th />}
+                    <Th>Employee</Th><Th>Dates</Th><Th>Days</Th><Th>Status</Th>{canDecide && <Th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -90,7 +90,6 @@ export default async function ApprovalsPage() {
                       </td>
                       <td style={td}>{fmtDate(r.startDate)} → {fmtDate(r.endDate)}</td>
                       <td style={td}>{r.workingDays}</td>
-                      <td style={td}>{r.decidedAt ? fmtDate(r.decidedAt) : "—"}</td>
                       <td style={td}><StatusBadge status={r.status as LeaveStatus} /></td>
                       {canDecide && (
                         <td style={{ ...td, textAlign: "right" }}>

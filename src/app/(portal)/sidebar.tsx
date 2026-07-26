@@ -224,30 +224,6 @@ export function SidebarNav({
 
       {/* Main Scrollable Navigation Links */}
       <div style={{ flex: 1, overflowY: "auto", padding: "0 14px" }}>
-        <div className="sidebar-section-title">Core Navigation</div>
-
-        {/* Time Off — approvers go straight to the requests they need to review */}
-        {canTimeOff && (
-          <Link
-            href={canReview ? "/timeoff/approvals" : "/timeoff"}
-            className={`sidebar-link ${isLinkActive("/timeoff") ? "active" : ""}`}
-          >
-            <IconTimeOff />
-            <span>{canReview ? "Leave Requests" : "Time Off"}</span>
-          </Link>
-        )}
-
-        {/* Administration */}
-        {canAdmin && (
-          <Link
-            href="/admin"
-            className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`}
-          >
-            <IconAdmin />
-            <span>Administration</span>
-          </Link>
-        )}
-
         {/* Campaigns — private per member; "+" creates, "⋯" manages people */}
         {(campaigns.length > 0 || canCreateCampaign) && (
           <>
@@ -376,6 +352,28 @@ export function SidebarNav({
                 </Link>
               ))}
           </>
+        )}
+
+        {/* Time Off & Administration — standalone links at the bottom, each its own item */}
+        {(canTimeOff || canAdmin) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
+        {canTimeOff && (
+          <Link
+            href={canReview ? "/timeoff/approvals" : "/timeoff"}
+            className={`sidebar-link ${isLinkActive("/timeoff") ? "active" : ""}`}
+          >
+            <IconTimeOff />
+            <span>{canReview ? "Leave Requests" : "Time Off"}</span>
+          </Link>
+        )}
+        {canAdmin && (
+          <Link
+            href="/admin"
+            className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`}
+            style={{ marginTop: canTimeOff ? 6 : 0 }}
+          >
+            <IconAdmin />
+            <span>Administration</span>
+          </Link>
         )}
       </div>
 
