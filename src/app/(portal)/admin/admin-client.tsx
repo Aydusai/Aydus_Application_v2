@@ -238,6 +238,8 @@ export function PermissionMatrix({
   });
   const [pending, startT] = useTransition();
   const [error, setError] = useState("");
+  const [selectedId, setSelectedId] = useState(employees[0]?.id ?? "");
+  const selected = employees.find((e) => e.id === selectedId) ?? employees[0];
 
   const byCategory = useMemo(() => {
     const map = new Map<string, MatrixPerm[]>();
@@ -299,74 +301,45 @@ export function PermissionMatrix({
         </div>
       )}
 
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
-          <thead>
-            <tr>
-              <th style={{ textAlign: "left", padding: "0 0 14px", width: "35%" }} />
-              {employees.map((emp) => (
-                <th key={emp.id} style={{ padding: "0 12px 14px", textAlign: "center", minWidth: 140 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
-                    {emp.name || emp.email.split("@")[0]}
-                  </div>
-                  <div className="faint" style={{ fontSize: 11, fontWeight: 400, marginTop: 2 }}>
-                    {emp.email}
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {byCategory.map(([category, perms]) => (
-              <CategoryRows
-                key={category}
-                category={category}
-                perms={perms}
-                employees={employees}
-                has={has}
-                toggle={toggle}
-              />
-            ))}
-          </tbody>
-        </table>
+      {/* Pick an employee, then edit their permissions below. */}
+      <div style={{ marginBottom: 22, maxWidth: 460 }}>
+        <label style={{ display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 9px" }}>
+          Employee
+        </label>
+        <select
+          value={selected?.id ?? ""}
+          onChange={(e) => setSelectedId(e.target.value)}
+          style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15, cursor: "pointer" }}
+        >
+          {employees.map((emp) => (
+            <option key={emp.id} value={emp.id}>
+              {(emp.name || emp.email.split("@")[0])} — {emp.email}
+            </option>
+          ))}
+        </select>
       </div>
-    </div>
-  );
-}
 
-function CategoryRows({
-  category, perms, employees, has, toggle,
-}: {
-  category: string;
-  perms: MatrixPerm[];
-  employees: MatrixEmployee[];
-  has: (userId: string, key: string) => boolean;
-  toggle: (userId: string, key: string) => void;
-}) {
-  return (
-    <>
-      <tr>
-        <td colSpan={employees.length + 1} style={{ padding: "22px 0 8px", fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 }}>
-          {category}
-        </td>
-      </tr>
-      {perms.map((p) => (
-        <tr key={p.key} style={{ borderTop: "1px solid var(--line)" }}>
-          <td style={{ padding: "14px 12px 14px 0" }}>
-            <div style={{ fontSize: 14.5, fontWeight: 500 }}>{p.label}</div>
-            {p.description && <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>{p.description}</div>}
-          </td>
-          {employees.map((emp) => {
-            const on = has(emp.id, p.key);
-            return (
-              <td key={emp.id} style={{ textAlign: "center", padding: "10px 12px" }}>
-                <Toggle on={on} onClick={() => toggle(emp.id, p.key)} />
-              </td>
-            );
-          })}
-        </tr>
-      ))}
-    </>
+      {selected && (
+        <div className="card" style={{ padding: "6px 22px 18px" }}>
+          {byCategory.map(([category, perms]) => (
+            <div key={category}>
+              <div style={{ padding: "20px 0 4px", fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 }}>
+                {category}
+              </div>
+              {perms.map((p) => (
+                <div key={p.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "13px 0", borderTop: "1px solid var(--line)" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 500 }}>{p.label}</div>
+                    {p.description && <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>{p.description}</div>}
+                  </div>
+                  <Toggle on={has(selected.id, p.key)} onClick={() => toggle(selected.id, p.key)} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
