@@ -110,6 +110,7 @@ export function SidebarNav({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   // Create-campaign inline form
   const [creating, setCreating] = useState(false);
@@ -192,16 +193,24 @@ export function SidebarNav({
 
   const navContent = (
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      {/* Brand Header */}
-      <div style={{ padding: "24px 20px 18px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Link href="/" style={{ textDecoration: "none", color: "var(--ink)", display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ fontWeight: 800, fontSize: 22, letterSpacing: "-0.02em" }}>aydus</span>
-          <span className="badge" style={{ fontSize: 10, padding: "2px 7px" }}>Portal</span>
+      {/* Brand Header — centered logo */}
+      <div style={{ position: "relative", padding: "26px 20px 20px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <Link href="/" style={{ textDecoration: "none", color: "var(--ink)", display: "inline-flex", alignItems: "center" }} aria-label="Aydus home">
+          {logoError ? (
+            <span style={{ fontWeight: 800, fontSize: 26, letterSpacing: "-0.02em" }}>aydus</span>
+          ) : (
+            <img
+              src="/aydus-logo.svg"
+              alt="Aydus"
+              onError={() => setLogoError(true)}
+              style={{ height: 34, width: "auto", maxWidth: "82%", display: "block" }}
+            />
+          )}
         </Link>
         {mobileOpen && (
           <button
             onClick={() => setMobileOpen(false)}
-            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)" }}
+            style={{ position: "absolute", right: 16, top: 22, background: "none", border: "none", cursor: "pointer", color: "var(--soft)" }}
             aria-label="Close Menu"
           >
             <IconClose />
