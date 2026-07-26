@@ -157,6 +157,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.role = dbUser.role?.name ?? "EMPLOYEE";
           token.roleLabel = dbUser.role?.label ?? "Employee";
           token.status = dbUser.status;
+          token.userType = dbUser.userType ?? "EMPLOYEE";
 
           if (dbUser.role?.name === "SUPER_ADMIN") {
             token.permissions = [
@@ -180,6 +181,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.role = token.role as any;
         session.user.roleLabel = token.roleLabel as any;
         session.user.status = token.status as any;
+        session.user.userType = (token.userType as any) ?? "EMPLOYEE";
         session.user.permissions = (token.permissions as any) ?? [];
       }
       return session;

@@ -118,7 +118,7 @@ async function main() {
   // 5) Personal Kanban boards — every active user gets one "{First}'s Kanban"
   // board (idempotent; never deletable). Backfills existing accounts too.
   const activeUsers = await prisma.user.findMany({
-    where: { status: "ACTIVE" },
+    where: { status: "ACTIVE", userType: { not: "EXTERNAL" } },
     select: { id: true, name: true, email: true },
   });
   let boardsCreated = 0;

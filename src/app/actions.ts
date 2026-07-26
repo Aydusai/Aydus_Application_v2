@@ -89,11 +89,12 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
 const employeeSchema = z.object({
   name: z.string().trim().min(1, "Name is required."),
   email: z.string().trim().email("A valid email is required."),
-  joinDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a join date."),
+  joinDate: z.string().optional(), // optional "YYYY-MM-DD"
   annualEntitlement: z.coerce.number().int().min(0).max(365),
   roleId: z.string().min(1, "Pick a role."),
   status: z.enum(["ACTIVE", "EXITED"]),
   exitDate: z.string().optional(), // "YYYY-MM-DD" — only meaningful when status is EXITED
+  userType: z.enum(["EMPLOYEE", "EXTERNAL"]).default("EMPLOYEE"),
 });
 
 export type EmployeeInput = z.infer<typeof employeeSchema>;
@@ -111,11 +112,10 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   if (await prisma.user.findUnique({ where: { email } })) {
     return { ok: false, message: "A user with that email already exists." };
   }
-  const jd = parseISODate(d.joinDate);
-  if (!jd) return { ok: false, message: "Invalid join date." };
+  const jd = d.joinDate ? parseISODate(d.joinDate) : null;
 
   // A unique random temporary password per account (never a shared company-wide
-  // default). The employee is forced to replace it on first sign-in.
+  // default). The person is forced to replace it on first sign-in.
   const tempPassword = generateTempPassword();
 
   const exitDate = d.status === "EXITED" && d.exitDate ? parseISODate(d.exitDate) : null;
@@ -124,6 +124,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
     data: {
       name: d.name,
       email,
+      userType: d.userType,
       joinDate: jd,
       exitDate,
       annualEntitlement: d.annualEntitlement,
@@ -134,21 +135,25 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
     },
   });
 
-  // Seed the default employee permissions as per-user grants (fully toggleable later).
-  const defaultPerms = await prisma.permission.findMany({
-    where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
-    select: { id: true },
-  });
-  if (defaultPerms.length > 0) {
-    await prisma.userPermission.createMany({
-      data: defaultPerms.map((p) => ({ userId: created.id, permissionId: p.id })),
-      skipDuplicates: true,
+  // Employees start with the default permissions (toggleable later); external
+  // logins start with NONE — the admin turns on only what each one needs.
+  if (d.userType === "EMPLOYEE") {
+    const defaultPerms = await prisma.permission.findMany({
+      where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
+      select: { id: true },
     });
+    if (defaultPerms.length > 0) {
+      await prisma.userPermission.createMany({
+        data: defaultPerms.map((p) => ({ userId: created.id, permissionId: p.id })),
+        skipDuplicates: true,
+      });
+    }
   }
 
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.create", target: email });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.create", target: email, meta: { userType: d.userType } });
   revalidatePath("/admin/employees");
-  return { ok: true, message: `Employee added. Temporary password: ${tempPassword}` };
+  const label = d.userType === "EXTERNAL" ? "External login" : "Employee";
+  return { ok: true, message: `${label} added. Temporary password: ${tempPassword}` };
 }
 
 export async function resetEmployeePasswordAction(
@@ -298,8 +303,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
     const clash = await prisma.user.findUnique({ where: { email } });
     if (clash) return { ok: false, message: "Another user already has that email." };
   }
-  const jd = parseISODate(d.joinDate);
-  if (!jd) return { ok: false, message: "Invalid join date." };
+  const jd = d.joinDate ? parseISODate(d.joinDate) : null;
 
   // Record an exit date only while Exited; clear it if they're set back to Active.
   const exitDate = d.status === "EXITED" && d.exitDate ? parseISODate(d.exitDate) : null;
@@ -309,6 +313,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
     data: {
       name: d.name,
       email,
+      userType: d.userType,
       joinDate: jd,
       exitDate,
       annualEntitlement: d.annualEntitlement,
@@ -636,8 +641,10 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
 type BoardResult = { ok: false; message: string } | { ok: true; id: string };
 
 export async function createBoardAction(name: string): Promise<BoardResult> {
-  // Anyone signed in can create a shared board; they become its manager.
+  // Any employee can create a shared board (they become its manager); external
+  // logins can't create boards.
   const actor = await requireUser();
+  if (actor.userType === "EXTERNAL") return { ok: false, message: "External logins can’t create boards." };
   const n = (name || "").trim();
   if (!n) return { ok: false, message: "Enter a board name." };
   if (n.length > 80) return { ok: false, message: "Board name is too long." };

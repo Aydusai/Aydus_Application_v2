@@ -12,7 +12,9 @@ export default async function KanbanPage({
   const { b } = await searchParams;
 
   // No board chosen → land on the user's own personal board (create on first use).
+  // External logins have no personal board — send them to their Spaces instead.
   if (!b) {
+    if (user.userType === "EXTERNAL") redirect("/sheets");
     const mine = await ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" });
     redirect(`/kanban?b=${mine.id}`);
   }

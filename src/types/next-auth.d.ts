@@ -8,6 +8,7 @@ declare module "next-auth" {
       role: string;
       roleLabel: string;
       status: string;
+      userType: string;
       permissions: string[];
     } & DefaultSession["user"];
   }
@@ -19,6 +20,7 @@ declare module "next-auth/jwt" {
     role?: string;
     roleLabel?: string;
     status?: string;
+    userType?: string;
     permissions?: string[];
   }
 }

@@ -93,12 +93,12 @@ const sectionTitleBtn: React.CSSProperties = {
   background: "none", border: "none", padding: 0, cursor: "pointer",
   font: "inherit", color: "inherit", letterSpacing: "inherit", textTransform: "inherit",
 };
-const caret: React.CSSProperties = { fontSize: 9, width: 10, display: "inline-flex", justifyContent: "center" };
+const caret: React.CSSProperties = { fontSize: 11, width: 16, display: "inline-flex", justifyContent: "center" };
 
 type BoardLink = { id: string; name: string };
 type SharedBoardLink = { id: string; name: string; canManage: boolean };
 type KanbanData = {
-  myBoard: BoardLink;
+  myBoard: BoardLink | null; // null for external logins (no personal board)
   sharedBoards: SharedBoardLink[];
   teamBoards: BoardLink[];
 };
@@ -331,21 +331,23 @@ export function SidebarNav({
           </>
         )}
 
-        {/* Kanban — everyone has their own board; "+" creates shared boards,
-            "⋯" manages a shared board's people, and permitted users get a
-            collapsible list of everyone's personal boards. */}
+        {/* Kanban — employees get a personal board; external logins don't, so the
+            whole section is hidden for them. "+" creates shared boards. */}
+        {(kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
         <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
           <button onClick={() => setKanbanOpen((v) => !v)} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
             <span style={caret}>{kanbanOpen ? "▾" : "▸"}</span>
             <span>Kanban&apos;s</span>
           </button>
-          <button
-            onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); }}
-            title="New board"
-            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
-          >
-            +
-          </button>
+          {kanban.myBoard && (
+            <button
+              onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); }}
+              title="New board"
+              style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
+            >
+              +
+            </button>
+          )}
         </div>
 
         {kanbanOpen && (<>
@@ -363,14 +365,16 @@ export function SidebarNav({
           </form>
         )}
 
-        {/* The user's own personal board — always present, never deletable */}
-        <Link
-          href={`/kanban?b=${kanban.myBoard.id}`}
-          className={`sidebar-link ${activeBoardId === kanban.myBoard.id ? "active" : ""}`}
-        >
-          <IconBoard />
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{kanban.myBoard.name}</span>
-        </Link>
+        {/* The user's own personal board (employees only) */}
+        {kanban.myBoard && (
+          <Link
+            href={`/kanban?b=${kanban.myBoard.id}`}
+            className={`sidebar-link ${activeBoardId === kanban.myBoard.id ? "active" : ""}`}
+          >
+            <IconBoard />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{kanban.myBoard.name}</span>
+          </Link>
+        )}
 
         {/* Shared boards the user can see */}
         {kanban.sharedBoards.map((bd) => (
@@ -416,6 +420,7 @@ export function SidebarNav({
               ))}
           </>
         )}
+        </>)}
         </>)}
 
         {/* Time Off & Administration — standalone links at the bottom, each its own item */}

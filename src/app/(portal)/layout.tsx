@@ -7,6 +7,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const user = await requireUser();
 
   const isSuper = user.role === "SUPER_ADMIN";
+  const isExternal = user.userType === "EXTERNAL";
   const canCreateCampaign = user.permissions.includes("sheets.manage");
   const kanbanCanManage = user.permissions.includes("kanban.manage");
   const kanbanViewAll = user.permissions.includes("kanban.view_all");
@@ -28,7 +29,8 @@ export default async function PortalLayout({ children }: { children: React.React
       orderBy: [{ order: "asc" }, { name: "asc" }],
       select: { id: true, name: true },
     }),
-    ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" }),
+    // External logins don't get a personal board.
+    isExternal ? Promise.resolve(null) : ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" }),
     prisma.board.findMany({
       where: { type: "CUSTOM", ...(kanbanViewAll ? {} : { members: { some: { userId: user.id } } }) },
       orderBy: { name: "asc" },
@@ -47,7 +49,9 @@ export default async function PortalLayout({ children }: { children: React.React
   if (!account || account.status !== "ACTIVE") redirect("/login");
   if (account.mustChangePassword) redirect("/change-password");
 
-  const myBoard = { id: myBoardRow.id, name: defaultBoardName({ name: user.name, email: user.email ?? "" }) };
+  const myBoard = myBoardRow
+    ? { id: myBoardRow.id, name: defaultBoardName({ name: user.name, email: user.email ?? "" }) }
+    : null;
   const teamBoards = teamRows
     .filter((r) => r.owner)
     .map((r) => ({ id: r.id, name: defaultBoardName(r.owner!) }))

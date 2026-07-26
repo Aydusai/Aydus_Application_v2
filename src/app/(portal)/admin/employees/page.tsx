@@ -4,6 +4,11 @@ import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AdminNav, EmployeeForm, ResetPasswordButton } from "../admin-client";
 
+type Person = {
+  id: string; name: string | null; email: string; status: string; userType: string;
+  joinDate: Date | null; exitDate: Date | null; role: { label: string } | null;
+};
+
 export default async function EmployeesPage() {
   const user = await requireUser();
   if (!can(user, "users.manage") && !can(user, "roles.assign")) redirect("/?denied=1");
@@ -15,54 +20,76 @@ export default async function EmployeesPage() {
   ]);
   const roleOptions = roles.map((r) => ({ id: r.id, label: r.label }));
 
+  const employees = users.filter((u) => u.userType !== "EXTERNAL");
+  const externals = users.filter((u) => u.userType === "EXTERNAL");
+
   return (
     <div>
       <AdminNav userPermissions={user.permissions} />
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 30px" }}>Employees.</h1>
+      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 30px" }}>People.</h1>
 
       {canManage && (
         <div style={{ marginBottom: 40 }}>
-          <h2 style={{ fontSize: 20, marginBottom: 14 }}>Add an employee</h2>
+          <h2 style={{ fontSize: 20, marginBottom: 14 }}>Add a person</h2>
           <EmployeeForm roles={roleOptions} mode="create" canAssignRole={can(user, "roles.assign")} />
         </div>
       )}
 
-      <h2 style={{ fontSize: 20, marginBottom: 14 }}>All employees ({users.length})</h2>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
-          <thead>
-            <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-              <Th>Name</Th><Th>Role</Th><Th>Joined</Th><Th>Exited</Th><Th>Status</Th><Th />
+      <h2 style={{ fontSize: 20, marginBottom: 14 }}>All employees ({employees.length})</h2>
+      <PeopleTable people={employees} canManage={canManage} leave />
+
+      {externals.length > 0 && (
+        <div style={{ marginTop: 40 }}>
+          <h2 style={{ fontSize: 20, marginBottom: 4 }}>External logins ({externals.length})</h2>
+          <p className="faint" style={{ fontSize: 13, margin: "0 0 14px" }}>
+            Client/contractor accounts. No permissions by default — grant access per person in the Permissions tab.
+          </p>
+          <PeopleTable people={externals} canManage={canManage} leave={false} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PeopleTable({ people, canManage, leave }: { people: Person[]; canManage: boolean; leave?: boolean }) {
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 620 : 460 }}>
+        <thead>
+          <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
+            <Th>Name</Th><Th>Role</Th>
+            {leave && <Th>Joined</Th>}
+            {leave && <Th>Exited</Th>}
+            <Th>Status</Th><Th />
+          </tr>
+        </thead>
+        <tbody>
+          {people.map((u) => (
+            <tr key={u.id} style={{ borderTop: "1px solid var(--line)" }}>
+              <td style={td}>
+                <div style={{ fontSize: 14.5, fontWeight: 500 }}>{u.name || "—"}</div>
+                <div className="faint" style={{ fontSize: 12.5 }}>{u.email}</div>
+              </td>
+              <td style={td}>{u.role?.label ?? "—"}</td>
+              {leave && <td style={td}>{u.joinDate ? fmtDate(u.joinDate) : "—"}</td>}
+              {leave && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>}
+              <td style={td}>
+                <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
+                  {u.status === "ACTIVE" ? "Active" : "Exited"}
+                </span>
+              </td>
+              <td style={{ ...td, textAlign: "right" }}>
+                {canManage && (
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+                    <ResetPasswordButton userId={u.id} userEmail={u.email} />
+                    <Link href={`/admin/employees/${u.id}`} className="link" style={{ fontSize: 13 }}>Edit</Link>
+                  </div>
+                )}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id} style={{ borderTop: "1px solid var(--line)" }}>
-                <td style={td}>
-                  <div style={{ fontSize: 14.5, fontWeight: 500 }}>{u.name || "—"}</div>
-                  <div className="faint" style={{ fontSize: 12.5 }}>{u.email}</div>
-                </td>
-                <td style={td}>{u.role?.label ?? "—"}</td>
-                <td style={td}>{fmtDate(u.joinDate)}</td>
-                <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>
-                <td style={td}>
-                  <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
-                    {u.status === "ACTIVE" ? "Active" : "Exited"}
-                  </span>
-                </td>
-                <td style={{ ...td, textAlign: "right" }}>
-                  {canManage && (
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
-                      <ResetPasswordButton userId={u.id} userEmail={u.email} />
-                      <Link href={`/admin/employees/${u.id}`} className="link" style={{ fontSize: 13 }}>Edit</Link>
-                    </div>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

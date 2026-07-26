@@ -35,11 +35,12 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         initial={{
           name: employee.name ?? "",
           email: employee.email,
-          joinDate: toISODate(employee.joinDate),
+          joinDate: employee.joinDate ? toISODate(employee.joinDate) : "",
           annualEntitlement: employee.annualEntitlement,
           roleId: employee.roleId,
           status: employee.status as "ACTIVE" | "EXITED",
           exitDate: employee.exitDate ? toISODate(employee.exitDate) : "",
+          userType: employee.userType as "EMPLOYEE" | "EXTERNAL",
         }}
       />
 

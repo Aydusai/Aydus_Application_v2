@@ -74,6 +74,7 @@ export function EmployeeForm({
   const [joinDate, setJoinDate] = useState(initial?.joinDate ?? "");
   const [status, setStatus] = useState<"ACTIVE" | "EXITED">((initial?.status as "ACTIVE" | "EXITED") ?? "ACTIVE");
   const [exitDate, setExitDate] = useState(initial?.exitDate ?? "");
+  const [userType, setUserType] = useState<"EMPLOYEE" | "EXTERNAL">((initial?.userType as "EMPLOYEE" | "EXTERNAL") ?? "EMPLOYEE");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
   const [pending, startT] = useTransition();
@@ -91,6 +92,7 @@ export function EmployeeForm({
       roleId: defaultRoleId, // Fixed default Employee role
       status,
       exitDate: status === "EXITED" ? exitDate : "",
+      userType,
     };
 
     startT(async () => {
@@ -99,7 +101,7 @@ export function EmployeeForm({
         : await updateEmployee(userId!, payload);
       if (!res.ok) { setError(res.message || "Couldn't save."); return; }
       if (mode === "create") {
-        setName(""); setEmail(""); setJoinDate(""); setStatus("ACTIVE"); setExitDate("");
+        setName(""); setEmail(""); setJoinDate(""); setStatus("ACTIVE"); setExitDate(""); setUserType("EMPLOYEE");
         // Includes the one-time temporary password — share it with the employee.
         setOkMsg(res.message || "Employee added.");
         router.refresh();
@@ -116,13 +118,19 @@ export function EmployeeForm({
       {okMsg && <Banner kind="ok">{okMsg}</Banner>}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
+        <Field label="Type">
+          <select style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }} value={userType} onChange={(e) => setUserType(e.target.value as "EMPLOYEE" | "EXTERNAL")}>
+            <option value="EMPLOYEE">Employee</option>
+            <option value="EXTERNAL">External login</option>
+          </select>
+        </Field>
         <Field label="Full name">
           <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" />
         </Field>
         <Field label="Work email">
           <input style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@aydus.co" />
         </Field>
-        <Field label="Join date">
+        <Field label="Join date (optional)">
           <DatePicker value={joinDate} onChange={setJoinDate} />
         </Field>
         <Field label="Status">
@@ -140,7 +148,7 @@ export function EmployeeForm({
 
       <div style={{ marginTop: 24 }}>
         <button className="btn" onClick={submit} disabled={pending}>
-          {pending ? "Saving…" : mode === "create" ? "Add employee" : "Save changes"}
+          {pending ? "Saving…" : mode === "create" ? (userType === "EXTERNAL" ? "Add external login" : "Add employee") : "Save changes"}
         </button>
       </div>
     </div>

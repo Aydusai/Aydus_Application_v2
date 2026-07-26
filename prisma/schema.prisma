@@ -27,9 +27,12 @@ model User {
   // True for new accounts and after an admin resets a password.
   mustChangePassword Boolean   @default(true)
   status            String     @default("ACTIVE") // UserStatus enum workaround for sqlite
+  // "EMPLOYEE" (staff, gets a personal board + default perms) or "EXTERNAL"
+  // (client/contractor login — no personal board, no permissions until granted).
+  userType          String     @default("EMPLOYEE")
 
-  // Time-off policy fields (per person).
-  joinDate          DateTime
+  // Time-off policy fields (per person). joinDate is optional.
+  joinDate          DateTime?
   exitDate          DateTime?
   annualEntitlement Int        @default(18)
 

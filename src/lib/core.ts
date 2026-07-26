@@ -183,6 +183,7 @@ export type SessionUser = {
   role: string;
   roleLabel: string;
   status: string;
+  userType: string; // "EMPLOYEE" | "EXTERNAL"
   permissions: string[];
 };
 
@@ -359,12 +360,16 @@ type UserForBalance = {
   id: string;
   name: string | null;
   email: string;
-  joinDate: Date;
+  joinDate: Date | null;
   annualEntitlement: number;
 };
 
 /** Current balance for a user, for the leave-year that `ref` falls in. */
 export async function getBalance(user: UserForBalance, ref: Date = new Date()): Promise<Balance> {
+  // No join date → no leave-year window; report the full entitlement, nothing used.
+  if (!user.joinDate) {
+    return { entitlement: user.annualEntitlement, used: 0, remaining: user.annualEntitlement, windowLabel: "—", cycleEnd: "—", joinDateLabel: "—" };
+  }
   const win = leaveWindow(user.joinDate, ref);
   const rows = await prisma.leaveRequest.findMany({
     where: {
@@ -408,6 +413,7 @@ export async function createLeaveRequest(
 ): Promise<SubmitResult> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, message: "User not found." };
+  if (!user.joinDate) return { ok: false, message: "Your join date isn't set yet — please ask an admin to set it before requesting leave." };
 
   const start = parseISODate(input.startDate);
   const end = parseISODate(input.endDate);
