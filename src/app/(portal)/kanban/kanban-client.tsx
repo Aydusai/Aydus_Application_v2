@@ -44,9 +44,17 @@ export function BoardView({
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
 
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.description ?? ""}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!menuTaskId) return;
+    const close = () => setMenuTaskId(null);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [menuTaskId]);
 
   // Add a task. keepOpen=true after Enter (add several); false on click-away.
   function commitAdd(status: TaskStatus, keepOpen: boolean) {
@@ -231,15 +239,28 @@ export function BoardView({
                             <DescIndicator text={t.description} onOpen={() => setDetail(t)} />
                           ) : <span />}
                           {canEdit && (
-                            <button
-                              onClick={(e) => { e.stopPropagation(); removeTask(t.id); }}
-                              title="Remove task"
-                              style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: 2 }}
-                              onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
-                              onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
-                            >
-                              ×
-                            </button>
+                            <div style={{ position: "relative" }}>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setMenuTaskId(menuTaskId === t.id ? null : t.id); }}
+                                title="Task options"
+                                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: "0 2px" }}
+                              >
+                                ⋯
+                              </button>
+                              {menuTaskId === t.id && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  style={{ position: "absolute", top: "100%", right: 0, marginTop: 6, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", zIndex: 30, minWidth: 140, overflow: "hidden" }}
+                                >
+                                  <button
+                                    onClick={() => { setMenuTaskId(null); removeTask(t.id); }}
+                                    style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--err)" }}
+                                  >
+                                    Delete task
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
