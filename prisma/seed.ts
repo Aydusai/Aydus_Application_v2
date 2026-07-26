@@ -56,6 +56,25 @@ async function main() {
     }
   }
 
+  // 3b) Migrate any EMPLOYEE role-level permissions to per-user grants, so the
+  // per-employee permission toggles are fully authoritative (grant AND revoke).
+  // Copies first, then removes the role grants — no access is lost. Idempotent.
+  const empRolePerms = await prisma.rolePermission.findMany({ where: { roleId: employeeRole.id } });
+  if (empRolePerms.length > 0) {
+    const empUsers = await prisma.user.findMany({ where: { roleId: employeeRole.id }, select: { id: true } });
+    for (const u of empUsers) {
+      for (const rp of empRolePerms) {
+        await prisma.userPermission.upsert({
+          where: { userId_permissionId: { userId: u.id, permissionId: rp.permissionId } },
+          update: {},
+          create: { userId: u.id, permissionId: rp.permissionId },
+        });
+      }
+    }
+    await prisma.rolePermission.deleteMany({ where: { roleId: employeeRole.id } });
+    console.log(`✓ Moved ${empRolePerms.length} EMPLOYEE role permission(s) to ${empUsers.length} user grant(s)`);
+  }
+
   // 4) Bootstrap super admin (from env)
   const email = (process.env.SUPER_ADMIN_EMAIL || "hi@aydus.co").toLowerCase();
   const superAdminRole = await prisma.role.findUniqueOrThrow({ where: { name: "SUPER_ADMIN" } });

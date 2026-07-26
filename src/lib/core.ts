@@ -45,10 +45,14 @@ export type RoleName = (typeof ROLES)[number]["name"];
 /** Default grants applied on seed. Super Admin is handled specially (gets all). */
 export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
   SUPER_ADMIN: PERMISSIONS.map((p) => p.key), // everything
-  // Every user automatically gets their own personal Kanban board, so no Kanban
-  // permission is needed for the baseline. view_all / manage are granted per-person.
-  EMPLOYEE:    ["timeoff.request", "timeoff.view_own"],
+  // Employees hold ZERO role-level permissions — everything is a per-user grant,
+  // so an admin can toggle ANY permission on/off per person (grant AND revoke).
+  // New employees start with EMPLOYEE_DEFAULT_PERMISSIONS applied as user grants.
+  EMPLOYEE:    [],
 };
+
+/** Permissions a brand-new employee starts with (applied as per-user grants). */
+export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = ["timeoff.request", "timeoff.view_own"];
 
 /**
  * Permissions that must ALWAYS belong to SUPER_ADMIN and can never be toggled

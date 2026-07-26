@@ -12,6 +12,7 @@ import {
   createLeaveRequest,
   decideLeaveRequest,
   sendPasswordResetEmail,
+  EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
   type SubmitResult,
   type DecisionResult,
@@ -119,7 +120,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
 
   const exitDate = d.status === "EXITED" && d.exitDate ? parseISODate(d.exitDate) : null;
 
-  await prisma.user.create({
+  const created = await prisma.user.create({
     data: {
       name: d.name,
       email,
@@ -132,6 +133,19 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       mustChangePassword: true,
     },
   });
+
+  // Seed the default employee permissions as per-user grants (fully toggleable later).
+  const defaultPerms = await prisma.permission.findMany({
+    where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
+    select: { id: true },
+  });
+  if (defaultPerms.length > 0) {
+    await prisma.userPermission.createMany({
+      data: defaultPerms.map((p) => ({ userId: created.id, permissionId: p.id })),
+      skipDuplicates: true,
+    });
+  }
+
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.create", target: email });
   revalidatePath("/admin/employees");
   return { ok: true, message: `Employee added. Temporary password: ${tempPassword}` };
