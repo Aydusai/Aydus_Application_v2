@@ -673,6 +673,19 @@ export async function setTaskDescriptionAction(taskId: string, description: stri
   return { ok: true };
 }
 
+export async function renameTaskAction(taskId: string, title: string): Promise<Result> {
+  const actor = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  if (!task) return { ok: false, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+  const t = (title || "").trim();
+  if (!t) return { ok: false, message: "A task needs a name." };
+  await prisma.task.update({ where: { id: taskId }, data: { title: t.slice(0, 300) } });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
 export async function deleteTaskAction(taskId: string): Promise<Result> {
   const actor = await requireUser();
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });

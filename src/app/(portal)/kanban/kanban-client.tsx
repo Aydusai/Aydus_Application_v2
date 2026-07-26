@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction } from "@/app/actions";
+import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction, renameTaskAction } from "@/app/actions";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -42,18 +42,40 @@ export function BoardView({
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<TaskStatus | null>(null);
   const [detail, setDetail] = useState<BoardTask | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
 
-  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.description ?? ""}`).join("|");
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.description ?? ""}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function addTask(status: TaskStatus, e: React.FormEvent) {
-    e.preventDefault();
+  // Add a task. keepOpen=true after Enter (add several); false on click-away.
+  function commitAdd(status: TaskStatus, keepOpen: boolean) {
     const title = (drafts[status] || "").trim();
+    if (!keepOpen) setAddingCol(null);
     if (!title) return;
     setDrafts((d) => ({ ...d, [status]: "" }));
     startT(async () => {
       const res = await addTaskAction(boardId, title, status);
       if (!res.ok) { setDrafts((d) => ({ ...d, [status]: title })); alert(res.message || "Couldn’t add that task."); }
+      else router.refresh();
+    });
+  }
+
+  function startRename(t: BoardTask) {
+    setEditingId(t.id);
+    setEditTitle(t.title);
+  }
+  function commitRename() {
+    const id = editingId;
+    if (!id) return;
+    const title = editTitle.trim();
+    setEditingId(null);
+    const orig = tasks.find((x) => x.id === id);
+    if (!title || (orig && orig.title === title)) return; // empty or unchanged → cancel
+    setTasks((prev) => prev.map((x) => (x.id === id ? { ...x, title } : x)));
+    startT(async () => {
+      const res = await renameTaskAction(id, title);
+      if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn’t rename that task."); }
       else router.refresh();
     });
   }
@@ -138,15 +160,15 @@ export function BoardView({
 
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
                 {canEdit && addingCol === col.id && (
-                  <form onSubmit={(e) => addTask(col.id, e)}>
+                  <form onSubmit={(e) => { e.preventDefault(); commitAdd(col.id, true); }}>
                     <input
                       autoFocus
                       value={drafts[col.id]}
                       onChange={(e) => setDrafts((d) => ({ ...d, [col.id]: e.target.value }))}
-                      onKeyDown={(e) => { if (e.key === "Escape") setAddingCol(null); }}
-                      onBlur={() => { if (!(drafts[col.id] || "").trim()) setAddingCol(null); }}
+                      onKeyDown={(e) => { if (e.key === "Escape") { setDrafts((d) => ({ ...d, [col.id]: "" })); setAddingCol(null); } }}
+                      onBlur={() => commitAdd(col.id, false)}
                       placeholder="Task name — Enter to add"
-                      style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "9px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                      style={inlineInput}
                     />
                   </form>
                 )}
@@ -157,46 +179,65 @@ export function BoardView({
                   </div>
                 )}
 
-                {colTasks.map((t) => (
-                  <div
-                    key={t.id}
-                    draggable={canEdit}
-                    onDragStart={(e) => {
-                      if (!canEdit) return;
-                      setDragId(t.id);
-                      e.dataTransfer.effectAllowed = "move";
-                      try { e.dataTransfer.setData("text/plain", t.id); } catch { /* some browsers */ }
-                    }}
-                    onDragEnd={() => { setDragId(null); setOverCol(null); }}
-                    onClick={() => setDetail(t)}
-                    title="Click to open"
-                    style={{
-                      background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12,
-                      padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8,
-                      cursor: canEdit ? "grab" : "pointer",
-                      opacity: dragId === t.id ? 0.4 : 1,
-                      transition: "opacity .12s ease, box-shadow .12s ease",
-                    }}
-                  >
-                    <div style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{t.title}</div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, minHeight: 20 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        {t.description && <DescIndicator text={t.description} />}
-                      </div>
-                      {canEdit && (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); removeTask(t.id); }}
-                          title="Remove task"
-                          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: 2 }}
-                          onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
-                          onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
+                {colTasks.map((t) => {
+                  const editing = editingId === t.id;
+                  return (
+                    <div
+                      key={t.id}
+                      draggable={canEdit && !editing}
+                      onDragStart={(e) => {
+                        if (!canEdit || editing) return;
+                        setDragId(t.id);
+                        e.dataTransfer.effectAllowed = "move";
+                        try { e.dataTransfer.setData("text/plain", t.id); } catch { /* some browsers */ }
+                      }}
+                      onDragEnd={() => { setDragId(null); setOverCol(null); }}
+                      style={{
+                        background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12,
+                        padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8,
+                        cursor: canEdit && !editing ? "grab" : "default",
+                        opacity: dragId === t.id ? 0.4 : 1,
+                        transition: "opacity .12s ease, box-shadow .12s ease",
+                      }}
+                    >
+                      {editing ? (
+                        <input
+                          autoFocus
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitRename(); } if (e.key === "Escape") setEditingId(null); }}
+                          onBlur={commitRename}
+                          style={inlineInput}
+                        />
+                      ) : (
+                        <div
+                          onClick={() => canEdit && startRename(t)}
+                          title={canEdit ? "Click to rename" : undefined}
+                          style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, whiteSpace: "pre-wrap", wordBreak: "break-word", cursor: canEdit ? "text" : "default" }}
                         >
-                          ×
-                        </button>
+                          {t.title}
+                        </div>
                       )}
+
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, minHeight: 20 }}>
+                        {(canEdit || t.description) ? (
+                          <DescIndicator text={t.description ?? ""} onOpen={() => setDetail(t)} />
+                        ) : <span />}
+                        {canEdit && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); removeTask(t.id); }}
+                            title="Remove task"
+                            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: 2 }}
+                            onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
+                            onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );
@@ -220,24 +261,34 @@ function IconLines() {
   );
 }
 
-// The small "has a description" indicator; hovering it previews the text.
-function DescIndicator({ text }: { text: string }) {
+// The description control: a lines icon that opens the editor on click. When a
+// description exists it's darker and previews the text on hover; when empty it's
+// faint (an affordance to add one).
+function DescIndicator({ text, onOpen }: { text: string; onOpen: () => void }) {
   const [show, setShow] = useState(false);
+  const hasText = text.trim().length > 0;
   return (
     <span
-      style={{ position: "relative", display: "inline-flex", alignItems: "center", color: "var(--soft)" }}
+      style={{ position: "relative", display: "inline-flex", alignItems: "center" }}
       onMouseEnter={() => setShow(true)}
       onMouseLeave={() => setShow(false)}
     >
-      <IconLines />
-      {show && (
+      <button
+        onClick={(e) => { e.stopPropagation(); onOpen(); }}
+        title={hasText ? "Description" : "Add a description"}
+        style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "inline-flex", color: hasText ? "var(--soft)" : "var(--faint)" }}
+      >
+        <IconLines />
+      </button>
+      {hasText && show && (
         <span
           style={{
             position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 40,
-            width: 250, maxWidth: "72vw", background: "var(--ink)", color: "var(--paper)",
-            padding: "9px 11px", borderRadius: 8, fontSize: 12.5, lineHeight: 1.45,
+            width: 250, maxWidth: "72vw", background: "var(--sheet)", color: "var(--ink)",
+            border: "1px solid var(--line)", borderRadius: 12, padding: "11px 13px",
+            fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.5,
             whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto",
-            boxShadow: "0 12px 30px rgba(0,0,0,.22)", pointerEvents: "none",
+            boxShadow: "0 14px 34px rgba(23,21,15,.14)", pointerEvents: "none",
           }}
         >
           {text}
@@ -246,6 +297,11 @@ function DescIndicator({ text }: { text: string }) {
     </span>
   );
 }
+
+const inlineInput: React.CSSProperties = {
+  width: "100%", fontFamily: "var(--font-sans)", fontSize: 14, color: "var(--ink)",
+  padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none",
+};
 
 // Task detail — view/edit the description.
 function TaskDetailModal({ task, canEdit, onClose }: { task: BoardTask; canEdit: boolean; onClose: () => void }) {
