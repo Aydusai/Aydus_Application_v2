@@ -234,6 +234,7 @@ model Task {
   boardId     String
   board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
   title       String   @db.Text
+  description String?  @db.Text
   status      String   @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETE
   order       Int      @default(0)
   createdById String?

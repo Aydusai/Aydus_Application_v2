@@ -32,7 +32,7 @@ export default async function PortalLayout({ children }: { children: React.React
     prisma.board.findMany({
       where: { type: "CUSTOM", ...(kanbanViewAll ? {} : { members: { some: { userId: user.id } } }) },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, createdById: true },
     }),
     kanbanViewAll
       ? prisma.board.findMany({
@@ -53,7 +53,14 @@ export default async function PortalLayout({ children }: { children: React.React
     .map((r) => ({ id: r.id, name: defaultBoardName(r.owner!) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const kanban = { canManage: kanbanCanManage, myBoard, sharedBoards: sharedRows, teamBoards };
+  // A shared board is managed by its creator, plus Manage-boards holders / Super Admin.
+  const sharedBoards = sharedRows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    canManage: isSuper || kanbanCanManage || r.createdById === user.id,
+  }));
+
+  const kanban = { myBoard, sharedBoards, teamBoards };
 
   return (
     <div className="portal-wrapper">

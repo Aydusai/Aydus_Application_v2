@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { submitLeaveAction, decideLeaveAction } from "@/app/actions";
+import { submitLeaveAction, decideLeaveAction, deleteLeaveRecordAction } from "@/app/actions";
 import type { LeaveStatus } from "@/lib/core";
 
 // ==========================================
@@ -310,6 +310,41 @@ const labelStyle: React.CSSProperties = {
   display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase",
   fontWeight: 600, color: "var(--soft)", margin: "0 0 9px",
 };
+
+
+// ==========================================
+// 4a. DeleteRecordButton Component
+// ==========================================
+
+export function DeleteRecordButton({ id, label }: { id: string; label: string }) {
+  const [pending, startT] = useTransition();
+  const router = useRouter();
+
+  function remove() {
+    if (!confirm(`Delete this leave record for ${label}? This can’t be undone.`)) return;
+    startT(async () => {
+      const res = await deleteLeaveRecordAction(id);
+      if (!res.ok) alert(res.message || "Couldn’t delete the record.");
+      else router.refresh();
+    });
+  }
+
+  return (
+    <button
+      onClick={remove}
+      disabled={pending}
+      title="Delete record"
+      style={{
+        background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)",
+        fontSize: 12.5, fontWeight: 600, color: "var(--faint)", padding: "4px 2px",
+      }}
+      onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
+      onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
+    >
+      {pending ? "…" : "Delete"}
+    </button>
+  );
+}
 
 
 // ==========================================

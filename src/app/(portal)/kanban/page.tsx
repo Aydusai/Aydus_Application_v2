@@ -45,6 +45,7 @@ export default async function KanbanPage({
     id: t.id,
     title: t.title,
     status: t.status as BoardTask["status"],
+    description: t.description,
   }));
 
   return (

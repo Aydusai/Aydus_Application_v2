@@ -59,6 +59,28 @@ export async function decideLeaveAction(
   return res;
 }
 
+/** Permanently delete a decided leave record (admin/approver only). */
+export async function deleteLeaveRecordAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "timeoff.approve")) {
+    return { ok: false, message: "You can’t delete leave records." };
+  }
+  const rec = await prisma.leaveRequest.findUnique({ where: { id }, include: { user: true } });
+  if (!rec) return { ok: false, message: "Record not found." };
+
+  await prisma.leaveRequest.delete({ where: { id } });
+  await audit({
+    actorId: actor.id,
+    actorEmail: actor.email,
+    action: "leave.record_delete",
+    target: rec.id,
+    meta: { employee: rec.user.email, status: rec.status, workingDays: rec.workingDays },
+  });
+  revalidatePath("/timeoff/approvals");
+  revalidatePath("/timeoff");
+  return { ok: true };
+}
+
 // ==========================================
 // 2. Employee Actions
 // ==========================================
@@ -525,15 +547,16 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   const isOwner = board.ownerId === actor.id;
   const isMember = board.members.some((m) => m.userId === actor.id);
   const canView = board.type === "DEFAULT" ? isOwner || viewAll : isMember || viewAll;
-  const canManage = board.type === "CUSTOM" && can(actor as never, "kanban.manage");
+  // Custom boards are managed by whoever created them, plus "Manage boards" holders.
+  const canManage = board.type === "CUSTOM" && (can(actor as never, "kanban.manage") || board.createdById === actor.id);
   return { board, canView, canEdit: canView, canManage };
 }
 
 type BoardResult = { ok: false; message: string } | { ok: true; id: string };
 
 export async function createBoardAction(name: string): Promise<BoardResult> {
+  // Anyone signed in can create a shared board; they become its manager.
   const actor = await requireUser();
-  if (!can(actor, "kanban.manage")) return { ok: false, message: "You can’t create boards." };
   const n = (name || "").trim();
   if (!n) return { ok: false, message: "Enter a board name." };
   if (n.length > 80) return { ok: false, message: "Board name is too long." };
@@ -559,8 +582,9 @@ export async function deleteBoardAction(boardId: string): Promise<Result> {
   if (board.type === "DEFAULT") {
     return { ok: false, message: "Personal boards can’t be deleted." };
   }
-  if (!can(actor, "kanban.manage")) {
-    return { ok: false, message: "Only people who can manage boards may delete them." };
+  const canManage = can(actor, "kanban.manage") || board.createdById === actor.id;
+  if (!canManage) {
+    return { ok: false, message: "Only the board’s creator (or a boards manager) can delete it." };
   }
   await prisma.board.delete({ where: { id: boardId } }); // cascades members + tasks
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "board.delete", target: board.name });
@@ -633,6 +657,18 @@ export async function addTaskAction(boardId: string, title: string, status: stri
   await prisma.task.create({
     data: { boardId, title: t, status: st, order: (last?.order ?? 0) + 1, createdById: actor.id },
   });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+export async function setTaskDescriptionAction(taskId: string, description: string): Promise<Result> {
+  const actor = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  if (!task) return { ok: false, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+  const text = (description || "").slice(0, 2000).trim();
+  await prisma.task.update({ where: { id: taskId }, data: { description: text || null } });
   revalidatePath("/kanban");
   return { ok: true };
 }

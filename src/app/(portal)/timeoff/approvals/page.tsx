@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, can, getBalance, fmtDate, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { DecisionButtons, StatusBadge } from "../timeoff-client";
+import { DecisionButtons, StatusBadge, DeleteRecordButton } from "../timeoff-client";
 
 export default async function ApprovalsPage() {
   const user = await requireUser();
@@ -69,10 +69,7 @@ export default async function ApprovalsPage() {
       {canViewAll && (
         <>
           <hr className="rule" style={{ margin: "48px 0 24px" }} />
-          <h2 style={{ fontSize: 24, marginBottom: 4 }}>Leave records</h2>
-          <p className="faint" style={{ fontSize: 13, margin: "0 0 18px" }}>
-            Every employee’s decided leave, most recent first.
-          </p>
+          <h2 style={{ fontSize: 24, margin: "0 0 18px" }}>Leave records</h2>
 
           {records.length === 0 ? (
             <p className="muted serif" style={{ fontSize: 16 }}>No leave records yet.</p>
@@ -81,7 +78,7 @@ export default async function ApprovalsPage() {
               <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
                 <thead>
                   <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-                    <Th>Employee</Th><Th>Dates</Th><Th>Days</Th><Th>Decided</Th><Th>Status</Th>
+                    <Th>Employee</Th><Th>Dates</Th><Th>Days</Th><Th>Decided</Th><Th>Status</Th>{canDecide && <Th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -95,6 +92,11 @@ export default async function ApprovalsPage() {
                       <td style={td}>{r.workingDays}</td>
                       <td style={td}>{r.decidedAt ? fmtDate(r.decidedAt) : "—"}</td>
                       <td style={td}><StatusBadge status={r.status as LeaveStatus} /></td>
+                      {canDecide && (
+                        <td style={{ ...td, textAlign: "right" }}>
+                          <DeleteRecordButton id={r.id} label={r.user.name || r.user.email} />
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

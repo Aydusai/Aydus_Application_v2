@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addTaskAction, deleteTaskAction, moveTaskAction } from "@/app/actions";
+import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction } from "@/app/actions";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -10,6 +10,7 @@ export interface BoardTask {
   id: string;
   title: string;
   status: TaskStatus;
+  description: string | null;
 }
 
 const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
@@ -21,10 +22,8 @@ const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
 export function BoardView({
   boardId,
   boardName,
-  isPersonal,
-  isMyOwnBoard,
   canEdit,
-  tasks,
+  tasks: incoming,
 }: {
   boardId: string;
   boardName: string;
@@ -34,15 +33,18 @@ export function BoardView({
   tasks: BoardTask[];
 }) {
   const router = useRouter();
-  // The server (via router.refresh) is the source of truth for tasks; we keep
-  // only the draft inputs and a pending flag locally. Optimistic client state
-  // would drift from real DB ids after a refresh, so we deliberately re-fetch.
-  const [pending, startT] = useTransition();
-  const [drafts, setDrafts] = useState<Record<TaskStatus, string>>({
-    NOT_STARTED: "",
-    IN_PROGRESS: "",
-    COMPLETE: "",
-  });
+  const [, startT] = useTransition();
+  // Optimistic local copy so moves/drags feel instant; re-synced to the server
+  // whenever the real task list actually changes (after a refresh).
+  const [tasks, setTasks] = useState<BoardTask[]>(incoming);
+  const [drafts, setDrafts] = useState<Record<TaskStatus, string>>({ NOT_STARTED: "", IN_PROGRESS: "", COMPLETE: "" });
+  const [addingCol, setAddingCol] = useState<TaskStatus | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<TaskStatus | null>(null);
+  const [detail, setDetail] = useState<BoardTask | null>(null);
+
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.description ?? ""}`).join("|");
+  useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function addTask(status: TaskStatus, e: React.FormEvent) {
     e.preventDefault();
@@ -51,41 +53,34 @@ export function BoardView({
     setDrafts((d) => ({ ...d, [status]: "" }));
     startT(async () => {
       const res = await addTaskAction(boardId, title, status);
-      if (!res.ok) {
-        setDrafts((d) => ({ ...d, [status]: title })); // restore on failure
-        alert(res.message || "Couldn’t add that task.");
-      } else {
-        router.refresh();
-      }
+      if (!res.ok) { setDrafts((d) => ({ ...d, [status]: title })); alert(res.message || "Couldn’t add that task."); }
+      else router.refresh();
     });
   }
 
   function removeTask(id: string) {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
     startT(async () => {
       const res = await deleteTaskAction(id);
-      if (!res.ok) alert(res.message || "Couldn’t remove that task.");
+      if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn’t remove that task."); }
       else router.refresh();
     });
   }
 
   function moveTask(id: string, status: TaskStatus) {
+    const t = tasks.find((x) => x.id === id);
+    if (!t || t.status === status) return;
+    setTasks((prev) => [...prev.filter((x) => x.id !== id), { ...t, status }]);
     startT(async () => {
       const res = await moveTaskAction(id, status);
-      if (!res.ok) alert(res.message || "Couldn’t move that task.");
+      if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn’t move that task."); }
       else router.refresh();
     });
   }
 
   return (
     <div>
-      <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", marginBottom: 6 }}>{boardName}</h1>
-      <p className="serif muted" style={{ fontSize: 17, margin: "0 0 26px" }}>
-        {isPersonal
-          ? isMyOwnBoard
-            ? "Your personal board. Track your tasks across the three stages."
-            : "A teammate’s personal board."
-          : "A shared board. Add people from the “⋯” next to its name in the sidebar."}
-      </p>
+      <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: "0 0 24px" }}>{boardName}</h1>
 
       <div
         style={{
@@ -97,81 +92,227 @@ export function BoardView({
       >
         {COLUMNS.map((col) => {
           const colTasks = tasks.filter((t) => t.status === col.id);
+          const idx = COLUMNS.findIndex((c) => c.id === col.id);
+          const prevCol = COLUMNS[idx - 1];
+          const nextCol = COLUMNS[idx + 1];
+          const isOver = Boolean(canEdit && dragId && overCol === col.id);
           return (
             <div
               key={col.id}
               className="card"
-              style={{ background: "var(--sheet)", padding: "16px 14px", minHeight: 320, display: "flex", flexDirection: "column" }}
+              onDragOver={(e) => {
+                if (!canEdit || !dragId) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (overCol !== col.id) setOverCol(col.id);
+              }}
+              onDrop={(e) => {
+                if (!canEdit) return;
+                e.preventDefault();
+                const id = dragId;
+                setOverCol(null);
+                setDragId(null);
+                if (id) moveTask(id, col.id);
+              }}
+              style={{
+                background: isOver ? "var(--panel)" : "var(--sheet)",
+                padding: "16px 14px", minHeight: 320, display: "flex", flexDirection: "column",
+                boxShadow: isOver ? "inset 0 0 0 1.5px var(--soft)" : undefined,
+                transition: "background .15s ease",
+              }}
             >
+              {/* Header: dot + label + count on the left, "+" on the right */}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: 12, marginBottom: 14, borderBottom: "1px solid var(--line)" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ width: 8, height: 8, borderRadius: "50%", background: col.dot }} />
                   <h3 style={{ fontSize: 15, fontWeight: 600 }}>{col.label}</h3>
+                  <span className="faint" style={{ fontSize: 13, fontWeight: 600 }}>{colTasks.length}</span>
                 </div>
-                <span className="badge" style={{ fontSize: 11, padding: "2px 8px", fontWeight: 700 }}>{colTasks.length}</span>
+                {canEdit && (
+                  <button
+                    onClick={() => { setAddingCol((c) => (c === col.id ? null : col.id)); setDrafts((d) => ({ ...d, [col.id]: "" })); }}
+                    title="Add a task"
+                    style={{ background: "none", border: "none", cursor: "pointer", color: addingCol === col.id ? "var(--ink)" : "var(--soft)", fontSize: 20, lineHeight: 1, padding: "0 4px" }}
+                  >
+                    +
+                  </button>
+                )}
               </div>
 
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
-                {colTasks.length === 0 && (
+                {canEdit && addingCol === col.id && (
+                  <form onSubmit={(e) => addTask(col.id, e)}>
+                    <input
+                      autoFocus
+                      value={drafts[col.id]}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [col.id]: e.target.value }))}
+                      onKeyDown={(e) => { if (e.key === "Escape") setAddingCol(null); }}
+                      onBlur={() => { if (!(drafts[col.id] || "").trim()) setAddingCol(null); }}
+                      placeholder="Task name — Enter to add"
+                      style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "9px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                    />
+                  </form>
+                )}
+
+                {colTasks.length === 0 && addingCol !== col.id && (
                   <div style={{ padding: "22px 12px", textAlign: "center", color: "var(--faint)", fontSize: 13, border: "1px dashed var(--line)", borderRadius: "var(--radius)" }}>
                     Nothing here yet
                   </div>
                 )}
-                {colTasks.map((t) => {
-                  const idx = COLUMNS.findIndex((c) => c.id === col.id);
-                  const prevCol = COLUMNS[idx - 1];
-                  const nextCol = COLUMNS[idx + 1];
-                  return (
-                    <div
-                      key={t.id}
-                      style={{ background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8 }}
-                    >
-                      <div style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{t.title}</div>
+
+                {colTasks.map((t) => (
+                  <div
+                    key={t.id}
+                    draggable={canEdit}
+                    onDragStart={(e) => {
+                      if (!canEdit) return;
+                      setDragId(t.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      try { e.dataTransfer.setData("text/plain", t.id); } catch { /* some browsers */ }
+                    }}
+                    onDragEnd={() => { setDragId(null); setOverCol(null); }}
+                    onClick={() => setDetail(t)}
+                    title="Click to open"
+                    style={{
+                      background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12,
+                      padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8,
+                      cursor: canEdit ? "grab" : "pointer",
+                      opacity: dragId === t.id ? 0.4 : 1,
+                      transition: "opacity .12s ease, box-shadow .12s ease",
+                    }}
+                  >
+                    <div style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{t.title}</div>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, minHeight: 20 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        {t.description && <DescIndicator text={t.description} />}
+                        {canEdit && prevCol && (
+                          <button onClick={(e) => { e.stopPropagation(); moveTask(t.id, prevCol.id); }} title={`Move to ${prevCol.label}`} style={moveBtn}>←</button>
+                        )}
+                        {canEdit && nextCol && (
+                          <button onClick={(e) => { e.stopPropagation(); moveTask(t.id, nextCol.id); }} title={`Move to ${nextCol.label}`} style={moveBtn}>→</button>
+                        )}
+                      </div>
                       {canEdit && (
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                          <div style={{ display: "flex", gap: 4 }}>
-                            {prevCol && (
-                              <button disabled={pending} onClick={() => moveTask(t.id, prevCol.id)} title={`Move to ${prevCol.label}`} style={moveBtn}>←</button>
-                            )}
-                            {nextCol && (
-                              <button disabled={pending} onClick={() => moveTask(t.id, nextCol.id)} title={`Move to ${nextCol.label}`} style={moveBtn}>→</button>
-                            )}
-                          </div>
-                          <button
-                            disabled={pending}
-                            onClick={() => removeTask(t.id)}
-                            title="Remove task"
-                            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: 2 }}
-                            onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
-                            onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
-                          >
-                            ×
-                          </button>
-                        </div>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); removeTask(t.id); }}
+                          title="Remove task"
+                          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: 2 }}
+                          onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
+                          onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
+                        >
+                          ×
+                        </button>
                       )}
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
-
-              {canEdit && (
-                <form onSubmit={(e) => addTask(col.id, e)} style={{ marginTop: 12 }}>
-                  <input
-                    value={drafts[col.id]}
-                    onChange={(e) => setDrafts((d) => ({ ...d, [col.id]: e.target.value }))}
-                    disabled={pending}
-                    placeholder="+ Add a task"
-                    style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
-                  />
-                </form>
-              )}
             </div>
           );
         })}
       </div>
+
+      {detail && (
+        <TaskDetailModal task={detail} canEdit={canEdit} onClose={() => setDetail(null)} />
+      )}
     </div>
   );
 }
+
+function IconLines() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <line x1="4" y1="7" x2="20" y2="7" />
+      <line x1="4" y1="12" x2="16" y2="12" />
+      <line x1="4" y1="17" x2="11" y2="17" />
+    </svg>
+  );
+}
+
+// The small "has a description" indicator; hovering it previews the text.
+function DescIndicator({ text }: { text: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span
+      style={{ position: "relative", display: "inline-flex", alignItems: "center", color: "var(--soft)" }}
+      onMouseEnter={() => setShow(true)}
+      onMouseLeave={() => setShow(false)}
+    >
+      <IconLines />
+      {show && (
+        <span
+          style={{
+            position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 40,
+            width: 250, maxWidth: "72vw", background: "var(--ink)", color: "var(--paper)",
+            padding: "9px 11px", borderRadius: 8, fontSize: 12.5, lineHeight: 1.45,
+            whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto",
+            boxShadow: "0 12px 30px rgba(0,0,0,.22)", pointerEvents: "none",
+          }}
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// Task detail — view/edit the description.
+function TaskDetailModal({ task, canEdit, onClose }: { task: BoardTask; canEdit: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  const [desc, setDesc] = useState(task.description ?? "");
+
+  function save() {
+    startT(async () => {
+      const res = await setTaskDescriptionAction(task.id, desc);
+      if (!res.ok) { alert(res.message || "Couldn’t save."); return; }
+      onClose();
+      router.refresh();
+    });
+  }
+
+  return (
+    <div onClick={onClose} style={overlay}>
+      <div onClick={(e) => e.stopPropagation()} style={modal}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
+          <h3 style={{ fontSize: 19, margin: 0, lineHeight: 1.3, wordBreak: "break-word" }}>{task.title}</h3>
+          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)", flexShrink: 0 }} aria-label="Close">✕</button>
+        </div>
+        <label style={{ display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 8px" }}>Description</label>
+        {canEdit ? (
+          <>
+            <textarea
+              autoFocus
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              placeholder="Add notes, links, or details for this task…"
+              style={{ width: "100%", minHeight: 160, resize: "vertical", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 15.5, lineHeight: 1.55, color: "var(--ink)", background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 10, padding: "12px 13px", outline: "none" }}
+            />
+            <div style={{ display: "flex", gap: 10, marginTop: 16, justifyContent: "flex-end" }}>
+              <button className="btn btn-ghost" style={{ padding: "10px 16px", fontSize: 13 }} onClick={onClose}>Cancel</button>
+              <button className="btn" style={{ padding: "10px 20px", fontSize: 13 }} disabled={pending} onClick={save}>
+                {pending ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="serif" style={{ fontSize: 15.5, lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word", margin: 0 }}>
+            {desc.trim() ? desc : <span className="faint">No description.</span>}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const overlay: React.CSSProperties = {
+  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 60,
+  display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
+};
+const modal: React.CSSProperties = {
+  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+  padding: "24px 24px", width: "100%", maxWidth: 520, maxHeight: "88vh", overflowY: "auto",
+};
 
 const moveBtn: React.CSSProperties = {
   border: "1px solid var(--line)",

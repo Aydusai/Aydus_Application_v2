@@ -88,10 +88,10 @@ function IconClose({ className = "" }: { className?: string }) {
 }
 
 type BoardLink = { id: string; name: string };
+type SharedBoardLink = { id: string; name: string; canManage: boolean };
 type KanbanData = {
-  canManage: boolean;
   myBoard: BoardLink;
-  sharedBoards: BoardLink[];
+  sharedBoards: SharedBoardLink[];
   teamBoards: BoardLink[];
 };
 
@@ -300,16 +300,14 @@ export function SidebarNav({
             "⋯" manages a shared board's people, and permitted users get a
             collapsible list of everyone's personal boards. */}
         <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
-          <span>Kanban</span>
-          {kanban.canManage && (
-            <button
-              onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); }}
-              title="New board"
-              style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
-            >
-              +
-            </button>
-          )}
+          <span>Kanban&apos;s</span>
+          <button
+            onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); }}
+            title="New board"
+            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
+          >
+            +
+          </button>
         </div>
 
         {creatingBoard && (
@@ -342,7 +340,7 @@ export function SidebarNav({
               <IconBoard />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
             </Link>
-            {kanban.canManage && (
+            {bd.canManage && (
               <button
                 onClick={() => setBoardMembersFor({ id: bd.id, name: bd.name })}
                 title="Manage people"
