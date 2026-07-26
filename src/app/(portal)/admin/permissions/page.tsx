@@ -7,9 +7,11 @@ export default async function PermissionsPage() {
   const user = await requireUser();
   if (!can(user, "permissions.manage")) redirect("/?denied=1");
 
-  // Fetch employees (non-superadmin users) with their individual permissions and role default permissions
+  // Fetch non-superadmin users with their individual + role permissions.
+  // External logins are only visible to the Super Admin.
+  const isSuper = user.role === "SUPER_ADMIN";
   const employees = await prisma.user.findMany({
-    where: { role: { isNot: { name: "SUPER_ADMIN" } } },
+    where: { role: { isNot: { name: "SUPER_ADMIN" } }, ...(isSuper ? {} : { userType: { not: "EXTERNAL" } }) },
     orderBy: { name: "asc" },
     include: {
       userPermissions: { include: { permission: true } },

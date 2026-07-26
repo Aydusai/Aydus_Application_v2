@@ -21,7 +21,7 @@ export default async function SheetsPage({
       where: { id: c },
       include: {
         sheets: { orderBy: { title: "asc" } },
-        members: { select: { userId: true, user: { select: { name: true, email: true, role: { select: { name: true } } } } } },
+        members: { select: { userId: true, user: { select: { name: true, email: true, userType: true, role: { select: { name: true } } } } } },
         goals: {
           orderBy: { order: "asc" },
           include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
@@ -33,10 +33,11 @@ export default async function SheetsPage({
     const isMember = campaign.members.some((m) => m.userId === user.id);
     if (!isSuper && !isMember) redirect("/?denied=1");
 
-    // People with access to this campaign — used as the goal Owner options.
-    // Super Admin is omitted (they aren't a regular assignee).
+    // People with access to this space — used as the goal Owner options. Super
+    // Admin is omitted (not a regular assignee); external logins are hidden from
+    // everyone except the Super Admin.
     const people = campaign.members
-      .filter((m) => m.user.role.name !== "SUPER_ADMIN")
+      .filter((m) => m.user.role.name !== "SUPER_ADMIN" && (isSuper || m.user.userType !== "EXTERNAL"))
       .map((m) => m.user.name?.trim() || m.user.email)
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b));

@@ -40,10 +40,7 @@ export default async function EmployeesPage() {
 
       {externals.length > 0 && (
         <div style={{ marginTop: 40 }}>
-          <h2 style={{ fontSize: 20, marginBottom: 4 }}>External logins ({externals.length})</h2>
-          <p className="faint" style={{ fontSize: 13, margin: "0 0 14px" }}>
-            Client/contractor accounts. No permissions by default — grant access per person in the Permissions tab.
-          </p>
+          <h2 style={{ fontSize: 20, marginBottom: 14 }}>External logins ({externals.length})</h2>
           <PeopleTable people={externals} canManage={canManage} leave={false} />
         </div>
       )}

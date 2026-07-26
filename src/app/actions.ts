@@ -414,6 +414,10 @@ export async function setUserGrant(
   if (targetUser.role.name === "SUPER_ADMIN") {
     return { ok: false, message: "Super Admin automatically has all permissions." };
   }
+  // Only the Super Admin may grant permissions to external logins.
+  if (targetUser.userType === "EXTERNAL" && actor.role !== "SUPER_ADMIN") {
+    return { ok: false, message: "Only an admin can manage external logins." };
+  }
 
   if (enabled) {
     await prisma.userPermission.upsert({
@@ -539,8 +543,9 @@ export async function listCampaignPeopleAction(
     return { ok: false, message: "You don’t have access to this space." };
   }
   const [users, members] = await Promise.all([
-    // Super Admin is omitted — they have access to everything and can't be toggled.
-    prisma.user.findMany({ where: { status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
+    // Super Admin is omitted (has all access). External logins are hidden from
+    // everyone except the Super Admin — only the admin can add them anywhere.
+    prisma.user.findMany({ where: { status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } }, ...(actor.role === "SUPER_ADMIN" ? {} : { userType: { not: "EXTERNAL" } }) }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
     prisma.campaignMember.findMany({ where: { campaignId }, select: { userId: true } }),
   ]);
   const memberSet = new Set(members.map((m) => m.userId));
@@ -551,6 +556,10 @@ export async function setCampaignMemberAction(campaignId: string, userId: string
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
+  }
+  if (actor.role !== "SUPER_ADMIN") {
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { userType: true } });
+    if (target?.userType === "EXTERNAL") return { ok: false, message: "Only an admin can manage external logins." };
   }
   if (add) {
     await prisma.campaignMember.upsert({
@@ -714,8 +723,9 @@ export async function listBoardPeopleAction(
     return { ok: false, message: "You can’t manage this board." };
   }
   const [users, members] = await Promise.all([
-    // Super Admin is omitted — they have access to everything and can't be toggled.
-    prisma.user.findMany({ where: { status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
+    // Super Admin is omitted (has all access). External logins are hidden from
+    // everyone except the Super Admin — only the admin can add them anywhere.
+    prisma.user.findMany({ where: { status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } }, ...(actor.role === "SUPER_ADMIN" ? {} : { userType: { not: "EXTERNAL" } }) }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
     prisma.boardMember.findMany({ where: { boardId }, select: { userId: true } }),
   ]);
   const memberSet = new Set(members.map((m) => m.userId));
@@ -727,6 +737,10 @@ export async function setBoardMemberAction(boardId: string, userId: string, add:
   const access = await getBoardAccess(actor, boardId);
   if (!access || !access.canManage) {
     return { ok: false, message: "You can’t manage this board." };
+  }
+  if (actor.role !== "SUPER_ADMIN") {
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { userType: true } });
+    if (target?.userType === "EXTERNAL") return { ok: false, message: "Only an admin can manage external logins." };
   }
   if (add) {
     await prisma.boardMember.upsert({
