@@ -506,6 +506,21 @@ export async function renameCampaignAction(campaignId: string, name: string): Pr
   return { ok: true };
 }
 
+/** Persist a new sidebar order for spaces (by id sequence). Manage-permission only. */
+export async function reorderCampaignsAction(orderedIds: string[]): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "sheets.manage")) {
+    return { ok: false, message: "You can’t reorder spaces." };
+  }
+  const existing = await prisma.campaign.findMany({ select: { id: true } });
+  const valid = new Set(existing.map((c) => c.id));
+  const ids = orderedIds.filter((id) => valid.has(id));
+  if (ids.length === 0) return { ok: true };
+  await prisma.$transaction(ids.map((id, i) => prisma.campaign.update({ where: { id }, data: { order: i } })));
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
 // -- Campaign members --
 
 export async function listCampaignPeopleAction(

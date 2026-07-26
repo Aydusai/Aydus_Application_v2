@@ -25,7 +25,7 @@ export default async function PortalLayout({ children }: { children: React.React
     }),
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
-      orderBy: { name: "asc" },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
       select: { id: true, name: true },
     }),
     ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" }),

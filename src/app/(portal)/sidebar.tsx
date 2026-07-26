@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { SessionUser } from "@/lib/core";
-import { createCampaignAction, createBoardAction } from "@/app/actions";
+import { createCampaignAction, createBoardAction, reorderCampaignsAction } from "@/app/actions";
 import { CampaignMembersModal } from "./campaign-members";
 import { BoardMembersModal } from "./board-members";
 
@@ -87,6 +87,14 @@ function IconClose({ className = "" }: { className?: string }) {
   );
 }
 
+// A section heading that doubles as a collapse toggle (inherits the section-title look).
+const sectionTitleBtn: React.CSSProperties = {
+  display: "inline-flex", alignItems: "center", gap: 6,
+  background: "none", border: "none", padding: 0, cursor: "pointer",
+  font: "inherit", color: "inherit", letterSpacing: "inherit", textTransform: "inherit",
+};
+const caret: React.CSSProperties = { fontSize: 9, width: 10, display: "inline-flex", justifyContent: "center" };
+
 type BoardLink = { id: string; name: string };
 type SharedBoardLink = { id: string; name: string; canManage: boolean };
 type KanbanData = {
@@ -129,6 +137,41 @@ export function SidebarNav({
   const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
   // Team-boards dropdown
   const [teamOpen, setTeamOpen] = useState(false);
+  // Collapsible section toggles
+  const [spacesOpen, setSpacesOpen] = useState(true);
+  const [kanbanOpen, setKanbanOpen] = useState(true);
+
+  // Drag-to-reorder spaces (only meaningful for people who can manage them).
+  const [campDragId, setCampDragId] = useState<string | null>(null);
+  const [, startCampReorder] = useTransition();
+  const campSig = campaigns.map((c) => c.id).join(",");
+  const [campOrder, setCampOrder] = useState<string[]>(campaigns.map((c) => c.id));
+  useEffect(() => { setCampOrder(campaigns.map((c) => c.id)); }, [campSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const campById = new Map(campaigns.map((c) => [c.id, c]));
+  const orderedCampaigns = campOrder.map((id) => campById.get(id)).filter(Boolean) as { id: string; name: string }[];
+
+  function campDragOver(overId: string) {
+    if (!campDragId || campDragId === overId) return;
+    setCampOrder((prev) => {
+      const from = prev.indexOf(campDragId);
+      const to = prev.indexOf(overId);
+      if (from === -1 || to === -1 || from === to) return prev;
+      const next = [...prev];
+      next.splice(from, 1);
+      next.splice(to, 0, campDragId);
+      return next;
+    });
+  }
+  function campDragEnd() {
+    if (!campDragId) return;
+    setCampDragId(null);
+    const finalOrder = campOrder;
+    startCampReorder(async () => {
+      const res = await reorderCampaignsAction(finalOrder);
+      if (!res.ok) alert(res.message || "Couldn’t reorder.");
+      router.refresh();
+    });
+  }
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -224,14 +267,17 @@ export function SidebarNav({
 
       {/* Main Scrollable Navigation Links */}
       <div style={{ flex: 1, overflowY: "auto", padding: "0 14px" }}>
-        {/* Campaigns — private per member; "+" creates, "⋯" manages people */}
+        {/* Spaces — collapsible; "+" creates, drag to reorder, "⋯" manages people */}
         {(campaigns.length > 0 || canCreateCampaign) && (
           <>
             <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
-              <span>Spaces</span>
+              <button onClick={() => setSpacesOpen((v) => !v)} style={sectionTitleBtn} title={spacesOpen ? "Collapse" : "Expand"}>
+                <span style={caret}>{spacesOpen ? "▾" : "▸"}</span>
+                <span>Spaces</span>
+              </button>
               {canCreateCampaign && (
                 <button
-                  onClick={() => { setCreating((v) => !v); setCreateErr(""); }}
+                  onClick={() => { setCreating((v) => !v); setCreateErr(""); setSpacesOpen(true); }}
                   title="New space"
                   style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
                 >
@@ -240,35 +286,48 @@ export function SidebarNav({
               )}
             </div>
 
-            {creating && (
-              <form onSubmit={handleCreate} style={{ padding: "2px 14px 8px" }}>
-                <input
-                  autoFocus
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Space name"
-                  disabled={creatingPending}
-                  style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
-                />
-                {createErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{createErr}</div>}
-              </form>
-            )}
+            {spacesOpen && (
+              <>
+                {creating && (
+                  <form onSubmit={handleCreate} style={{ padding: "2px 14px 8px" }}>
+                    <input
+                      autoFocus
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      placeholder="Space name"
+                      disabled={creatingPending}
+                      style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                    />
+                    {createErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{createErr}</div>}
+                  </form>
+                )}
 
-            {campaigns.map((c) => (
-              <div key={c.id} className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`} style={{ paddingRight: 6 }}>
-                <Link href={`/sheets?c=${c.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
-                  <IconSheets />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
-                </Link>
-                <button
-                  onClick={() => setMembersFor({ id: c.id, name: c.name })}
-                  title="Manage people"
-                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "0 4px", flexShrink: 0 }}
-                >
-                  ⋯
-                </button>
-              </div>
-            ))}
+                {orderedCampaigns.map((c) => (
+                  <div
+                    key={c.id}
+                    className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`}
+                    style={{ paddingRight: 6, opacity: campDragId === c.id ? 0.4 : 1, cursor: canCreateCampaign ? "grab" : undefined }}
+                    draggable={canCreateCampaign}
+                    onDragStart={canCreateCampaign ? (e) => { setCampDragId(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* noop */ } } : undefined}
+                    onDragOver={canCreateCampaign ? (e) => { e.preventDefault(); campDragOver(c.id); } : undefined}
+                    onDrop={canCreateCampaign ? (e) => e.preventDefault() : undefined}
+                    onDragEnd={canCreateCampaign ? campDragEnd : undefined}
+                  >
+                    <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
+                      <IconSheets />
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
+                    </Link>
+                    <button
+                      onClick={() => setMembersFor({ id: c.id, name: c.name })}
+                      title="Manage people"
+                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "0 4px", flexShrink: 0 }}
+                    >
+                      ⋯
+                    </button>
+                  </div>
+                ))}
+              </>
+            )}
           </>
         )}
 
@@ -276,9 +335,12 @@ export function SidebarNav({
             "⋯" manages a shared board's people, and permitted users get a
             collapsible list of everyone's personal boards. */}
         <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
-          <span>Kanban&apos;s</span>
+          <button onClick={() => setKanbanOpen((v) => !v)} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
+            <span style={caret}>{kanbanOpen ? "▾" : "▸"}</span>
+            <span>Kanban&apos;s</span>
+          </button>
           <button
-            onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); }}
+            onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); }}
             title="New board"
             style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
           >
@@ -286,6 +348,7 @@ export function SidebarNav({
           </button>
         </div>
 
+        {kanbanOpen && (<>
         {creatingBoard && (
           <form onSubmit={handleCreateBoard} style={{ padding: "2px 14px 8px" }}>
             <input
@@ -353,6 +416,7 @@ export function SidebarNav({
               ))}
           </>
         )}
+        </>)}
 
         {/* Time Off & Administration — standalone links at the bottom, each its own item */}
         {(canTimeOff || canAdmin) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
