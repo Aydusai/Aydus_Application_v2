@@ -24,7 +24,7 @@ export default async function TimeOffPage() {
     <div style={{ maxWidth: 640 }}>
       <h1 style={{ fontSize: "clamp(32px,5vw,44px)", marginBottom: 12 }}>Request leave.</h1>
       <p className="serif muted" style={{ fontSize: 18, maxWidth: "46ch", margin: "0 0 36px" }}>
-        Add your dates and this goes to the founder for approval. You’ll hear back by email either way.
+        This request goes to the Aydus for approval. You’ll hear back by email either way.
       </p>
 
       <LeaveForm
