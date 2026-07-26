@@ -84,8 +84,8 @@ model Goal {
   owner       String?      // free-text owner label (e.g. "Matthew")
   format      String       @default("NUMBER") // "NUMBER" | "PERCENT" | "CHECK"
   unit        String?      // optional label for NUMBER goals: views, videos, hires…
-  current     Int          @default(0)
-  target      Int          @default(1)
+  current     Float        @default(0)
+  target      Float        @default(1)
   deadline    DateTime?
   order       Int          @default(0)
   createdById String?
@@ -103,8 +103,8 @@ model GoalUpdate {
   goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
   actorId   String?
   actorName String?
-  fromValue Int
-  toValue   Int
+  fromValue Float
+  toValue   Float
   note      String?  @db.Text
   createdAt DateTime @default(now())
 

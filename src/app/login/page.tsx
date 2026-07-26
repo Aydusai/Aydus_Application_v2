@@ -44,7 +44,7 @@ export default async function LoginPage({
             }}
           >
             {error === "CredentialsSignin" || error === "AccessDenied"
-              ? "Invalid email or password. Make sure your account has been added to the employee directory by an admin."
+              ? "Invalid email or password."
               : "Something went wrong signing in. Please try again."}
           </div>
         )}

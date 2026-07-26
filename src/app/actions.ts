@@ -802,7 +802,7 @@ const goalSchema = z.object({
   owner: z.string().trim().max(80).optional(),
   format: z.enum(["NUMBER", "PERCENT", "CHECK"]),
   unit: z.string().trim().max(24).optional(),
-  target: z.coerce.number().int().min(1).max(2_000_000_000),
+  target: z.coerce.number().positive("Target must be greater than 0.").max(2_000_000_000),
   deadline: z.string().trim().optional(), // "YYYY-MM-DD" or ""
 });
 export type GoalInput = z.infer<typeof goalSchema>;
@@ -898,7 +898,7 @@ export async function setGoalProgressAction(goalId: string, value: number, note?
   if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
     return { ok: false, message: "You don’t have access to this campaign." };
   }
-  let v = Math.round(Number(value));
+  let v = Number(value);
   if (!Number.isFinite(v)) return { ok: false, message: "Enter a valid number." };
   // Clamp: never below 0; CHECK/PERCENT have hard ceilings, NUMBER may overshoot.
   v = Math.max(0, v);
@@ -926,33 +926,17 @@ export async function setGoalProgressAction(goalId: string, value: number, note?
   return { ok: true };
 }
 
-// A goal counts as finished (and sinks to the bottom) once it hits its target.
-function goalIsDone(g: { format: string; current: number; target: number }): boolean {
-  if (g.format === "CHECK") return g.current >= 1;
-  if (g.format === "PERCENT") return g.current >= 100;
-  return g.target > 0 && g.current >= g.target;
-}
-
-/** Move a goal up/down among the ACTIVE (unfinished) goals by swapping order. */
-export async function reorderGoalAction(goalId: string, direction: "up" | "down"): Promise<Result> {
+/** Persist a new drag-and-drop order for a campaign's goals (by id sequence). */
+export async function reorderGoalsAction(campaignId: string, orderedIds: string[]): Promise<Result> {
   const actor = await requireUser();
-  const goal = await prisma.goal.findUnique({ where: { id: goalId } });
-  if (!goal) return { ok: false, message: "Goal not found." };
-  if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
     return { ok: false, message: "You don’t have access to this campaign." };
   }
-
-  const all = await prisma.goal.findMany({ where: { campaignId: goal.campaignId }, orderBy: { order: "asc" } });
-  const active = all.filter((g) => !goalIsDone(g));
-  const idx = active.findIndex((g) => g.id === goalId);
-  if (idx === -1) return { ok: true }; // finished goals aren't reordered
-  const neighbor = direction === "up" ? active[idx - 1] : active[idx + 1];
-  if (!neighbor) return { ok: true }; // already at the edge
-
-  await prisma.$transaction([
-    prisma.goal.update({ where: { id: goal.id }, data: { order: neighbor.order } }),
-    prisma.goal.update({ where: { id: neighbor.id }, data: { order: goal.order } }),
-  ]);
+  const goals = await prisma.goal.findMany({ where: { campaignId }, select: { id: true } });
+  const valid = new Set(goals.map((g) => g.id));
+  const ids = orderedIds.filter((id) => valid.has(id));
+  if (ids.length === 0) return { ok: true };
+  await prisma.$transaction(ids.map((id, i) => prisma.goal.update({ where: { id }, data: { order: i } })));
   revalidatePath("/sheets");
   return { ok: true };
 }

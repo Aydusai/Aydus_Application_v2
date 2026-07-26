@@ -32,7 +32,7 @@ export default async function EmployeesPage() {
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
           <thead>
             <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-              <Th>Name</Th><Th>Role</Th><Th>Joined</Th><Th>Status</Th><Th />
+              <Th>Name</Th><Th>Role</Th><Th>Joined</Th><Th>Exited</Th><Th>Status</Th><Th />
             </tr>
           </thead>
           <tbody>
@@ -44,6 +44,7 @@ export default async function EmployeesPage() {
                 </td>
                 <td style={td}>{u.role?.label ?? "—"}</td>
                 <td style={td}>{fmtDate(u.joinDate)}</td>
+                <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>
                 <td style={td}>
                   <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
                     {u.status === "ACTIVE" ? "Active" : "Exited"}

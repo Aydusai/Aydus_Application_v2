@@ -7,7 +7,7 @@ import {
   updateGoalAction,
   deleteGoalAction,
   setGoalProgressAction,
-  reorderGoalAction,
+  reorderGoalsAction,
 } from "@/app/actions";
 
 export type GoalFormat = "NUMBER" | "PERCENT" | "CHECK";
@@ -29,12 +29,12 @@ function compact(n: number): string {
   const abs = Math.abs(n);
   if (abs >= 1_000_000) return trim(n / 1_000_000) + "M";
   if (abs >= 1_000) return trim(n / 1_000) + "K";
-  return String(n);
+  return String(Math.round(n * 100) / 100); // keep up to 2 decimals for floats
 }
 function trim(x: number): string {
   return (Math.round(x * 10) / 10).toString().replace(/\.0$/, "");
 }
-// Parse "60k", "1.5M", "60000", "40,000" → a number (or null if unparseable).
+// Parse "60k", "1.5M", "60000", "40,000", "86.3" → a number (or null if unparseable).
 function parseHuman(s: string): number | null {
   const t = s.trim().toLowerCase().replace(/,/g, "");
   if (!t) return null;
@@ -43,7 +43,7 @@ function parseHuman(s: string): number | null {
   let n = parseFloat(m[1]);
   if (m[2] === "k") n *= 1_000;
   else if (m[2] === "m") n *= 1_000_000;
-  return Math.round(n);
+  return n; // floats allowed
 }
 function showValue(format: GoalFormat, v: number): string {
   if (format === "CHECK") return v >= 1 ? "Done" : "Open";
@@ -83,7 +83,8 @@ export function activeGoalCount(goals: GoalItem[]): number {
 export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; goals: GoalItem[]; people: string[] }) {
   const router = useRouter();
   const [formFor, setFormFor] = useState<GoalItem | "new" | null>(null);
-  const [reordering, startReorder] = useTransition();
+  const [, startReorder] = useTransition();
+  const [dragId, setDragId] = useState<string | null>(null);
 
   // Active (unfinished) goals stay on top in priority order; finished goals sink
   // to a "Completed" list below, most-recently-finished first.
@@ -92,11 +93,36 @@ export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; 
     .filter((g) => fraction(g) >= 1)
     .sort((a, b) => (b.lastUpdate ? Date.parse(b.lastUpdate.at) : 0) - (a.lastUpdate ? Date.parse(a.lastUpdate.at) : 0));
 
-  function move(goalId: string, dir: "up" | "down") {
+  // Optimistic order for drag-reorder; re-synced from the server when the set of
+  // active goals changes (after a refresh, add, or completion).
+  const activeById = new Map(active.map((g) => [g.id, g]));
+  const propsOrder = active.map((g) => g.id);
+  const [order, setOrder] = useState<string[]>(propsOrder);
+  const propsSig = propsOrder.join(",");
+  useEffect(() => { setOrder(propsOrder); }, [propsSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const orderedActive = order.map((id) => activeById.get(id)).filter(Boolean) as GoalItem[];
+
+  function dragOver(overId: string) {
+    if (!dragId || dragId === overId) return;
+    setOrder((prev) => {
+      const from = prev.indexOf(dragId);
+      const to = prev.indexOf(overId);
+      if (from === -1 || to === -1 || from === to) return prev;
+      const next = [...prev];
+      next.splice(from, 1);
+      next.splice(to, 0, dragId);
+      return next;
+    });
+  }
+
+  function dragEnd() {
+    if (!dragId) return;
+    setDragId(null);
+    const finalOrder = order;
     startReorder(async () => {
-      const res = await reorderGoalAction(goalId, dir);
+      const res = await reorderGoalsAction(campaignId, finalOrder);
       if (!res.ok) alert(res.message || "Couldn’t reorder.");
-      else router.refresh();
+      router.refresh();
     });
   }
 
@@ -113,22 +139,27 @@ export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; 
         </div>
       ) : (
         <>
-          {active.length > 0 && (
+          {orderedActive.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {active.map((g, i) => (
+              {orderedActive.map((g, i) => (
                 <GoalRow
                   key={g.id}
                   goal={g}
                   index={i}
                   onEdit={() => setFormFor(g)}
-                  reorder={{ canUp: i > 0, canDown: i < active.length - 1, busy: reordering, onMove: (d) => move(g.id, d) }}
+                  drag={{
+                    dragging: dragId === g.id,
+                    onStart: () => setDragId(g.id),
+                    onOver: () => dragOver(g.id),
+                    onEnd: dragEnd,
+                  }}
                 />
               ))}
             </div>
           )}
 
           {completed.length > 0 && (
-            <div style={{ marginTop: active.length ? 30 : 0 }}>
+            <div style={{ marginTop: orderedActive.length ? 30 : 0 }}>
               <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 10 }}>
                 Completed · {completed.length}
               </div>
@@ -154,19 +185,19 @@ export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; 
   );
 }
 
-type ReorderProps = { canUp: boolean; canDown: boolean; busy: boolean; onMove: (dir: "up" | "down") => void };
+type DragProps = { dragging: boolean; onStart: () => void; onOver: () => void; onEnd: () => void };
 
 function GoalRow({
   goal,
   index,
   onEdit,
-  reorder,
+  drag,
   completed = false,
 }: {
   goal: GoalItem;
   index: number;
   onEdit: () => void;
-  reorder?: ReorderProps;
+  drag?: DragProps;
   completed?: boolean;
 }) {
   const router = useRouter();
@@ -202,7 +233,9 @@ function GoalRow({
 
   function commitField() {
     setFocused(false);
-    const parsed = goal.format === "PERCENT" ? Math.min(100, Math.max(0, Math.round(Number(draft)))) : parseHuman(draft);
+    const parsed = goal.format === "PERCENT"
+      ? (draft.trim() === "" ? null : Math.min(100, Math.max(0, Number(draft))))
+      : parseHuman(draft);
     if (parsed == null || !Number.isFinite(parsed) || parsed === goal.current) return; // effect resets the field
     saveValue(parsed);
   }
@@ -217,24 +250,28 @@ function GoalRow({
     });
   }
 
+  // Draggable to reorder, except while editing the value field or with the menu open.
+  const canDrag = !!drag && !focused && !menu;
+
   return (
     <div
       className="card"
+      draggable={canDrag}
+      onDragStart={drag ? (e) => { drag.onStart(); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", goal.id); } catch { /* some browsers */ } } : undefined}
+      onDragOver={drag ? (e) => { e.preventDefault(); drag.onOver(); } : undefined}
+      onDrop={drag ? (e) => e.preventDefault() : undefined}
+      onDragEnd={drag ? drag.onEnd : undefined}
       style={{
         padding: "16px 18px",
         background: completed ? "var(--panel)" : "var(--sheet)",
-        opacity: completed ? 0.9 : 1,
+        opacity: drag?.dragging ? 0.4 : completed ? 0.9 : 1,
         boxShadow: completed ? "none" : "0 1px 2px rgba(23,21,15,.04)",
+        cursor: canDrag ? "grab" : "default",
+        transition: "opacity .12s ease",
       }}
     >
       <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0, paddingTop: 2 }}>
-          {reorder && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              <button disabled={!reorder.canUp || reorder.busy} onClick={() => reorder.onMove("up")} title="Move up" style={arrowBtn(reorder.canUp && !reorder.busy)}>▲</button>
-              <button disabled={!reorder.canDown || reorder.busy} onClick={() => reorder.onMove("down")} title="Move down" style={arrowBtn(reorder.canDown && !reorder.busy)}>▼</button>
-            </div>
-          )}
           <div className="faint" style={{ fontSize: 13, fontWeight: 600, width: 22, textAlign: "center", color: completed ? OK : "var(--faint)" }}>
             {completed ? "✓" : String(index + 1).padStart(2, "0")}
           </div>
@@ -387,7 +424,7 @@ function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: stri
             </Labeled>
             {format === "NUMBER" && (
               <Labeled label="Target">
-                <input style={fInp} type="number" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="e.g. 10000000" />
+                <input style={fInp} type="number" step="any" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="e.g. 10000000" />
               </Labeled>
             )}
           </div>
@@ -421,12 +458,6 @@ function valueInput(done: boolean): React.CSSProperties {
     fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 24, lineHeight: 1.1,
     color: done ? OK : "var(--ink)",
     background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px", outline: "none",
-  };
-}
-function arrowBtn(enabled: boolean): React.CSSProperties {
-  return {
-    background: "none", border: "none", cursor: enabled ? "pointer" : "default",
-    color: enabled ? "var(--soft)" : "var(--line)", fontSize: 8, lineHeight: 1, padding: "1px 2px",
   };
 }
 function miniBtn(active: boolean): React.CSSProperties {
