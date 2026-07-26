@@ -114,7 +114,7 @@ export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; 
       ) : (
         <>
           {active.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {active.map((g, i) => (
                 <GoalRow
                   key={g.id}
@@ -128,11 +128,11 @@ export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; 
           )}
 
           {completed.length > 0 && (
-            <div style={{ marginTop: active.length ? 34 : 0 }}>
-              <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 6 }}>
+            <div style={{ marginTop: active.length ? 30 : 0 }}>
+              <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 10 }}>
                 Completed · {completed.length}
               </div>
-              <div style={{ display: "flex", flexDirection: "column" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {completed.map((g, i) => (
                   <GoalRow key={g.id} goal={g} index={i} onEdit={() => setFormFor(g)} completed />
                 ))}
@@ -218,7 +218,15 @@ function GoalRow({
   }
 
   return (
-    <div style={{ borderTop: index === 0 ? "1px solid var(--line)" : "none", borderBottom: "1px solid var(--line)", padding: "18px 2px", opacity: completed ? 0.62 : 1 }}>
+    <div
+      className="card"
+      style={{
+        padding: "16px 18px",
+        background: completed ? "var(--panel)" : "var(--sheet)",
+        opacity: completed ? 0.9 : 1,
+        boxShadow: completed ? "none" : "0 1px 2px rgba(23,21,15,.04)",
+      }}
+    >
       <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0, paddingTop: 2 }}>
           {reorder && (
