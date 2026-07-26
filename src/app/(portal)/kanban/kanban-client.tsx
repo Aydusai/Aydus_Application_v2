@@ -92,9 +92,6 @@ export function BoardView({
       >
         {COLUMNS.map((col) => {
           const colTasks = tasks.filter((t) => t.status === col.id);
-          const idx = COLUMNS.findIndex((c) => c.id === col.id);
-          const prevCol = COLUMNS[idx - 1];
-          const nextCol = COLUMNS[idx + 1];
           const isOver = Boolean(canEdit && dragId && overCol === col.id);
           return (
             <div
@@ -185,12 +182,6 @@ export function BoardView({
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, minHeight: 20 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         {t.description && <DescIndicator text={t.description} />}
-                        {canEdit && prevCol && (
-                          <button onClick={(e) => { e.stopPropagation(); moveTask(t.id, prevCol.id); }} title={`Move to ${prevCol.label}`} style={moveBtn}>←</button>
-                        )}
-                        {canEdit && nextCol && (
-                          <button onClick={(e) => { e.stopPropagation(); moveTask(t.id, nextCol.id); }} title={`Move to ${nextCol.label}`} style={moveBtn}>→</button>
-                        )}
                       </div>
                       {canEdit && (
                         <button
@@ -314,13 +305,3 @@ const modal: React.CSSProperties = {
   padding: "24px 24px", width: "100%", maxWidth: 520, maxHeight: "88vh", overflowY: "auto",
 };
 
-const moveBtn: React.CSSProperties = {
-  border: "1px solid var(--line)",
-  background: "var(--sheet)",
-  borderRadius: 6,
-  padding: "2px 8px",
-  fontSize: 12,
-  fontWeight: 600,
-  cursor: "pointer",
-  color: "var(--soft)",
-};
