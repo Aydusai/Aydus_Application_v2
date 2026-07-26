@@ -73,6 +73,7 @@ export function EmployeeForm({
   const [email, setEmail] = useState(initial?.email ?? "");
   const [joinDate, setJoinDate] = useState(initial?.joinDate ?? "");
   const [status, setStatus] = useState<"ACTIVE" | "EXITED">((initial?.status as "ACTIVE" | "EXITED") ?? "ACTIVE");
+  const [exitDate, setExitDate] = useState(initial?.exitDate ?? "");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
   const [pending, startT] = useTransition();
@@ -89,6 +90,7 @@ export function EmployeeForm({
       annualEntitlement: 18, // Fixed default 18 annual leaves for everyone
       roleId: defaultRoleId, // Fixed default Employee role
       status,
+      exitDate: status === "EXITED" ? exitDate : "",
     };
 
     startT(async () => {
@@ -97,7 +99,7 @@ export function EmployeeForm({
         : await updateEmployee(userId!, payload);
       if (!res.ok) { setError(res.message || "Couldn't save."); return; }
       if (mode === "create") {
-        setName(""); setEmail(""); setJoinDate(""); setStatus("ACTIVE");
+        setName(""); setEmail(""); setJoinDate(""); setStatus("ACTIVE"); setExitDate("");
         // Includes the one-time temporary password — share it with the employee.
         setOkMsg(res.message || "Employee added.");
         router.refresh();
@@ -129,6 +131,11 @@ export function EmployeeForm({
             <option value="EXITED">Exited</option>
           </select>
         </Field>
+        {status === "EXITED" && (
+          <Field label="Exit date">
+            <DatePicker value={exitDate} onChange={setExitDate} />
+          </Field>
+        )}
       </div>
 
       <div style={{ marginTop: 24 }}>

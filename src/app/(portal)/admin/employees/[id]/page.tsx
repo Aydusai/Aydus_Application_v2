@@ -36,6 +36,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           annualEntitlement: employee.annualEntitlement,
           roleId: employee.roleId,
           status: employee.status as "ACTIVE" | "EXITED",
+          exitDate: employee.exitDate ? toISODate(employee.exitDate) : "",
         }}
       />
     </div>

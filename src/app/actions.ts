@@ -92,6 +92,7 @@ const employeeSchema = z.object({
   annualEntitlement: z.coerce.number().int().min(0).max(365),
   roleId: z.string().min(1, "Pick a role."),
   status: z.enum(["ACTIVE", "EXITED"]),
+  exitDate: z.string().optional(), // "YYYY-MM-DD" — only meaningful when status is EXITED
 });
 
 export type EmployeeInput = z.infer<typeof employeeSchema>;
@@ -116,11 +117,14 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   // default). The employee is forced to replace it on first sign-in.
   const tempPassword = generateTempPassword();
 
+  const exitDate = d.status === "EXITED" && d.exitDate ? parseISODate(d.exitDate) : null;
+
   await prisma.user.create({
     data: {
       name: d.name,
       email,
       joinDate: jd,
+      exitDate,
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
@@ -283,12 +287,16 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   const jd = parseISODate(d.joinDate);
   if (!jd) return { ok: false, message: "Invalid join date." };
 
+  // Record an exit date only while Exited; clear it if they're set back to Active.
+  const exitDate = d.status === "EXITED" && d.exitDate ? parseISODate(d.exitDate) : null;
+
   await prisma.user.update({
     where: { id },
     data: {
       name: d.name,
       email,
       joinDate: jd,
+      exitDate,
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,

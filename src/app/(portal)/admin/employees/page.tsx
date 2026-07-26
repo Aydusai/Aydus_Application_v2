@@ -18,10 +18,7 @@ export default async function EmployeesPage() {
   return (
     <div>
       <AdminNav userPermissions={user.permissions} />
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Employees.</h1>
-      <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "54ch" }}>
-        Add people, set their join date, assign roles, and mark leavers as Exited. Everyone gets 18 paid leaves per year.
-      </p>
+      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 30px" }}>Employees.</h1>
 
       {canManage && (
         <div style={{ marginBottom: 40 }}>

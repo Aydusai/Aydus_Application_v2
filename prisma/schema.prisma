@@ -29,7 +29,8 @@ model User {
   status            String     @default("ACTIVE") // UserStatus enum workaround for sqlite
 
   // Time-off policy fields (per person).
-  joinDate          DateTime   
+  joinDate          DateTime
+  exitDate          DateTime?
   annualEntitlement Int        @default(18)
 
   roleId            String
