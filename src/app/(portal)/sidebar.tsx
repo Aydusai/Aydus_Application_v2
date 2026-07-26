@@ -200,10 +200,10 @@ export function SidebarNav({
             <span style={{ fontWeight: 800, fontSize: 26, letterSpacing: "-0.02em" }}>aydus</span>
           ) : (
             <img
-              src="/aydus-logo.svg"
+              src="/aydus-logo.png"
               alt="Aydus"
               onError={() => setLogoError(true)}
-              style={{ height: 34, width: "auto", maxWidth: "82%", display: "block" }}
+              style={{ height: 40, width: "auto", maxWidth: "88%", display: "block", mixBlendMode: "multiply" }}
             />
           )}
         </Link>
@@ -458,7 +458,7 @@ export function SidebarNav({
             {logoError ? (
               <span style={{ fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em", color: "var(--ink)" }}>aydus</span>
             ) : (
-              <img src="/aydus-logo.svg" alt="Aydus" onError={() => setLogoError(true)} style={{ height: 20, width: "auto", display: "block" }} />
+              <img src="/aydus-logo.png" alt="Aydus" onError={() => setLogoError(true)} style={{ height: 24, width: "auto", display: "block", mixBlendMode: "multiply" }} />
             )}
           </Link>
         </div>
