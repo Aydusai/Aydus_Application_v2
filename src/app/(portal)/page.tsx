@@ -6,7 +6,9 @@ import { requireUser, can } from "@/lib/core";
 export default async function Home() {
   const user = await requireUser();
 
-  if (can(user, "timeoff.approve")) redirect("/timeoff/approvals"); // admins check requests
+  // Reviewers (approvers or view-all) land on the requests they oversee — never
+  // the personal request form.
+  if (can(user, "timeoff.approve") || can(user, "timeoff.view_all")) redirect("/timeoff/approvals");
   if (can(user, "timeoff.request") || can(user, "timeoff.view_own")) redirect("/timeoff");
   if (can(user, "users.manage") || can(user, "permissions.manage") || can(user, "roles.assign")) {
     redirect("/admin");
