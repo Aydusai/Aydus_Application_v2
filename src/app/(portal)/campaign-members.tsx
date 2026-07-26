@@ -30,7 +30,7 @@ export function CampaignMembersModal({
     setErr("");
     startRename(async () => {
       const res = await renameCampaignAction(campaign.id, n);
-      if (!res.ok) setErr(res.message || "Couldn’t rename the campaign.");
+      if (!res.ok) setErr(res.message || "Couldn’t rename the space.");
       else router.refresh();
     });
   }
@@ -72,7 +72,7 @@ export function CampaignMembersModal({
         </div>
         {err && <div className="badge-err" style={bannerStyle}>{err}</div>}
 
-        <label style={fieldLabel}>Campaign name</label>
+        <label style={fieldLabel}>Space name</label>
         <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
           <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") rename(); }} style={inp} />
           <button
@@ -88,7 +88,7 @@ export function CampaignMembersModal({
         <div style={{ height: 1, background: "var(--line)", margin: "0 0 14px" }} />
 
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
-          Tick people who can access this campaign. Members get full access (view + manage sheets + manage people).
+          Tick people who can access this space. Members get full access (view + manage sheets + manage people).
         </p>
 
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people…" style={inp} />
@@ -117,16 +117,16 @@ export function CampaignMembersModal({
             <button
               disabled={deleting}
               onClick={() => {
-                if (!confirm(`Delete the "${campaign.name}" campaign and all its sheet links? (The Google Sheets themselves are not deleted.)`)) return;
+                if (!confirm(`Delete the "${campaign.name}" space and all its sheet links? (The Google Sheets themselves are not deleted.)`)) return;
                 startDelete(async () => {
                   const res = await deleteCampaignAction(campaign.id);
                   if (res.ok) { onClose(); router.push("/sheets"); router.refresh(); }
-                  else setErr(res.message || "Couldn’t delete the campaign.");
+                  else setErr(res.message || "Couldn’t delete the space.");
                 });
               }}
               style={{ background: "none", border: "1px solid var(--err-ln)", color: "var(--err)", borderRadius: 8, padding: "9px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-sans)" }}
             >
-              {deleting ? "Deleting…" : "Delete campaign"}
+              {deleting ? "Deleting…" : "Delete space"}
             </button>
           </>
         )}

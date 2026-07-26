@@ -454,13 +454,13 @@ type CampaignResult = { ok: false; message: string } | { ok: true; id: string };
 
 export async function createCampaignAction(name: string): Promise<CampaignResult> {
   const actor = await requireUser();
-  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t create campaigns." };
+  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t create spaces." };
   const n = (name || "").trim();
-  if (!n) return { ok: false, message: "Enter a campaign name." };
-  if (n.length > 80) return { ok: false, message: "Campaign name is too long." };
+  if (!n) return { ok: false, message: "Enter a space name." };
+  if (n.length > 80) return { ok: false, message: "Space name is too long." };
 
   const clash = await prisma.campaign.findFirst({ where: { name: { equals: n, mode: "insensitive" } } });
-  if (clash) return { ok: false, message: "A campaign with that name already exists." };
+  if (clash) return { ok: false, message: "A space with that name already exists." };
 
   // Creator is auto-added as the first member.
   const campaign = await prisma.campaign.create({
@@ -475,13 +475,13 @@ export async function deleteCampaignAction(campaignId: string): Promise<Result> 
   const actor = await requireUser();
   // Deleting a campaign requires the "create campaigns" permission (not just membership).
   if (!can(actor, "sheets.manage")) {
-    return { ok: false, message: "Only people who can create campaigns may delete them." };
+    return { ok: false, message: "Only people who can create spaces may delete them." };
   }
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   const existing = await prisma.campaign.findUnique({ where: { id: campaignId } });
-  if (!existing) return { ok: false, message: "Campaign not found." };
+  if (!existing) return { ok: false, message: "Space not found." };
   await prisma.campaign.delete({ where: { id: campaignId } }); // cascades sheets + members
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "campaign.delete", target: existing.name });
   revalidatePath("/sheets");
@@ -491,15 +491,15 @@ export async function deleteCampaignAction(campaignId: string): Promise<Result> 
 export async function renameCampaignAction(campaignId: string, name: string): Promise<Result> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   const n = (name || "").trim();
-  if (!n) return { ok: false, message: "Enter a campaign name." };
-  if (n.length > 80) return { ok: false, message: "Campaign name is too long." };
+  if (!n) return { ok: false, message: "Enter a space name." };
+  if (n.length > 80) return { ok: false, message: "Space name is too long." };
   const clash = await prisma.campaign.findFirst({
     where: { name: { equals: n, mode: "insensitive" }, id: { not: campaignId } },
   });
-  if (clash) return { ok: false, message: "A campaign with that name already exists." };
+  if (clash) return { ok: false, message: "A space with that name already exists." };
   await prisma.campaign.update({ where: { id: campaignId }, data: { name: n } });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "campaign.rename", target: n });
   revalidatePath("/sheets");
@@ -516,7 +516,7 @@ export async function listCampaignPeopleAction(
 > {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   const [users, members] = await Promise.all([
     // Super Admin is omitted — they have access to everything and can't be toggled.
@@ -530,7 +530,7 @@ export async function listCampaignPeopleAction(
 export async function setCampaignMemberAction(campaignId: string, userId: string, add: boolean): Promise<Result> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   if (add) {
     await prisma.campaignMember.upsert({
@@ -562,7 +562,7 @@ function assertGoogleSheet(url: string): boolean {
 export async function addSheetAction(campaignId: string, input: SheetInput): Promise<Result> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   const parsed = sheetSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
@@ -582,7 +582,7 @@ export async function deleteSheetAction(id: string): Promise<Result> {
   const sheet = await prisma.sheet.findUnique({ where: { id } });
   if (!sheet) return { ok: false, message: "Sheet not found." };
   if (!sheet.campaignId || !(await isCampaignManager(actor.id, actor.role, sheet.campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   await prisma.sheet.delete({ where: { id } });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.delete", target: sheet.title });
@@ -831,7 +831,7 @@ function targetFor(format: string, given: number): number {
 export async function createGoalAction(campaignId: string, input: GoalInput): Promise<Result> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   const parsed = goalSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
@@ -864,7 +864,7 @@ export async function updateGoalAction(goalId: string, input: GoalInput): Promis
   const goal = await prisma.goal.findUnique({ where: { id: goalId } });
   if (!goal) return { ok: false, message: "Goal not found." };
   if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   const parsed = goalSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
@@ -896,7 +896,7 @@ export async function deleteGoalAction(goalId: string): Promise<Result> {
   const goal = await prisma.goal.findUnique({ where: { id: goalId } });
   if (!goal) return { ok: false, message: "Goal not found." };
   if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   await prisma.goal.delete({ where: { id: goalId } }); // cascades updates
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.delete", target: goal.title });
@@ -910,7 +910,7 @@ export async function setGoalProgressAction(goalId: string, value: number, note?
   const goal = await prisma.goal.findUnique({ where: { id: goalId } });
   if (!goal) return { ok: false, message: "Goal not found." };
   if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   let v = Number(value);
   if (!Number.isFinite(v)) return { ok: false, message: "Enter a valid number." };
@@ -944,7 +944,7 @@ export async function setGoalProgressAction(goalId: string, value: number, note?
 export async function reorderGoalsAction(campaignId: string, orderedIds: string[]): Promise<Result> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   const goals = await prisma.goal.findMany({ where: { campaignId }, select: { id: true } });
   const valid = new Set(goals.map((g) => g.id));
@@ -958,7 +958,7 @@ export async function reorderGoalsAction(campaignId: string, orderedIds: string[
 export async function saveExternalNotesAction(campaignId: string, notes: string): Promise<Result> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this campaign." };
+    return { ok: false, message: "You don’t have access to this space." };
   }
   const text = (notes || "").slice(0, 20000);
   await prisma.campaign.update({

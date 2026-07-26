@@ -89,16 +89,16 @@ export default async function SheetsPage({
 
   return (
     <div style={{ maxWidth: 980 }}>
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Campaigns.</h1>
+      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Spaces.</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "56ch" }}>
-        Each campaign keeps its Google Sheets in one place, private to its members. Pick a campaign to open its sheets.
+        Each space keeps its goals, sheets, and notes in one place, private to its members. Pick a space to open it.
       </p>
 
       {campaigns.length === 0 ? (
         <p className="muted serif" style={{ fontSize: 17 }}>
           {canCreate
-            ? "No campaigns yet — create one with the “+” next to Campaigns in the sidebar."
-            : "You’re not part of any campaigns yet. Ask a campaign member to add you."}
+            ? "No spaces yet — create one with the “+” next to Spaces in the sidebar."
+            : "You’re not part of any spaces yet. Ask a space member to add you."}
         </p>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 16 }}>

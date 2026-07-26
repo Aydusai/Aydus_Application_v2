@@ -228,11 +228,11 @@ export function SidebarNav({
         {(campaigns.length > 0 || canCreateCampaign) && (
           <>
             <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
-              <span>Campaigns</span>
+              <span>Spaces</span>
               {canCreateCampaign && (
                 <button
                   onClick={() => { setCreating((v) => !v); setCreateErr(""); }}
-                  title="New campaign"
+                  title="New space"
                   style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
                 >
                   +
@@ -246,7 +246,7 @@ export function SidebarNav({
                   autoFocus
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Campaign name"
+                  placeholder="Space name"
                   disabled={creatingPending}
                   style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
                 />

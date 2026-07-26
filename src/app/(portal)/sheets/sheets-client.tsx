@@ -184,7 +184,7 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
           </p>
         </div>
       ) : (
-        <p className="muted serif" style={{ fontSize: 17 }}>No sheets in this campaign yet. Click the <strong>+</strong> above to add one.</p>
+        <p className="muted serif" style={{ fontSize: 17 }}>No sheets in this space yet. Click the <strong>+</strong> above to add one.</p>
       )}
     </div>
   );

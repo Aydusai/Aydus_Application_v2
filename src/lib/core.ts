@@ -24,7 +24,7 @@ export const PERMISSIONS = [
   { key: "kanban.manage",     label: "Manage boards",        category: "Kanban",         description: "Create and delete shared Kanban boards, and add or remove their members." },
 
   // Sheets
-  { key: "sheets.manage",     label: "Create campaigns",     category: "Sheets",         description: "Create new campaigns. Access to each campaign's sheets is then managed per-campaign (member list)." },
+  { key: "sheets.manage",     label: "Create spaces",        category: "Spaces",         description: "Create new spaces. Access to each space's sheets is then managed per-space (member list)." },
 
   // Administration
   { key: "users.manage",      label: "Manage employees",     category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
