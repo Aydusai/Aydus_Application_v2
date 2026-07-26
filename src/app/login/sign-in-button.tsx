@@ -48,7 +48,7 @@ export function SignInButton() {
           <div>
             <label style={labelStyle}>Email</label>
             <input required type="email" autoComplete="username" value={forgotEmail}
-              onChange={(e) => setForgotEmail(e.target.value)} placeholder="you@aydus.co" style={inputStyle} />
+              onChange={(e) => setForgotEmail(e.target.value)} placeholder="Enter your email here" style={inputStyle} />
           </div>
           <div style={{ display: "flex", gap: 10 }}>
             <button type="button" className="btn btn-ghost" style={{ flex: 1, padding: "11px", fontSize: 13 }}
@@ -69,7 +69,7 @@ export function SignInButton() {
       <div>
         <label style={labelStyle}>Email</label>
         <input required type="email" autoComplete="username" value={email}
-          onChange={(e) => setEmail(e.target.value)} placeholder="you@aydus.co" style={inputStyle} />
+          onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email here" style={inputStyle} />
       </div>
 
       <div>
