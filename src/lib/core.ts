@@ -251,9 +251,11 @@ export async function audit(entry: {
 const COMPANY = process.env.COMPANY_NAME || "Aydus";
 const HR_EMAIL = process.env.HR_EMAIL || "";
 const BASE_URL = process.env.AUTH_URL || "http://localhost:3000";
-// The founder always receives leave-request emails (with Approve/Deny buttons),
-// in addition to any in-app approvers. Override via the FOUNDER_EMAIL env var.
-const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL || "sathyabhargav01@gmail.com";
+// An optional extra recipient for leave-request emails (with Approve/Deny
+// buttons), on top of whoever holds `timeoff.approve` in-app. Left unset it is
+// simply skipped — never hardcode a personal address here, since those buttons
+// approve real leave without requiring a login.
+const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL || "";
 
 let cached: Transporter | null = null;
 function transport(): Transporter | null {
