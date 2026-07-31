@@ -131,6 +131,24 @@ async function main() {
     boardsCreated++;
   }
 
+  // 6) Backfill leave requests created before the monthly-accrual policy, which
+  // have no paid/unpaid split recorded. Those were all treated as fully paid, so
+  // that's what we record. Idempotent: a genuinely all-unpaid request has
+  // unpaidDays > 0 and is left alone, and once backfilled a row no longer matches.
+  const needsSplit = await prisma.leaveRequest.findMany({
+    where: { paidDays: 0, unpaidDays: 0 },
+    select: { id: true, workingDays: true },
+  });
+  for (const r of needsSplit) {
+    await prisma.leaveRequest.update({
+      where: { id: r.id },
+      data: { paidDays: r.workingDays, unpaidDays: 0 },
+    });
+  }
+  if (needsSplit.length > 0) {
+    console.log(`✓ Backfilled paid/unpaid split on ${needsSplit.length} existing leave request(s)`);
+  }
+
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }
 

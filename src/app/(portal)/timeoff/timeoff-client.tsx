@@ -181,11 +181,17 @@ export function StatusBadge({ status }: { status: LeaveStatus }) {
 
 type Balance = {
   entitlement: number;
+  monthlyRate: number;
+  accrued: number;
+  available: number;
   remaining: number;
   windowLabel: string;
   cycleEnd: string;
   joinDateLabel: string;
 };
+
+/** Trim float noise: 1.5 stays "1.5", 3.0 shows as "3". */
+const n1 = (n: number) => String(Math.round(n * 10) / 10);
 
 function workingDays(a: string, b: string): number {
   if (!a || !b) return 0;
@@ -212,10 +218,12 @@ export function LeaveForm({ balance }: { balance: Balance }) {
   const [done, setDone] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // Paid leave builds up monthly, so a request is only paid as far as what's
+  // been accrued and not already committed. The rest is unpaid.
   const days = workingDays(start, end);
-  const after = Math.round((balance.remaining - days) * 10) / 10;
-  const over = after < 0 ? -after : 0;
-  const paid = Math.max(0, Math.min(days, balance.remaining));
+  const paid = Math.round(Math.max(0, Math.min(days, balance.available)) * 10) / 10;
+  const over = Math.round((days - paid) * 10) / 10;
+  const after = Math.round((balance.available - paid) * 10) / 10;
 
   function submit() {
     setError("");
@@ -273,18 +281,22 @@ export function LeaveForm({ balance }: { balance: Balance }) {
           </span>
         </div>
         <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
-          {balance.remaining}
+          {n1(balance.available)}
           <span style={{ fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 500, color: "var(--soft)", marginLeft: 8 }}>
-            of {balance.entitlement} paid leaves left
+            paid day(s) available now
           </span>
+        </div>
+        <div style={{ fontFamily: "var(--font-sans)", fontSize: 12.5, marginTop: 7, color: "var(--faint)" }}>
+          Paid leave builds up at {n1(balance.monthlyRate)} day(s) a month — you’ve accrued{" "}
+          {n1(balance.accrued)} of {balance.entitlement} this leave year.
         </div>
         <div style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, marginTop: 10, color: over > 0 ? "var(--warn)" : "var(--soft)" }}>
           {!days ? (
             "Pick your dates to see the impact of this request."
           ) : over > 0 ? (
-            <>This request is <b>{days}</b> working day(s) — <b>{paid}</b> paid leave(s) + <b>{over}</b> unpaid leave(s). You can still submit the request.</>
+            <>This request is <b>{days}</b> working day(s) — <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid, because you’ve accrued <b>{n1(balance.available)}</b> paid day(s) so far. You can still submit it.</>
           ) : (
-            <>This request is <b>{days}</b> working day(s) → <b>{after}</b> paid leaves will remain.</>
+            <>This request is <b>{days}</b> working day(s), all paid → <b>{n1(after)}</b> paid day(s) would remain.</>
           )}
         </div>
       </div>

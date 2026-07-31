@@ -255,10 +255,16 @@ model LeaveRequest {
   userId      String
   user        User        @relation("requester", fields: [userId], references: [id])
 
-  startDate   DateTime    
-  endDate     DateTime    
+  startDate   DateTime
+  endDate     DateTime
   workingDays Int
-  reason      String?     
+  // How those working days split under the monthly-accrual policy, fixed at the
+  // moment of request. Fractional because leave accrues at entitlement/12 per
+  // calendar month (18/year → 1.5/month). Only paidDays draws down the
+  // allowance; unpaid days don't cost the employee anything from their balance.
+  paidDays    Float       @default(0)
+  unpaidDays  Float       @default(0)
+  reason      String?
 
   status      String      @default("PENDING") // LeaveStatus enum workaround for sqlite
   decidedById String?

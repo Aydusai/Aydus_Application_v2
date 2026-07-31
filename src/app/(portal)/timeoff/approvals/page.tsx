@@ -40,8 +40,10 @@ export default async function ApprovalsPage() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {withBalance.map(({ req: r, balance }) => {
-          const after = balance.remaining - r.workingDays;
-          const over = after < 0 ? -after : 0;
+          // Paid only as far as they'd accrued by the first day off; the rest unpaid.
+          const paid = Math.round(Math.max(0, Math.min(r.workingDays, balance.available)) * 10) / 10;
+          const over = Math.round((r.workingDays - paid) * 10) / 10;
+          const after = Math.round((balance.available - paid) * 10) / 10;
           return (
             <div key={r.id} className="card" style={{ padding: "20px 22px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
@@ -51,8 +53,8 @@ export default async function ApprovalsPage() {
                     {fmtDate(r.startDate)} → {fmtDate(r.endDate)}
                   </div>
                   <div className="faint" style={{ fontSize: 13 }}>
-                    {r.workingDays} working day(s) · {balance.remaining} of {balance.entitlement} paid left
-                    {over > 0 ? ` · ⚠ ${over} would be unpaid` : ` · ${after} after this`}
+                    {r.workingDays} working day(s) · accrued {balance.accrued} of {balance.entitlement}, {balance.available} available
+                    {over > 0 ? ` · ⚠ ${paid} paid + ${over} unpaid` : ` · all paid, ${after} left after this`}
                   </div>
                   {r.reason && (
                     <div className="muted serif" style={{ fontSize: 15, marginTop: 8 }}>“{r.reason}”</div>
@@ -89,7 +91,14 @@ export default async function ApprovalsPage() {
                         {r.reason && <div className="faint" style={{ fontSize: 12 }}>{r.reason}</div>}
                       </td>
                       <td style={td}>{fmtDate(r.startDate)} → {fmtDate(r.endDate)}</td>
-                      <td style={td}>{r.workingDays}</td>
+                      <td style={td}>
+                        {r.workingDays}
+                        {r.unpaidDays > 0 && (
+                          <div className="faint" style={{ fontSize: 11.5 }}>
+                            {r.paidDays} paid + {r.unpaidDays} unpaid
+                          </div>
+                        )}
+                      </td>
                       <td style={td}><StatusBadge status={r.status as LeaveStatus} /></td>
                       {canDecide && (
                         <td style={{ ...td, textAlign: "right" }}>

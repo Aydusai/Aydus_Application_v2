@@ -154,6 +154,36 @@ export function countWorkingDays(start: Date, end: Date): number {
   return count;
 }
 
+/** Round to one decimal — accrual is in half-days, so floats need taming. */
+export const round1 = (n: number): number => Math.round(n * 10) / 10;
+
+/**
+ * Paid leave accrues monthly rather than being available in full on day one:
+ * entitlement ÷ 12 per calendar month (18/year → 1.5/month).
+ */
+export function monthlyRate(entitlement: number): number {
+  return round1(entitlement / 12);
+}
+
+/**
+ * Paid days accrued by `ref`, within the leave-year that began at `windowStart`.
+ *
+ * Credited per CALENDAR month entered — the month the cycle begins in counts as
+ * the first — and capped at the annual entitlement. On 18/year that means 1.5
+ * days in month 1, 3.0 in month 2, and the full 18 from month 12 onward.
+ *
+ * Accrual is measured from the cycle start, so it resets to zero at each
+ * anniversary: nothing carries forward into the next cycle.
+ */
+export function accruedBy(windowStart: Date, ref: Date, entitlement: number): number {
+  const months =
+    (ref.getUTCFullYear() - windowStart.getUTCFullYear()) * 12 +
+    (ref.getUTCMonth() - windowStart.getUTCMonth()) +
+    1;
+  if (months <= 0) return 0;
+  return Math.min(entitlement, round1(months * monthlyRate(entitlement)));
+}
+
 export type LeaveWindow = { start: Date; end: Date; label: string };
 
 /**
@@ -358,9 +388,12 @@ export function twoButtons(approveUrl: string, denyUrl: string): string {
 // ==========================================
 
 export type Balance = {
-  entitlement: number;
-  used: number;
-  remaining: number;
+  entitlement: number; // annual allowance for the cycle, e.g. 18
+  monthlyRate: number; // earned per calendar month, e.g. 1.5
+  accrued: number;     // earned so far this cycle
+  used: number;        // paid days already committed (approved + pending)
+  available: number;   // accrued − used → what can be taken as PAID right now
+  remaining: number;   // entitlement − used → headroom left in the whole cycle
   windowLabel: string;
   cycleEnd: string;
   joinDateLabel: string;
@@ -376,10 +409,18 @@ type UserForBalance = {
 
 /** Current balance for a user, for the leave-year that `ref` falls in. */
 export async function getBalance(user: UserForBalance, ref: Date = new Date()): Promise<Balance> {
-  // No join date → no leave-year window; report the full entitlement, nothing used.
+  const entitlement = user.annualEntitlement;
+  const rate = monthlyRate(entitlement);
+
+  // No join date → no cycle to accrue against, so nothing is earned yet.
+  // (createLeaveRequest refuses these users anyway and asks an admin to set one.)
   if (!user.joinDate) {
-    return { entitlement: user.annualEntitlement, used: 0, remaining: user.annualEntitlement, windowLabel: "—", cycleEnd: "—", joinDateLabel: "—" };
+    return {
+      entitlement, monthlyRate: rate, accrued: 0, used: 0, available: 0,
+      remaining: entitlement, windowLabel: "—", cycleEnd: "—", joinDateLabel: "—",
+    };
   }
+
   const win = leaveWindow(user.joinDate, ref);
   const rows = await prisma.leaveRequest.findMany({
     where: {
@@ -387,13 +428,20 @@ export async function getBalance(user: UserForBalance, ref: Date = new Date()): 
       status: { in: ["APPROVED", "PENDING"] },
       startDate: { gte: win.start, lte: win.end },
     },
-    select: { workingDays: true },
+    select: { paidDays: true },
   });
-  const used = rows.reduce((s, r) => s + r.workingDays, 0);
+  // Only the PAID portion draws down the allowance — days already taken as
+  // unpaid cost the employee nothing from their balance.
+  const used = round1(rows.reduce((s, r) => s + r.paidDays, 0));
+  const accrued = accruedBy(win.start, ref, entitlement);
+
   return {
-    entitlement: user.annualEntitlement,
+    entitlement,
+    monthlyRate: rate,
+    accrued,
     used,
-    remaining: user.annualEntitlement - used,
+    available: round1(Math.max(0, accrued - used)),
+    remaining: round1(Math.max(0, entitlement - used)),
     windowLabel: win.label,
     cycleEnd: fmtDate(win.end),
     joinDateLabel: fmtDate(user.joinDate),
@@ -454,9 +502,13 @@ export async function createLeaveRequest(
     return { ok: false, message: "That range has no working days — Saturday & Sunday are excluded." };
   }
 
+  // Accrual is judged as of the FIRST day off — you can't spend what you won't
+  // have earned by the time the leave starts.
   const bal = await getBalance(user, start);
-  const after = bal.remaining - workingDays;
-  const over = after < 0 ? -after : 0;
+  const paidDays = round1(Math.min(workingDays, bal.available));
+  const unpaidDays = round1(workingDays - paidDays);
+  const after = round1(bal.available - paidDays); // paid days left afterwards
+  const over = unpaidDays;
 
   const token = randomBytes(24).toString("base64url");
   const req = await prisma.leaveRequest.create({
@@ -465,6 +517,8 @@ export async function createLeaveRequest(
       startDate: start,
       endDate: end,
       workingDays,
+      paidDays,
+      unpaidDays,
       reason: input.reason?.trim() || null,
       status: "PENDING",
       token,
@@ -472,7 +526,7 @@ export async function createLeaveRequest(
   });
 
   await audit({ actorId: user.id, actorEmail: user.email, action: "leave.request", target: req.id,
-    meta: { startDate: input.startDate, endDate: input.endDate, workingDays } });
+    meta: { startDate: input.startDate, endDate: input.endDate, workingDays, paidDays, unpaidDays } });
 
   // Confirmation to the employee that their request was received.
   await notifyEmployeeSubmitted({
@@ -489,10 +543,12 @@ export async function createLeaveRequest(
   });
 
   let message = `Your request was submitted. ${COMPANY} will email you once it's reviewed.`;
-  if (over > 0) {
-    message += ` This request is ${workingDays} working day(s) — ${workingDays - over} paid leave(s) + ${over} unpaid leave(s).`;
+  if (unpaidDays > 0) {
+    message +=
+      ` This request is ${workingDays} working day(s) — ${paidDays} paid + ${unpaidDays} unpaid.` +
+      ` Paid leave builds up at ${bal.monthlyRate} day(s) a month, and you'd accrued ${bal.accrued} of ${bal.entitlement} by then.`;
   } else {
-    message += ` If approved, you'll have ${after} of ${bal.entitlement} paid leaves left.`;
+    message += ` If approved, you'll have ${after} paid day(s) available.`;
   }
 
   return { ok: true, message, workingDays, balance: { ...bal, after, over } };
@@ -602,7 +658,7 @@ async function notifyApprovers(r: {
   const denyUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=deny`;
 
   const warn = r.over > 0
-    ? warnBanner(`Over balance — of these ${r.workingDays} days, ${r.workingDays - r.over} are paid and ${r.over} would be unpaid.`)
+    ? warnBanner(`Exceeds accrued paid leave — of these ${r.workingDays} days, ${round1(r.workingDays - r.over)} are paid and ${r.over} would be unpaid.`)
     : "";
 
   let rows =
@@ -611,10 +667,11 @@ async function notifyApprovers(r: {
     detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
     detailRow("Working days", String(r.workingDays)) +
     detailRow("Reason", r.reason || "—") +
-    detailRow("Paid leaves", `${r.balance.remaining} of ${r.balance.entitlement} left`);
+    detailRow("Accrued so far", `${r.balance.accrued} of ${r.balance.entitlement} days  ·  ${r.balance.monthlyRate}/month`) +
+    detailRow("Available", `${r.balance.available} paid day(s)`);
   rows += r.over > 0
-    ? detailRow("This request", `${r.workingDays - r.over} paid + ${r.over} unpaid`)
-    : detailRow("After this", `${r.after} paid leaves left`);
+    ? detailRow("This request", `${round1(r.workingDays - r.over)} paid + ${r.over} unpaid`)
+    : detailRow("After this", `${r.after} paid day(s) left`);
   rows += detailRow("Leave year", r.balance.windowLabel);
 
   const html = emailShell(
@@ -646,10 +703,10 @@ async function notifyEmployeeSubmitted(r: {
     detailRow("Working days", String(r.workingDays)) +
     detailRow("Reason", r.reason || "—") +
     detailRow("Status", "Pending approval") +
-    detailRow("Paid leaves", `${r.balance.remaining} of ${r.balance.entitlement} left`) +
+    detailRow("Accrued so far", `${r.balance.accrued} of ${r.balance.entitlement} days  ·  ${r.balance.monthlyRate}/month`) +
     (r.over > 0
-      ? detailRow("This request", `${r.workingDays - r.over} paid + ${r.over} unpaid`)
-      : detailRow("If approved", `${r.after} paid leaves left`));
+      ? detailRow("This request", `${round1(r.workingDays - r.over)} paid + ${r.over} unpaid`)
+      : detailRow("If approved", `${r.after} paid day(s) left`));
 
   const html = emailShell(
     "Leave request received",
@@ -676,7 +733,8 @@ async function notifyEmployeeDecision(r: {
     detailRow("Working days", String(r.workingDays)) +
     detailRow("Reason", r.reason || "—") +
     detailRow("Status", approved ? "Approved" : "Denied") +
-    detailRow("Paid leaves left", `${r.balance.remaining} of ${r.balance.entitlement}  ·  ${r.balance.windowLabel}`);
+    detailRow("Paid leave available", `${r.balance.available} day(s)  ·  accrued ${r.balance.accrued} of ${r.balance.entitlement}`) +
+    detailRow("Leave year", r.balance.windowLabel);
 
   const html = emailShell(
     approved ? "Your leave is approved" : "Your leave request was declined",
@@ -704,7 +762,7 @@ async function notifyApprovedCopy(r: {
     detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
     detailRow("Working days", String(r.workingDays)) +
     detailRow("Status", "Approved") +
-    detailRow("Paid leaves left", `${r.balance.remaining} of ${r.balance.entitlement}`);
+    detailRow("Paid leave available", `${r.balance.available} day(s)  ·  accrued ${r.balance.accrued} of ${r.balance.entitlement}`);
 
   await sendMail({
     to: r.to,

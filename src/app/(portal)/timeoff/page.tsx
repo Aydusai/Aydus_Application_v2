@@ -39,6 +39,9 @@ export default async function TimeOffPage() {
           <LeaveForm
             balance={{
               entitlement: balance.entitlement,
+              monthlyRate: balance.monthlyRate,
+              accrued: balance.accrued,
+              available: balance.available,
               remaining: balance.remaining,
               windowLabel: balance.windowLabel,
               cycleEnd: balance.cycleEnd,
@@ -68,7 +71,9 @@ export default async function TimeOffPage() {
                   {fmtDate(r.startDate)} → {fmtDate(r.endDate)}
                 </div>
                 <div className="faint" style={{ fontSize: 12.5 }}>
-                  {r.workingDays} working day(s){r.reason ? ` · ${r.reason}` : ""}
+                  {r.workingDays} working day(s)
+                  {r.unpaidDays > 0 ? ` (${r.paidDays} paid + ${r.unpaidDays} unpaid)` : ""}
+                  {r.reason ? ` · ${r.reason}` : ""}
                 </div>
               </div>
               <StatusBadge status={r.status as LeaveStatus} />
