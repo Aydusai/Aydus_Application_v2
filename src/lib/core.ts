@@ -299,14 +299,22 @@ function esc(s: unknown): string {
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-export function emailShell(heading: string, body: string): string {
+/**
+ * Wraps an email body in the Aydus shell.
+ *
+ * `module` labels which part of the portal the email came from (e.g. "Time Off").
+ * Omit it for account-level mail like password resets — the portal spans several
+ * modules, so branding everything as one of them would be wrong.
+ */
+export function emailShell(heading: string, body: string, module?: string): string {
   const serif = 'Georgia,"Times New Roman",serif';
   const sans = "Helvetica,Arial,sans-serif";
+  const eyebrow = esc(COMPANY) + (module ? ` &nbsp;·&nbsp; ${esc(module)}` : "");
   return (
     '<div style="margin:0;padding:0;background:#f4f1ea;">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;padding:36px 12px;"><tr><td align="center">' +
     '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#faf8f3;border:1px solid #e2ddd1;border-radius:16px;overflow:hidden;">' +
-    `<tr><td style="padding:26px 36px 0;font-family:${sans};"><span style="font-size:11px;letter-spacing:2.6px;text-transform:uppercase;color:#8a8578;font-weight:700;">aydus &nbsp;·&nbsp; Time Off</span></td></tr>` +
+    `<tr><td style="padding:26px 36px 0;font-family:${sans};"><span style="font-size:11px;letter-spacing:2.6px;text-transform:uppercase;color:#8a8578;font-weight:700;">${eyebrow}</span></td></tr>` +
     '<tr><td style="padding:18px 36px 0;"><div style="height:1px;background:#e2ddd1;"></div></td></tr>' +
     `<tr><td style="padding:24px 36px 34px;"><h1 style="margin:0 0 18px;font-family:${serif};font-weight:500;font-size:28px;line-height:1.1;color:#17150f;">${esc(heading)}</h1>${body}</td></tr>` +
     `<tr><td style="padding:16px 36px;border-top:1px solid #e2ddd1;font-family:${sans};"><span style="color:#b0aa9c;font-size:11.5px;">Sent automatically by the ${esc(COMPANY)} portal.</span></td></tr>` +
@@ -590,7 +598,8 @@ async function notifyApprovers(r: {
     `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${r.name} has requested <strong>${r.workingDays} working day(s)</strong> of leave.</p>` +
     detailTable(rows) +
     twoButtons(approveUrl, denyUrl) +
-    `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/timeoff/approvals" style="color:#4b3fd6;">Approvals dashboard</a>.</p>`
+    `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/timeoff/approvals" style="color:#4b3fd6;">Approvals dashboard</a>.</p>`,
+    "Time Off"
   );
 
   await sendMail({
@@ -621,7 +630,8 @@ async function notifyEmployeeSubmitted(r: {
     "Leave request received",
     `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${r.name.split(" ")[0]},</p>` +
     `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We’ve received your leave request. It’s now awaiting approval — you’ll get another email once it’s decided.</p>` +
-    detailTable(rows)
+    detailTable(rows),
+    "Time Off"
   );
 
   await sendMail({
@@ -647,7 +657,8 @@ async function notifyEmployeeDecision(r: {
     approved ? "Your leave is approved" : "Your leave request was declined",
     `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${r.name.split(" ")[0]},</p>` +
     `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${approved ? "Good news — your leave request has been approved." : "Your leave request was not approved this time. Please reach out to discuss."}</p>` +
-    detailTable(rows)
+    detailTable(rows),
+    "Time Off"
   );
 
   await sendMail({
@@ -674,7 +685,8 @@ async function notifyHr(r: {
     html: emailShell(
       "Leave Approved — for your records",
       `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The following leave has been <strong>approved</strong>.</p>` +
-      detailTable(rows)
+      detailTable(rows),
+      "Time Off"
     ),
   });
 }
