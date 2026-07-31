@@ -400,16 +400,35 @@ export async function getBalance(user: UserForBalance, ref: Date = new Date()): 
   };
 }
 
-/** Active users whose role can approve leave (recipients of the request email). */
-async function getApprovers(): Promise<{ name: string | null; email: string }[]> {
-  const users = await prisma.user.findMany({
+/**
+ * Active users holding a permission — whether it came from their role OR from a
+ * per-user grant.
+ *
+ * Both paths matter: employees hold ZERO role-level permissions by design (see
+ * DEFAULT_GRANTS), so every toggle an admin flips on the permissions screen is a
+ * per-user grant. Checking only the role would have meant nobody but the Super
+ * Admin ever appeared here, and a person given "Approve / deny leave" could
+ * approve in the app yet never be emailed about it.
+ */
+async function usersWithPermission(key: PermissionKey): Promise<{ name: string | null; email: string }[]> {
+  return prisma.user.findMany({
     where: {
       status: "ACTIVE",
-      role: { permissions: { some: { permission: { key: "timeoff.approve" } } } },
+      OR: [
+        { role: { permissions: { some: { permission: { key } } } } },
+        { userPermissions: { some: { permission: { key } } } },
+      ],
     },
     select: { name: true, email: true },
   });
-  return users;
+}
+
+/** Normalise, de-duplicate and drop empties from a recipient list. */
+function recipientList(emails: (string | null | undefined)[], exclude?: string): string[] {
+  const skip = (exclude || "").trim().toLowerCase();
+  return Array.from(
+    new Set(emails.map((e) => (e || "").trim().toLowerCase()).filter(Boolean))
+  ).filter((e) => e !== skip);
 }
 
 export type SubmitResult =
@@ -533,12 +552,19 @@ export async function decideLeaveRequest(args: {
     startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
     workingDays: req.workingDays, reason: req.reason || "", balance: bal,
   });
-  if (newStatus === "APPROVED" && HR_EMAIL) {
-    await notifyHr({
-      name: employeeName, email: req.user.email,
-      startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
-      workingDays: req.workingDays, balance: bal,
-    });
+  if (newStatus === "APPROVED") {
+    // Copy the approval to HR plus everyone who can "View all requests" — minus
+    // the requester, who already received their own decision email above.
+    const watchers = await usersWithPermission("timeoff.view_all");
+    const to = recipientList([HR_EMAIL, ...watchers.map((w) => w.email)], req.user.email);
+    if (to.length > 0) {
+      await notifyApprovedCopy({
+        to,
+        name: employeeName, email: req.user.email,
+        startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
+        workingDays: req.workingDays, balance: bal,
+      });
+    }
   }
 
   return {
@@ -566,11 +592,10 @@ async function notifyApprovers(r: {
   startDate: string; endDate: string; workingDays: number; reason: string;
   balance: Balance; after: number; over: number;
 }) {
-  const approvers = await getApprovers();
-  // Recipients: the founder (always) + any in-app approvers, de-duplicated.
-  const recipients = Array.from(
-    new Set([FOUNDER_EMAIL, ...approvers.map((a) => a.email)].map((e) => e.trim().toLowerCase()).filter(Boolean))
-  );
+  // Everyone who can approve — via role or a per-user toggle — plus the optional
+  // FOUNDER_EMAIL extra recipient.
+  const approvers = await usersWithPermission("timeoff.approve");
+  const recipients = recipientList([FOUNDER_EMAIL, ...approvers.map((a) => a.email)]);
   if (recipients.length === 0) return;
 
   const approveUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=approve`;
@@ -668,7 +693,9 @@ async function notifyEmployeeDecision(r: {
   });
 }
 
-async function notifyHr(r: {
+/** Approved-leave copy for HR and anyone holding "View all requests". */
+async function notifyApprovedCopy(r: {
+  to: string[];
   name: string; email: string; startDate: string; endDate: string; workingDays: number; balance: Balance;
 }) {
   const rows =
@@ -680,11 +707,11 @@ async function notifyHr(r: {
     detailRow("Paid leaves left", `${r.balance.remaining} of ${r.balance.entitlement}`);
 
   await sendMail({
-    to: HR_EMAIL,
-    subject: `[HR] Leave Approved — ${r.name}`,
+    to: r.to,
+    subject: `[Leave] Approved — ${r.name} (${r.workingDays} day(s))`,
     html: emailShell(
-      "Leave Approved — for your records",
-      `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The following leave has been <strong>approved</strong>.</p>` +
+      "Leave approved — for your records",
+      `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;"><strong>${esc(r.name)}</strong>’s leave has been <strong>approved</strong>.</p>` +
       detailTable(rows),
       "Time Off"
     ),
