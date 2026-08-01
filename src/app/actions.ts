@@ -54,8 +54,8 @@ export async function decideLeaveAction(
     deciderEmail: user.email ?? undefined,
   });
   if (res.ok) {
-    revalidatePath("/timeoff/approvals");
     revalidatePath("/timeoff");
+    revalidatePath("/timeoff/records");
   }
   return res;
 }
@@ -77,8 +77,8 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
     target: rec.id,
     meta: { employee: rec.user.email, status: rec.status, workingDays: rec.workingDays },
   });
-  revalidatePath("/timeoff/approvals");
   revalidatePath("/timeoff");
+  revalidatePath("/timeoff/records");
   return { ok: true };
 }
 

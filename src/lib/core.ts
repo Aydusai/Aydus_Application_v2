@@ -689,7 +689,7 @@ async function notifyApprovers(r: {
     `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${r.name} has requested <strong>${r.workingDays} working day(s)</strong> of leave.</p>` +
     detailTable(rows) +
     twoButtons(approveUrl, denyUrl) +
-    `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/timeoff/approvals" style="color:#4b3fd6;">Approvals dashboard</a>.</p>`,
+    `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/timeoff" style="color:#4b3fd6;">Time Off</a>.</p>`,
     "Time Off"
   );
 
