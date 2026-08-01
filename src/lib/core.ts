@@ -14,8 +14,10 @@ export type UserStatus = "ACTIVE" | "EXITED";
 
 export const PERMISSIONS = [
   // Time Off
-  { key: "timeoff.request",   label: "Request leave",        category: "Time Off",       description: "Submit their own leave requests." },
-  { key: "timeoff.view_own",  label: "View own requests",    category: "Time Off",       description: "See their own leave history and balance." },
+  // Seeing your own history and balance isn't a separate decision from being
+  // able to request leave — it's part of it. There was a "timeoff.view_own"
+  // toggle; it only ever created the chance to grant one without the other.
+  { key: "timeoff.request",   label: "Request leave",        category: "Time Off",       description: "Submit leave requests, and see their own history and balance." },
   { key: "timeoff.approve",   label: "Approve / deny leave", category: "Time Off",       description: "Decide on pending leave requests." },
   { key: "timeoff.view_all",  label: "View all requests",    category: "Time Off",       description: "See every employee's leave requests." },
 
@@ -52,7 +54,7 @@ export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
 };
 
 /** Permissions a brand-new employee starts with (applied as per-user grants). */
-export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = ["timeoff.request", "timeoff.view_own"];
+export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = ["timeoff.request"];
 
 /**
  * Permissions that must ALWAYS belong to SUPER_ADMIN and can never be toggled

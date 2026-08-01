@@ -149,6 +149,16 @@ async function main() {
     console.log(`✓ Backfilled paid/unpaid split on ${needsSplit.length} existing leave request(s)`);
   }
 
+  // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
+  // was folded into "timeoff.request" — seeing your own leave was never a
+  // separate decision from being able to request it. Deleting the row cascades
+  // to its role and per-user grants, so no orphaned toggles linger in the DB.
+  const catalogKeys = PERMISSIONS.map((p) => p.key) as string[];
+  const retired = await prisma.permission.deleteMany({ where: { key: { notIn: catalogKeys } } });
+  if (retired.count > 0) {
+    console.log(`✓ Retired ${retired.count} permission(s) no longer in the catalog`);
+  }
+
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }
 

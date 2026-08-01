@@ -14,12 +14,11 @@ import { LeaveForm, StatusBadge, DecisionButtons } from "./timeoff-client";
  */
 export default async function TimeOffPage() {
   const sessionUser = await requireUser();
-  const canRequest = can(sessionUser, "timeoff.request");
-  const canViewOwn = can(sessionUser, "timeoff.view_own");
+  // "Request leave" covers both submitting and seeing your own history — they
+  // were never worth separating.
+  const canOwn = can(sessionUser, "timeoff.request");
   const canApprove = can(sessionUser, "timeoff.approve");
   const canViewAll = can(sessionUser, "timeoff.view_all");
-
-  const canOwn = canRequest || canViewOwn;
   const canReview = canApprove || canViewAll;
   if (!canOwn && !canReview) redirect("/?denied=1");
 
@@ -44,7 +43,7 @@ export default async function TimeOffPage() {
         take: 20,
       })
     : [];
-  const balance = dbUser && canRequest ? await getBalance(dbUser) : null;
+  const balance = dbUser ? await getBalance(dbUser) : null;
 
   return (
     <div style={{ maxWidth: 860 }}>
@@ -103,48 +102,37 @@ export default async function TimeOffPage() {
         <div style={{ maxWidth: 640 }}>
           {canReview && <hr className="rule" style={{ margin: "48px 0 28px" }} />}
 
-          {canRequest && balance ? (
-            <>
-              {canReview ? (
-                <h2 style={{ fontSize: 26, marginBottom: 10 }}>Request leave.</h2>
-              ) : (
-                <>
-                  <h1 style={{ fontSize: "clamp(32px,5vw,44px)", marginBottom: 12 }}>Request leave.</h1>
-                  <p className="serif muted" style={{ fontSize: 18, maxWidth: "46ch", margin: "0 0 36px" }}>
-                    This request goes to the Aydus for approval. You’ll hear back by email either way.
-                  </p>
-                </>
-              )}
-
-              <LeaveForm
-                balance={{
-                  entitlement: balance.entitlement,
-                  monthlyRate: balance.monthlyRate,
-                  accrued: balance.accrued,
-                  available: balance.available,
-                  remaining: balance.remaining,
-                  windowLabel: balance.windowLabel,
-                  cycleEnd: balance.cycleEnd,
-                  joinDateLabel: balance.joinDateLabel,
-                }}
-              />
-
-              <hr className="rule" style={{ margin: "48px 0 24px" }} />
-              <h2 style={{ fontSize: 22, marginBottom: 4 }}>Your requests</h2>
-              <p className="faint" style={{ fontSize: 13, margin: "0 0 18px" }}>Most recent first.</p>
-            </>
+          {/* Heading level follows position: top of the page on its own, a
+              subsection when the approvals queue sits above it. */}
+          {canReview ? (
+            <h2 style={{ fontSize: 26, marginBottom: 10 }}>Request leave.</h2>
           ) : (
             <>
-              {/* Heading level follows position: top of the page when there's no
-                  approvals section above, a subsection when there is. */}
-              {canReview ? (
-                <h2 style={{ fontSize: 24, marginBottom: 8 }}>Your leave.</h2>
-              ) : (
-                <h1 style={{ fontSize: "clamp(32px,5vw,44px)", marginBottom: 8 }}>Your leave.</h1>
-              )}
-              <p className="faint" style={{ fontSize: 13, margin: "0 0 22px" }}>Most recent first.</p>
+              <h1 style={{ fontSize: "clamp(32px,5vw,44px)", marginBottom: 12 }}>Request leave.</h1>
+              <p className="serif muted" style={{ fontSize: 18, maxWidth: "46ch", margin: "0 0 36px" }}>
+                This request goes to the Aydus for approval. You’ll hear back by email either way.
+              </p>
             </>
           )}
+
+          {balance && (
+            <LeaveForm
+              balance={{
+                entitlement: balance.entitlement,
+                monthlyRate: balance.monthlyRate,
+                accrued: balance.accrued,
+                available: balance.available,
+                remaining: balance.remaining,
+                windowLabel: balance.windowLabel,
+                cycleEnd: balance.cycleEnd,
+                joinDateLabel: balance.joinDateLabel,
+              }}
+            />
+          )}
+
+          <hr className="rule" style={{ margin: "48px 0 24px" }} />
+          <h2 style={{ fontSize: 22, marginBottom: 4 }}>Your requests</h2>
+          <p className="faint" style={{ fontSize: 13, margin: "0 0 18px" }}>Most recent first.</p>
 
           {myRequests.length === 0 ? (
             <p className="muted serif" style={{ fontSize: 16 }}>No requests yet.</p>
