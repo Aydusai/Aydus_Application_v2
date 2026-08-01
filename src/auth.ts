@@ -19,6 +19,13 @@ import { ROLES, PERMISSIONS, DEFAULT_GRANTS } from "@/lib/core";
  * New and admin-reset accounts get a unique random temporary password and are
  * forced to set their own on first sign-in (`User.mustChangePassword`).
  */
+/**
+ * How long a session may run on cached permissions before they're re-read.
+ * Short enough that an admin's toggle takes effect while they're still looking
+ * at the screen; long enough that it's one query a minute, not one per request.
+ */
+const PERMISSION_TTL_MS = 60_000;
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   session: { strategy: "jwt" },
@@ -144,7 +151,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
     async jwt({ token, user, trigger }) {
       const email = ((user?.email ?? token.email) as string | undefined)?.toLowerCase();
-      if (email && (!token.permissions || !!user || trigger === "update")) {
+
+      // Re-read role, status and permissions from the database on sign-in, on an
+      // explicit session update, or whenever the cached copy has gone stale.
+      //
+      // That last condition matters: without it, permissions were only ever read
+      // at sign-in, so an admin toggling someone's access changed nothing until
+      // that person happened to sign out and back in — and nothing in the UI said
+      // so. It also means exiting or deleting an account revokes it promptly
+      // instead of leaving a live session running on old authority.
+      const cachedAt = typeof token.permsAt === "number" ? (token.permsAt as number) : 0;
+      const stale = Date.now() - cachedAt > PERMISSION_TTL_MS;
+
+      if (email && (!token.permissions || !!user || trigger === "update" || stale)) {
         const dbUser = await prisma.user.findUnique({
           where: { email },
           include: {
@@ -153,6 +172,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           },
         });
         if (dbUser) {
+          token.permsAt = Date.now();
           token.uid = dbUser.id;
           token.role = dbUser.role?.name ?? "EMPLOYEE";
           token.roleLabel = dbUser.role?.label ?? "Employee";
@@ -170,6 +190,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             const userKeys = dbUser.userPermissions.map((up) => up.permission.key) ?? [];
             token.permissions = Array.from(new Set([...roleKeys, ...userKeys]));
           }
+        } else {
+          // The account no longer exists — strip its authority rather than let
+          // the previously-issued token keep working until it expires.
+          token.permsAt = Date.now();
+          token.status = "DELETED";
+          token.permissions = [];
         }
       }
       return token;

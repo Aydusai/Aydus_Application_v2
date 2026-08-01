@@ -223,10 +223,19 @@ export async function currentUser(): Promise<SessionUser | null> {
   return (session?.user as SessionUser) ?? null;
 }
 
-/** Require a signed-in user in a server component; redirects to /login if not. */
+/**
+ * Require a signed-in, still-active user in a server component.
+ *
+ * The status check matters because sessions outlive the database: marking
+ * someone Exited (or deleting them) previously left their existing session
+ * working until the token expired. Their session refreshes status within a
+ * minute, and from then on it no longer opens any door. A missing status is
+ * treated as fine, so tokens issued before this shipped aren't locked out.
+ */
 export async function requireUser(): Promise<SessionUser> {
   const user = await currentUser();
   if (!user) redirect("/login");
+  if (user.status && user.status !== "ACTIVE") redirect("/login?revoked=1");
   return user;
 }
 

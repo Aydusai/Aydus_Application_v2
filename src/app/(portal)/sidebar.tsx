@@ -28,6 +28,17 @@ function IconTimeOff({ className = "" }: { className?: string }) {
   );
 }
 
+// Reviewing others' requests — a checklist, distinct from the calendar used for
+// a person's own time off, so the two sidebar entries don't read as duplicates.
+function IconApprovals({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M9 11l3 3L22 4" />
+      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+    </svg>
+  );
+}
+
 function IconAdmin({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -216,9 +227,15 @@ export function SidebarNav({
     setMobileOpen(false); // close mobile menu on route change
   }, [pathname]);
 
-  const canTimeOff = can(user, "timeoff.request") || can(user, "timeoff.view_own") || can(user, "timeoff.view_all");
-  // "Reviewers" — approvers OR anyone granted View-all — go to the requests list.
+  // Two DIFFERENT time-off destinations, and someone can hold both at once:
+  //   /timeoff            — their own request form + history
+  //   /timeoff/approvals  — everyone else's requests, to review or oversee
+  // These need separate links. Collapsing them into one meant a person with
+  // "View all requests" was sent to the approvals page and had no route to the
+  // request form at all, even holding "Request leave".
+  const canOwnTimeOff = can(user, "timeoff.request") || can(user, "timeoff.view_own");
   const canReview = can(user, "timeoff.approve") || can(user, "timeoff.view_all");
+  const canTimeOff = canOwnTimeOff || canReview;
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "roles.assign");
 
   const initials = (user.name || user.email || "U")
@@ -425,13 +442,23 @@ export function SidebarNav({
 
         {/* Time Off & Administration — standalone links at the bottom, each its own item */}
         {(canTimeOff || canAdmin) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
-        {canTimeOff && (
+        {canOwnTimeOff && (
           <Link
-            href={canReview ? "/timeoff/approvals" : "/timeoff"}
-            className={`sidebar-link ${isLinkActive("/timeoff") ? "active" : ""}`}
+            href="/timeoff"
+            className={`sidebar-link ${isLinkActive("/timeoff", true) ? "active" : ""}`}
           >
             <IconTimeOff />
-            <span>{canReview ? "Leave Requests" : "Time Off"}</span>
+            <span>Time Off</span>
+          </Link>
+        )}
+        {canReview && (
+          <Link
+            href="/timeoff/approvals"
+            className={`sidebar-link ${isLinkActive("/timeoff/approvals") ? "active" : ""}`}
+            style={{ marginTop: canOwnTimeOff ? 6 : 0 }}
+          >
+            <IconApprovals />
+            <span>Leave Requests</span>
           </Link>
         )}
         {canAdmin && (
