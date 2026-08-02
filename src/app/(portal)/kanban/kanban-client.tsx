@@ -11,6 +11,8 @@ export interface BoardTask {
   title: string;
   status: TaskStatus;
   description: string | null;
+  /** "1 Nov 2025", or null. Set on tasks raised from the Dashboard. */
+  deadline: string | null;
 }
 
 const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
@@ -232,6 +234,15 @@ export function BoardView({
                           </span>
                         )}
                       </div>
+
+                      {t.deadline && (
+                        <div className="faint" style={{ fontSize: 11.5, display: "flex", alignItems: "center", gap: 5 }}>
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                            <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+                          </svg>
+                          {t.deadline}
+                        </div>
+                      )}
 
                       {(canEdit || t.description) && (
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, minHeight: 20 }}>

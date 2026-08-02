@@ -253,6 +253,9 @@ model Task {
   description String?  @db.Text
   status      String   @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETE
   order       Int      @default(0)
+  // Set when a task is raised from the Dashboard, which asks for one. Tasks
+  // added directly on a board don't have deadlines.
+  deadline    DateTime?
   createdById String?
   createdAt   DateTime @default(now())
 

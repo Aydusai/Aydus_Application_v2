@@ -11,6 +11,7 @@ import {
   parseISODate,
   createLeaveRequest,
   decideLeaveRequest,
+  ensureDefaultBoard,
   sendPasswordResetEmail,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
@@ -920,6 +921,126 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
   revalidatePath("/kanban");
   return { ok: true };
 }
+
+// ==========================================
+// 5b. Dashboard — raise one task into several places at once
+// ==========================================
+
+const dashboardTaskSchema = z.object({
+  title: z.string().trim().min(1, "Give the task a name.").max(300),
+  description: z.string().trim().max(2000).optional(),
+  deadline: z.string().trim().optional(), // "YYYY-MM-DD" or ""
+  campaignIds: z.array(z.string()).default([]),
+  ownerIds: z.array(z.string()).default([]),
+});
+export type DashboardTaskInput = z.infer<typeof dashboardTaskSchema>;
+
+/**
+ * One task, raised into every selected person's board and every selected space.
+ *
+ * A space gets it as a CHECK goal — a task is done or it isn't, so a target of
+ * 1 is the honest shape. A person gets it as a card on their personal board.
+ *
+ * Silently skipping an unreachable space would leave someone believing they'd
+ * filed work where they hadn't, so an inaccessible one is an error rather than
+ * a quiet no-op.
+ */
+export async function createDashboardTaskAction(
+  input: DashboardTaskInput
+): Promise<{ ok: false; message: string } | { ok: true; message: string }> {
+  const actor = await requireUser();
+  if (actor.userType === "EXTERNAL") {
+    return { ok: false, message: "External logins don’t have a dashboard." };
+  }
+
+  const parsed = dashboardTaskSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+
+  const ownerIds = Array.from(new Set(d.ownerIds.filter(Boolean)));
+  const campaignIds = Array.from(new Set(d.campaignIds.filter(Boolean)));
+  if (ownerIds.length === 0 && campaignIds.length === 0) {
+    return { ok: false, message: "Choose at least one owner or space — otherwise the task has nowhere to go." };
+  }
+
+  const deadline = d.deadline ? parseISODate(d.deadline) : null;
+  const description = d.description?.trim() || null;
+
+  // Owners must be real, active staff. External logins have no personal board.
+  const owners = ownerIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: ownerIds }, status: "ACTIVE", userType: "EMPLOYEE" },
+        select: { id: true, name: true, email: true },
+      })
+    : [];
+  if (owners.length !== ownerIds.length) {
+    return { ok: false, message: "One of those people can’t be given a task." };
+  }
+
+  for (const id of campaignIds) {
+    if (!(await isCampaignManager(actor.id, actor.role, id))) {
+      return { ok: false, message: "You don’t have access to one of those spaces." };
+    }
+  }
+
+  // The goal's owner label reads as names, since Goal.owner is free text.
+  const ownerLabel = owners.map((o) => o.name?.trim() || o.email).join(", ") || null;
+
+  for (const owner of owners) {
+    const board = await ensureDefaultBoard(owner);
+    const last = await prisma.task.findFirst({
+      where: { boardId: board.id, status: "NOT_STARTED" },
+      orderBy: { order: "desc" },
+      select: { order: true },
+    });
+    await prisma.task.create({
+      data: {
+        boardId: board.id,
+        title: d.title,
+        description,
+        deadline,
+        status: "NOT_STARTED",
+        order: (last?.order ?? 0) + 1,
+        createdById: actor.id,
+      },
+    });
+  }
+
+  for (const campaignId of campaignIds) {
+    const last = await prisma.goal.findFirst({
+      where: { campaignId },
+      orderBy: { order: "desc" },
+      select: { order: true },
+    });
+    await prisma.goal.create({
+      data: {
+        campaignId,
+        title: d.title,
+        description,
+        owner: ownerLabel,
+        format: "CHECK", // a task is done or not done
+        target: 1,
+        current: 0,
+        deadline: deadline ?? undefined,
+        order: (last?.order ?? 0) + 1,
+        createdById: actor.id,
+      },
+    });
+  }
+
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "dashboard.task_create", target: d.title,
+    meta: { owners: owners.length, spaces: campaignIds.length },
+  });
+  revalidatePath("/kanban");
+  revalidatePath("/sheets");
+
+  const bits: string[] = [];
+  if (owners.length) bits.push(`${owners.length} board(s)`);
+  if (campaignIds.length) bits.push(`${campaignIds.length} space(s)`);
+  return { ok: true, message: `Task added to ${bits.join(" and ")}.` };
+}
+
 
 // ==========================================
 // 6. Campaign Goals & External notes

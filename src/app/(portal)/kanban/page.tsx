@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, ensureDefaultBoard, defaultBoardName } from "@/lib/core";
+import { requireUser, can, ensureDefaultBoard, defaultBoardName, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { BoardView, type BoardTask } from "./kanban-client";
 
@@ -51,6 +51,7 @@ export default async function KanbanPage({
     title: t.title,
     status: t.status as BoardTask["status"],
     description: t.description,
+    deadline: t.deadline ? fmtDate(t.deadline) : null,
   }));
 
   return (
