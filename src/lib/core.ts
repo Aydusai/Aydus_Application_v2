@@ -34,6 +34,7 @@ export const PERMISSIONS = [
   // "Assign roles" and "View audit log" were dropped: Employee is the only
   // assignable role now that Super Admin is off the table, and the audit trail
   // has no screen to read it from — both toggles governed nothing.
+  { key: "users.view",        label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone." },
   { key: "users.manage",      label: "Manage employees",     category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
   { key: "permissions.manage",label: "Toggle permissions",   category: "Administration", description: "Control what each person can do (this screen)." },
 ] as const;

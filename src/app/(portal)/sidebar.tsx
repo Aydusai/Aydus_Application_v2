@@ -221,7 +221,7 @@ export function SidebarNav({
   // records a button away. Any of these four permissions earns the link.
   const canTimeOff =
     can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_all");
-  const canAdmin = can(user, "permissions.manage") || can(user, "users.manage");
+  const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
 
   const initials = (user.name || user.email || "U")
     .split(" ")

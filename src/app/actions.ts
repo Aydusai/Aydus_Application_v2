@@ -209,7 +209,12 @@ export async function resetEmployeePasswordAction(
   newPassword?: string
 ): Promise<Result> {
   const actor = await requireUser();
-  if (!can(actor, "users.manage")) return { ok: false, message: "You can't manage employee passwords." };
+  // Resetting a password hands over an account, so it stays with the Super
+  // Admin rather than travelling with "Manage employees". Checked here and not
+  // only in the UI — hiding the button doesn't stop the call.
+  if (actor.role !== "SUPER_ADMIN") {
+    return { ok: false, message: "Only the admin can reset passwords." };
+  }
 
   const target = await prisma.user.findUnique({ where: { id: userId } });
   if (!target) return { ok: false, message: "Employee not found." };

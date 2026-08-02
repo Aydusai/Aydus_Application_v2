@@ -21,7 +21,7 @@ export function SignOutButton() {
 }
 
 export function TopBar({ user }: { user: SessionUser }) {
-  const showAdmin = can(user, "permissions.manage") || can(user, "users.manage");
+  const showAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
 
   return (
     <header

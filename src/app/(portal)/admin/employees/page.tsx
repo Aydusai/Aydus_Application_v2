@@ -12,8 +12,12 @@ type Person = {
 
 export default async function EmployeesPage() {
   const user = await requireUser();
-  if (!can(user, "users.manage")) redirect("/?denied=1");
+  // Three levels here: view the lists, change them, and reset a password —
+  // the last stays with the Super Admin alone, since it hands over an account.
   const canManage = can(user, "users.manage");
+  const canView = canManage || can(user, "users.view");
+  const isSuper = user.role === "SUPER_ADMIN";
+  if (!canView) redirect("/?denied=1");
 
   const [users, roles] = await Promise.all([
     // The Super Admin is the portal's own account, not a member of staff — it
@@ -43,12 +47,12 @@ export default async function EmployeesPage() {
         <h2 style={{ fontSize: 20, margin: 0 }}>All employees ({employees.length})</h2>
         {canManage && <AddPersonButton roles={roleOptions} />}
       </div>
-      <PeopleTable people={employees} canManage={canManage} leave />
+      <PeopleTable people={employees} canManage={canManage} canReset={isSuper} leave />
 
       {externals.length > 0 && (
         <div style={{ marginTop: 40 }}>
           <h2 style={{ fontSize: 20, marginBottom: 14 }}>External logins ({externals.length})</h2>
-          <PeopleTable people={externals} canManage={canManage} leave={false} />
+          <PeopleTable people={externals} canManage={canManage} canReset={isSuper} leave={false} />
         </div>
       )}
     </div>
@@ -59,7 +63,7 @@ export default async function EmployeesPage() {
  * `leave` distinguishes the two tables: staff carry dates, personal email and
  * bank details, while an external login is just an account with a status.
  */
-function PeopleTable({ people, canManage, leave }: { people: Person[]; canManage: boolean; leave?: boolean }) {
+function PeopleTable({ people, canManage, canReset, leave }: { people: Person[]; canManage: boolean; canReset: boolean; leave?: boolean }) {
   return (
     <div style={{ overflowX: "auto" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 860 : 460 }}>
@@ -101,12 +105,12 @@ function PeopleTable({ people, canManage, leave }: { people: Person[]; canManage
                 </span>
               </td>
               <td style={{ ...td, textAlign: "right" }}>
-                {canManage && (
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
-                    <ResetPasswordButton userId={u.id} userEmail={u.email} />
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+                  {canReset && <ResetPasswordButton userId={u.id} userEmail={u.email} />}
+                  {canManage && (
                     <Link href={`/admin/employees/${u.id}`} className="link" style={{ fontSize: 13 }}>Edit</Link>
-                  </div>
-                )}
+                  )}
+                </div>
               </td>
             </tr>
           ))}

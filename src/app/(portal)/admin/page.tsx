@@ -8,7 +8,7 @@ export default async function AdminPage() {
   // everyone to /admin/employees meant someone holding only "Toggle
   // permissions" followed the Administration link and was bounced right back
   // out with a denial, despite /admin/permissions being theirs to use.
-  if (can(user, "users.manage")) redirect("/admin/employees");
+  if (can(user, "users.manage") || can(user, "users.view")) redirect("/admin/employees");
   if (can(user, "permissions.manage")) redirect("/admin/permissions");
   redirect("/?denied=1");
 }

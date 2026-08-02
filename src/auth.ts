@@ -183,7 +183,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             token.permissions = [
               "timeoff.request", "timeoff.approve", "timeoff.view_all",
               "kanban.manage", "sheets.manage",
-              "users.manage", "permissions.manage"
+              "users.view", "users.manage", "permissions.manage"
             ];
           } else {
             const roleKeys = dbUser.role?.permissions.map((rp) => rp.permission.key) ?? [];
