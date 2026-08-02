@@ -193,6 +193,81 @@ type Balance = {
 /** Trim float noise: 1.5 stays "1.5", 3.0 shows as "3". */
 const n1 = (n: number) => String(Math.round(n * 10) / 10);
 
+/**
+ * The policy behind the number, on demand. Accrual surprises people — "18 a
+ * year" reads as 18 available today — so the rules sit one click from the
+ * balance rather than in someone's head.
+ */
+function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; monthlyRate: number }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onEsc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} style={{ position: "relative", flexShrink: 0 }}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="How paid leave works"
+        aria-expanded={open}
+        title="How paid leave works"
+        style={{
+          width: 20, height: 20, borderRadius: "50%", cursor: "pointer",
+          border: `1px solid ${open ? "var(--ink)" : "var(--line)"}`,
+          background: open ? "var(--ink)" : "transparent",
+          color: open ? "var(--paper)" : "var(--soft)",
+          fontFamily: "var(--font-serif)", fontSize: 12, lineHeight: 1,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          letterSpacing: 0, textTransform: "none", padding: 0,
+        }}
+      >
+        i
+      </button>
+
+      {open && (
+        <div
+          style={{
+            position: "absolute", right: 0, top: "calc(100% + 8px)", zIndex: 30,
+            width: 310, maxWidth: "78vw", background: "var(--sheet)",
+            border: "1px solid var(--line)", borderRadius: 12, padding: "14px 16px",
+            boxShadow: "0 18px 44px rgba(23,21,15,.12)", textAlign: "left",
+          }}
+        >
+          <div style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 10 }}>
+            How paid leave works
+          </div>
+          <ul
+            style={{
+              margin: 0, paddingLeft: 15, display: "flex", flexDirection: "column", gap: 7,
+              fontFamily: "var(--font-sans)", fontSize: 12.5, lineHeight: 1.5,
+              color: "var(--soft)", fontWeight: 400, letterSpacing: 0, textTransform: "none",
+            }}
+          >
+            <li>{entitlement} paid leaves per year.</li>
+            <li>{n1(monthlyRate)} paid leaves per month.</li>
+            <li>Unused paid leaves of previous months carry forward to upcoming months.</li>
+            <li>However, leaves can’t be carried forward to the next leave cycle.</li>
+            <li>Your leave cycle is 1 year from your date of joining.</li>
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function workingDays(a: string, b: string): number {
   if (!a || !b) return 0;
   const [ay, am, ad] = a.split("-").map(Number);
@@ -224,6 +299,8 @@ export function LeaveForm({ balance }: { balance: Balance }) {
   const paid = Math.round(Math.max(0, Math.min(days, balance.available)) * 10) / 10;
   const over = Math.round((days - paid) * 10) / 10;
   const after = Math.round((balance.available - paid) * 10) / 10;
+  // Accrued but already spoken for by approved or pending requests.
+  const committed = Math.round((balance.accrued - balance.available) * 10) / 10;
 
   function submit() {
     setError("");
@@ -276,19 +353,27 @@ export function LeaveForm({ balance }: { balance: Balance }) {
       <div style={{ background: over > 0 ? "var(--warn-bg)" : "var(--panel)", borderRadius: 14, padding: "18px 20px", margin: "0 0 30px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 12 }}>
           <span>Leave balance</span>
-          <span style={{ textAlign: "right", color: "var(--faint)", fontWeight: 500, lineHeight: 1.4 }}>
-            Joined {balance.joinDateLabel}<br />Leave year {balance.windowLabel}
-          </span>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+            <span style={{ textAlign: "right", color: "var(--faint)", fontWeight: 500, lineHeight: 1.4 }}>
+              Joined {balance.joinDateLabel}<br />Leave year {balance.windowLabel}
+            </span>
+            <LeavePolicyInfo entitlement={balance.entitlement} monthlyRate={balance.monthlyRate} />
+          </div>
         </div>
+        {/* The annual figure stays in view: "9" alone reads as a shortfall when
+            18 is the number people have in mind. */}
         <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
           {n1(balance.available)}
+          <span style={{ fontSize: 24, color: "var(--soft)" }}> of {balance.entitlement}</span>
           <span style={{ fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 500, color: "var(--soft)", marginLeft: 8 }}>
             paid day(s) available now
           </span>
         </div>
         <div style={{ fontFamily: "var(--font-sans)", fontSize: 12.5, marginTop: 7, color: "var(--faint)" }}>
-          Paid leave builds up at {n1(balance.monthlyRate)} day(s) a month — you’ve accrued{" "}
-          {n1(balance.accrued)} of {balance.entitlement} this leave year.
+          Paid leave builds up at {n1(balance.monthlyRate)} day(s) a month.
+          {committed > 0 && (
+            <> You’ve accrued {n1(balance.accrued)} so far this leave year, with {n1(committed)} already requested or approved.</>
+          )}
         </div>
         <div style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, marginTop: 10, color: over > 0 ? "var(--warn)" : "var(--soft)" }}>
           {!days ? (
