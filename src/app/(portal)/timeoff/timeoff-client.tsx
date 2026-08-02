@@ -344,7 +344,6 @@ export function LeaveForm({ balance }: { balance: Balance }) {
   const days = workingDays(start, end);
   const paid = Math.round(Math.max(0, Math.min(days, balance.available)) * 10) / 10;
   const over = Math.round((days - paid) * 10) / 10;
-  const after = Math.round((balance.available - paid) * 10) / 10;
   // Accrued but already spoken for by approved or pending requests.
   const committed = Math.round((balance.accrued - balance.available) * 10) / 10;
 
@@ -426,9 +425,9 @@ export function LeaveForm({ balance }: { balance: Balance }) {
           {!days ? (
             "Pick your dates to see the impact of this request."
           ) : over > 0 ? (
-            <>This request is <b>{days}</b> working day(s) — <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid, because only <b>{n1(balance.available)}</b> paid day(s) are accrued and unspent so far. You can still submit it.</>
+            <>This request is <b>{days}</b> working day(s) — <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid.</>
           ) : (
-            <>This request is <b>{days}</b> working day(s), all paid → <b>{n1(after)}</b> accrued paid day(s) would remain.</>
+            <>This request is <b>{days}</b> working day(s), all paid.</>
           )}
         </div>
       </div>
