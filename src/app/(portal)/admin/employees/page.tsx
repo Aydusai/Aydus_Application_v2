@@ -15,7 +15,14 @@ export default async function EmployeesPage() {
   const canManage = can(user, "users.manage");
 
   const [users, roles] = await Promise.all([
-    prisma.user.findMany({ orderBy: [{ status: "asc" }, { name: "asc" }], include: { role: true } }),
+    // The Super Admin is the portal's own account, not a member of staff — it
+    // has no real join date, no exit date and no meaningful Active/Exited
+    // status, so listing it among people just invited confusion.
+    prisma.user.findMany({
+      where: { role: { name: { not: "SUPER_ADMIN" } } },
+      orderBy: [{ status: "asc" }, { name: "asc" }],
+      include: { role: true },
+    }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
   ]);
   const roleOptions = roles.map((r) => ({ id: r.id, label: r.label }));
