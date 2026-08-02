@@ -374,10 +374,14 @@ export function detailTable(rows: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:1px solid #e2ddd1;">${rows}</table>`;
 }
 
-export function detailRow(label: string, value: string): string {
+/** `note` renders as a small sub-heading beneath the label, e.g. "For this request". */
+export function detailRow(label: string, value: string, note?: string): string {
+  const sub = note
+    ? `<div style="margin-top:3px;font-size:10.5px;letter-spacing:0;text-transform:none;color:#b0aa9c;">${esc(note)}</div>`
+    : "";
   return (
     "<tr>" +
-    `<td style="padding:12px 0;border-bottom:1px solid #e8e3d8;font-family:Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#98917f;width:140px;vertical-align:top;">${esc(label)}</td>` +
+    `<td style="padding:12px 0;border-bottom:1px solid #e8e3d8;font-family:Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#98917f;width:150px;vertical-align:top;">${esc(label)}${sub}</td>` +
     `<td style="padding:12px 0;border-bottom:1px solid #e8e3d8;font-family:Georgia,serif;font-size:16px;color:#17150f;">${esc(value)}</td></tr>`
   );
 }
@@ -570,7 +574,7 @@ export async function createLeaveRequest(
   await notifyEmployeeSubmitted({
     to: user.email, name: user.name || user.email,
     startDate: input.startDate, endDate: input.endDate, workingDays,
-    reason: input.reason?.trim() || "", balance: bal, after, over,
+    paidDays, unpaidDays, reason: input.reason?.trim() || "",
   });
 
   // Notify approvers (email with in-app link + one-click buttons).
@@ -734,18 +738,18 @@ async function notifyApprovers(r: {
 /** Confirmation to the employee that their request was received (pending). */
 async function notifyEmployeeSubmitted(r: {
   to: string; name: string;
-  startDate: string; endDate: string; workingDays: number; reason: string;
-  balance: Balance; after: number; over: number;
+  startDate: string; endDate: string; workingDays: number;
+  paidDays: number; unpaidDays: number; reason: string;
 }) {
+  // Just this request. Balance and accrual belong on the Time Off screen, where
+  // they're live — an emailed figure is only true at the moment it was sent.
   const rows =
     detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
     detailRow("Working days", String(r.workingDays)) +
+    detailRow("Paid days", String(r.paidDays), "For this request") +
+    detailRow("Unpaid days", String(r.unpaidDays), "For this request") +
     detailRow("Reason", r.reason || "—") +
-    detailRow("Status", "Pending approval") +
-    detailRow("Accrued so far", `${r.balance.accrued} of ${r.balance.entitlement} days  ·  ${r.balance.monthlyRate}/month`) +
-    (r.over > 0
-      ? detailRow("This request", `${round1(r.workingDays - r.over)} paid + ${r.over} unpaid`)
-      : detailRow("If approved", `${r.after} of ${r.balance.entitlement} left this cycle`));
+    detailRow("Status", "Pending approval");
 
   const html = emailShell(
     "Leave request received",
