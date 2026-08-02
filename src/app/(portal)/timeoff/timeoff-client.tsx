@@ -355,33 +355,34 @@ export function LeaveForm({ balance }: { balance: Balance }) {
           <span>Leave balance</span>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
             <span style={{ textAlign: "right", color: "var(--faint)", fontWeight: 500, lineHeight: 1.4 }}>
-              Joined {balance.joinDateLabel}<br />Leave year {balance.windowLabel}
+              DOJ {balance.joinDateLabel}<br />Leave cycle {balance.windowLabel}
             </span>
             <LeavePolicyInfo entitlement={balance.entitlement} monthlyRate={balance.monthlyRate} />
           </div>
         </div>
-        {/* The annual figure stays in view: "9" alone reads as a shortfall when
-            18 is the number people have in mind. */}
+        {/* Headline is the cycle's allowance minus what's been used, so an
+            untouched balance reads 18 of 18. It deliberately does NOT say
+            "available now" — only the accrued figure below is spendable today,
+            and claiming 18 were available would contradict the split shown when
+            someone books more than they've earned. */}
         <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
-          {n1(balance.available)}
+          {n1(balance.remaining)}
           <span style={{ fontSize: 24, color: "var(--soft)" }}> of {balance.entitlement}</span>
           <span style={{ fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 500, color: "var(--soft)", marginLeft: 8 }}>
-            paid day(s) available now
+            paid day(s) left this cycle
           </span>
         </div>
         <div style={{ fontFamily: "var(--font-sans)", fontSize: 12.5, marginTop: 7, color: "var(--faint)" }}>
-          Paid leave builds up at {n1(balance.monthlyRate)} day(s) a month.
-          {committed > 0 && (
-            <> You’ve accrued {n1(balance.accrued)} so far this leave year, with {n1(committed)} already requested or approved.</>
-          )}
+          {n1(balance.accrued)} paid day(s) accrued till date
+          {committed > 0 && <>, {n1(committed)} already requested or approved</>}.
         </div>
         <div style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, marginTop: 10, color: over > 0 ? "var(--warn)" : "var(--soft)" }}>
           {!days ? (
             "Pick your dates to see the impact of this request."
           ) : over > 0 ? (
-            <>This request is <b>{days}</b> working day(s) — <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid, because you’ve accrued <b>{n1(balance.available)}</b> paid day(s) so far. You can still submit it.</>
+            <>This request is <b>{days}</b> working day(s) — <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid, because only <b>{n1(balance.available)}</b> paid day(s) are accrued and unspent so far. You can still submit it.</>
           ) : (
-            <>This request is <b>{days}</b> working day(s), all paid → <b>{n1(after)}</b> paid day(s) would remain.</>
+            <>This request is <b>{days}</b> working day(s), all paid → <b>{n1(after)}</b> accrued paid day(s) would remain.</>
           )}
         </div>
       </div>
