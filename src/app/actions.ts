@@ -1043,6 +1043,84 @@ export async function createDashboardTaskAction(
 
 
 // ==========================================
+// 5c. Tickets
+// ==========================================
+
+const TICKET_STATUSES = ["UNRESOLVED", "RESOLVED"] as const;
+
+const ticketSchema = z.object({
+  title: z.string().trim().min(1, "Give the ticket a name.").max(300),
+  description: z.string().trim().max(2000).optional(),
+  deadline: z.string().trim().optional(), // "YYYY-MM-DD" or ""
+  status: z.enum(TICKET_STATUSES).default("UNRESOLVED"),
+});
+export type TicketInput = z.infer<typeof ticketSchema>;
+
+export async function createTicketAction(input: TicketInput): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "tickets.create")) {
+    return { ok: false, message: "You don’t have permission to raise tickets." };
+  }
+  const parsed = ticketSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+
+  await prisma.ticket.create({
+    data: {
+      title: d.title,
+      description: d.description?.trim() || null,
+      deadline: d.deadline ? parseISODate(d.deadline) : null,
+      status: d.status,
+      raisedById: actor.id,
+    },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "ticket.create", target: d.title });
+  revalidatePath("/tickets");
+  return { ok: true };
+}
+
+/**
+ * Resolve or reopen a ticket. Whoever raised it can, plus anyone who can see
+ * every ticket — a ticket nobody could close would be of little use.
+ */
+export async function setTicketStatusAction(id: string, status: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!(TICKET_STATUSES as readonly string[]).includes(status)) {
+    return { ok: false, message: "Unknown status." };
+  }
+  const ticket = await prisma.ticket.findUnique({ where: { id }, select: { raisedById: true } });
+  if (!ticket) return { ok: false, message: "Ticket not found." };
+
+  const mine = ticket.raisedById === actor.id;
+  if (!mine && !can(actor, "tickets.view_all")) {
+    return { ok: false, message: "You can’t change this ticket." };
+  }
+
+  await prisma.ticket.update({ where: { id }, data: { status } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "ticket.status", target: id, meta: { status } });
+  revalidatePath("/tickets");
+  return { ok: true };
+}
+
+/** Remove a ticket — its raiser, or anyone who oversees all of them. */
+export async function deleteTicketAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  const ticket = await prisma.ticket.findUnique({ where: { id }, select: { raisedById: true, title: true } });
+  if (!ticket) return { ok: false, message: "Ticket not found." };
+
+  const mine = ticket.raisedById === actor.id;
+  if (!mine && !can(actor, "tickets.view_all")) {
+    return { ok: false, message: "You can’t delete this ticket." };
+  }
+
+  await prisma.ticket.delete({ where: { id } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "ticket.delete", target: ticket.title });
+  revalidatePath("/tickets");
+  return { ok: true };
+}
+
+
+// ==========================================
 // 6. Campaign Goals & External notes
 // ==========================================
 

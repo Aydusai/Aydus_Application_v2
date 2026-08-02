@@ -28,6 +28,15 @@ function IconTimeOff({ className = "" }: { className?: string }) {
   );
 }
 
+function IconTicket({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 6v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-6z" />
+      <path d="M13 5v3M13 11v2M13 16v3" strokeDasharray="0.1 3.5" />
+    </svg>
+  );
+}
+
 function IconDashboard({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -232,6 +241,7 @@ export function SidebarNav({
   // records a button away. Any of these four permissions earns the link.
   const canTimeOff =
     can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_records");
+  const canTickets = can(user, "tickets.create") || can(user, "tickets.view_all");
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
 
   const initials = (user.name || user.email || "U")
@@ -454,9 +464,19 @@ export function SidebarNav({
 
         {/* Time Off & Administration — standalone links at the bottom, each its own item */}
         {(canTimeOff || canAdmin) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
+        {canTickets && (
+          <Link
+            href="/tickets"
+            className={`sidebar-link ${isLinkActive("/tickets") ? "active" : ""}`}
+          >
+            <IconTicket />
+            <span>Raise ticket</span>
+          </Link>
+        )}
         {canTimeOff && (
           <Link
             href="/timeoff"
+            style={{ marginTop: canTickets ? 6 : 0 }}
             className={`sidebar-link ${isLinkActive("/timeoff") ? "active" : ""}`}
           >
             <IconTimeOff />

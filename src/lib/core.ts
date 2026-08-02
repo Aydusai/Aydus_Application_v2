@@ -30,6 +30,10 @@ export const PERMISSIONS = [
   // only thing left worth gating.
   { key: "kanban.manage",     label: "Create kanban boards", category: "Kanban",         description: "Create and delete shared Kanban boards, and add or remove their members." },
 
+  // Tickets
+  { key: "tickets.create",    label: "Raise ticket",         category: "Tickets",        description: "Raise tickets, and see the ones they raised." },
+  { key: "tickets.view_all",  label: "View all tickets",     category: "Tickets",        description: "See every ticket raised by anyone." },
+
   // Sheets
   { key: "sheets.manage",     label: "Create spaces",        category: "Spaces",         description: "Create new spaces. Access to each space's sheets is then managed per-space (member list)." },
 
