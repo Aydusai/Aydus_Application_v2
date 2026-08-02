@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { StatusBadge, DeleteRecordButton } from "../timeoff-client";
+import { StatusBadge, DeleteRecordButton, TimeOffNav } from "../timeoff-client";
 
 /**
  * The full history of decided leave, split out from the main Time Off screen so
@@ -11,7 +10,7 @@ import { StatusBadge, DeleteRecordButton } from "../timeoff-client";
  */
 export default async function LeaveRecordsPage() {
   const user = await requireUser();
-  if (!can(user, "timeoff.view_all")) redirect("/?denied=1");
+  if (!can(user, "timeoff.view_records")) redirect("/?denied=1");
   const canDecide = can(user, "timeoff.approve");
 
   const records = await prisma.leaveRequest.findMany({
@@ -23,8 +22,8 @@ export default async function LeaveRecordsPage() {
 
   return (
     <div style={{ maxWidth: 860 }}>
-      <Link href="/timeoff" className="link" style={{ fontSize: 13 }}>← Back to Time Off</Link>
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "12px 0 10px" }}>Leave records.</h1>
+      <TimeOffNav canRequest={can(user, "timeoff.request")} canViewRecords />
+      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 10px" }}>Leave records.</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
         {records.length === 0
           ? "Nothing decided yet."

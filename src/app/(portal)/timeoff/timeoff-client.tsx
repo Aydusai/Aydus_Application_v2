@@ -1,9 +1,55 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
 import { submitLeaveAction, decideLeaveAction, deleteLeaveRecordAction } from "@/app/actions";
 import type { LeaveStatus } from "@/lib/core";
+
+// ==========================================
+// 0. Tabs
+// ==========================================
+
+/**
+ * Time Off's two screens. Each tab appears only where the permission does, so
+ * someone who can't open Leave records never sees it offered.
+ */
+export function TimeOffNav({ canRequest, canViewRecords }: { canRequest: boolean; canViewRecords: boolean }) {
+  const pathname = usePathname();
+  const items = [
+    { href: "/timeoff", label: "Request leave", show: canRequest, active: pathname === "/timeoff" },
+    { href: "/timeoff/records", label: "Leave records", show: canViewRecords, active: pathname.startsWith("/timeoff/records") },
+  ].filter((i) => i.show);
+
+  // A lone tab is just a label — nothing to switch between.
+  if (items.length < 2) return null;
+
+  return (
+    <>
+      <nav style={{ display: "flex", gap: 26, marginBottom: 0 }}>
+        {items.map((i) => (
+          <Link
+            key={i.href}
+            href={i.href}
+            style={{
+              textDecoration: "none",
+              fontFamily: "var(--font-sans)",
+              fontSize: 14,
+              fontWeight: i.active ? 600 : 500,
+              color: i.active ? "var(--ink)" : "var(--soft)",
+              paddingBottom: 10,
+              borderBottom: `2px solid ${i.active ? "var(--ink)" : "transparent"}`,
+            }}
+          >
+            {i.label}
+          </Link>
+        ))}
+      </nav>
+      <hr className="rule" style={{ margin: "0 0 34px" }} />
+    </>
+  );
+}
+
 
 // ==========================================
 // 1. DatePicker Component

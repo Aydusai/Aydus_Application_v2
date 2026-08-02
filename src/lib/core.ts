@@ -18,8 +18,11 @@ export const PERMISSIONS = [
   // able to request leave — it's part of it. There was a "timeoff.view_own"
   // toggle; it only ever created the chance to grant one without the other.
   { key: "timeoff.request",   label: "Request leave",        category: "Time Off",       description: "Submit leave requests, and see their own history and balance." },
-  { key: "timeoff.approve",   label: "Approve / deny leave", category: "Time Off",       description: "Decide on pending leave requests." },
-  { key: "timeoff.view_all",  label: "View all requests",    category: "Time Off",       description: "See every employee's leave requests." },
+  // Approving inherently means seeing everyone's pending requests, so there's no
+  // separate "view all" — it was a toggle you could switch off without taking
+  // anything away.
+  { key: "timeoff.approve",      label: "Approve / deny leave", category: "Time Off",    description: "See every pending request and decide on it." },
+  { key: "timeoff.view_records", label: "View leave records",   category: "Time Off",    description: "Open the Leave records tab — the history of decided leave for everyone." },
 
   // Kanban — boards are private by default: a personal board belongs to its
   // owner alone, and a shared board is visible only to the people added to it.
@@ -540,7 +543,9 @@ export async function createLeaveRequest(
   const bal = await getBalance(user, start);
   const paidDays = round1(Math.min(workingDays, bal.available));
   const unpaidDays = round1(workingDays - paidDays);
-  const after = round1(bal.available - paidDays); // paid days left afterwards
+  // "After this" counts against the CYCLE allowance, not what's accrued today —
+  // it's the number people track, and it matches the balance panel's headline.
+  const after = round1(bal.remaining - paidDays);
   const over = unpaidDays;
 
   const token = randomBytes(24).toString("base64url");
@@ -581,7 +586,7 @@ export async function createLeaveRequest(
       ` This request is ${workingDays} working day(s) — ${paidDays} paid + ${unpaidDays} unpaid.` +
       ` Paid leave builds up at ${bal.monthlyRate} day(s) a month, and you'd accrued ${bal.accrued} of ${bal.entitlement} by then.`;
   } else {
-    message += ` If approved, you'll have ${after} paid day(s) available.`;
+    message += ` If approved, you'll have ${after} of ${bal.entitlement} paid day(s) left this cycle.`;
   }
 
   return { ok: true, message, workingDays, balance: { ...bal, after, over } };
@@ -644,7 +649,8 @@ export async function decideLeaveRequest(args: {
   if (newStatus === "APPROVED") {
     // Copy the approval to HR plus everyone who can "View all requests" — minus
     // the requester, who already received their own decision email above.
-    const watchers = await usersWithPermission("timeoff.view_all");
+    // Whoever tracks leave records gets the approval copy for their files.
+    const watchers = await usersWithPermission("timeoff.view_records");
     const to = recipientList([HR_EMAIL, ...watchers.map((w) => w.email)], req.user.email);
     if (to.length > 0) {
       await notifyApprovedCopy({
@@ -704,7 +710,7 @@ async function notifyApprovers(r: {
     detailRow("Available", `${r.balance.available} paid day(s)`);
   rows += r.over > 0
     ? detailRow("This request", `${round1(r.workingDays - r.over)} paid + ${r.over} unpaid`)
-    : detailRow("After this", `${r.after} paid day(s) left`);
+    : detailRow("After this", `${r.after} of ${r.balance.entitlement} left this cycle`);
   rows += detailRow("Leave year", r.balance.windowLabel);
 
   const html = emailShell(
@@ -739,7 +745,7 @@ async function notifyEmployeeSubmitted(r: {
     detailRow("Accrued so far", `${r.balance.accrued} of ${r.balance.entitlement} days  ·  ${r.balance.monthlyRate}/month`) +
     (r.over > 0
       ? detailRow("This request", `${round1(r.workingDays - r.over)} paid + ${r.over} unpaid`)
-      : detailRow("If approved", `${r.after} paid day(s) left`));
+      : detailRow("If approved", `${r.after} of ${r.balance.entitlement} left this cycle`));
 
   const html = emailShell(
     "Leave request received",

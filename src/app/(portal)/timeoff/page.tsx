@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, getBalance, fmtDate, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { LeaveForm, StatusBadge, DecisionButtons } from "./timeoff-client";
+import { LeaveForm, StatusBadge, DecisionButtons, TimeOffNav } from "./timeoff-client";
 
 /**
  * Everything time-off in one screen, ordered by what needs attention:
@@ -15,12 +14,16 @@ import { LeaveForm, StatusBadge, DecisionButtons } from "./timeoff-client";
 export default async function TimeOffPage() {
   const sessionUser = await requireUser();
   // "Request leave" covers both submitting and seeing your own history — they
-  // were never worth separating.
+  // were never worth separating. Approving inherently means seeing everyone's
+  // pending requests, so that's one permission too.
   const canOwn = can(sessionUser, "timeoff.request");
-  const canApprove = can(sessionUser, "timeoff.approve");
-  const canViewAll = can(sessionUser, "timeoff.view_all");
-  const canReview = canApprove || canViewAll;
-  if (!canOwn && !canReview) redirect("/?denied=1");
+  const canReview = can(sessionUser, "timeoff.approve");
+  const canViewRecords = can(sessionUser, "timeoff.view_records");
+  // Someone who can only read records belongs on that tab, not this one.
+  if (!canOwn && !canReview) {
+    if (canViewRecords) redirect("/timeoff/records");
+    redirect("/?denied=1");
+  }
 
   // Pending queue — only loaded for people who can act on or oversee it.
   const pending = canReview
@@ -47,24 +50,17 @@ export default async function TimeOffPage() {
 
   return (
     <div style={{ maxWidth: 860 }}>
+      <TimeOffNav canRequest={canOwn} canViewRecords={canViewRecords} />
+
       {/* ── 1. Pending approvals ── */}
       {canReview && (
         <>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-            <div>
-              <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Pending approvals.</h1>
-              <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
-                {pending.length === 0
-                  ? "Nothing waiting — you're all caught up."
-                  : `${pending.length} request(s) awaiting a decision.`}
-              </p>
-            </div>
-            {canViewAll && (
-              <Link href="/timeoff/records" className="btn btn-ghost" style={{ padding: "9px 18px", fontSize: 13, whiteSpace: "nowrap" }}>
-                Leave records
-              </Link>
-            )}
-          </div>
+          <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Pending approvals.</h1>
+          <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
+            {pending.length === 0
+              ? "Nothing waiting — you're all caught up."
+              : `${pending.length} request(s) awaiting a decision.`}
+          </p>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {pendingWithBalance.map(({ req: r, balance: bal }) => {
@@ -88,7 +84,7 @@ export default async function TimeOffPage() {
                         <div className="muted serif" style={{ fontSize: 15, marginTop: 8 }}>“{r.reason}”</div>
                       )}
                     </div>
-                    {canApprove && <DecisionButtons requestId={r.id} />}
+                    <DecisionButtons requestId={r.id} />
                   </div>
                 </div>
               );

@@ -220,7 +220,7 @@ export function SidebarNav({
   // top for reviewers, then the request form and personal history, with decided
   // records a button away. Any of these four permissions earns the link.
   const canTimeOff =
-    can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_all");
+    can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_records");
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
 
   const initials = (user.name || user.email || "U")
