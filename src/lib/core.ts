@@ -581,7 +581,7 @@ export async function createLeaveRequest(
   await notifyApprovers({
     reqId: req.id, token, name: user.name || user.email, email: user.email,
     startDate: input.startDate, endDate: input.endDate, workingDays,
-    reason: input.reason?.trim() || "", balance: bal, after, over,
+    paidDays, unpaidDays, reason: input.reason?.trim() || "",
   });
 
   let message = `Your request was submitted. ${COMPANY} will email you once it's reviewed.`;
@@ -688,8 +688,8 @@ export async function sendPasswordResetEmail(to: string, name: string, resetUrl:
 
 async function notifyApprovers(r: {
   reqId: string; token: string; name: string; email: string;
-  startDate: string; endDate: string; workingDays: number; reason: string;
-  balance: Balance; after: number; over: number;
+  startDate: string; endDate: string; workingDays: number;
+  paidDays: number; unpaidDays: number; reason: string;
 }) {
   // Everyone who can approve — via role or a per-user toggle — plus the optional
   // FOUNDER_EMAIL extra recipient.
@@ -700,22 +700,20 @@ async function notifyApprovers(r: {
   const approveUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=approve`;
   const denyUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=deny`;
 
-  const warn = r.over > 0
-    ? warnBanner(`Exceeds accrued paid leave — of these ${r.workingDays} days, ${round1(r.workingDays - r.over)} are paid and ${r.over} would be unpaid.`)
+  // Kept: an approver deciding on a request should see at a glance that part of
+  // it isn't covered, without reading down the table.
+  const warn = r.unpaidDays > 0
+    ? warnBanner(`Exceeds accrued paid leave — ${r.paidDays} of these ${r.workingDays} days are paid, ${r.unpaidDays} would be unpaid.`)
     : "";
 
-  let rows =
+  const rows =
     detailRow("Employee", r.name) +
     detailRow("Email", r.email) +
     detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
     detailRow("Working days", String(r.workingDays)) +
-    detailRow("Reason", r.reason || "—") +
-    detailRow("Accrued so far", `${r.balance.accrued} of ${r.balance.entitlement} days  ·  ${r.balance.monthlyRate}/month`) +
-    detailRow("Available", `${r.balance.available} paid day(s)`);
-  rows += r.over > 0
-    ? detailRow("This request", `${round1(r.workingDays - r.over)} paid + ${r.over} unpaid`)
-    : detailRow("After this", `${r.after} of ${r.balance.entitlement} left this cycle`);
-  rows += detailRow("Leave year", r.balance.windowLabel);
+    detailRow("Paid days", String(r.paidDays), "For this request") +
+    detailRow("Unpaid days", String(r.unpaidDays), "For this request") +
+    detailRow("Reason", r.reason || "—");
 
   const html = emailShell(
     "New leave request",
@@ -730,7 +728,7 @@ async function notifyApprovers(r: {
   await sendMail({
     to: recipients,
     replyTo: r.email,
-    subject: `[Leave] ${r.name} — ${r.workingDays} day(s) (${r.startDate} → ${r.endDate})${r.over > 0 ? " ⚠ over balance" : ""}`,
+    subject: `Leave request from ${r.name} - ${r.workingDays} day(s)`,
     html,
   });
 }
