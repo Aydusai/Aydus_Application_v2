@@ -432,6 +432,21 @@ export async function getBalance(user: UserForBalance, ref: Date = new Date()): 
     };
   }
 
+  // Before their first day there is no cycle to accrue against. Without this
+  // guard leaveWindow() rolls back to a phantom cycle a year earlier and reports
+  // it as complete, so someone added with a start date in the future saw the
+  // full 18 days available before they'd worked at all.
+  if (ref < user.joinDate) {
+    const upcoming = leaveWindow(user.joinDate, user.joinDate);
+    return {
+      entitlement, monthlyRate: rate, accrued: 0, used: 0, available: 0,
+      remaining: entitlement,
+      windowLabel: upcoming.label,
+      cycleEnd: fmtDate(upcoming.end),
+      joinDateLabel: fmtDate(user.joinDate),
+    };
+  }
+
   const win = leaveWindow(user.joinDate, ref);
   const rows = await prisma.leaveRequest.findMany({
     where: {
@@ -507,6 +522,9 @@ export async function createLeaveRequest(
   const end = parseISODate(input.endDate);
   if (!start || !end) return { ok: false, message: "Please choose valid dates." };
   if (end < start) return { ok: false, message: "End date cannot be before the start date." };
+  if (start < user.joinDate) {
+    return { ok: false, message: `You can't request leave before your join date (${fmtDate(user.joinDate)}).` };
+  }
 
   const workingDays = countWorkingDays(start, end);
   if (workingDays < 1) {
