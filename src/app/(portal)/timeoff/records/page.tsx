@@ -13,8 +13,10 @@ export default async function LeaveRecordsPage() {
   if (!can(user, "timeoff.view_records")) redirect("/?denied=1");
   const canDecide = can(user, "timeoff.approve");
 
+  // Approved leave only. A denied request is leave that never happened, so it
+  // doesn't belong in the record of leave taken.
   const records = await prisma.leaveRequest.findMany({
-    where: { status: { in: ["APPROVED", "DENIED"] } },
+    where: { status: "APPROVED" },
     include: { user: true },
     orderBy: [{ decidedAt: "desc" }, { createdAt: "desc" }],
     take: 300,
@@ -26,18 +28,18 @@ export default async function LeaveRecordsPage() {
       <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 10px" }}>Leave records.</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
         {records.length === 0
-          ? "Nothing decided yet."
-          : `${records.length} decided request(s), most recent first.`}
+          ? "No approved leave yet."
+          : `${records.length} approved request(s), most recent first.`}
       </p>
 
       {records.length === 0 ? (
         <p className="muted serif" style={{ fontSize: 16 }}>No leave records yet.</p>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
+          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 820 }}>
             <thead>
               <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-                <Th>Employee</Th><Th>Dates</Th><Th>Days</Th><Th>Status</Th>{canDecide && <Th />}
+                <Th>Employee</Th><Th>Dates</Th><Th>Paid leaves</Th><Th>Unpaid leaves</Th><Th>Days</Th><Th>Status</Th>{canDecide && <Th />}
               </tr>
             </thead>
             <tbody>
@@ -48,14 +50,12 @@ export default async function LeaveRecordsPage() {
                     {r.reason && <div className="faint" style={{ fontSize: 12 }}>{r.reason}</div>}
                   </td>
                   <td style={td}>{fmtDate(r.startDate)} → {fmtDate(r.endDate)}</td>
+                  {/* The split as it stood when the request was made. */}
+                  <td style={td}>{r.paidDays}</td>
                   <td style={td}>
-                    {r.workingDays}
-                    {r.unpaidDays > 0 && (
-                      <div className="faint" style={{ fontSize: 11.5 }}>
-                        {r.paidDays} paid + {r.unpaidDays} unpaid
-                      </div>
-                    )}
+                    {r.unpaidDays > 0 ? r.unpaidDays : <span className="faint">—</span>}
                   </td>
+                  <td style={td}>{r.workingDays}</td>
                   <td style={td}><StatusBadge status={r.status as LeaveStatus} /></td>
                   {canDecide && (
                     <td style={{ ...td, textAlign: "right" }}>
