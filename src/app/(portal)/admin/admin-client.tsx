@@ -13,7 +13,7 @@ import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordActi
 export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
   const pathname = usePathname();
 
-  const canManageUsers = userPermissions.includes("users.manage") || userPermissions.includes("roles.assign");
+  const canManageUsers = userPermissions.includes("users.manage");
   const canManagePermissions = userPermissions.includes("permissions.manage");
 
   const items = [

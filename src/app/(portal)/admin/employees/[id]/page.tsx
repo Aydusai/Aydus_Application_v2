@@ -31,7 +31,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         roles={roles.map((r) => ({ id: r.id, label: r.label }))}
         mode="edit"
         userId={employee.id}
-        canAssignRole={can(user, "roles.assign")}
+        canAssignRole={can(user, "users.manage")}
         initial={{
           name: employee.name ?? "",
           email: employee.email,

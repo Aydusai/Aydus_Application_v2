@@ -21,18 +21,21 @@ export const PERMISSIONS = [
   { key: "timeoff.approve",   label: "Approve / deny leave", category: "Time Off",       description: "Decide on pending leave requests." },
   { key: "timeoff.view_all",  label: "View all requests",    category: "Time Off",       description: "See every employee's leave requests." },
 
-  // Kanban — every user always has their own personal board; these grant reach beyond it.
-  { key: "kanban.view_all",   label: "View all boards",      category: "Kanban",         description: "See everyone's personal Kanban boards (in a dropdown) and every shared board." },
-  { key: "kanban.manage",     label: "Manage boards",        category: "Kanban",         description: "Create and delete shared Kanban boards, and add or remove their members." },
+  // Kanban — boards are private by default: a personal board belongs to its
+  // owner alone, and a shared board is visible only to the people added to it.
+  // Nothing grants a view across other people's boards, so creating them is the
+  // only thing left worth gating.
+  { key: "kanban.manage",     label: "Create kanban boards", category: "Kanban",         description: "Create and delete shared Kanban boards, and add or remove their members." },
 
   // Sheets
   { key: "sheets.manage",     label: "Create spaces",        category: "Spaces",         description: "Create new spaces. Access to each space's sheets is then managed per-space (member list)." },
 
   // Administration
+  // "Assign roles" and "View audit log" were dropped: Employee is the only
+  // assignable role now that Super Admin is off the table, and the audit trail
+  // has no screen to read it from — both toggles governed nothing.
   { key: "users.manage",      label: "Manage employees",     category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
-  { key: "roles.assign",      label: "Assign roles",         category: "Administration", description: "Change which role a user has." },
-  { key: "permissions.manage",label: "Toggle permissions",   category: "Administration", description: "Control what each role can do (this screen)." },
-  { key: "audit.view",        label: "View audit log",       category: "Administration", description: "Read the security/audit trail." },
+  { key: "permissions.manage",label: "Toggle permissions",   category: "Administration", description: "Control what each person can do (this screen)." },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];

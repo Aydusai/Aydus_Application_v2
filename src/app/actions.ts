@@ -299,10 +299,8 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   const current = await prisma.user.findUnique({ where: { id } });
   if (!current) return { ok: false, message: "Employee not found." };
 
+  // Setting someone's role is part of managing them, already required above.
   const roleChanged = d.roleId !== current.roleId;
-  if (roleChanged && !can(actor, "roles.assign")) {
-    return { ok: false, message: "You can't change roles." };
-  }
   if (roleChanged) {
     // Same reasoning as createEmployee: the dropdown hides Super Admin, but the
     // action has to refuse it rather than trust the form.
@@ -657,10 +655,11 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
     include: { members: { select: { userId: true } } },
   });
   if (!board) return null;
-  const viewAll = can(actor as never, "kanban.view_all");
+  // Boards are private: a personal board is its owner's alone, and a shared
+  // board is visible only to its members. No permission sees across them.
   const isOwner = board.ownerId === actor.id;
   const isMember = board.members.some((m) => m.userId === actor.id);
-  const canView = board.type === "DEFAULT" ? isOwner || viewAll : isMember || viewAll;
+  const canView = board.type === "DEFAULT" ? isOwner : isMember;
   // Custom boards are managed by whoever created them, plus "Manage boards" holders.
   const canManage = board.type === "CUSTOM" && (can(actor as never, "kanban.manage") || board.createdById === actor.id);
   return { board, canView, canEdit: canView, canManage };

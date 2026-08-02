@@ -11,7 +11,7 @@ type Person = {
 
 export default async function EmployeesPage() {
   const user = await requireUser();
-  if (!can(user, "users.manage") && !can(user, "roles.assign")) redirect("/?denied=1");
+  if (!can(user, "users.manage")) redirect("/?denied=1");
   const canManage = can(user, "users.manage");
 
   const [users, roles] = await Promise.all([
@@ -43,7 +43,7 @@ export default async function EmployeesPage() {
       {canManage && (
         <div style={{ marginBottom: 40 }}>
           <h2 style={{ fontSize: 20, marginBottom: 14 }}>Add a person</h2>
-          <EmployeeForm roles={roleOptions} mode="create" canAssignRole={can(user, "roles.assign")} />
+          <EmployeeForm roles={roleOptions} mode="create" canAssignRole={canManage} />
         </div>
       )}
 

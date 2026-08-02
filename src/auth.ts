@@ -182,8 +182,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (dbUser.role?.name === "SUPER_ADMIN") {
             token.permissions = [
               "timeoff.request", "timeoff.approve", "timeoff.view_all",
-              "kanban.view_all", "kanban.manage", "sheets.manage",
-              "users.manage", "roles.assign", "permissions.manage", "audit.view"
+              "kanban.manage", "sheets.manage",
+              "users.manage", "permissions.manage"
             ];
           } else {
             const roleKeys = dbUser.role?.permissions.map((rp) => rp.permission.key) ?? [];

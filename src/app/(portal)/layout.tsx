@@ -10,16 +10,14 @@ export default async function PortalLayout({ children }: { children: React.React
   const isExternal = user.userType === "EXTERNAL";
   const canCreateCampaign = user.permissions.includes("sheets.manage");
   const kanbanCanManage = user.permissions.includes("kanban.manage");
-  const kanbanViewAll = user.permissions.includes("kanban.view_all");
 
   // All of the layout's data in ONE parallel wave (was 5 sequential Neon round
   // trips, which stacked up into a visible lag on every navigation).
   //  - account   : temp-password / status gate (read live, not from the token)
   //  - campaigns  : sidebar campaign list
   //  - myBoardRow : the user's personal board (created on first need)
-  //  - sharedRows : shared Kanban boards the user can see
-  //  - teamRows   : everyone else's personal boards (view-all only)
-  const [account, campaigns, myBoardRow, sharedRows, teamRows] = await Promise.all([
+  //  - sharedRows : shared Kanban boards this person has been added to
+  const [account, campaigns, myBoardRow, sharedRows] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
       select: { mustChangePassword: true, status: true },
@@ -31,17 +29,12 @@ export default async function PortalLayout({ children }: { children: React.React
     }),
     // External logins don't get a personal board.
     isExternal ? Promise.resolve(null) : ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" }),
+    // Shared boards are membership-only — there is no view across all of them.
     prisma.board.findMany({
-      where: { type: "CUSTOM", ...(kanbanViewAll ? {} : { members: { some: { userId: user.id } } }) },
+      where: { type: "CUSTOM", members: { some: { userId: user.id } } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, createdById: true },
     }),
-    kanbanViewAll
-      ? prisma.board.findMany({
-          where: { type: "DEFAULT", ownerId: { not: user.id } },
-          select: { id: true, owner: { select: { name: true, email: true } } },
-        })
-      : Promise.resolve([] as { id: string; owner: { name: string | null; email: string } | null }[]),
   ]);
 
   // Gate: anyone still on a temporary password must set their own before using
@@ -52,11 +45,6 @@ export default async function PortalLayout({ children }: { children: React.React
   const myBoard = myBoardRow
     ? { id: myBoardRow.id, name: defaultBoardName({ name: user.name, email: user.email ?? "" }) }
     : null;
-  const teamBoards = teamRows
-    .filter((r) => r.owner)
-    .map((r) => ({ id: r.id, name: defaultBoardName(r.owner!) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
   // A shared board is managed by its creator, plus Manage-boards holders / Super Admin.
   const sharedBoards = sharedRows.map((r) => ({
     id: r.id,
@@ -64,7 +52,7 @@ export default async function PortalLayout({ children }: { children: React.React
     canManage: isSuper || kanbanCanManage || r.createdById === user.id,
   }));
 
-  const kanban = { myBoard, sharedBoards, teamBoards };
+  const kanban = { myBoard, sharedBoards };
 
   return (
     <div className="portal-wrapper">

@@ -100,7 +100,6 @@ type SharedBoardLink = { id: string; name: string; canManage: boolean };
 type KanbanData = {
   myBoard: BoardLink | null; // null for external logins (no personal board)
   sharedBoards: SharedBoardLink[];
-  teamBoards: BoardLink[];
 };
 
 export function SidebarNav({
@@ -136,7 +135,6 @@ export function SidebarNav({
   // Manage-board-people modal
   const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
   // Team-boards dropdown
-  const [teamOpen, setTeamOpen] = useState(false);
   // Collapsible section toggles
   const [spacesOpen, setSpacesOpen] = useState(true);
   const [kanbanOpen, setKanbanOpen] = useState(true);
@@ -221,7 +219,7 @@ export function SidebarNav({
   // records a button away. Any of these four permissions earns the link.
   const canTimeOff =
     can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_all");
-  const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "roles.assign");
+  const canAdmin = can(user, "permissions.manage") || can(user, "users.manage");
 
   const initials = (user.name || user.email || "U")
     .split(" ")
@@ -337,7 +335,7 @@ export function SidebarNav({
             whole section is hidden for them. "+" creates SHARED boards and needs
             the "Manage boards" permission — a personal board isn't licence to
             make team-wide ones. */}
-        {(kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
+        {(kanban.myBoard || kanban.sharedBoards.length > 0) && (<>
         <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
           <button onClick={() => setKanbanOpen((v) => !v)} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
             <span style={caret}>{kanbanOpen ? "▾" : "▸"}</span>
@@ -399,31 +397,6 @@ export function SidebarNav({
           </div>
         ))}
 
-        {/* Everyone's personal boards — collapsed by default to keep the panel tidy */}
-        {kanban.teamBoards.length > 0 && (
-          <>
-            <button
-              onClick={() => setTeamOpen((v) => !v)}
-              className="sidebar-link"
-              style={{ width: "100%", background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
-            >
-              <span style={{ fontSize: 11, width: 18, display: "inline-flex", justifyContent: "center" }}>{teamOpen ? "▾" : "▸"}</span>
-              <span>Team boards ({kanban.teamBoards.length})</span>
-            </button>
-            {teamOpen &&
-              kanban.teamBoards.map((bd) => (
-                <Link
-                  key={bd.id}
-                  href={`/kanban?b=${bd.id}`}
-                  className={`sidebar-link ${activeBoardId === bd.id ? "active" : ""}`}
-                  style={{ paddingLeft: 30 }}
-                >
-                  <IconBoard />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
-                </Link>
-              ))}
-          </>
-        )}
         </>)}
         </>)}
 

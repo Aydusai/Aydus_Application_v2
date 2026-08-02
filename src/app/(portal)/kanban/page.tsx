@@ -29,10 +29,11 @@ export default async function KanbanPage({
   });
   if (!board) redirect("/kanban");
 
-  const viewAll = can(user, "kanban.view_all");
+  // Boards are private: a personal board is its owner's alone, and a shared
+  // board is visible only to the people added to it.
   const isOwner = board.ownerId === user.id;
   const isMember = board.members.some((m) => m.userId === user.id);
-  const canView = board.type === "DEFAULT" ? isOwner || viewAll : isMember || viewAll;
+  const canView = board.type === "DEFAULT" ? isOwner : isMember;
   if (!canView) redirect("/?denied=1");
 
   // Personal board names always reflect the owner's current name.
