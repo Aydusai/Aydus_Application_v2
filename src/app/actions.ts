@@ -112,6 +112,16 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   if (await prisma.user.findUnique({ where: { email } })) {
     return { ok: false, message: "A user with that email already exists." };
   }
+
+  // Validate the role server-side. The dropdown omits Super Admin, but a form
+  // post can name any role id, and hiding an option is not the same as
+  // refusing it.
+  const role = await prisma.role.findUnique({ where: { id: d.roleId } });
+  if (!role) return { ok: false, message: "Pick a valid role." };
+  if (role.name === "SUPER_ADMIN") {
+    return { ok: false, message: "The Super Admin role can’t be assigned." };
+  }
+
   const jd = d.joinDate ? parseISODate(d.joinDate) : null;
 
   // A unique random temporary password per account (never a shared company-wide
@@ -292,6 +302,15 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   const roleChanged = d.roleId !== current.roleId;
   if (roleChanged && !can(actor, "roles.assign")) {
     return { ok: false, message: "You can't change roles." };
+  }
+  if (roleChanged) {
+    // Same reasoning as createEmployee: the dropdown hides Super Admin, but the
+    // action has to refuse it rather than trust the form.
+    const nextRole = await prisma.role.findUnique({ where: { id: d.roleId } });
+    if (!nextRole) return { ok: false, message: "Pick a valid role." };
+    if (nextRole.name === "SUPER_ADMIN") {
+      return { ok: false, message: "The Super Admin role can’t be assigned." };
+    }
   }
   // Safety: don't let admins change their own role or deactivate themselves here.
   if (id === actor.id && (roleChanged || d.status === "EXITED")) {

@@ -25,7 +25,12 @@ export default async function EmployeesPage() {
     }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
   ]);
-  const roleOptions = roles.map((r) => ({ id: r.id, label: r.label }));
+  // Super Admin is the portal's own account, not a role to hand out. Offering it
+  // here was a dead end: assigning it dropped that person out of this list, with
+  // no way left to edit or demote them.
+  const roleOptions = roles
+    .filter((r) => r.name !== "SUPER_ADMIN")
+    .map((r) => ({ id: r.id, label: r.label }));
 
   const employees = users.filter((u) => u.userType !== "EXTERNAL");
   const externals = users.filter((u) => u.userType === "EXTERNAL");
