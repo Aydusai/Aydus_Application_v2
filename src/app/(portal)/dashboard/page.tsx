@@ -21,9 +21,11 @@ export default async function DashboardPage() {
       orderBy: [{ order: "asc" }, { name: "asc" }],
       select: { id: true, name: true },
     }),
-    // Anyone with a personal board to receive the task — staff only.
+    // Anyone with a personal board to receive the task. The Super Admin is the
+    // portal's own account rather than a member of staff, so it's left out of
+    // assignee lists here as it is everywhere else.
     prisma.user.findMany({
-      where: { status: "ACTIVE", userType: "EMPLOYEE" },
+      where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, email: true },
     }),

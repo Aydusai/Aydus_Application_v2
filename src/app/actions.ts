@@ -966,10 +966,17 @@ export async function createDashboardTaskAction(
   const deadline = d.deadline ? parseISODate(d.deadline) : null;
   const description = d.description?.trim() || null;
 
-  // Owners must be real, active staff. External logins have no personal board.
+  // Owners must be real, active staff. External logins have no personal board,
+  // and the Super Admin isn't an assignee — matching the dropdown, so a crafted
+  // request can't reach further than the form offers.
   const owners = ownerIds.length
     ? await prisma.user.findMany({
-        where: { id: { in: ownerIds }, status: "ACTIVE", userType: "EMPLOYEE" },
+        where: {
+          id: { in: ownerIds },
+          status: "ACTIVE",
+          userType: "EMPLOYEE",
+          role: { name: { not: "SUPER_ADMIN" } },
+        },
         select: { id: true, name: true, email: true },
       })
     : [];
