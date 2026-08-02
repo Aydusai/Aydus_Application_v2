@@ -669,10 +669,14 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
 type BoardResult = { ok: false; message: string } | { ok: true; id: string };
 
 export async function createBoardAction(name: string): Promise<BoardResult> {
-  // Any employee can create a shared board (they become its manager); external
-  // logins can't create boards.
+  // Shared boards are team-wide, so creating one takes the "Manage boards"
+  // permission. Everyone still gets their own personal board automatically —
+  // having one isn't licence to create boards for everybody else.
   const actor = await requireUser();
   if (actor.userType === "EXTERNAL") return { ok: false, message: "External logins can’t create boards." };
+  if (!can(actor, "kanban.manage")) {
+    return { ok: false, message: "You don’t have permission to create shared boards." };
+  }
   const n = (name || "").trim();
   if (!n) return { ok: false, message: "Enter a board name." };
   if (n.length > 80) return { ok: false, message: "Board name is too long." };

@@ -334,17 +334,19 @@ export function SidebarNav({
         )}
 
         {/* Kanban — employees get a personal board; external logins don't, so the
-            whole section is hidden for them. "+" creates shared boards. */}
+            whole section is hidden for them. "+" creates SHARED boards and needs
+            the "Manage boards" permission — a personal board isn't licence to
+            make team-wide ones. */}
         {(kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
         <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
           <button onClick={() => setKanbanOpen((v) => !v)} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
             <span style={caret}>{kanbanOpen ? "▾" : "▸"}</span>
             <span>Kanban&apos;s</span>
           </button>
-          {kanban.myBoard && (
+          {can(user, "kanban.manage") && (
             <button
               onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); }}
-              title="New board"
+              title="New shared board"
               style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
             >
               +
