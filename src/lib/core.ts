@@ -64,8 +64,17 @@ export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
   EMPLOYEE:    [],
 };
 
-/** Permissions a brand-new employee starts with (applied as per-user grants). */
-export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = ["timeoff.request"];
+/**
+ * What a brand-new employee starts with, applied as per-user grants.
+ *
+ * These are the things everyone on the team needs on day one: booking leave and
+ * flagging something that needs attention. Everything else is granted
+ * deliberately. External logins get none of it — see createEmployee.
+ */
+export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = [
+  "timeoff.request",
+  "tickets.create",
+];
 
 /**
  * Permissions that must ALWAYS belong to SUPER_ADMIN and can never be toggled
