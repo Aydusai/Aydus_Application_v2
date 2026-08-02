@@ -2,11 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AdminNav, AddPersonButton, ResetPasswordButton } from "../admin-client";
+import { AdminNav, AddPersonButton, ResetPasswordButton, BankDetailsButton } from "../admin-client";
 
 type Person = {
   id: string; name: string | null; email: string; status: string; userType: string;
-  joinDate: Date | null; exitDate: Date | null;
+  joinDate: Date | null; exitDate: Date | null; personalEmail: string | null;
+  bankName: string | null; accountNumber: string | null; ifsc: string | null; pan: string | null;
 };
 
 export default async function EmployeesPage() {
@@ -54,15 +55,21 @@ export default async function EmployeesPage() {
   );
 }
 
+/**
+ * `leave` distinguishes the two tables: staff carry dates, personal email and
+ * bank details, while an external login is just an account with a status.
+ */
 function PeopleTable({ people, canManage, leave }: { people: Person[]; canManage: boolean; leave?: boolean }) {
   return (
     <div style={{ overflowX: "auto" }}>
-      <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 620 : 460 }}>
+      <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 860 : 460 }}>
         <thead>
           <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
             <Th>Name</Th>
-            {leave && <Th>Joined</Th>}
-            {leave && <Th>Exited</Th>}
+            {leave && <Th>Personal email</Th>}
+            {leave && <Th>DOJ</Th>}
+            {leave && <Th>DOE</Th>}
+            {leave && <Th>Bank details</Th>}
             <Th>Status</Th><Th />
           </tr>
         </thead>
@@ -73,8 +80,21 @@ function PeopleTable({ people, canManage, leave }: { people: Person[]; canManage
                 <div style={{ fontSize: 14.5, fontWeight: 500 }}>{u.name || "—"}</div>
                 <div className="faint" style={{ fontSize: 12.5 }}>{u.email}</div>
               </td>
+              {leave && (
+                <td style={td}>
+                  {u.personalEmail || <span className="faint">—</span>}
+                </td>
+              )}
               {leave && <td style={td}>{u.joinDate ? fmtDate(u.joinDate) : "—"}</td>}
               {leave && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>}
+              {leave && (
+                <td style={td}>
+                  <BankDetailsButton
+                    personName={u.name || u.email}
+                    details={{ bankName: u.bankName, accountNumber: u.accountNumber, ifsc: u.ifsc, pan: u.pan }}
+                  />
+                </td>
+              )}
               <td style={td}>
                 <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
                   {u.status === "ACTIVE" ? "Active" : "Exited"}

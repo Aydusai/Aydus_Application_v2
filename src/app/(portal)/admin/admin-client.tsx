@@ -86,6 +86,8 @@ export function EmployeeForm({
   const [okMsg, setOkMsg] = useState("");
   const [pending, startT] = useTransition();
 
+  const isEmployee = userType === "EMPLOYEE";
+
   // Find Employee role ID default
   const defaultRoleId = initial?.roleId ?? roles.find((r) => r.label === "Employee")?.id ?? roles[0]?.id ?? "";
 
@@ -131,6 +133,9 @@ export function EmployeeForm({
       {error && <Banner kind="err">{error}</Banner>}
       {okMsg && <Banner kind="ok">{okMsg}</Banner>}
 
+      {/* An external login is a client or contractor account, not a member of
+          staff — employment type, personal email and bank details don't apply,
+          so it gets the short form. */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
         <Field label="Type">
           <select style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }} value={userType} onChange={(e) => setUserType(e.target.value as "EMPLOYEE" | "EXTERNAL")}>
@@ -138,12 +143,31 @@ export function EmployeeForm({
             <option value="EXTERNAL">External login</option>
           </select>
         </Field>
+        {isEmployee && (
+          <Field label="Employment type">
+            <select
+              style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }}
+              value={employmentType}
+              onChange={(e) => setEmploymentType(e.target.value as NonNullable<EmployeeInput["employmentType"]>)}
+            >
+              <option value="">— Select —</option>
+              <option value="FULL_TIME">Full time</option>
+              <option value="INTERNSHIP">Internship</option>
+              <option value="FREELANCE">Freelance</option>
+            </select>
+          </Field>
+        )}
         <Field label="Full name">
           <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" />
         </Field>
         <Field label="Work email">
           <input style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@aydus.co" />
         </Field>
+        {isEmployee && (
+          <Field label="Personal email (optional)">
+            <input style={inputStyle} value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" />
+          </Field>
+        )}
         <Field label="Join date (optional)">
           <DatePicker value={joinDate} onChange={setJoinDate} />
         </Field>
@@ -160,41 +184,28 @@ export function EmployeeForm({
         )}
       </div>
 
-      {/* Optional HR record. Kept below a divider so the essentials above stay
-          the obvious path — none of this is needed to add someone. */}
-      <div style={{ height: 1, background: "var(--line)", margin: "24px 0 20px" }} />
-      <div style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 16 }}>
-        Additional details <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 400 }}>— all optional</span>
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
-        <Field label="Employment type">
-          <select
-            style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }}
-            value={employmentType}
-            onChange={(e) => setEmploymentType(e.target.value as NonNullable<EmployeeInput["employmentType"]>)}
-          >
-            <option value="">—</option>
-            <option value="FULL_TIME">Full time</option>
-            <option value="INTERNSHIP">Internship</option>
-            <option value="FREELANCE">Freelance</option>
-          </select>
-        </Field>
-        <Field label="Personal email">
-          <input style={inputStyle} value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" />
-        </Field>
-        <Field label="Bank name">
-          <input style={inputStyle} value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="HDFC Bank" />
-        </Field>
-        <Field label="Account no.">
-          <input style={inputStyle} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} placeholder="00000000000000" />
-        </Field>
-        <Field label="IFSC">
-          <input style={inputStyle} value={ifsc} onChange={(e) => setIfsc(e.target.value)} placeholder="HDFC0000000" />
-        </Field>
-        <Field label="PAN">
-          <input style={inputStyle} value={pan} onChange={(e) => setPan(e.target.value)} placeholder="ABCDE1234F" />
-        </Field>
-      </div>
+      {isEmployee && (
+        <>
+          <div style={{ height: 1, background: "var(--line)", margin: "24px 0 20px" }} />
+          <div style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 16 }}>
+            Bank details <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 400 }}>— optional</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
+            <Field label="Bank name">
+              <input style={inputStyle} value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="HDFC Bank" />
+            </Field>
+            <Field label="Account number">
+              <input style={inputStyle} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} placeholder="00000000000000" />
+            </Field>
+            <Field label="IFSC">
+              <input style={inputStyle} value={ifsc} onChange={(e) => setIfsc(e.target.value)} placeholder="HDFC0000000" />
+            </Field>
+            <Field label="PAN">
+              <input style={inputStyle} value={pan} onChange={(e) => setPan(e.target.value)} placeholder="ABCDE1234F" />
+            </Field>
+          </div>
+        </>
+      )}
 
       <div style={{ marginTop: 24 }}>
         <button className="btn" onClick={submit} disabled={pending}>
@@ -250,6 +261,77 @@ const modal: React.CSSProperties = {
   background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
   padding: "24px 24px", width: "100%", maxWidth: 720, maxHeight: "88vh", overflowY: "auto",
 };
+
+export type BankDetails = {
+  bankName: string | null;
+  accountNumber: string | null;
+  ifsc: string | null;
+  pan: string | null;
+};
+
+/**
+ * Bank details behind a click rather than sat in the table. They're personal
+ * financial data, and a row of account numbers on screen is easy to read over
+ * someone's shoulder or catch in a screen share.
+ */
+export function BankDetailsButton({ personName, details }: { personName: string; details: BankDetails }) {
+  const [open, setOpen] = useState(false);
+  const has = details.bankName || details.accountNumber || details.ifsc || details.pan;
+
+  if (!has) return <span className="faint" style={{ fontSize: 13 }}>—</span>;
+
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        style={{ padding: "4px 12px", fontSize: 12 }}
+        onClick={() => setOpen(true)}
+      >
+        View
+      </button>
+
+      {open && (
+        <div onClick={() => setOpen(false)} style={overlay}>
+          <div onClick={(e) => e.stopPropagation()} style={{ ...modal, maxWidth: 420 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+              <h3 style={{ fontSize: 19, margin: 0 }}>Bank details</h3>
+              <button
+                onClick={() => setOpen(false)}
+                style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="faint" style={{ fontSize: 13, margin: "0 0 18px" }}>{personName}</p>
+
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <DetailRow label="Bank name" value={details.bankName} />
+              <DetailRow label="Account number" value={details.accountNumber} mono />
+              <DetailRow label="IFSC" value={details.ifsc} mono />
+              <DetailRow label="PAN" value={details.pan} mono />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function DetailRow({ label, value, mono }: { label: string; value: string | null; mono?: boolean }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "11px 0", borderTop: "1px solid var(--line)" }}>
+      <span style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, paddingTop: 2 }}>
+        {label}
+      </span>
+      {/* Selectable: the reason to open this is usually to copy a number out. */}
+      <span style={{ fontSize: 14.5, textAlign: "right", userSelect: "all", fontFamily: mono ? "ui-monospace, SFMono-Regular, Menlo, monospace" : undefined }}>
+        {value || <span className="faint">—</span>}
+      </span>
+    </div>
+  );
+}
 
 export function ResetPasswordButton({ userId, userEmail }: { userId: string; userEmail: string }) {
   const [msg, setMsg] = useState("");

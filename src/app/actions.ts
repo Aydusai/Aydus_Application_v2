@@ -104,10 +104,35 @@ const employeeSchema = z.object({
   accountNumber: z.string().trim().max(40).optional(),
   ifsc: z.string().trim().max(20).optional(),
   pan: z.string().trim().max(20).optional(),
+}).superRefine((d, ctx) => {
+  // Employment type is required for staff but meaningless for an external
+  // login, which is a client or contractor account rather than a person on
+  // the team.
+  if (d.userType === "EMPLOYEE" && !d.employmentType) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["employmentType"], message: "Choose an employment type." });
+  }
 });
 
 /** Blank optional input means "not recorded", which is null in the database. */
 const orNull = (s: string | undefined | null) => (s ?? "").trim() || null;
+
+/**
+ * The staff-only part of a person's record. An external login is a client or
+ * contractor account, so none of it applies — and the form doesn't show these
+ * fields for one. Clearing rather than trusting the payload means switching
+ * someone to External can't leave stale bank details behind.
+ */
+function hrFields(d: EmployeeInput) {
+  const keep = (v: string | undefined) => (d.userType === "EMPLOYEE" ? orNull(v) : null);
+  return {
+    employmentType: keep(d.employmentType),
+    personalEmail: keep(d.personalEmail)?.toLowerCase() ?? null,
+    bankName: keep(d.bankName),
+    accountNumber: keep(d.accountNumber),
+    ifsc: keep(d.ifsc)?.toUpperCase() ?? null,
+    pan: keep(d.pan)?.toUpperCase() ?? null,
+  };
+}
 
 export type EmployeeInput = z.infer<typeof employeeSchema>;
 type Result = { ok: boolean; message?: string };
@@ -152,12 +177,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
-      employmentType: orNull(d.employmentType),
-      personalEmail: orNull(d.personalEmail)?.toLowerCase() ?? null,
-      bankName: orNull(d.bankName),
-      accountNumber: orNull(d.accountNumber),
-      ifsc: orNull(d.ifsc)?.toUpperCase() ?? null,
-      pan: orNull(d.pan)?.toUpperCase() ?? null,
+      ...hrFields(d),
       passwordHash: hashPassword(tempPassword),
       mustChangePassword: true,
     },
@@ -354,12 +374,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
-      employmentType: orNull(d.employmentType),
-      personalEmail: orNull(d.personalEmail)?.toLowerCase() ?? null,
-      bankName: orNull(d.bankName),
-      accountNumber: orNull(d.accountNumber),
-      ifsc: orNull(d.ifsc)?.toUpperCase() ?? null,
-      pan: orNull(d.pan)?.toUpperCase() ?? null,
+      ...hrFields(d),
     },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.update", target: email,
