@@ -558,9 +558,6 @@ export function SidebarNav({
             )}
           </Link>
         </div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--soft)" }}>
-          {user.roleLabel}
-        </div>
       </header>
 
       {/* Mobile Backdrop */}
