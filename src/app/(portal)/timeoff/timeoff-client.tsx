@@ -256,11 +256,11 @@ function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; mo
               color: "var(--soft)", fontWeight: 400, letterSpacing: 0, textTransform: "none",
             }}
           >
-            <li>{entitlement} paid leaves per year.</li>
-            <li>{n1(monthlyRate)} paid leaves per month.</li>
-            <li>Unused paid leaves of previous months carry forward to upcoming months.</li>
-            <li>However, leaves can’t be carried forward to the next leave cycle.</li>
-            <li>Your leave cycle is 1 year from your date of joining.</li>
+            <li>{entitlement} paid leave days per leave cycle.</li>
+            <li>{n1(monthlyRate)} paid leave days accrue each month.</li>
+            <li>Unused paid leave carries forward within the current leave cycle.</li>
+            <li>Unused paid leave cannot be carried forward to the next leave cycle.</li>
+            <li>Leave cycle: 1 year from your date of joining.</li>
           </ul>
         </div>
       )}
