@@ -218,6 +218,16 @@ h1, h2, h3 {
 
 /* ── Mobile responsiveness ────────────────────────────────────────── */
 @media (max-width: 868px) {
+  /* The wrapper is a flex ROW on desktop so the sidebar sits beside the content.
+     On mobile the sidebar is position:fixed and out of flow, so that row has
+     nothing left to arrange — and it actively hurt: SidebarNav renders the
+     mobile header as a sibling of .portal-content, so the header became a flex
+     item next to the page instead of a full-width bar above it, squeezing every
+     screen into a narrow column. Block layout stacks them correctly. */
+  .portal-wrapper {
+    display: block;
+  }
+
   .mobile-header-bar {
     display: flex;
   }
