@@ -663,8 +663,12 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   const isOwner = board.ownerId === actor.id;
   const isMember = board.members.some((m) => m.userId === actor.id);
   const canView = isSuper || (board.type === "DEFAULT" ? isOwner : isMember);
-  // Custom boards are managed by whoever created them, plus "Manage boards" holders.
-  const canManage = board.type === "CUSTOM" && (can(actor as never, "kanban.manage") || board.createdById === actor.id);
+  // Shared boards work like Spaces: every member has full access — view it, edit
+  // its tasks, rename it, and add or remove people. Whoever you trust with the
+  // board you trust with its guest list. Deleting is the exception and also
+  // needs the create permission (see deleteBoardAction). Personal boards are
+  // never "managed" — they have no member list to begin with.
+  const canManage = board.type === "CUSTOM" && (isSuper || isMember);
   return { board, canView, canEdit: canView, canManage };
 }
 
@@ -704,9 +708,14 @@ export async function deleteBoardAction(boardId: string): Promise<Result> {
   if (board.type === "DEFAULT") {
     return { ok: false, message: "Personal boards can’t be deleted." };
   }
-  const canManage = can(actor, "kanban.manage") || board.createdById === actor.id;
-  if (!canManage) {
-    return { ok: false, message: "Only the board’s creator (or a boards manager) can delete it." };
+  // Deleting takes the create permission as well as membership — same rule as
+  // Spaces, so a member can shape a board without being able to destroy it.
+  if (!can(actor, "kanban.manage")) {
+    return { ok: false, message: "Only people who can create boards may delete them." };
+  }
+  const access = await getBoardAccess(actor, boardId);
+  if (!access || !access.canManage) {
+    return { ok: false, message: "You don’t have access to this board." };
   }
   await prisma.board.delete({ where: { id: boardId } }); // cascades members + tasks
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "board.delete", target: board.name });
@@ -719,8 +728,9 @@ export async function renameBoardAction(boardId: string, name: string): Promise<
   const board = await prisma.board.findUnique({ where: { id: boardId } });
   if (!board) return { ok: false, message: "Board not found." };
   if (board.type === "DEFAULT") return { ok: false, message: "Personal boards can’t be renamed." };
-  const canManage = can(actor, "kanban.manage") || board.createdById === actor.id;
-  if (!canManage) return { ok: false, message: "Only the board’s creator (or a boards manager) can rename it." };
+  // Any member can rename, as with Spaces.
+  const access = await getBoardAccess(actor, boardId);
+  if (!access || !access.canManage) return { ok: false, message: "You don’t have access to this board." };
   const n = (name || "").trim();
   if (!n) return { ok: false, message: "Enter a board name." };
   if (n.length > 80) return { ok: false, message: "Board name is too long." };

@@ -9,7 +9,6 @@ export default async function PortalLayout({ children }: { children: React.React
   const isSuper = user.role === "SUPER_ADMIN";
   const isExternal = user.userType === "EXTERNAL";
   const canCreateCampaign = user.permissions.includes("sheets.manage");
-  const kanbanCanManage = user.permissions.includes("kanban.manage");
 
   // All of the layout's data in ONE parallel wave (was 5 sequential Neon round
   // trips, which stacked up into a visible lag on every navigation).
@@ -34,7 +33,7 @@ export default async function PortalLayout({ children }: { children: React.React
     prisma.board.findMany({
       where: { type: "CUSTOM", ...(isSuper ? {} : { members: { some: { userId: user.id } } }) },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, createdById: true },
+      select: { id: true, name: true },
     }),
     // Personal boards belong to their owner alone — nobody but the Super Admin
     // sees anyone else's.
@@ -54,12 +53,10 @@ export default async function PortalLayout({ children }: { children: React.React
   const myBoard = myBoardRow
     ? { id: myBoardRow.id, name: defaultBoardName({ name: user.name, email: user.email ?? "" }) }
     : null;
-  // A shared board is managed by its creator, plus Manage-boards holders / Super Admin.
-  const sharedBoards = sharedRows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    canManage: isSuper || kanbanCanManage || r.createdById === user.id,
-  }));
+  // Every member of a shared board has full access to it, Spaces-style — and
+  // this query only returns boards the person is a member of (or all of them,
+  // for the Super Admin), so the "⋯" people menu applies to every row here.
+  const sharedBoards = sharedRows.map((r) => ({ id: r.id, name: r.name, canManage: true }));
 
   const teamBoards = teamRows
     .filter((r) => r.owner)
