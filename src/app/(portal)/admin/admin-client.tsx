@@ -75,6 +75,13 @@ export function EmployeeForm({
   const [status, setStatus] = useState<"ACTIVE" | "EXITED">((initial?.status as "ACTIVE" | "EXITED") ?? "ACTIVE");
   const [exitDate, setExitDate] = useState(initial?.exitDate ?? "");
   const [userType, setUserType] = useState<"EMPLOYEE" | "EXTERNAL">((initial?.userType as "EMPLOYEE" | "EXTERNAL") ?? "EMPLOYEE");
+  // Optional HR record — every one of these may be left blank.
+  const [employmentType, setEmploymentType] = useState(initial?.employmentType ?? "");
+  const [personalEmail, setPersonalEmail] = useState(initial?.personalEmail ?? "");
+  const [bankName, setBankName] = useState(initial?.bankName ?? "");
+  const [accountNumber, setAccountNumber] = useState(initial?.accountNumber ?? "");
+  const [ifsc, setIfsc] = useState(initial?.ifsc ?? "");
+  const [pan, setPan] = useState(initial?.pan ?? "");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
   const [pending, startT] = useTransition();
@@ -93,6 +100,12 @@ export function EmployeeForm({
       status,
       exitDate: status === "EXITED" ? exitDate : "",
       userType,
+      employmentType: employmentType as EmployeeInput["employmentType"],
+      personalEmail,
+      bankName,
+      accountNumber,
+      ifsc,
+      pan,
     };
 
     startT(async () => {
@@ -102,6 +115,7 @@ export function EmployeeForm({
       if (!res.ok) { setError(res.message || "Couldn't save."); return; }
       if (mode === "create") {
         setName(""); setEmail(""); setJoinDate(""); setStatus("ACTIVE"); setExitDate(""); setUserType("EMPLOYEE");
+        setEmploymentType(""); setPersonalEmail(""); setBankName(""); setAccountNumber(""); setIfsc(""); setPan("");
         // Includes the one-time temporary password — share it with the employee.
         setOkMsg(res.message || "Employee added.");
         router.refresh();
@@ -146,6 +160,42 @@ export function EmployeeForm({
         )}
       </div>
 
+      {/* Optional HR record. Kept below a divider so the essentials above stay
+          the obvious path — none of this is needed to add someone. */}
+      <div style={{ height: 1, background: "var(--line)", margin: "24px 0 20px" }} />
+      <div style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 16 }}>
+        Additional details <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 400 }}>— all optional</span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
+        <Field label="Employment type">
+          <select
+            style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }}
+            value={employmentType}
+            onChange={(e) => setEmploymentType(e.target.value as NonNullable<EmployeeInput["employmentType"]>)}
+          >
+            <option value="">—</option>
+            <option value="FULL_TIME">Full time</option>
+            <option value="INTERNSHIP">Internship</option>
+            <option value="FREELANCE">Freelance</option>
+          </select>
+        </Field>
+        <Field label="Personal email">
+          <input style={inputStyle} value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" />
+        </Field>
+        <Field label="Bank name">
+          <input style={inputStyle} value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="HDFC Bank" />
+        </Field>
+        <Field label="Account no.">
+          <input style={inputStyle} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} placeholder="00000000000000" />
+        </Field>
+        <Field label="IFSC">
+          <input style={inputStyle} value={ifsc} onChange={(e) => setIfsc(e.target.value)} placeholder="HDFC0000000" />
+        </Field>
+        <Field label="PAN">
+          <input style={inputStyle} value={pan} onChange={(e) => setPan(e.target.value)} placeholder="ABCDE1234F" />
+        </Field>
+      </div>
+
       <div style={{ marginTop: 24 }}>
         <button className="btn" onClick={submit} disabled={pending}>
           {pending ? "Saving…" : mode === "create" ? (userType === "EXTERNAL" ? "Add external login" : "Add employee") : "Save changes"}
@@ -154,6 +204,52 @@ export function EmployeeForm({
     </div>
   );
 }
+
+/**
+ * "Add a person" as a top-right action rather than a form permanently occupying
+ * the page. The list is what you come here to read; adding someone is
+ * occasional, and the form is long enough now to be worth tucking away.
+ */
+export function AddPersonButton({ roles }: { roles: RoleOption[] }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
+        Add a person
+      </button>
+
+      {open && (
+        <div onClick={() => setOpen(false)} style={overlay}>
+          <div onClick={(e) => e.stopPropagation()} style={modal}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+              <h3 style={{ fontSize: 19, margin: 0 }}>Add a person</h3>
+              <button
+                onClick={() => setOpen(false)}
+                style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            {/* The form keeps its own success banner — it carries the one-time
+                temporary password, so the modal stays open until dismissed. */}
+            <EmployeeForm roles={roles} mode="create" />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+const overlay: React.CSSProperties = {
+  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 60,
+  display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
+};
+const modal: React.CSSProperties = {
+  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+  padding: "24px 24px", width: "100%", maxWidth: 720, maxHeight: "88vh", overflowY: "auto",
+};
 
 export function ResetPasswordButton({ userId, userEmail }: { userId: string; userEmail: string }) {
   const [msg, setMsg] = useState("");

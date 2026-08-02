@@ -95,7 +95,19 @@ const employeeSchema = z.object({
   status: z.enum(["ACTIVE", "EXITED"]),
   exitDate: z.string().optional(), // "YYYY-MM-DD" — only meaningful when status is EXITED
   userType: z.enum(["EMPLOYEE", "EXTERNAL"]).default("EMPLOYEE"),
+
+  // Optional HR record. Every one of these may be blank — a person is complete
+  // without any of them, so "" is accepted everywhere and stored as null.
+  employmentType: z.enum(["", "FULL_TIME", "INTERNSHIP", "FREELANCE"]).optional(),
+  personalEmail: z.union([z.string().trim().email("Enter a valid personal email."), z.literal("")]).optional(),
+  bankName: z.string().trim().max(120).optional(),
+  accountNumber: z.string().trim().max(40).optional(),
+  ifsc: z.string().trim().max(20).optional(),
+  pan: z.string().trim().max(20).optional(),
 });
+
+/** Blank optional input means "not recorded", which is null in the database. */
+const orNull = (s: string | undefined | null) => (s ?? "").trim() || null;
 
 export type EmployeeInput = z.infer<typeof employeeSchema>;
 type Result = { ok: boolean; message?: string };
@@ -140,6 +152,12 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
+      employmentType: orNull(d.employmentType),
+      personalEmail: orNull(d.personalEmail)?.toLowerCase() ?? null,
+      bankName: orNull(d.bankName),
+      accountNumber: orNull(d.accountNumber),
+      ifsc: orNull(d.ifsc)?.toUpperCase() ?? null,
+      pan: orNull(d.pan)?.toUpperCase() ?? null,
       passwordHash: hashPassword(tempPassword),
       mustChangePassword: true,
     },
@@ -336,6 +354,12 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
+      employmentType: orNull(d.employmentType),
+      personalEmail: orNull(d.personalEmail)?.toLowerCase() ?? null,
+      bankName: orNull(d.bankName),
+      accountNumber: orNull(d.accountNumber),
+      ifsc: orNull(d.ifsc)?.toUpperCase() ?? null,
+      pan: orNull(d.pan)?.toUpperCase() ?? null,
     },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.update", target: email,

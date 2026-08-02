@@ -36,6 +36,17 @@ model User {
   exitDate          DateTime?
   annualEntitlement Int        @default(18)
 
+  // Optional HR record. All nullable — a person is complete without any of it.
+  // NOTE: bank details and PAN are personal financial data. They're stored in
+  // plain text and readable by anyone holding "Manage employees", so that
+  // permission is effectively access to the team's payroll information.
+  employmentType    String?    // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
+  personalEmail     String?
+  bankName          String?
+  accountNumber     String?
+  ifsc              String?
+  pan               String?
+
   roleId            String
   role              Role       @relation(fields: [roleId], references: [id])
 

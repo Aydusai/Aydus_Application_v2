@@ -2,11 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AdminNav, EmployeeForm, ResetPasswordButton } from "../admin-client";
+import { AdminNav, AddPersonButton, ResetPasswordButton } from "../admin-client";
 
 type Person = {
   id: string; name: string | null; email: string; status: string; userType: string;
-  joinDate: Date | null; exitDate: Date | null; role: { label: string } | null;
+  joinDate: Date | null; exitDate: Date | null;
 };
 
 export default async function EmployeesPage() {
@@ -21,7 +21,6 @@ export default async function EmployeesPage() {
     prisma.user.findMany({
       where: { role: { name: { not: "SUPER_ADMIN" } } },
       orderBy: [{ status: "asc" }, { name: "asc" }],
-      include: { role: true },
     }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
   ]);
@@ -38,16 +37,11 @@ export default async function EmployeesPage() {
   return (
     <div>
       <AdminNav userPermissions={user.permissions} />
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 30px" }}>People.</h1>
 
-      {canManage && (
-        <div style={{ marginBottom: 40 }}>
-          <h2 style={{ fontSize: 20, marginBottom: 14 }}>Add a person</h2>
-          <EmployeeForm roles={roleOptions} mode="create" canAssignRole={canManage} />
-        </div>
-      )}
-
-      <h2 style={{ fontSize: 20, marginBottom: 14 }}>All employees ({employees.length})</h2>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 16 }}>
+        <h2 style={{ fontSize: 20, margin: 0 }}>All employees ({employees.length})</h2>
+        {canManage && <AddPersonButton roles={roleOptions} />}
+      </div>
       <PeopleTable people={employees} canManage={canManage} leave />
 
       {externals.length > 0 && (
@@ -66,7 +60,7 @@ function PeopleTable({ people, canManage, leave }: { people: Person[]; canManage
       <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 620 : 460 }}>
         <thead>
           <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-            <Th>Name</Th><Th>Role</Th>
+            <Th>Name</Th>
             {leave && <Th>Joined</Th>}
             {leave && <Th>Exited</Th>}
             <Th>Status</Th><Th />
@@ -79,7 +73,6 @@ function PeopleTable({ people, canManage, leave }: { people: Person[]; canManage
                 <div style={{ fontSize: 14.5, fontWeight: 500 }}>{u.name || "—"}</div>
                 <div className="faint" style={{ fontSize: 12.5 }}>{u.email}</div>
               </td>
-              <td style={td}>{u.role?.label ?? "—"}</td>
               {leave && <td style={td}>{u.joinDate ? fmtDate(u.joinDate) : "—"}</td>}
               {leave && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>}
               <td style={td}>
