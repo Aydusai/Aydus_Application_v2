@@ -642,18 +642,17 @@ export async function decideLeaveRequest(args: {
   await audit({ actorId: args.deciderId ?? null, actorEmail: args.deciderEmail ?? null,
     action: `leave.${args.action}`, target: req.id, meta: { via: args.via } });
 
-  // Recompute the requester's balance now the status changed.
-  const bal = await getBalance(req.user, req.startDate);
-
+  // The split was fixed when the request was made — it's what the decision is
+  // about, and unlike a balance it doesn't drift after the email is sent.
   await notifyEmployeeDecision({
     to: req.user.email, name: employeeName, decision: newStatus,
     startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
-    workingDays: req.workingDays, reason: req.reason || "", balance: bal,
+    workingDays: req.workingDays, paidDays: req.paidDays, unpaidDays: req.unpaidDays,
+    reason: req.reason || "",
   });
   if (newStatus === "APPROVED") {
-    // Copy the approval to HR plus everyone who can "View all requests" — minus
-    // the requester, who already received their own decision email above.
-    // Whoever tracks leave records gets the approval copy for their files.
+    // Copy the approval to HR plus whoever keeps the leave records — minus the
+    // requester, who already received their own decision email above.
     const watchers = await usersWithPermission("timeoff.view_records");
     const to = recipientList([HR_EMAIL, ...watchers.map((w) => w.email)], req.user.email);
     if (to.length > 0) {
@@ -661,7 +660,8 @@ export async function decideLeaveRequest(args: {
         to,
         name: employeeName, email: req.user.email,
         startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
-        workingDays: req.workingDays, balance: bal,
+        workingDays: req.workingDays, paidDays: req.paidDays, unpaidDays: req.unpaidDays,
+        reason: req.reason || "",
       });
     }
   }
@@ -766,16 +766,17 @@ async function notifyEmployeeSubmitted(r: {
 
 async function notifyEmployeeDecision(r: {
   to: string; name: string; decision: "APPROVED" | "DENIED";
-  startDate: string; endDate: string; workingDays: number; reason: string; balance: Balance;
+  startDate: string; endDate: string; workingDays: number;
+  paidDays: number; unpaidDays: number; reason: string;
 }) {
   const approved = r.decision === "APPROVED";
   const rows =
     detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
     detailRow("Working days", String(r.workingDays)) +
+    detailRow("Paid days", String(r.paidDays), "For this request") +
+    detailRow("Unpaid days", String(r.unpaidDays), "For this request") +
     detailRow("Reason", r.reason || "—") +
-    detailRow("Status", approved ? "Approved" : "Denied") +
-    detailRow("Paid leave available", `${r.balance.available} day(s)  ·  accrued ${r.balance.accrued} of ${r.balance.entitlement}`) +
-    detailRow("Leave year", r.balance.windowLabel);
+    detailRow("Status", approved ? "Approved" : "Denied");
 
   const html = emailShell(
     approved ? "Your leave is approved" : "Your leave request was declined",
@@ -795,15 +796,18 @@ async function notifyEmployeeDecision(r: {
 /** Approved-leave copy for HR and anyone holding "View all requests". */
 async function notifyApprovedCopy(r: {
   to: string[];
-  name: string; email: string; startDate: string; endDate: string; workingDays: number; balance: Balance;
+  name: string; email: string; startDate: string; endDate: string; workingDays: number;
+  paidDays: number; unpaidDays: number; reason: string;
 }) {
   const rows =
     detailRow("Employee", r.name) +
     detailRow("Email", r.email) +
     detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
     detailRow("Working days", String(r.workingDays)) +
-    detailRow("Status", "Approved") +
-    detailRow("Paid leave available", `${r.balance.available} day(s)  ·  accrued ${r.balance.accrued} of ${r.balance.entitlement}`);
+    detailRow("Paid days", String(r.paidDays), "For this request") +
+    detailRow("Unpaid days", String(r.unpaidDays), "For this request") +
+    detailRow("Reason", r.reason || "—") +
+    detailRow("Status", "Approved");
 
   await sendMail({
     to: r.to,
