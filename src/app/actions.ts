@@ -656,10 +656,13 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   });
   if (!board) return null;
   // Boards are private: a personal board is its owner's alone, and a shared
-  // board is visible only to its members. No permission sees across them.
+  // board is visible only to its members. No *permission* grants a view across
+  // them — the Super Admin is the single exception, as the account that
+  // oversees the whole portal.
+  const isSuper = actor.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === actor.id;
   const isMember = board.members.some((m) => m.userId === actor.id);
-  const canView = board.type === "DEFAULT" ? isOwner : isMember;
+  const canView = isSuper || (board.type === "DEFAULT" ? isOwner : isMember);
   // Custom boards are managed by whoever created them, plus "Manage boards" holders.
   const canManage = board.type === "CUSTOM" && (can(actor as never, "kanban.manage") || board.createdById === actor.id);
   return { board, canView, canEdit: canView, canManage };
