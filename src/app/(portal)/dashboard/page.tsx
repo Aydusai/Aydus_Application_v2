@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, namesByIds, fmtDate } from "@/lib/core";
+import { requireUser, namesByIds, fmtDate, splitOwners } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import {
   AddGoalButton,
@@ -23,7 +23,9 @@ export default async function DashboardPage() {
 
   const isSuper = user.role === "SUPER_ADMIN";
   // Goal.owner is a free-text label holding the same string the pickers offer.
-  const myLabel = user.name?.trim() || user.email;
+  // Always a string: an account with neither a name nor an email owns nothing,
+  // and the exact match below rejects "" anyway.
+  const myLabel: string = user.name?.trim() || user.email || "";
 
   const [campaigns, people, myBoard] = await Promise.all([
     // Spaces you can file into, with the goals that name you as owner.
@@ -39,7 +41,10 @@ export default async function DashboardPage() {
           },
         },
         goals: {
-          where: { owner: myLabel },
+          // A goal can name several owners, stored as "Ann, Ben" — narrow in
+          // the database, then match exactly in JS so "Sam" can't pick up
+          // "Samantha".
+          where: myLabel ? { owner: { contains: myLabel } } : undefined,
           orderBy: { order: "asc" },
           include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
         },
@@ -79,15 +84,17 @@ export default async function DashboardPage() {
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b));
 
+  const isMine = (owner: string | null) => splitOwners(owner).includes(myLabel);
+
   const groups: SpaceGoals[] = campaigns
-    .filter((c) => c.goals.length > 0)
     .map((c) => ({
       campaignId: c.id,
       name: c.name,
       href: `/sheets?c=${c.id}`,
       people: membersOf(c),
-      goals: c.goals.map((g) => toGoalItem(g, names)),
-    }));
+      goals: c.goals.filter((g) => isMine(g.owner)).map((g) => toGoalItem(g, names)),
+    }))
+    .filter((g) => g.goals.length > 0);
 
   const tasks: MyTask[] = boardTasks.map((t) => ({
     id: t.id,

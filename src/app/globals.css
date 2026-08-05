@@ -130,12 +130,27 @@ h1, h2, h3 {
   flex-direction: column;
 }
 
+/* Sits above the page content on desktop so the bell never lands on top of a
+   screen's own top-right buttons (Add Goal, Assign Task, View KYC…). */
+.portal-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  height: 48px;
+  padding: 0 28px;
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 25;
+}
+
 .portal-main {
   flex: 1;
   max-width: var(--maxw);
   width: 100%;
   margin: 0 auto;
-  padding: 40px 32px 90px;
+  padding: 16px 32px 90px;
 }
 
 .sidebar-section-title {
@@ -230,6 +245,18 @@ h1, h2, h3 {
 
   .mobile-header-bar {
     display: flex;
+  }
+
+  /* One header on mobile, not two: the bell floats into the right-hand side of
+     the sidebar's own header bar instead of claiming a second row. */
+  .portal-topbar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    height: 56px;
+    padding: 0 14px;
+    background: transparent;
+    z-index: 35;
   }
 
   .sidebar-container {

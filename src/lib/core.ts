@@ -29,6 +29,54 @@ export async function namesByIds(ids: (string | null | undefined)[]): Promise<Ma
   return new Map(users.map((u) => [u.id, u.name?.trim() || u.email]));
 }
 
+/**
+ * Tell people something happened to them.
+ *
+ * Never notifies the actor about their own action — assigning yourself a task
+ * shouldn't ping you — and never throws: a notification failing must not undo
+ * the thing it was announcing, so it's logged and swallowed.
+ */
+export async function notify(
+  recipientIds: (string | null | undefined)[],
+  message: string,
+  opts: { href?: string; exceptUserId?: string } = {}
+): Promise<void> {
+  const ids = Array.from(
+    new Set(recipientIds.filter((i): i is string => !!i && i !== opts.exceptUserId))
+  );
+  if (ids.length === 0) return;
+  try {
+    await prisma.notification.createMany({
+      data: ids.map((userId) => ({ userId, message, href: opts.href ?? null })),
+    });
+  } catch (err) {
+    console.error("notify failed:", err);
+  }
+}
+
+/**
+ * "Ann, Ben" → ["Ann", "Ben"]. Goal.owner is a single free-text label, so
+ * several owners are stored as a comma-separated list and split back out here.
+ */
+export function splitOwners(label: string | null | undefined): string[] {
+  return (label || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * The user behind a free-text owner label. Goal.owner stores the same string
+ * the pickers show — a name, or an email when someone has no name — so this
+ * matches on either. Returns null when nothing matches cleanly.
+ */
+export async function userIdByLabel(label: string | null | undefined): Promise<string | null> {
+  const l = (label || "").trim();
+  if (!l) return null;
+  const user = await prisma.user.findFirst({
+    where: { status: "ACTIVE", OR: [{ name: l }, { email: l }] },
+    select: { id: true },
+  });
+  return user?.id ?? null;
+}
+
 export const PERMISSIONS = [
   // Time Off
   // Seeing your own history and balance isn't a separate decision from being

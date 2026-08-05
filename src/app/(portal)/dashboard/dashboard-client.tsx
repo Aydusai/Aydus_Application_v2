@@ -116,7 +116,7 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
-  const [owner, setOwner] = useState("");
+  const [owners, setOwners] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
 
@@ -125,7 +125,7 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
   // Whoever was picked may not belong to the newly chosen space.
   function pickSpace(id: string) {
     setCampaignId(id);
-    setOwner("");
+    setOwners([]);
   }
 
   function submit() {
@@ -135,7 +135,8 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
       const res = await createGoalAction(campaignId, {
         title,
         description,
-        owner,
+        // Goal.owner is one free-text label; several people read as a list.
+        owner: owners.join(", "),
         format: "CHECK", // a task-shaped goal is done or it isn't
         target: 1,
         deadline,
@@ -190,17 +191,14 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
               <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>
                 Choose a space first — owners are its members.
               </div>
-            ) : space.people.length === 0 ? (
-              <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>
-                {space.label} has no members to assign.
-              </div>
             ) : (
-              <select style={fInp} value={owner} onChange={(e) => setOwner(e.target.value)}>
-                <option value="">— Unassigned —</option>
-                {space.people.map((p) => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
+              <MultiPicker
+                options={space.people.map((p) => ({ id: p, label: p }))}
+                selected={owners}
+                onChange={setOwners}
+                empty={`${space.label} has no members to assign.`}
+                placeholder="Choose people"
+              />
             )}
           </Labeled>
 

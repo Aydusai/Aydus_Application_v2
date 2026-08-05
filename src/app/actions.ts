@@ -12,6 +12,9 @@ import {
   createLeaveRequest,
   decideLeaveRequest,
   ensureDefaultBoard,
+  notify,
+  userIdByLabel,
+  splitOwners,
   sendPasswordResetEmail,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
@@ -842,7 +845,12 @@ function normalizeStatus(s: string): TaskStatus | null {
   return (TASK_STATUSES as readonly string[]).includes(s) ? (s as TaskStatus) : null;
 }
 
-export async function addTaskAction(boardId: string, title: string, status: string): Promise<Result> {
+export async function addTaskAction(
+  boardId: string,
+  title: string,
+  status: string,
+  deadline?: string
+): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
   if (!access || !access.canEdit) return { ok: false, message: "You can’t add tasks to this board." };
@@ -851,6 +859,7 @@ export async function addTaskAction(boardId: string, title: string, status: stri
   if (!t) return { ok: false, message: "Enter a task." };
   if (t.length > 300) return { ok: false, message: "That task is too long." };
   const st = normalizeStatus(status) ?? "NOT_STARTED";
+  const due = deadline?.trim() ? parseISODate(deadline.trim()) : null;
 
   const last = await prisma.task.findFirst({
     where: { boardId, status: st },
@@ -858,9 +867,28 @@ export async function addTaskAction(boardId: string, title: string, status: stri
     select: { order: true },
   });
   await prisma.task.create({
-    data: { boardId, title: t, status: st, order: (last?.order ?? 0) + 1, createdById: actor.id },
+    data: { boardId, title: t, status: st, deadline: due, order: (last?.order ?? 0) + 1, createdById: actor.id },
   });
   revalidatePath("/kanban");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** Set or clear a task's deadline. "" clears it — a deadline is always optional. */
+export async function setTaskDeadlineAction(taskId: string, deadline: string): Promise<Result> {
+  const actor = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  if (!task) return { ok: false, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+
+  const raw = (deadline || "").trim();
+  await prisma.task.update({
+    where: { id: taskId },
+    data: { deadline: raw ? parseISODate(raw) : null },
+  });
+  revalidatePath("/kanban");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 
@@ -925,6 +953,10 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
 // ==========================================
 // 5b. Dashboard — assign a task to people's boards
 // ==========================================
+
+/** How an actor reads in a notification someone else will see. */
+const actorLabel = (a: { name?: string | null; email?: string | null }) =>
+  a.name?.trim() || a.email || "Someone";
 
 const assignTaskSchema = z.object({
   title: z.string().trim().min(1, "Give the task a name.").max(300),
@@ -997,6 +1029,12 @@ export async function assignTaskAction(
       },
     });
   }
+
+  await notify(
+    owners.map((o) => o.id),
+    `${actorLabel(actor)} assigned a task to you: “${d.title}”`,
+    { href: "/dashboard", exceptUserId: actor.id }
+  );
 
   await audit({
     actorId: actor.id, actorEmail: actor.email, action: "dashboard.task_assign", target: d.title,
@@ -1135,9 +1173,36 @@ export async function createGoalAction(campaignId: string, input: GoalInput): Pr
       createdById: actor.id,
     },
   });
+  await notifyGoalOwner(actor, campaignId, d.owner, d.title);
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.create", target: d.title });
   revalidatePath("/sheets");
+  revalidatePath("/dashboard");
   return { ok: true };
+}
+
+/**
+ * Tell whoever a goal was put in the name of. Goal.owner is one free-text
+ * label, so several owners arrive as "Ann, Ben" — each is looked up and told
+ * separately. Labels that match no account are skipped rather than guessed at.
+ */
+async function notifyGoalOwner(
+  actor: { id: string; name?: string | null; email?: string | null },
+  campaignId: string,
+  ownerLabel: string | undefined,
+  title: string
+): Promise<void> {
+  const labels = splitOwners(ownerLabel);
+  if (labels.length === 0) return;
+  const ownerIds = (await Promise.all(labels.map(userIdByLabel))).filter(
+    (id): id is string => !!id && id !== actor.id
+  );
+  if (ownerIds.length === 0) return;
+  const space = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { name: true } });
+  await notify(
+    ownerIds,
+    `${actorLabel(actor)} added a goal in ${space?.name ?? "a space"} to you: “${title}”`,
+    { href: `/sheets?c=${campaignId}`, exceptUserId: actor.id }
+  );
 }
 
 export async function updateGoalAction(goalId: string, input: GoalInput): Promise<Result> {
@@ -1167,6 +1232,11 @@ export async function updateGoalAction(goalId: string, input: GoalInput): Promis
       deadline: deadline,
     },
   });
+  // Handing an existing goal to someone new is an assignment too — otherwise
+  // they'd only find out by stumbling across it.
+  if ((d.owner?.trim() || null) !== goal.owner) {
+    await notifyGoalOwner(actor, goal.campaignId, d.owner, d.title);
+  }
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.update", target: d.title });
   revalidatePath("/sheets");
   revalidatePath("/dashboard");
@@ -1256,5 +1326,19 @@ export async function saveExternalNotesAction(campaignId: string, notes: string)
     },
   });
   revalidatePath("/sheets");
+  return { ok: true };
+}
+
+// ==========================================
+// 9. Notifications
+// ==========================================
+
+/** Clear the unread badge. Only ever touches the caller's own notifications. */
+export async function markNotificationsReadAction(): Promise<Result> {
+  const actor = await requireUser();
+  await prisma.notification.updateMany({
+    where: { userId: actor.id, readAt: null },
+    data: { readAt: new Date() },
+  });
   return { ok: true };
 }

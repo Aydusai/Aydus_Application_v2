@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, ensureDefaultBoard, defaultBoardName } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
+import { NotificationBell, type NotificationItem } from "./notifications";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -17,7 +18,7 @@ export default async function PortalLayout({ children }: { children: React.React
   //  - myBoardRow : the user's personal board (created on first need)
   //  - sharedRows : shared Kanban boards this person has been added to
   //  - teamRows   : everyone else's personal boards (Super Admin only)
-  const [account, campaigns, myBoardRow, sharedRows, teamRows] = await Promise.all([
+  const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
       select: { mustChangePassword: true, status: true },
@@ -43,6 +44,14 @@ export default async function PortalLayout({ children }: { children: React.React
           select: { id: true, owner: { select: { name: true, email: true } } },
         })
       : Promise.resolve([] as { id: string; owner: { name: string | null; email: string } | null }[]),
+    // The bell: recent items, newest first, plus the unread count for the badge.
+    prisma.notification.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { id: true, message: true, href: true, readAt: true, createdAt: true },
+    }),
+    prisma.notification.count({ where: { userId: user.id, readAt: null } }),
   ]);
 
   // Gate: anyone still on a temporary password must set their own before using
@@ -65,10 +74,23 @@ export default async function PortalLayout({ children }: { children: React.React
 
   const kanban = { myBoard, sharedBoards, teamBoards };
 
+  const notifications: NotificationItem[] = notifRows.map((n) => ({
+    id: n.id,
+    message: n.message,
+    href: n.href,
+    at: n.createdAt.toISOString(),
+    read: n.readAt !== null,
+  }));
+
   return (
     <div className="portal-wrapper">
       <SidebarNav user={user} campaigns={campaigns} canCreateCampaign={canCreateCampaign} kanban={kanban} />
       <div className="portal-content">
+        {/* Top-right on every page. On mobile this bar goes fixed and overlays
+            the sidebar's own header rather than stacking a second bar. */}
+        <div className="portal-topbar">
+          <NotificationBell items={notifications} unread={unread} />
+        </div>
         <main className="portal-main">{children}</main>
       </div>
     </div>

@@ -58,6 +58,7 @@ export default async function KanbanPage({
     status: t.status as BoardTask["status"],
     description: t.description,
     deadline: t.deadline ? fmtDate(t.deadline) : null,
+    deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
     assignedBy: t.createdById && t.createdById !== selfId ? raisers.get(t.createdById) ?? null : null,
   }));
 

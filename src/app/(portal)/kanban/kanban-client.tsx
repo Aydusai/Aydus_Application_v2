@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction, renameTaskAction } from "@/app/actions";
+import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction } from "@/app/actions";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -11,8 +11,10 @@ export interface BoardTask {
   title: string;
   status: TaskStatus;
   description: string | null;
-  /** "1 Nov 2025", or null. Set on tasks raised from the Dashboard. */
+  /** "1 Nov 2025", or null — what the card shows. */
   deadline: string | null;
+  /** The same date as "YYYY-MM-DD", for the editors. */
+  deadlineISO: string | null;
   /** Who put it here, when that was somebody other than the board's owner. */
   assignedBy: string | null;
 }
@@ -42,6 +44,8 @@ export function BoardView({
   // whenever the real task list actually changes (after a refresh).
   const [tasks, setTasks] = useState<BoardTask[]>(incoming);
   const [drafts, setDrafts] = useState<Record<TaskStatus, string>>({ NOT_STARTED: "", IN_PROGRESS: "", COMPLETE: "" });
+  // Deadlines are optional, so this stays "" for most tasks.
+  const [dueDrafts, setDueDrafts] = useState<Record<TaskStatus, string>>({ NOT_STARTED: "", IN_PROGRESS: "", COMPLETE: "" });
   const [addingCol, setAddingCol] = useState<TaskStatus | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<TaskStatus | null>(null);
@@ -63,13 +67,18 @@ export function BoardView({
   // Add a task. keepOpen=true after Enter (add several); false on click-away.
   function commitAdd(status: TaskStatus, keepOpen: boolean) {
     const title = (drafts[status] || "").trim();
+    const due = dueDrafts[status] || "";
     if (!keepOpen) setAddingCol(null);
     if (!title) return;
     setDrafts((d) => ({ ...d, [status]: "" }));
+    setDueDrafts((d) => ({ ...d, [status]: "" }));
     startT(async () => {
-      const res = await addTaskAction(boardId, title, status);
-      if (!res.ok) { setDrafts((d) => ({ ...d, [status]: title })); alert(res.message || "Couldn’t add that task."); }
-      else router.refresh();
+      const res = await addTaskAction(boardId, title, status, due);
+      if (!res.ok) {
+        setDrafts((d) => ({ ...d, [status]: title }));
+        setDueDrafts((d) => ({ ...d, [status]: due }));
+        alert(res.message || "Couldn’t add that task.");
+      } else router.refresh();
     });
   }
 
@@ -161,7 +170,7 @@ export function BoardView({
                 </div>
                 {canEdit && (
                   <button
-                    onClick={() => { setAddingCol((c) => (c === col.id ? null : col.id)); setDrafts((d) => ({ ...d, [col.id]: "" })); }}
+                    onClick={() => { setAddingCol((c) => (c === col.id ? null : col.id)); setDrafts((d) => ({ ...d, [col.id]: "" })); setDueDrafts((d) => ({ ...d, [col.id]: "" })); }}
                     title="Add a task"
                     style={{ background: "none", border: "none", cursor: "pointer", color: addingCol === col.id ? "var(--ink)" : "var(--soft)", fontSize: 20, lineHeight: 1, padding: "0 4px" }}
                   >
@@ -172,15 +181,28 @@ export function BoardView({
 
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
                 {canEdit && addingCol === col.id && (
-                  <form onSubmit={(e) => { e.preventDefault(); commitAdd(col.id, true); }}>
+                  <form
+                    onSubmit={(e) => { e.preventDefault(); commitAdd(col.id, true); }}
+                    /* Commit only when focus leaves the whole composer — moving
+                       from the name to the date field must not submit it. */
+                    onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commitAdd(col.id, false); }}
+                    style={{ display: "flex", flexDirection: "column", gap: 6 }}
+                  >
                     <input
                       autoFocus
                       value={drafts[col.id]}
                       onChange={(e) => setDrafts((d) => ({ ...d, [col.id]: e.target.value }))}
-                      onKeyDown={(e) => { if (e.key === "Escape") { setDrafts((d) => ({ ...d, [col.id]: "" })); setAddingCol(null); } }}
-                      onBlur={() => commitAdd(col.id, false)}
+                      onKeyDown={(e) => { if (e.key === "Escape") { setDrafts((d) => ({ ...d, [col.id]: "" })); setDueDrafts((d) => ({ ...d, [col.id]: "" })); setAddingCol(null); } }}
                       placeholder="Task name — Enter to add"
                       style={inlineInput}
+                    />
+                    <input
+                      type="date"
+                      value={dueDrafts[col.id]}
+                      onChange={(e) => setDueDrafts((d) => ({ ...d, [col.id]: e.target.value }))}
+                      onKeyDown={(e) => { if (e.key === "Escape") { setDrafts((d) => ({ ...d, [col.id]: "" })); setDueDrafts((d) => ({ ...d, [col.id]: "" })); setAddingCol(null); } }}
+                      title="Deadline (optional)"
+                      style={{ ...inlineInput, fontSize: 12.5, color: dueDrafts[col.id] ? "var(--ink)" : "var(--faint)" }}
                     />
                   </form>
                 )}
@@ -380,11 +402,18 @@ function TaskDetailModal({ task, canEdit, onClose }: { task: BoardTask; canEdit:
   const router = useRouter();
   const [pending, startT] = useTransition();
   const [desc, setDesc] = useState(task.description ?? "");
+  const [due, setDue] = useState(task.deadlineISO ?? "");
 
   function save() {
     startT(async () => {
       const res = await setTaskDescriptionAction(task.id, desc);
       if (!res.ok) { alert(res.message || "Couldn’t save."); return; }
+      // Only touch the deadline when it actually changed — clearing it is a
+      // deliberate act, not a side effect of editing the description.
+      if (due !== (task.deadlineISO ?? "")) {
+        const d = await setTaskDeadlineAction(task.id, due);
+        if (!d.ok) { alert(d.message || "Couldn’t save the deadline."); return; }
+      }
       onClose();
       router.refresh();
     });
@@ -397,6 +426,20 @@ function TaskDetailModal({ task, canEdit, onClose }: { task: BoardTask; canEdit:
           <h3 style={{ fontSize: 19, margin: 0, lineHeight: 1.3, wordBreak: "break-word" }}>{task.title}</h3>
           <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)", flexShrink: 0 }} aria-label="Close">✕</button>
         </div>
+        <label style={{ display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 8px" }}>Deadline (optional)</label>
+        {canEdit ? (
+          <input
+            type="date"
+            value={due}
+            onChange={(e) => setDue(e.target.value)}
+            style={{ fontFamily: "var(--font-sans)", fontSize: 14, color: "var(--ink)", background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8, padding: "9px 11px", outline: "none", marginBottom: 18 }}
+          />
+        ) : (
+          <p className="serif" style={{ fontSize: 15, margin: "0 0 18px" }}>
+            {task.deadline ?? <span className="faint">No deadline.</span>}
+          </p>
+        )}
+
         <label style={{ display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 8px" }}>Description</label>
         {canEdit ? (
           <>

@@ -58,6 +58,7 @@ model User {
   ownedBoard          Board?           @relation("BoardOwner")
   boardMemberships    BoardMember[]
   ticketsRaised       Ticket[]         @relation("ticketRaiser")
+  notifications       Notification[]   @relation("notified")
 
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -284,6 +285,25 @@ model Ticket {
 
   @@index([raisedById])
   @@index([status])
+}
+
+// ─── Notifications ───────────────────────────────────────────────────
+
+// Something that happened to you: work put on your board, a goal put in your
+// name. The message is written out at the moment it happens rather than
+// assembled from live rows on read — renaming a space or a person afterwards
+// shouldn't rewrite what you were told at the time.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation("notified", fields: [userId], references: [id], onDelete: Cascade)
+  message   String    @db.Text
+  href      String?   // where the thing lives, when there's somewhere to go
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
 }
 
 // ─── Time-off module ─────────────────────────────────────────────────
