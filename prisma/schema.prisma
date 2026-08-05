@@ -147,6 +147,9 @@ model Sheet {
   title       String
   url         String    @db.Text
   description String?   @db.Text
+  // Tab position within its space. Existing rows default to 0 and fall back to
+  // title order, so nothing jumps around until someone drags a tab.
+  order       Int       @default(0)
   campaignId  String?
   campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   addedById   String?

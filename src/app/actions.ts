@@ -667,8 +667,20 @@ export async function addSheetAction(campaignId: string, input: SheetInput): Pro
   const d = parsed.data;
   if (!assertGoogleSheet(d.url)) return { ok: false, message: "That doesn’t look like a Google Sheets link." };
 
+  const last = await prisma.sheet.findFirst({
+    where: { campaignId },
+    orderBy: { order: "desc" },
+    select: { order: true },
+  });
   await prisma.sheet.create({
-    data: { title: d.title, url: d.url, description: d.description?.trim() || null, campaignId, addedById: actor.id },
+    data: {
+      title: d.title,
+      url: d.url,
+      description: d.description?.trim() || null,
+      order: (last?.order ?? 0) + 1,
+      campaignId,
+      addedById: actor.id,
+    },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.create", target: d.title });
   revalidatePath("/sheets");
@@ -693,6 +705,22 @@ export async function updateSheetAction(id: string, input: SheetInput): Promise<
     data: { title: d.title, url: d.url, description: d.description?.trim() || null },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.update", target: d.title });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+/** Persist a new tab order for a space's sheets (by id sequence). */
+export async function reorderSheetsAction(campaignId: string, orderedIds: string[]): Promise<Result> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  const sheets = await prisma.sheet.findMany({ where: { campaignId }, select: { id: true } });
+  // Only ids from this space — a crafted list can't reach further.
+  const valid = new Set(sheets.map((x) => x.id));
+  const ids = orderedIds.filter((id) => valid.has(id));
+  if (ids.length === 0) return { ok: true };
+  await prisma.$transaction(ids.map((id, i) => prisma.sheet.update({ where: { id }, data: { order: i } })));
   revalidatePath("/sheets");
   return { ok: true };
 }

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addSheetAction, updateSheetAction, deleteSheetAction } from "@/app/actions";
+import { addSheetAction, updateSheetAction, deleteSheetAction, reorderSheetsAction } from "@/app/actions";
 import { GoalsPanel, activeGoalCount, type GoalItem } from "./goals-client";
 import { ExternalPanel, type ExternalMeta } from "./external-client";
 
@@ -87,6 +87,41 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
   const [editingId, setEditingId] = useState<string | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [pending, startT] = useTransition();
+
+  // Drag-to-reorder the tabs. Only the grip arms it, so clicking a tab always
+  // switches sheets rather than occasionally starting a drag.
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const sig = sheets.map((x) => x.id).join(",");
+  const [order, setOrder] = useState<string[]>(sheets.map((x) => x.id));
+  useEffect(() => { setOrder(sheets.map((x) => x.id)); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const byId = new Map(sheets.map((x) => [x.id, x]));
+  const ordered = order.map((id) => byId.get(id)).filter(Boolean) as SheetItem[];
+
+  function dragOver(overId: string) {
+    if (!dragId || dragId === overId) return;
+    setOrder((prev) => {
+      const from = prev.indexOf(dragId);
+      const to = prev.indexOf(overId);
+      if (from === -1 || to === -1 || from === to) return prev;
+      const next = [...prev];
+      next.splice(from, 1);
+      next.splice(to, 0, dragId);
+      return next;
+    });
+  }
+
+  function dragEnd() {
+    setArmedId(null);
+    if (!dragId) return;
+    setDragId(null);
+    const finalOrder = order;
+    startT(async () => {
+      const res = await reorderSheetsAction(campaignId, finalOrder);
+      if (!res.ok) alert(res.message || "Couldn’t reorder.");
+      router.refresh();
+    });
+  }
   const active = sheets.find((s) => s.id === sheetId) ?? sheets[0];
   const editing = sheets.find((s) => s.id === editingId) ?? null;
 
@@ -111,16 +146,32 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
     <div>
       {/* Sheet-name tabs (each with ⋯) + trailing "+" */}
       <div style={{ display: "flex", gap: 2, flexWrap: "wrap", borderBottom: "1px solid var(--line)", marginBottom: 16 }}>
-        {sheets.map((s) => {
+        {ordered.map((s) => {
           const on = !adding && !editing && s.id === active?.id;
           return (
-            <div key={s.id} style={{ position: "relative", display: "flex", alignItems: "center", borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1 }}>
+            <div
+              key={s.id}
+              draggable={armedId === s.id}
+              onDragStart={(e) => { setDragId(s.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", s.id); } catch { /* noop */ } }}
+              onDragOver={(e) => { if (dragId) { e.preventDefault(); dragOver(s.id); } }}
+              onDrop={(e) => e.preventDefault()}
+              onDragEnd={dragEnd}
+              style={{ position: "relative", display: "flex", alignItems: "center", borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1, opacity: dragId === s.id ? 0.4 : 1 }}
+            >
+              <span
+                onMouseDown={() => setArmedId(s.id)}
+                onMouseUp={() => setArmedId(null)}
+                title="Drag to reorder"
+                style={{ cursor: "grab", color: "var(--faint)", fontSize: 12, padding: "0 2px 0 10px", lineHeight: 1, userSelect: "none" }}
+              >
+                ⠿
+              </span>
               <button
                 onClick={() => { setAdding(false); setEditingId(null); setSheetId(s.id); }}
                 style={{
                   fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: on ? 600 : 500,
                   whiteSpace: "nowrap", cursor: "pointer", background: "none", border: "none",
-                  padding: "10px 4px 10px 14px", color: on ? "var(--ink)" : "var(--soft)",
+                  padding: "10px 4px 10px 8px", color: on ? "var(--ink)" : "var(--soft)",
                 }}
               >
                 {s.title}

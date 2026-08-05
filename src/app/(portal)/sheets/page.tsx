@@ -21,7 +21,7 @@ export default async function SheetsPage({
     const campaign = await prisma.campaign.findUnique({
       where: { id: c },
       include: {
-        sheets: { orderBy: { title: "asc" } },
+        sheets: { orderBy: [{ order: "asc" }, { title: "asc" }] },
         members: { select: { userId: true, user: { select: { name: true, email: true, userType: true, role: { select: { name: true } } } } } },
         goals: {
           orderBy: { order: "asc" },
