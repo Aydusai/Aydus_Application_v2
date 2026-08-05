@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "./confirm";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -64,6 +65,9 @@ export function TaskList({
     });
 
   const showAdd = Boolean(canEdit && onStartAdd && renderComposer);
+  // Deleting a task can't be undone, so it goes through a dialog rather than
+  // straight off a menu click.
+  const [confirming, setConfirming] = useState<ListTask | null>(null);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
@@ -86,6 +90,17 @@ export function TaskList({
               </button>
               <StatusPill col={col} />
               <span className="faint" style={{ fontSize: 12.5, fontWeight: 600 }}>{rows.length}</span>
+              {showAdd && (
+                <button
+                  type="button"
+                  onClick={() => onStartAdd!(col.id)}
+                  title={`Add a task to ${col.label}`}
+                  aria-label={`Add a task to ${col.label}`}
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 17, lineHeight: 1, padding: "0 4px" }}
+                >
+                  +
+                </button>
+              )}
             </div>
 
             {open && (
@@ -99,6 +114,12 @@ export function TaskList({
                     <span />
                   </Row>
 
+                  {showAdd && renderComposer!(col.id, true) && (
+                    <div style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
+                      {renderComposer!(col.id, true)}
+                    </div>
+                  )}
+
                   {rows.map((t) => (
                     <Row key={t.id}>
                       <button
@@ -111,7 +132,6 @@ export function TaskList({
                           cursor: onOpen ? "pointer" : "default",
                         }}
                       >
-                        <StatusMark col={col} />
                         <span style={{ minWidth: 0 }}>
                           <span style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>{t.title}</span>
                           {t.assignedBy && (
@@ -143,42 +163,78 @@ export function TaskList({
                       )}
 
                       {canEdit && onRemove ? (
-                        <button
-                          type="button"
-                          onClick={() => onRemove(t.id)}
-                          title="Delete task"
-                          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 14, padding: 0, lineHeight: 1 }}
-                        >
-                          ✕
-                        </button>
+                        <RowMenu onDelete={() => setConfirming(t)} />
                       ) : (
                         <span />
                       )}
                     </Row>
                   ))}
 
-                  {showAdd && (
-                    <div style={{ padding: "9px 0 2px" }}>
-                      {renderComposer!(col.id, true) ?? (
-                        <button
-                          type="button"
-                          onClick={() => onStartAdd!(col.id)}
-                          style={{
-                            background: "none", border: "none", cursor: "pointer", color: "var(--faint)",
-                            fontFamily: "var(--font-sans)", fontSize: 13, padding: "4px 0", display: "flex", alignItems: "center", gap: 8,
-                          }}
-                        >
-                          <span style={{ fontSize: 15, lineHeight: 1 }}>+</span> Add Task
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
               </div>
             )}
           </div>
         );
       })}
+
+      {confirming && (
+        <ConfirmDialog
+          title="Delete this task?"
+          body={<>“{confirming.title}” will be removed from the board. This can’t be undone.</>}
+          confirmLabel="Delete task"
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => { onRemove?.(confirming.id); setConfirming(null); }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The row's own "⋯" — delete is the only thing it does. */
+function RowMenu({ onDelete }: { onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        title="Task options"
+        aria-label="Task options"
+        style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, padding: 0, lineHeight: 1 }}
+      >
+        ⋯
+      </button>
+      {open && (
+        <div
+          style={{
+            position: "absolute", top: "100%", right: 0, marginTop: 6, minWidth: 150, zIndex: 30,
+            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
+            boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => { setOpen(false); onDelete(); }}
+            style={{
+              display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
+              cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--err)",
+            }}
+          >
+            Delete task
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -219,28 +275,5 @@ function StatusPill({ col }: { col: (typeof TASK_COLUMNS)[number] }) {
       {col.filled && <span style={{ fontSize: 11, lineHeight: 1 }}>✓</span>}
       {col.label}
     </span>
-  );
-}
-
-/** The circle at the head of a row — hollow while open, ticked when done. */
-function StatusMark({ col }: { col: (typeof TASK_COLUMNS)[number] }) {
-  if (col.filled) {
-    return (
-      <span
-        style={{
-          width: 15, height: 15, borderRadius: "50%", background: col.dot, color: "#fff", flexShrink: 0,
-          display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 9.5, marginTop: 2,
-        }}
-      >
-        ✓
-      </span>
-    );
-  }
-  return (
-    <span
-      style={{
-        width: 15, height: 15, borderRadius: "50%", border: `1.5px dashed ${col.dot}`, flexShrink: 0, marginTop: 2,
-      }}
-    />
   );
 }

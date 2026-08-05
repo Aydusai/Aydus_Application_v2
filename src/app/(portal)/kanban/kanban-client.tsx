@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction } from "@/app/actions";
 
 import { TaskList, TASK_COLUMNS, type TaskStatus } from "../task-list";
+import { ConfirmDialog } from "../confirm";
 
 export type { TaskStatus };
 
@@ -52,6 +53,9 @@ export function BoardView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
+  // Deleting a task can't be undone, so the menu opens a dialog rather than
+  // doing it on the click.
+  const [confirming, setConfirming] = useState<BoardTask | null>(null);
   // Board or list. Remembered per person, and only offered on personal boards.
   const [view, setView] = useState<"BOARD" | "LIST">("BOARD");
   useEffect(() => {
@@ -336,22 +340,8 @@ export function BoardView({
                                   onClick={(e) => e.stopPropagation()}
                                   style={{ position: "absolute", top: "100%", right: 0, marginTop: 6, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", zIndex: 30, minWidth: 178, overflow: "hidden" }}
                                 >
-                                  {/* Dragging is mouse-only — HTML5 drag events
-                                      never fire on touch — so moving a task has
-                                      to be possible without it. Also the only
-                                      route for keyboard users. */}
-                                  {COLUMNS.filter((c) => c.id !== t.status).map((c) => (
-                                    <button
-                                      key={c.id}
-                                      onClick={() => { setMenuTaskId(null); moveTask(t.id, c.id); }}
-                                      style={menuItemStyle}
-                                    >
-                                      Move to {c.label}
-                                    </button>
-                                  ))}
-                                  <div style={{ height: 1, background: "var(--line)" }} />
                                   <button
-                                    onClick={() => { setMenuTaskId(null); removeTask(t.id); }}
+                                    onClick={() => { setMenuTaskId(null); setConfirming(t); }}
                                     style={{ ...menuItemStyle, color: "var(--err)" }}
                                   >
                                     Delete task
@@ -374,6 +364,16 @@ export function BoardView({
 
       {detail && (
         <TaskDetailModal task={detail} canEdit={canEdit} onClose={() => setDetail(null)} />
+      )}
+
+      {confirming && (
+        <ConfirmDialog
+          title="Delete this task?"
+          body={<>“{confirming.title}” will be removed from the board. This can’t be undone.</>}
+          confirmLabel="Delete task"
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => { removeTask(confirming.id); setConfirming(null); }}
+        />
       )}
     </div>
   );
