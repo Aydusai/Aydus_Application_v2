@@ -674,6 +674,28 @@ export async function addSheetAction(campaignId: string, input: SheetInput): Pro
   return { ok: true };
 }
 
+/** Rename a sheet, repoint its link, or change its note. */
+export async function updateSheetAction(id: string, input: SheetInput): Promise<Result> {
+  const actor = await requireUser();
+  const sheet = await prisma.sheet.findUnique({ where: { id } });
+  if (!sheet) return { ok: false, message: "Sheet not found." };
+  if (!sheet.campaignId || !(await isCampaignManager(actor.id, actor.role, sheet.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  const parsed = sheetSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  if (!assertGoogleSheet(d.url)) return { ok: false, message: "That doesn’t look like a Google Sheets link." };
+
+  await prisma.sheet.update({
+    where: { id },
+    data: { title: d.title, url: d.url, description: d.description?.trim() || null },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.update", target: d.title });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
 export async function deleteSheetAction(id: string): Promise<Result> {
   const actor = await requireUser();
   const sheet = await prisma.sheet.findUnique({ where: { id } });

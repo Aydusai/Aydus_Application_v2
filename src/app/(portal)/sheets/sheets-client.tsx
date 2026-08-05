@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addSheetAction, deleteSheetAction } from "@/app/actions";
+import { addSheetAction, updateSheetAction, deleteSheetAction } from "@/app/actions";
 import { GoalsPanel, activeGoalCount, type GoalItem } from "./goals-client";
 import { ExternalPanel, type ExternalMeta } from "./external-client";
 
@@ -10,6 +10,8 @@ export type SheetItem = {
   id: string;
   title: string;
   description: string | null;
+  /** As entered. embedUrl/editUrl are derived from it, so editing needs this. */
+  url: string;
   embedUrl: string;
   editUrl: string;
 };
@@ -82,9 +84,11 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
   const router = useRouter();
   const [sheetId, setSheetId] = useState(sheets[0]?.id ?? "");
   const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [pending, startT] = useTransition();
   const active = sheets.find((s) => s.id === sheetId) ?? sheets[0];
+  const editing = sheets.find((s) => s.id === editingId) ?? null;
 
   useEffect(() => {
     if (!menuId) return;
@@ -108,11 +112,11 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
       {/* Sheet-name tabs (each with ⋯) + trailing "+" */}
       <div style={{ display: "flex", gap: 2, flexWrap: "wrap", borderBottom: "1px solid var(--line)", marginBottom: 16 }}>
         {sheets.map((s) => {
-          const on = !adding && s.id === active?.id;
+          const on = !adding && !editing && s.id === active?.id;
           return (
             <div key={s.id} style={{ position: "relative", display: "flex", alignItems: "center", borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1 }}>
               <button
-                onClick={() => { setAdding(false); setSheetId(s.id); }}
+                onClick={() => { setAdding(false); setEditingId(null); setSheetId(s.id); }}
                 style={{
                   fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: on ? 600 : 500,
                   whiteSpace: "nowrap", cursor: "pointer", background: "none", border: "none",
@@ -135,6 +139,13 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
                   style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.12)", zIndex: 20, minWidth: 150, overflow: "hidden" }}
                 >
                   <button
+                    onClick={() => { setMenuId(null); setAdding(false); setEditingId(s.id); }}
+                    style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)" }}
+                  >
+                    Edit sheet
+                  </button>
+                  <div style={{ height: 1, background: "var(--line)" }} />
+                  <button
                     onClick={() => deleteSheet(s.id, s.title)}
                     style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--err)" }}
                   >
@@ -146,7 +157,7 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
           );
         })}
         <button
-          onClick={() => setAdding(true)}
+          onClick={() => { setEditingId(null); setAdding(true); }}
           title="Add a sheet"
           style={{
             fontFamily: "var(--font-sans)", fontSize: 18, lineHeight: 1, cursor: "pointer",
@@ -160,7 +171,9 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
       </div>
 
       {adding ? (
-        <AddSheetForm campaignId={campaignId} onDone={() => setAdding(false)} />
+        <SheetForm campaignId={campaignId} onDone={() => setAdding(false)} />
+      ) : editing ? (
+        <SheetForm campaignId={campaignId} sheet={editing} onDone={() => setEditingId(null)} />
       ) : active ? (
         <div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
@@ -190,19 +203,30 @@ function SheetsPanel({ campaignId, sheets }: { campaignId: string; sheets: Sheet
   );
 }
 
-function AddSheetForm({ campaignId, onDone }: { campaignId: string; onDone: () => void }) {
+/** Add a sheet, or edit one — same three fields either way. */
+function SheetForm({
+  campaignId,
+  sheet,
+  onDone,
+}: {
+  campaignId: string;
+  sheet?: SheetItem;
+  onDone: () => void;
+}) {
   const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [url, setUrl] = useState("");
-  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState(sheet?.title ?? "");
+  const [url, setUrl] = useState(sheet?.url ?? "");
+  const [description, setDescription] = useState(sheet?.description ?? "");
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
 
   function submit() {
     setErr("");
     startT(async () => {
-      const res = await addSheetAction(campaignId, { title, url, description });
-      if (!res.ok) { setErr(res.message || "Couldn’t add the sheet."); return; }
+      const res = sheet
+        ? await updateSheetAction(sheet.id, { title, url, description })
+        : await addSheetAction(campaignId, { title, url, description });
+      if (!res.ok) { setErr(res.message || "Couldn’t save the sheet."); return; }
       onDone();
       router.refresh();
     });
@@ -210,7 +234,7 @@ function AddSheetForm({ campaignId, onDone }: { campaignId: string; onDone: () =
 
   return (
     <div className="card" style={{ padding: "22px 22px" }}>
-      <h2 style={{ fontSize: 19, marginBottom: 16 }}>Add a sheet</h2>
+      <h2 style={{ fontSize: 19, marginBottom: 16 }}>{sheet ? "Edit sheet" : "Add a sheet"}</h2>
       {err && <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 16, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{err}</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 18 }}>
         <Field label="Sheet name">
@@ -226,7 +250,7 @@ function AddSheetForm({ campaignId, onDone }: { campaignId: string; onDone: () =
       <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
         <button className="btn btn-ghost" style={{ padding: "11px 18px", fontSize: 13 }} onClick={onDone}>Cancel</button>
         <button className="btn" style={{ padding: "11px 22px", fontSize: 13 }} onClick={submit} disabled={pending}>
-          {pending ? "Adding…" : "Add sheet"}
+          {pending ? "Saving…" : sheet ? "Save changes" : "Add sheet"}
         </button>
       </div>
     </div>

@@ -45,7 +45,7 @@ export default async function SheetsPage({
 
     const sheets: SheetItem[] = campaign.sheets.map((s) => {
       const p = parseSheetUrl(s.url);
-      return { id: s.id, title: s.title, description: s.description, embedUrl: p.embedUrl, editUrl: p.editUrl };
+      return { id: s.id, title: s.title, description: s.description, url: s.url, embedUrl: p.embedUrl, editUrl: p.editUrl };
     });
 
     const raiserNames = await namesByIds(campaign.goals.map((g) => g.createdById));
