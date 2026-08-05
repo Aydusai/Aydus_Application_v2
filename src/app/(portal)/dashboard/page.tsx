@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AddTaskButton, GoalGroups, type DashboardGroup } from "./dashboard-client";
+import { AddGoalButton, AssignTaskButton, GoalGroups, type DashboardGroup } from "./dashboard-client";
 import type { GoalItem } from "../sheets/goals-client";
 
 /**
@@ -62,21 +62,23 @@ export default async function DashboardPage() {
     };
   };
 
-  const groups: DashboardGroup[] = [];
-  for (const c of campaigns) {
-    if (!c.goals.length) continue;
-    // Owner options match the space page: its members, minus the Super Admin,
-    // minus external logins unless you're the Super Admin.
-    const members = c.members
+  // Owner options match the space page: a space's own members, minus the Super
+  // Admin, minus external logins unless you're the Super Admin.
+  const membersOf = (c: (typeof campaigns)[number]) =>
+    c.members
       .filter((m) => m.user.role.name !== "SUPER_ADMIN" && (isSuper || m.user.userType !== "EXTERNAL"))
       .map((m) => m.user.name?.trim() || m.user.email)
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b));
+
+  const groups: DashboardGroup[] = [];
+  for (const c of campaigns) {
+    if (!c.goals.length) continue;
     groups.push({
       campaignId: c.id,
       name: c.name,
       href: `/sheets?c=${c.id}`,
-      people: members,
+      people: membersOf(c),
       goals: c.goals.map(toItem),
     });
   }
@@ -85,18 +87,22 @@ export default async function DashboardPage() {
     <div style={{ maxWidth: 900 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard.</h1>
-        <AddTaskButton
-          spaces={campaigns.map((c) => ({ id: c.id, label: c.name }))}
-          people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))}
-        />
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <AddGoalButton
+            spaces={campaigns.map((c) => ({ id: c.id, label: c.name, people: membersOf(c) }))}
+          />
+          <AssignTaskButton
+            people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))}
+          />
+        </div>
       </div>
 
       {groups.length === 0 ? (
         <div className="card" style={{ padding: "44px 26px", textAlign: "center" }}>
           <p className="serif muted" style={{ fontSize: 17, margin: 0, maxWidth: "44ch", marginInline: "auto" }}>
-            No goals yet. Use <strong>Add Task/Goal</strong> to raise work onto someone’s
-            Kanban board, into a space as a goal, or both at once. Every goal in your
-            spaces shows up here.
+            No goals yet. <strong>Add Goal</strong> files work into a space, and every
+            goal in your spaces shows up here. <strong>Assign Task</strong> puts it on
+            someone’s personal Kanban board instead.
           </p>
         </div>
       ) : (
