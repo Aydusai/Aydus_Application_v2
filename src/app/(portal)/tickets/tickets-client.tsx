@@ -15,34 +15,39 @@ export type TicketItem = {
   status: TicketStatus;
   raisedBy: string;
   raisedOn: string;
+  /** Who it's on, or null when it's on nobody yet. */
+  assignedTo: string | null;
   canChange: boolean;
 };
 
-export function RaiseTicketButton() {
+export type Person = { id: string; label: string };
+
+export function RaiseTicketButton({ people }: { people: Person[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
         Raise ticket
       </button>
-      {open && <TicketModal onClose={() => setOpen(false)} />}
+      {open && <TicketModal people={people} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function TicketModal({ onClose }: { onClose: () => void }) {
+function TicketModal({ people, onClose }: { people: Person[]; onClose: () => void }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
   const [status, setStatus] = useState<TicketStatus>("UNRESOLVED");
+  const [assignedToId, setAssignedToId] = useState("");
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
 
   function submit() {
     setErr("");
     startT(async () => {
-      const res = await createTicketAction({ title, description, deadline, status });
+      const res = await createTicketAction({ title, description, deadline, status, assignedToId });
       if (!res.ok) { setErr(res.message || "Couldn’t raise the ticket."); return; }
       onClose();
       router.refresh();
@@ -77,6 +82,18 @@ function TicketModal({ onClose }: { onClose: () => void }) {
           </Labeled>
           <Labeled label="Deadline (optional)">
             <DatePicker value={deadline} onChange={setDeadline} />
+          </Labeled>
+          <Labeled label="Assign to (optional)">
+            {people.length === 0 ? (
+              <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>Nobody to assign to yet.</div>
+            ) : (
+              <select style={fInp} value={assignedToId} onChange={(e) => setAssignedToId(e.target.value)}>
+                <option value="">— Nobody —</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
+            )}
           </Labeled>
           <Labeled label="Status">
             <select style={fInp} value={status} onChange={(e) => setStatus(e.target.value as TicketStatus)}>
@@ -130,6 +147,7 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
           )}
           <div className="faint" style={{ fontSize: 12.5, marginTop: 8 }}>
             Raised by {ticket.raisedBy} · {ticket.raisedOn}
+            {ticket.assignedTo ? ` · Assigned to ${ticket.assignedTo}` : ""}
             {ticket.deadline ? ` · Due ${ticket.deadline}` : ""}
           </div>
         </div>

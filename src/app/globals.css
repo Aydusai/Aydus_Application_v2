@@ -175,9 +175,17 @@ h1, h2, h3 {
   transition: background 0.15s, color 0.15s;
   margin-bottom: 2px;
   user-select: none;
+  /* Drops the ~300ms tap delay mobile browsers add while waiting for a
+     double-tap-to-zoom that never comes. */
+  touch-action: manipulation;
 }
 .sidebar-link:hover {
   background: var(--panel);
+  color: var(--ink);
+}
+/* Immediate feedback on press, so a slow page still feels like it registered. */
+.sidebar-link:active {
+  background: var(--line);
   color: var(--ink);
 }
 .sidebar-link.active {

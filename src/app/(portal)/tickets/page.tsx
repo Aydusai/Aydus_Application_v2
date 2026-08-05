@@ -4,24 +4,36 @@ import { prisma } from "@/lib/prisma";
 import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus } from "./tickets-client";
 
 /**
- * Two audiences on one screen:
- *   "Raise ticket"     — raise them, and see your own
- *   "View all tickets" — see everyone's
- * Someone can hold both; the query widens rather than the page changing shape.
+ * The tickets you raised and the ones you were given, in one list.
+ *
+ * One permission covers both: if you can raise a ticket you can see your own,
+ * and being assigned one you couldn't read would be pointless. Nobody sees
+ * anyone else's.
  */
 export default async function TicketsPage() {
   const user = await requireUser();
-  const canRaise = can(user, "tickets.create");
-  const canViewAll = can(user, "tickets.view_all");
-  if (!canRaise && !canViewAll) redirect("/?denied=1");
+  if (!can(user, "tickets.create")) redirect("/?denied=1");
 
-  const tickets = await prisma.ticket.findMany({
-    where: canViewAll ? {} : { raisedById: user.id },
-    include: { raisedBy: { select: { name: true, email: true } } },
-    // Open ones first, then newest — what still needs attention leads.
-    orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-    take: 300,
-  });
+  const [tickets, people] = await Promise.all([
+    prisma.ticket.findMany({
+      where: { OR: [{ raisedById: user.id }, { assignedToId: user.id }] },
+      include: {
+        raisedBy: { select: { name: true, email: true } },
+        assignedTo: { select: { name: true, email: true } },
+      },
+      // Open ones first, then newest — what still needs attention leads.
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      take: 300,
+    }),
+    // Who a ticket can be handed to. The Super Admin is the portal's own account
+    // rather than a member of staff, so it stays out of assignee lists here as
+    // it does everywhere else.
+    prisma.user.findMany({
+      where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, email: true },
+    }),
+  ]);
 
   const items: TicketItem[] = tickets.map((t) => ({
     id: t.id,
@@ -31,23 +43,25 @@ export default async function TicketsPage() {
     status: t.status as TicketStatus,
     raisedBy: t.raisedBy.name?.trim() || t.raisedBy.email,
     raisedOn: fmtDate(t.createdAt),
-    canChange: t.raisedById === user.id || canViewAll,
+    assignedTo: t.assignedTo ? t.assignedTo.name?.trim() || t.assignedTo.email : null,
+    // Both sides of a ticket can resolve or remove it.
+    canChange: t.raisedById === user.id || t.assignedToId === user.id,
   }));
 
   return (
     <div style={{ maxWidth: 860 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Tickets.</h1>
-        {canRaise && <RaiseTicketButton />}
+        <RaiseTicketButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
       </div>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
-        {canViewAll ? "Every ticket raised, unresolved first." : "The tickets you’ve raised, unresolved first."}
+        The tickets you’ve raised and the ones assigned to you, unresolved first.
       </p>
 
       {items.length === 0 ? (
         <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
           <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
-            {canRaise ? "No tickets yet. Raise one when something needs attention." : "No tickets have been raised yet."}
+            No tickets yet. Raise one when something needs attention.
           </p>
         </div>
       ) : (

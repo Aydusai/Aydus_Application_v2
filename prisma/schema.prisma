@@ -58,6 +58,7 @@ model User {
   ownedBoard          Board?           @relation("BoardOwner")
   boardMemberships    BoardMember[]
   ticketsRaised       Ticket[]         @relation("ticketRaiser")
+  ticketsAssigned     Ticket[]         @relation("ticketAssignee")
   notifications       Notification[]   @relation("notified")
 
   createdAt       DateTime   @default(now())
@@ -280,10 +281,17 @@ model Ticket {
   raisedById  String
   raisedBy    User      @relation("ticketRaiser", fields: [raisedById], references: [id], onDelete: Cascade)
 
+  // Who it's for. Optional — a ticket can be raised before anyone is picked to
+  // handle it. Set null rather than cascade: losing the assignee's account
+  // shouldn't take the raiser's ticket with it.
+  assignedToId String?
+  assignedTo   User?    @relation("ticketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   @@index([raisedById])
+  @@index([assignedToId])
   @@index([status])
 }
 

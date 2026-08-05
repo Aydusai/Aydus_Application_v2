@@ -97,9 +97,9 @@ export const PERMISSIONS = [
   // only thing left worth gating.
   { key: "kanban.manage",     label: "Create kanban boards", category: "Kanban",         description: "Create and delete shared Kanban boards, and add or remove their members." },
 
-  // Tickets
-  { key: "tickets.create",    label: "Raise ticket",         category: "Tickets",        description: "Raise tickets, and see the ones they raised." },
-  { key: "tickets.view_all",  label: "View all tickets",     category: "Tickets",        description: "See every ticket raised by anyone." },
+  // Tickets — one gate. Everyone sees the tickets they raised and the ones
+  // assigned to them; there's nothing else to grant separately.
+  { key: "tickets.create",    label: "Raise ticket",         category: "Tickets",        description: "Raise tickets, and see the ones they raised or were assigned." },
 
   // Sheets
   { key: "sheets.manage",     label: "Create spaces",        category: "Spaces",         description: "Create new spaces. Access to each space's sheets is then managed per-space (member list)." },
@@ -883,6 +883,31 @@ export async function sendGoalAssignedEmail(opts: {
     subject: `${opts.actorName} added a goal to you in ${opts.spaceName} — ${opts.title}`,
     html,
   });
+}
+
+export async function sendTicketAssignedEmail(opts: {
+  to: string;
+  recipientName: string | null;
+  actorName: string;
+  title: string;
+  description?: string | null;
+  deadline?: string | null;
+}) {
+  const rows =
+    detailRow("Ticket", opts.title) +
+    (opts.description ? detailRow("Details", opts.description) : "") +
+    (opts.deadline ? detailRow("Deadline", opts.deadline) : "") +
+    detailRow("Assigned by", opts.actorName);
+
+  const html = emailShell(
+    `${opts.actorName} assigned a ticket to you`,
+    greetingFor(opts.recipientName, opts.to) +
+      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">It's waiting on the Tickets page.</p>` +
+      detailTable(rows) +
+      ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    "Tickets"
+  );
+  await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a ticket to you — ${opts.title}`, html });
 }
 
 async function notifyApprovers(r: {

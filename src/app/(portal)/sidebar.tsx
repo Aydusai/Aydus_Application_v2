@@ -163,6 +163,10 @@ export function SidebarNav({
 
   // Drag-to-reorder spaces (only meaningful for people who can manage them).
   const [campDragId, setCampDragId] = useState<string | null>(null);
+  // A row is only draggable while its grip is held. Making the whole row
+  // draggable meant a click with a pixel of movement started a drag instead of
+  // navigating, so opening a space took two or three tries.
+  const [campDragArmed, setCampDragArmed] = useState<string | null>(null);
   const [, startCampReorder] = useTransition();
   const campSig = campaigns.map((c) => c.id).join(",");
   const [campOrder, setCampOrder] = useState<string[]>(campaigns.map((c) => c.id));
@@ -232,16 +236,20 @@ export function SidebarNav({
   const activeBoardId = pathname.startsWith("/kanban") ? searchParams.get("b") : null;
   const activeCampaignId = pathname.startsWith("/sheets") ? searchParams.get("c") : null;
 
+  // Close the mobile drawer on any navigation — including between spaces and
+  // between boards, which only change the query string. Watching pathname alone
+  // left the drawer covering the page, so the next tap only closed it.
+  const search = searchParams.toString();
   useEffect(() => {
-    setMobileOpen(false); // close mobile menu on route change
-  }, [pathname]);
+    setMobileOpen(false);
+  }, [pathname, search]);
 
   // One destination for everything time-off: /timeoff shows pending approvals on
   // top for reviewers, then the request form and personal history, with decided
   // records a button away. Any of these four permissions earns the link.
   const canTimeOff =
     can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_records");
-  const canTickets = can(user, "tickets.create") || can(user, "tickets.view_all");
+  const canTickets = can(user, "tickets.create");
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
 
   const initials = (user.name || user.email || "U")
@@ -353,15 +361,24 @@ export function SidebarNav({
                   <div
                     key={c.id}
                     className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`}
-                    style={{ paddingRight: 6, opacity: campDragId === c.id ? 0.4 : 1, cursor: canCreateCampaign ? "grab" : undefined }}
-                    draggable={canCreateCampaign}
+                    style={{ paddingRight: 6, opacity: campDragId === c.id ? 0.4 : 1 }}
+                    draggable={canCreateCampaign && campDragArmed === c.id}
                     onDragStart={canCreateCampaign ? (e) => { setCampDragId(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* noop */ } } : undefined}
                     onDragOver={canCreateCampaign ? (e) => { e.preventDefault(); campDragOver(c.id); } : undefined}
                     onDrop={canCreateCampaign ? (e) => e.preventDefault() : undefined}
-                    onDragEnd={canCreateCampaign ? campDragEnd : undefined}
+                    onDragEnd={canCreateCampaign ? () => { setCampDragArmed(null); campDragEnd(); } : undefined}
                   >
-                    <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
+                    {/* The icon doubles as the drag grip, so the name stays a
+                        plain link that always opens on the first click. */}
+                    <span
+                      onMouseDown={canCreateCampaign ? () => setCampDragArmed(c.id) : undefined}
+                      onMouseUp={canCreateCampaign ? () => setCampDragArmed(null) : undefined}
+                      title={canCreateCampaign ? "Drag to reorder" : undefined}
+                      style={{ display: "inline-flex", flexShrink: 0, cursor: canCreateCampaign ? "grab" : "default" }}
+                    >
                       <IconSheets />
+                    </span>
+                    <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
                     </Link>
                     <button
