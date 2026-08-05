@@ -1,11 +1,48 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createDashboardTaskAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
+import { GoalsPanel, type GoalItem } from "../sheets/goals-client";
 
 export type PickerOption = { id: string; label: string };
+
+export type DashboardGroup = {
+  campaignId: string;
+  name: string;
+  href: string;
+  people: string[];
+  goals: GoalItem[];
+};
+
+/**
+ * The roll-up itself: one list per space, each reordered on its own so dragging
+ * a card here only changes that space's order.
+ */
+export function GoalGroups({ groups }: { groups: DashboardGroup[] }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 34 }}>
+      {groups.map((g) => (
+        <GoalsPanel
+          key={g.campaignId}
+          campaignId={g.campaignId}
+          goals={g.goals}
+          people={g.people}
+          showNew={false}
+          header={
+            <Link href={g.href} style={{ textDecoration: "none" }} title={`Open ${g.name}`}>
+              <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
+                {g.name} · {g.goals.length}
+              </span>
+            </Link>
+          }
+        />
+      ))}
+    </div>
+  );
+}
 
 /**
  * Raise a task and send it wherever it belongs — onto people's personal boards,
@@ -18,7 +55,7 @@ export function AddTaskButton({ spaces, people }: { spaces: PickerOption[]; peop
   return (
     <>
       <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
-        + Add Task
+        + Add Task/Goal
       </button>
       {open && <AddTaskModal spaces={spaces} people={people} onClose={() => setOpen(false)} />}
     </>
@@ -95,7 +132,7 @@ function AddTaskModal({
             />
           </Labeled>
 
-          <Labeled label="Space (optional)">
+          <Labeled label="Space">
             <MultiPicker
               options={spaces}
               selected={campaignIds}
@@ -106,7 +143,8 @@ function AddTaskModal({
           </Labeled>
 
           <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
-            Each person gets this on their personal Kanban board. Each space gets it as a goal.
+            Pick at least one owner or space. Each person gets this on their personal Kanban
+            board; each space gets it as a goal, which also shows on the Dashboard.
           </p>
         </div>
 

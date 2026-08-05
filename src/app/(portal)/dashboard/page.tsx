@@ -1,12 +1,15 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AddTaskButton } from "./dashboard-client";
+import { AddTaskButton, GoalGroups, type DashboardGroup } from "./dashboard-client";
+import type { GoalItem } from "../sheets/goals-client";
 
 /**
- * Every employee's landing page. Deliberately empty for now — the only thing on
- * it is raising a task, which fans out to people's boards and to spaces.
- * External logins are client/contractor accounts and don't get one.
+ * Every employee's landing page: one roll-up of the goals in every space they
+ * belong to (the Super Admin sees every space). The goals are read live rather
+ * than copied, so anything added in a space shows up here the moment it's
+ * created, and anything raised here shows up in the space.
+ * External logins are client/contractor accounts and don't get a Dashboard.
  */
 export default async function DashboardPage() {
   const user = await requireUser();
@@ -15,11 +18,23 @@ export default async function DashboardPage() {
   const isSuper = user.role === "SUPER_ADMIN";
 
   const [campaigns, people] = await Promise.all([
-    // Only spaces this person can actually file work into.
+    // Spaces this person can file work into — and their goals in one go.
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
       orderBy: [{ order: "asc" }, { name: "asc" }],
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        members: {
+          select: {
+            user: { select: { name: true, email: true, userType: true, role: { select: { name: true } } } },
+          },
+        },
+        goals: {
+          orderBy: { order: "asc" },
+          include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
+        },
+      },
     }),
     // Anyone with a personal board to receive the task. The Super Admin is the
     // portal's own account rather than a member of staff, so it's left out of
@@ -31,8 +46,43 @@ export default async function DashboardPage() {
     }),
   ]);
 
+  type GoalRow = (typeof campaigns)[number]["goals"][number];
+  const toItem = (g: GoalRow): GoalItem => {
+    const u = g.updates[0];
+    return {
+      id: g.id,
+      title: g.title,
+      description: g.description,
+      owner: g.owner,
+      format: g.format as GoalItem["format"],
+      current: g.current,
+      target: g.target,
+      deadline: g.deadline ? g.deadline.toISOString() : null,
+      lastUpdate: u ? { from: u.fromValue, to: u.toValue, at: u.createdAt.toISOString() } : null,
+    };
+  };
+
+  const groups: DashboardGroup[] = [];
+  for (const c of campaigns) {
+    if (!c.goals.length) continue;
+    // Owner options match the space page: its members, minus the Super Admin,
+    // minus external logins unless you're the Super Admin.
+    const members = c.members
+      .filter((m) => m.user.role.name !== "SUPER_ADMIN" && (isSuper || m.user.userType !== "EXTERNAL"))
+      .map((m) => m.user.name?.trim() || m.user.email)
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b));
+    groups.push({
+      campaignId: c.id,
+      name: c.name,
+      href: `/sheets?c=${c.id}`,
+      people: members,
+      goals: c.goals.map(toItem),
+    });
+  }
+
   return (
-    <div style={{ maxWidth: 860 }}>
+    <div style={{ maxWidth: 900 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard.</h1>
         <AddTaskButton
@@ -41,12 +91,17 @@ export default async function DashboardPage() {
         />
       </div>
 
-      <div className="card" style={{ padding: "44px 26px", textAlign: "center" }}>
-        <p className="serif muted" style={{ fontSize: 17, margin: 0, maxWidth: "42ch", marginInline: "auto" }}>
-          Nothing here yet. Use <strong>Add Task</strong> to raise work onto someone’s
-          Kanban board, into a space as a goal, or both at once.
-        </p>
-      </div>
+      {groups.length === 0 ? (
+        <div className="card" style={{ padding: "44px 26px", textAlign: "center" }}>
+          <p className="serif muted" style={{ fontSize: 17, margin: 0, maxWidth: "44ch", marginInline: "auto" }}>
+            No goals yet. Use <strong>Add Task/Goal</strong> to raise work onto someone’s
+            Kanban board, into a space as a goal, or both at once. Every goal in your
+            spaces shows up here.
+          </p>
+        </div>
+      ) : (
+        <GoalGroups groups={groups} />
+      )}
     </div>
   );
 }

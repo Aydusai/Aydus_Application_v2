@@ -80,7 +80,26 @@ export function activeGoalCount(goals: GoalItem[]): number {
   return goals.filter((g) => fraction(g) < 1).length;
 }
 
-export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; goals: GoalItem[]; people: string[] }) {
+/**
+ * One space's goals: drag-reorderable, editable in place.
+ *
+ * The Dashboard renders one of these per space, which is why the header and the
+ * "+ New goal" button are optional — ordering stays inside a single space, so
+ * dragging on the Dashboard never disturbs another space's order.
+ */
+export function GoalsPanel({
+  campaignId,
+  goals,
+  people,
+  showNew = true,
+  header,
+}: {
+  campaignId: string;
+  goals: GoalItem[];
+  people: string[];
+  showNew?: boolean;
+  header?: React.ReactNode;
+}) {
   const router = useRouter();
   const [formFor, setFormFor] = useState<GoalItem | "new" | null>(null);
   const [, startReorder] = useTransition();
@@ -115,10 +134,7 @@ export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; 
     });
   }
 
-  function dragEnd() {
-    if (!dragId) return;
-    setDragId(null);
-    const finalOrder = order;
+  function persist(finalOrder: string[]) {
     startReorder(async () => {
       const res = await reorderGoalsAction(campaignId, finalOrder);
       if (!res.ok) alert(res.message || "Couldn’t reorder.");
@@ -126,11 +142,38 @@ export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; 
     });
   }
 
+  function dragEnd() {
+    if (!dragId) return;
+    setDragId(null);
+    persist(order);
+  }
+
+  /**
+   * Reordering without dragging. HTML5 drag events never fire on touch, so on a
+   * phone this is the only way to reorder — and it's the only route for keyboard
+   * users on any device.
+   */
+  function nudge(id: string, dir: -1 | 1) {
+    const from = order.indexOf(id);
+    const to = from + dir;
+    if (from === -1 || to < 0 || to >= order.length) return;
+    const next = [...order];
+    next.splice(from, 1);
+    next.splice(to, 0, id);
+    setOrder(next);
+    persist(next);
+  }
+
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
-        <button className="btn" style={{ padding: "11px 20px", fontSize: 13 }} onClick={() => setFormFor("new")}>+ New goal</button>
-      </div>
+      {(header || showNew) && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14 }}>
+          <div style={{ minWidth: 0 }}>{header}</div>
+          {showNew && (
+            <button className="btn" style={{ padding: "11px 20px", fontSize: 13, flexShrink: 0 }} onClick={() => setFormFor("new")}>+ New goal</button>
+          )}
+        </div>
+      )}
 
       {goals.length === 0 ? (
         <div className="card" style={{ padding: "34px 24px", textAlign: "center" }}>
@@ -153,6 +196,8 @@ export function GoalsPanel({ campaignId, goals, people }: { campaignId: string; 
                     onOver: () => dragOver(g.id),
                     onEnd: dragEnd,
                   }}
+                  onMoveUp={i > 0 ? () => nudge(g.id, -1) : undefined}
+                  onMoveDown={i < orderedActive.length - 1 ? () => nudge(g.id, 1) : undefined}
                 />
               ))}
             </div>
@@ -192,12 +237,16 @@ function GoalRow({
   index,
   onEdit,
   drag,
+  onMoveUp,
+  onMoveDown,
   completed = false,
 }: {
   goal: GoalItem;
   index: number;
   onEdit: () => void;
   drag?: DragProps;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   completed?: boolean;
 }) {
   const router = useRouter();
@@ -339,6 +388,9 @@ function GoalRow({
           </button>
           {menu && (
             <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: "100%", right: 0, marginTop: 6, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.12)", zIndex: 20, minWidth: 140, overflow: "hidden" }}>
+              {onMoveUp && <button onClick={() => { setMenu(false); onMoveUp(); }} style={menuItem("var(--ink)")}>Move up</button>}
+              {onMoveDown && <button onClick={() => { setMenu(false); onMoveDown(); }} style={menuItem("var(--ink)")}>Move down</button>}
+              {(onMoveUp || onMoveDown) && <div style={{ height: 1, background: "var(--line)" }} />}
               <button onClick={() => { setMenu(false); onEdit(); }} style={menuItem("var(--ink)")}>Edit goal</button>
               <button onClick={remove} style={menuItem("var(--err)")}>Delete goal</button>
             </div>

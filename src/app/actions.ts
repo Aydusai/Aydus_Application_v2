@@ -1041,6 +1041,7 @@ export async function createDashboardTaskAction(
   });
   revalidatePath("/kanban");
   revalidatePath("/sheets");
+  revalidatePath("/dashboard");
 
   const bits: string[] = [];
   if (owners.length) bits.push(`${owners.length} board(s)`);
@@ -1209,6 +1210,7 @@ export async function updateGoalAction(goalId: string, input: GoalInput): Promis
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.update", target: d.title });
   revalidatePath("/sheets");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 
@@ -1222,6 +1224,7 @@ export async function deleteGoalAction(goalId: string): Promise<Result> {
   await prisma.goal.delete({ where: { id: goalId } }); // cascades updates
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.delete", target: goal.title });
   revalidatePath("/sheets");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 
@@ -1258,6 +1261,7 @@ export async function setGoalProgressAction(goalId: string, value: number, note?
   ]);
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.progress", target: goal.title, meta: { from: goal.current, to: v } });
   revalidatePath("/sheets");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 
@@ -1268,11 +1272,13 @@ export async function reorderGoalsAction(campaignId: string, orderedIds: string[
     return { ok: false, message: "You don’t have access to this space." };
   }
   const goals = await prisma.goal.findMany({ where: { campaignId }, select: { id: true } });
+  // Only ids from this space — a crafted list can't reach further.
   const valid = new Set(goals.map((g) => g.id));
   const ids = orderedIds.filter((id) => valid.has(id));
   if (ids.length === 0) return { ok: true };
   await prisma.$transaction(ids.map((id, i) => prisma.goal.update({ where: { id }, data: { order: i } })));
   revalidatePath("/sheets");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 
