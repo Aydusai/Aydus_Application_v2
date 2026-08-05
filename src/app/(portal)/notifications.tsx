@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { markNotificationsReadAction } from "@/app/actions";
+import { markNotificationsReadAction, deleteNotificationAction, clearNotificationsAction } from "@/app/actions";
 
 export type NotificationItem = {
   id: string;
@@ -57,6 +57,22 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
     }
   }
 
+  function dismiss(id: string) {
+    startT(async () => {
+      await deleteNotificationAction(id);
+      router.refresh();
+    });
+  }
+
+  function clearAll() {
+    // The panel is now empty, so there's nothing left to keep it open for.
+    setOpen(false);
+    startT(async () => {
+      await clearNotificationsAction();
+      router.refresh();
+    });
+  }
+
   return (
     <div ref={wrapRef} style={{ position: "relative" }}>
       <button
@@ -93,10 +109,19 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
             boxShadow: "0 18px 44px rgba(23,21,15,.16)", zIndex: 60, overflow: "hidden",
           }}
         >
-          <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
+          <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             <span style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
               Notifications
             </span>
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={clearAll}
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontFamily: "var(--font-sans)", fontSize: 12, padding: 0 }}
+              >
+                Clear all
+              </button>
+            )}
           </div>
 
           {items.length === 0 ? (
@@ -106,7 +131,12 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
           ) : (
             <div style={{ maxHeight: 340, overflowY: "auto" }}>
               {items.map((n) => (
-                <NotificationRow key={n.id} item={n} onNavigate={() => setOpen(false)} />
+                <NotificationRow
+                  key={n.id}
+                  item={n}
+                  onNavigate={() => setOpen(false)}
+                  onDismiss={() => dismiss(n.id)}
+                />
               ))}
             </div>
           )}
@@ -116,23 +146,53 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
   );
 }
 
-function NotificationRow({ item, onNavigate }: { item: NotificationItem; onNavigate: () => void }) {
+function NotificationRow({
+  item,
+  onNavigate,
+  onDismiss,
+}: {
+  item: NotificationItem;
+  onNavigate: () => void;
+  onDismiss: () => void;
+}) {
   // Rendered blank on the server, filled in after mount — see ago().
   const [when, setWhen] = useState("");
   useEffect(() => { setWhen(ago(item.at)); }, [item.at]);
 
-  const body = (
-    <div style={{ padding: "11px 14px", borderBottom: "1px solid var(--line)", background: item.read ? "transparent" : "var(--panel)" }}>
+  const text = (
+    <>
       <div style={{ fontSize: 13.5, color: "var(--ink)", lineHeight: 1.45 }}>{item.message}</div>
       <div className="faint" style={{ fontSize: 11.5, marginTop: 4, minHeight: 14 }}>{when}</div>
-    </div>
+    </>
   );
 
-  return item.href ? (
-    <Link href={item.href} onClick={onNavigate} style={{ textDecoration: "none", color: "inherit", display: "block" }}>
-      {body}
-    </Link>
-  ) : (
-    body
+  return (
+    <div
+      style={{
+        display: "flex", alignItems: "flex-start", gap: 8,
+        padding: "11px 10px 11px 14px", borderBottom: "1px solid var(--line)",
+        background: item.read ? "transparent" : "var(--panel)",
+      }}
+    >
+      {item.href ? (
+        <Link href={item.href} onClick={onNavigate} style={{ textDecoration: "none", color: "inherit", flex: 1, minWidth: 0 }}>
+          {text}
+        </Link>
+      ) : (
+        <div style={{ flex: 1, minWidth: 0 }}>{text}</div>
+      )}
+
+      {/* Dismissing is per-notification and immediate — nothing is lost that
+          wasn't already read, so it doesn't need a confirmation. */}
+      <button
+        type="button"
+        onClick={onDismiss}
+        title="Dismiss"
+        aria-label="Dismiss notification"
+        style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 13, lineHeight: 1, padding: "2px 4px", flexShrink: 0 }}
+      >
+        ✕
+      </button>
+    </div>
   );
 }

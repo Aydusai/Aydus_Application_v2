@@ -1374,3 +1374,20 @@ export async function markNotificationsReadAction(): Promise<Result> {
   });
   return { ok: true };
 }
+
+/**
+ * Dismiss one notification. Scoped to the caller in the same query as the id,
+ * so someone else's notification can't be deleted by guessing at one.
+ */
+export async function deleteNotificationAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  await prisma.notification.deleteMany({ where: { id, userId: actor.id } });
+  return { ok: true };
+}
+
+/** Empty the panel. Only the caller's own. */
+export async function clearNotificationsAction(): Promise<Result> {
+  const actor = await requireUser();
+  await prisma.notification.deleteMany({ where: { userId: actor.id } });
+  return { ok: true };
+}
