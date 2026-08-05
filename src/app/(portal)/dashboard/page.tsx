@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
-import { requireUser, namesByIds, fmtDate, splitOwners } from "@/lib/core";
+import { requireUser, namesByIds, fmtDate, splitOwners, weekStart, weekLabel, toISODate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AssignTaskButton, MyTasks, Section, type MyTask } from "./dashboard-client";
-import { AddGoalButton, GoalGroups, type SpaceGoals } from "../sheets/goals-client";
+import { AssignTaskButton, MyWork, type MyTask, type Bucket, type TaskBuckets, type GoalBuckets } from "./dashboard-client";
+import { AddGoalButton, type SpaceGoals } from "../sheets/goals-client";
 import { toGoalItem } from "../sheets/goal-item";
 
 /**
@@ -81,27 +81,48 @@ export default async function DashboardPage() {
 
   const isMine = (owner: string | null) => splitOwners(owner).includes(myLabel);
 
-  const groups: SpaceGoals[] = campaigns
-    .map((c) => ({
-      campaignId: c.id,
-      name: c.name,
-      href: `/sheets?c=${c.id}`,
-      people: membersOf(c),
-      goals: c.goals.filter((g) => isMine(g.owner)).map((g) => toGoalItem(g, names)),
-    }))
-    .filter((g) => g.goals.length > 0);
+  // The same four bands All Goals uses, so the two screens read the same way.
+  const thisKey = toISODate(weekStart(new Date()));
+  const bandOf = (deadline: Date | null): Bucket => {
+    if (!deadline) return "none";
+    const key = toISODate(weekStart(deadline));
+    return key === thisKey ? "this" : key < thisKey ? "past" : "upcoming";
+  };
 
-  const tasks: MyTask[] = boardTasks.map((t) => ({
-    id: t.id,
-    title: t.title,
-    description: t.description,
-    status: t.status as MyTask["status"],
-    deadline: t.deadline ? fmtDate(t.deadline) : null,
-    // Only when someone else put it there — "assigned by yourself" is noise.
-    assignedBy: t.createdById && t.createdById !== user.id ? names.get(t.createdById) ?? null : null,
-  }));
+  const goals: GoalBuckets = { this: [], past: [], upcoming: [], none: [] };
+  for (const c of campaigns) {
+    const mine = c.goals.filter((g) => isMine(g.owner));
+    if (mine.length === 0) continue;
+    const split = new Map<Bucket, typeof mine>();
+    for (const g of mine) {
+      const band = bandOf(g.deadline);
+      const list = split.get(band);
+      if (list) list.push(g);
+      else split.set(band, [g]);
+    }
+    for (const [band, list] of split) {
+      goals[band].push({
+        campaignId: c.id,
+        name: c.name,
+        href: `/sheets?c=${c.id}`,
+        people: membersOf(c),
+        goals: list.map((g) => toGoalItem(g, names)),
+      });
+    }
+  }
 
-  const nothing = groups.length === 0 && tasks.length === 0;
+  const tasks: TaskBuckets = { this: [], past: [], upcoming: [], none: [] };
+  for (const t of boardTasks) {
+    tasks[bandOf(t.deadline)].push({
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      status: t.status as MyTask["status"],
+      deadline: t.deadline ? fmtDate(t.deadline) : null,
+      // Only when someone else put it there — "assigned by yourself" is noise.
+      assignedBy: t.createdById && t.createdById !== user.id ? names.get(t.createdById) ?? null : null,
+    });
+  }
 
   return (
     <div style={{ maxWidth: 900 }}>
@@ -113,26 +134,11 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {nothing ? (
-        <div className="card" style={{ padding: "44px 26px", textAlign: "center" }}>
-          <p className="serif muted" style={{ fontSize: 17, margin: 0, maxWidth: "46ch", marginInline: "auto" }}>
-            Nothing assigned to you yet. Goals naming you as owner and tasks on your
-            Kanban board will appear here. Every goal across your spaces lives under
-            <strong> Spaces → All goals</strong>.
-          </p>
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 40 }}>
-          {tasks.length > 0 && <MyTasks tasks={tasks} />}
-          {groups.length > 0 && (
-            <Section title="My goals" count={groups.reduce((n, g) => n + g.goals.length, 0)}>
-              {/* Not reorderable: these are only the goals that name you, and
-                  ordering a partial list would shuffle the rest of the space. */}
-              <GoalGroups groups={groups} reorderable={false} />
-            </Section>
-          )}
-        </div>
-      )}
+      <MyWork
+        tasks={tasks}
+        goals={goals}
+        thisWeekLabel={weekLabel(new Date(`${thisKey}T00:00:00Z`))}
+      />
     </div>
   );
 }

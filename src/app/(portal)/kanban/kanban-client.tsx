@@ -27,7 +27,6 @@ const COLUMNS = TASK_COLUMNS;
 export function BoardView({
   boardId,
   boardName,
-  isPersonal,
   canEdit,
   tasks: incoming,
 }: {
@@ -56,14 +55,13 @@ export function BoardView({
   // Deleting a task can't be undone, so the menu opens a dialog rather than
   // doing it on the click.
   const [confirming, setConfirming] = useState<BoardTask | null>(null);
-  // Board or list. Remembered per person, and only offered on personal boards.
+  // Board or list, remembered per person and offered on every board.
   const [view, setView] = useState<"BOARD" | "LIST">("BOARD");
   useEffect(() => {
-    if (!isPersonal) return;
     try {
       if (localStorage.getItem(VIEW_KEY) === "LIST") setView("LIST");
     } catch { /* private browsing */ }
-  }, [isPersonal]);
+  }, []);
   function chooseView(v: "BOARD" | "LIST") {
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* private browsing */ }
@@ -179,15 +177,13 @@ export function BoardView({
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", margin: "0 0 24px" }}>
         <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{boardName}</h1>
-        {isPersonal && (
-          <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden" }}>
-            <ViewTab label="Board" active={view === "BOARD"} onClick={() => chooseView("BOARD")} />
-            <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
-          </div>
-        )}
+        <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden" }}>
+          <ViewTab label="Board" active={view === "BOARD"} onClick={() => chooseView("BOARD")} />
+          <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
+        </div>
       </div>
 
-      {isPersonal && view === "LIST" ? (
+      {view === "LIST" ? (
         <TaskList
           tasks={tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, deadline: t.deadline, assignedBy: t.assignedBy }))}
           canEdit={canEdit}
@@ -340,6 +336,20 @@ export function BoardView({
                                   onClick={(e) => e.stopPropagation()}
                                   style={{ position: "absolute", top: "100%", right: 0, marginTop: 6, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", zIndex: 30, minWidth: 178, overflow: "hidden" }}
                                 >
+                                  {/* Dragging is mouse-only — HTML5 drag events
+                                      never fire on touch — so moving a task has
+                                      to be possible without it. Also the only
+                                      route for keyboard users. */}
+                                  {COLUMNS.filter((c) => c.id !== t.status).map((c) => (
+                                    <button
+                                      key={c.id}
+                                      onClick={() => { setMenuTaskId(null); moveTask(t.id, c.id); }}
+                                      style={menuItemStyle}
+                                    >
+                                      Move to {c.label}
+                                    </button>
+                                  ))}
+                                  <div style={{ height: 1, background: "var(--line)" }} />
                                   <button
                                     onClick={() => { setMenuTaskId(null); setConfirming(t); }}
                                     style={{ ...menuItemStyle, color: "var(--err)" }}

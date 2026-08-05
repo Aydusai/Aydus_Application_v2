@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { assignTaskAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { MultiPicker } from "../sheets/goals-client";
+import { MultiPicker, GoalGroups, type SpaceGoals } from "../sheets/goals-client";
+import { Toggle, Empty } from "../toggle";
 import { TaskList, type ListTask, type TaskStatus } from "../task-list";
 
 export type PickerOption = { id: string; label: string };
@@ -14,62 +15,97 @@ export type { TaskStatus };
 
 export type MyTask = ListTask & { description: string | null };
 
+/** One deadline band. Everything on the Dashboard is sorted into these four. */
+export type Bucket = "this" | "past" | "upcoming" | "none";
+
+export type TaskBuckets = Record<Bucket, MyTask[]>;
+export type GoalBuckets = Record<Bucket, SpaceGoals[]>;
+
+const BANDS: { key: Bucket; label: string; empty: string }[] = [
+  { key: "this", label: "This week", empty: "Nothing is due this week." },
+  { key: "past", label: "Previous weeks", empty: "Nothing was due in an earlier week." },
+  { key: "upcoming", label: "Upcoming weeks", empty: "Nothing is due in a later week." },
+  { key: "none", label: "No deadlines", empty: "Everything has a deadline." },
+];
+
 /**
- * A foldable block of the Dashboard. Open by default — collapsing is for when
- * one half of the screen is in the way, not the normal state.
+ * What's on your plate, as two folds — Tasks and Goals — each opening onto the
+ * same four deadline bands. The bands match All Goals so the two screens read
+ * the same way; the Dashboard keeps them flat rather than splitting into
+ * individual weeks, since it only ever holds your own work.
  */
-export function Section({
-  title,
-  count,
-  right,
-  children,
+export function MyWork({
+  tasks,
+  goals,
+  thisWeekLabel,
 }: {
-  title: string;
-  count?: number;
-  right?: React.ReactNode;
-  children: React.ReactNode;
+  tasks: TaskBuckets;
+  goals: GoalBuckets;
+  thisWeekLabel: string;
 }) {
-  const [open, setOpen] = useState(true);
-  return (
-    <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            title={open ? `Collapse ${title}` : `Expand ${title}`}
-            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 11, lineHeight: 1, padding: "2px 3px", width: 18, textAlign: "left" }}
-          >
-            {open ? "▾" : "▸"}
-          </button>
-          <span className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>
-            {title}{count === undefined ? "" : ` · ${count}`}
-          </span>
-        </div>
-        {right}
-      </div>
-      {open && children}
-    </div>
+  const taskCount = BANDS.reduce((n, b) => n + tasks[b.key].length, 0);
+  const goalCount = BANDS.reduce(
+    (n, b) => n + goals[b.key].reduce((m, g) => m + g.goals.length, 0),
+    0
   );
-}
 
-export function MyTasks({ tasks }: { tasks: MyTask[] }) {
-  const open = tasks.filter((t) => t.status !== "COMPLETE");
+  if (taskCount === 0 && goalCount === 0) {
+    return (
+      <div className="card" style={{ padding: "44px 26px", textAlign: "center" }}>
+        <p className="serif muted" style={{ fontSize: 17, margin: 0, maxWidth: "46ch", marginInline: "auto" }}>
+          Nothing assigned to you yet. Goals naming you as owner and tasks on your
+          Kanban board will appear here. Every goal across your spaces lives under
+          <strong> Spaces → All goals</strong>.
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <Section
-      title="My tasks"
-      count={open.length}
-      right={
-        <Link href="/kanban" style={{ textDecoration: "none" }}>
-          <span className="faint" style={{ fontSize: 12 }}>Open board →</span>
-        </Link>
-      }
-    >
-      {/* Read-only: the board is one click away and is where work is changed. */}
-      <TaskList tasks={tasks} />
-    </Section>
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <Toggle title="Tasks" count={taskCount} defaultOpen>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          {BANDS.map((b) => (
+            <Toggle
+              key={b.key}
+              title={b.label}
+              note={b.key === "this" ? thisWeekLabel : undefined}
+              count={tasks[b.key].length}
+              nested
+            >
+              {tasks[b.key].length === 0 ? (
+                <Empty>{b.empty}</Empty>
+              ) : (
+                // Read-only: the board is one click away and is where work changes.
+                <TaskList tasks={tasks[b.key]} />
+              )}
+            </Toggle>
+          ))}
+        </div>
+      </Toggle>
+
+      <Toggle title="Goals" count={goalCount}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          {BANDS.map((b) => (
+            <Toggle
+              key={b.key}
+              title={b.label}
+              note={b.key === "this" ? thisWeekLabel : undefined}
+              count={goals[b.key].reduce((m, g) => m + g.goals.length, 0)}
+              nested
+            >
+              {goals[b.key].length === 0 ? (
+                <Empty>{b.empty}</Empty>
+              ) : (
+                /* Not reorderable: these are only the goals that name you, and
+                   ordering a partial list would shuffle the rest of the space. */
+                <GoalGroups groups={goals[b.key]} reorderable={false} />
+              )}
+            </Toggle>
+          ))}
+        </div>
+      </Toggle>
+    </div>
   );
 }
 
