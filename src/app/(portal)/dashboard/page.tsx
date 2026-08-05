@@ -1,13 +1,8 @@
 import { redirect } from "next/navigation";
 import { requireUser, namesByIds, fmtDate, splitOwners } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import {
-  AddGoalButton,
-  AssignTaskButton,
-  MyTasks,
-  type MyTask,
-} from "./dashboard-client";
-import { GoalGroups, type SpaceGoals } from "../sheets/goals-client";
+import { AssignTaskButton, MyTasks, type MyTask } from "./dashboard-client";
+import { AddGoalButton, GoalGroups, type SpaceGoals } from "../sheets/goals-client";
 import { toGoalItem } from "../sheets/goal-item";
 
 /**

@@ -1,6 +1,6 @@
 import { requireUser, namesByIds } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { GoalGroups, type SpaceGoals } from "../goals-client";
+import { AddGoalButton, GoalGroups, type SpaceGoals } from "../goals-client";
 import { toGoalItem } from "../goal-item";
 
 /**
@@ -52,19 +52,33 @@ export default async function AllGoalsPage() {
 
   const total = groups.reduce((n, g) => n + g.goals.length, 0);
 
+  // Every space you can file into — not just the ones that already have goals.
+  const spaceOptions = campaigns.map((c) => ({
+    id: c.id,
+    label: c.name,
+    people: c.members
+      .filter((m) => m.user.role.name !== "SUPER_ADMIN" && (isSuper || m.user.userType !== "EXTERNAL"))
+      .map((m) => m.user.name?.trim() || m.user.email)
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b)),
+  }));
+
   return (
     <div style={{ maxWidth: 900 }}>
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>All goals.</h1>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
+        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>All goals.</h1>
+        <AddGoalButton spaces={spaceOptions} />
+      </div>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "56ch" }}>
         {total > 0
-          ? "Every goal in your spaces, grouped by space. Drag to reorder, or use a goal’s ⋯ menu on a phone."
+          ? "Every goal in your spaces, grouped by space. Collapse a space with the caret; drag to reorder, or use a goal’s ⋯ menu on a phone."
           : "Every goal in your spaces will appear here."}
       </p>
 
       {groups.length === 0 ? (
         <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
           <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
-            No goals yet. Open a space and add one with <strong>+ New goal</strong>.
+            No goals yet. Add one with <strong>+ Add Goal</strong>, or from inside a space.
           </p>
         </div>
       ) : (

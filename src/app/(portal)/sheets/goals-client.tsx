@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { DatePicker } from "../timeoff/timeoff-client";
 import {
   createGoalAction,
   updateGoalAction,
@@ -100,25 +101,55 @@ export type SpaceGoals = {
  * filtered — see GoalsPanel.
  */
 export function GoalGroups({ groups, reorderable = true }: { groups: SpaceGoals[]; reorderable?: boolean }) {
+  // Collapsed rather than expanded is the state worth tracking: a space is open
+  // by default, so an empty set means everything is showing.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 34 }}>
-      {groups.map((g) => (
-        <GoalsPanel
-          key={g.campaignId}
-          campaignId={g.campaignId}
-          goals={g.goals}
-          people={g.people}
-          showNew={false}
-          reorderable={reorderable}
-          header={
-            <Link href={g.href} style={{ textDecoration: "none" }} title={`Open ${g.name}`}>
-              <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
-                {g.name} · {g.goals.length}
-              </span>
-            </Link>
-          }
-        />
-      ))}
+    <div style={{ display: "flex", flexDirection: "column", gap: 30 }}>
+      {groups.map((g) => {
+        const open = !collapsed.has(g.campaignId);
+        return (
+          <div key={g.campaignId}>
+            <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 14 }}>
+              <button
+                type="button"
+                onClick={() => toggle(g.campaignId)}
+                aria-expanded={open}
+                title={open ? `Collapse ${g.name}` : `Expand ${g.name}`}
+                style={{
+                  background: "none", border: "none", cursor: "pointer", color: "var(--soft)",
+                  fontSize: 11, lineHeight: 1, padding: "2px 3px", width: 18, textAlign: "left",
+                }}
+              >
+                {open ? "▾" : "▸"}
+              </button>
+              <Link href={g.href} style={{ textDecoration: "none" }} title={`Open ${g.name}`}>
+                <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
+                  {g.name} · {g.goals.length}
+                </span>
+              </Link>
+            </div>
+
+            {open && (
+              <GoalsPanel
+                campaignId={g.campaignId}
+                goals={g.goals}
+                people={g.people}
+                showNew={false}
+                reorderable={reorderable}
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -457,6 +488,230 @@ function GoalRow({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** One option in a picker: a stable id and what the reader sees. */
+export type PickerOption = { id: string; label: string };
+
+/** A space, plus the members who can be its goal owners. */
+export type SpaceOption = PickerOption & { people: string[] };
+
+/**
+ * Add Goal — files a goal into one space, exactly as the space's own "+ New
+ * goal" would. The space is picked first because the Owner list is that space's
+ * members; picking an owner is optional. Nothing here touches Kanban boards.
+ */
+export function AddGoalButton({ spaces }: { spaces: SpaceOption[] }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <button type="button" className="btn btn-ghost" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
+        + Add Goal
+      </button>
+      {open && <AddGoalModal spaces={spaces} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () => void }) {
+  const router = useRouter();
+  const [campaignId, setCampaignId] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [owners, setOwners] = useState<string[]>([]);
+  const [err, setErr] = useState("");
+  const [pending, startT] = useTransition();
+
+  const space = spaces.find((s) => s.id === campaignId) ?? null;
+
+  // Whoever was picked may not belong to the newly chosen space.
+  function pickSpace(id: string) {
+    setCampaignId(id);
+    setOwners([]);
+  }
+
+  function submit() {
+    setErr("");
+    if (!campaignId) { setErr("Choose a space for this goal."); return; }
+    startT(async () => {
+      const res = await createGoalAction(campaignId, {
+        title,
+        description,
+        // Goal.owner is one free-text label; several people read as a list.
+        owner: owners.join(", "),
+        format: "CHECK", // a task-shaped goal is done or it isn't
+        target: 1,
+        deadline,
+      });
+      if (!res.ok) { setErr(res.message || "Couldn’t save the goal."); return; }
+      onClose();
+      router.refresh();
+    });
+  }
+
+  return (
+    <div onClick={onClose} style={overlay}>
+      <div onClick={(e) => e.stopPropagation()} style={modal}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <h3 style={{ fontSize: 19, margin: 0 }}>New goal</h3>
+          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
+        </div>
+        {err && (
+          <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
+            {err}
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <Labeled label="Space">
+            {spaces.length === 0 ? (
+              <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>
+                You don’t have access to any spaces.
+              </div>
+            ) : (
+              <select style={fInp} value={campaignId} onChange={(e) => pickSpace(e.target.value)} autoFocus>
+                <option value="">— Choose a space —</option>
+                {spaces.map((s) => (
+                  <option key={s.id} value={s.id}>{s.label}</option>
+                ))}
+              </select>
+            )}
+          </Labeled>
+
+          <Labeled label="Goal name">
+            <input style={fInp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Draft the Q3 report" />
+          </Labeled>
+
+          <Labeled label="Description (optional)">
+            <textarea
+              style={{ ...fInp, minHeight: 70, resize: "vertical", lineHeight: 1.5 }}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Short context"
+            />
+          </Labeled>
+
+          <Labeled label="Deadline (optional)">
+            <DatePicker value={deadline} onChange={setDeadline} />
+          </Labeled>
+
+          <Labeled label="Owner (optional)">
+            {!space ? (
+              <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>
+                Choose a space first — owners are its members.
+              </div>
+            ) : (
+              <MultiPicker
+                options={space.people.map((p) => ({ id: p, label: p }))}
+                selected={owners}
+                onChange={setOwners}
+                empty={`${space.label} has no members to assign.`}
+                placeholder="Choose people"
+              />
+            )}
+          </Labeled>
+
+          <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
+            This goes into the space only. To put work on someone’s Kanban board, use
+            <strong> Assign Task</strong>.
+          </p>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
+          <button className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
+          <button className="btn" onClick={submit} disabled={pending}>{pending ? "Adding…" : "Add goal"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A checkbox list in a dropdown. Native <select multiple> requires modifier-click
+ * to pick more than one, which people don't discover.
+ */
+export function MultiPicker({
+  options,
+  selected,
+  onChange,
+  placeholder,
+  empty,
+}: {
+  options: PickerOption[];
+  selected: string[];
+  onChange: (v: string[]) => void;
+  placeholder: string;
+  empty: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  const toggle = (id: string) =>
+    onChange(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
+
+  const label = selected.length
+    ? options.filter((o) => selected.includes(o.id)).map((o) => o.label).join(", ")
+    : placeholder;
+
+  if (options.length === 0) {
+    return <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>{empty}</div>;
+  }
+
+  return (
+    <div ref={wrapRef} style={{ position: "relative" }}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        style={{
+          ...fInp,
+          textAlign: "left",
+          cursor: "pointer",
+          color: selected.length ? "var(--ink)" : "var(--faint)",
+          display: "flex",
+          justifyContent: "space-between",
+          gap: 10,
+          alignItems: "center",
+        }}
+      >
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+        <span style={{ color: "var(--soft)", fontSize: 11 }}>{open ? "▲" : "▼"}</span>
+      </button>
+
+      {open && (
+        <div
+          style={{
+            position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
+            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
+            boxShadow: "0 18px 44px rgba(23,21,15,.12)", maxHeight: 220, overflowY: "auto", padding: 6,
+          }}
+        >
+          {options.map((o) => (
+            <label
+              key={o.id}
+              style={{
+                display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
+                borderRadius: 7, cursor: "pointer", fontSize: 14,
+              }}
+            >
+              <input type="checkbox" checked={selected.includes(o.id)} onChange={() => toggle(o.id)} />
+              <span>{o.label}</span>
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

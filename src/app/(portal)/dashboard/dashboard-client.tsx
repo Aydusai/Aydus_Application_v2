@@ -3,14 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { assignTaskAction, createGoalAction } from "@/app/actions";
+import { assignTaskAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { GoalsPanel, type GoalItem } from "../sheets/goals-client";
+import { MultiPicker } from "../sheets/goals-client";
 
 export type PickerOption = { id: string; label: string };
-
-/** A space, plus the members who can be its goal owners. */
-export type SpaceOption = PickerOption & { people: string[] };
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -87,128 +84,6 @@ function TaskRow({ task }: { task: MyTask }) {
         >
           {STATUS_LABEL[task.status]}
         </span>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Add Goal — files a goal into one space, exactly as the space's own "+ New
- * goal" would. The space is picked first because the Owner list is that space's
- * members; picking an owner is optional. Nothing here touches Kanban boards.
- */
-export function AddGoalButton({ spaces }: { spaces: SpaceOption[] }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button type="button" className="btn btn-ghost" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
-        + Add Goal
-      </button>
-      {open && <AddGoalModal spaces={spaces} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () => void }) {
-  const router = useRouter();
-  const [campaignId, setCampaignId] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [deadline, setDeadline] = useState("");
-  const [owners, setOwners] = useState<string[]>([]);
-  const [err, setErr] = useState("");
-  const [pending, startT] = useTransition();
-
-  const space = spaces.find((s) => s.id === campaignId) ?? null;
-
-  // Whoever was picked may not belong to the newly chosen space.
-  function pickSpace(id: string) {
-    setCampaignId(id);
-    setOwners([]);
-  }
-
-  function submit() {
-    setErr("");
-    if (!campaignId) { setErr("Choose a space for this goal."); return; }
-    startT(async () => {
-      const res = await createGoalAction(campaignId, {
-        title,
-        description,
-        // Goal.owner is one free-text label; several people read as a list.
-        owner: owners.join(", "),
-        format: "CHECK", // a task-shaped goal is done or it isn't
-        target: 1,
-        deadline,
-      });
-      if (!res.ok) { setErr(res.message || "Couldn’t save the goal."); return; }
-      onClose();
-      router.refresh();
-    });
-  }
-
-  return (
-    <div onClick={onClose} style={overlay}>
-      <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <ModalHead title="New goal" onClose={onClose} />
-        {err && <ErrBox>{err}</ErrBox>}
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <Labeled label="Space">
-            {spaces.length === 0 ? (
-              <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>
-                You don’t have access to any spaces.
-              </div>
-            ) : (
-              <select style={fInp} value={campaignId} onChange={(e) => pickSpace(e.target.value)} autoFocus>
-                <option value="">— Choose a space —</option>
-                {spaces.map((s) => (
-                  <option key={s.id} value={s.id}>{s.label}</option>
-                ))}
-              </select>
-            )}
-          </Labeled>
-
-          <Labeled label="Goal name">
-            <input style={fInp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Draft the Q3 report" />
-          </Labeled>
-
-          <Labeled label="Description (optional)">
-            <textarea
-              style={{ ...fInp, minHeight: 70, resize: "vertical", lineHeight: 1.5 }}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Short context"
-            />
-          </Labeled>
-
-          <Labeled label="Deadline (optional)">
-            <DatePicker value={deadline} onChange={setDeadline} />
-          </Labeled>
-
-          <Labeled label="Owner (optional)">
-            {!space ? (
-              <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>
-                Choose a space first — owners are its members.
-              </div>
-            ) : (
-              <MultiPicker
-                options={space.people.map((p) => ({ id: p, label: p }))}
-                selected={owners}
-                onChange={setOwners}
-                empty={`${space.label} has no members to assign.`}
-                placeholder="Choose people"
-              />
-            )}
-          </Labeled>
-
-          <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
-            This goes into the space only. To put work on someone’s Kanban board, use
-            <strong> Assign Task</strong>.
-          </p>
-        </div>
-
-        <ModalFoot onClose={onClose} onSubmit={submit} pending={pending} label="Add goal" busy="Adding…" />
       </div>
     </div>
   );
@@ -323,92 +198,6 @@ function ModalFoot({
     <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
       <button className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
       <button className="btn" onClick={onSubmit} disabled={pending}>{pending ? busy : label}</button>
-    </div>
-  );
-}
-
-/**
- * A checkbox list in a dropdown. Native <select multiple> requires modifier-click
- * to pick more than one, which people don't discover.
- */
-function MultiPicker({
-  options,
-  selected,
-  onChange,
-  placeholder,
-  empty,
-}: {
-  options: PickerOption[];
-  selected: string[];
-  onChange: (v: string[]) => void;
-  placeholder: string;
-  empty: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [open]);
-
-  const toggle = (id: string) =>
-    onChange(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
-
-  const label = selected.length
-    ? options.filter((o) => selected.includes(o.id)).map((o) => o.label).join(", ")
-    : placeholder;
-
-  if (options.length === 0) {
-    return <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>{empty}</div>;
-  }
-
-  return (
-    <div ref={wrapRef} style={{ position: "relative" }}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        style={{
-          ...fInp,
-          textAlign: "left",
-          cursor: "pointer",
-          color: selected.length ? "var(--ink)" : "var(--faint)",
-          display: "flex",
-          justifyContent: "space-between",
-          gap: 10,
-          alignItems: "center",
-        }}
-      >
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
-        <span style={{ color: "var(--soft)", fontSize: 11 }}>{open ? "▲" : "▼"}</span>
-      </button>
-
-      {open && (
-        <div
-          style={{
-            position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
-            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", maxHeight: 220, overflowY: "auto", padding: 6,
-          }}
-        >
-          {options.map((o) => (
-            <label
-              key={o.id}
-              style={{
-                display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
-                borderRadius: 7, cursor: "pointer", fontSize: 14,
-              }}
-            >
-              <input type="checkbox" checked={selected.includes(o.id)} onChange={() => toggle(o.id)} />
-              <span>{o.label}</span>
-            </label>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
