@@ -50,8 +50,6 @@ export default async function AllGoalsPage() {
       goals: c.goals.map((g) => toGoalItem(g, raiserNames)),
     }));
 
-  const total = groups.reduce((n, g) => n + g.goals.length, 0);
-
   // Every space you can file into — not just the ones that already have goals.
   const spaceOptions = campaigns.map((c) => ({
     id: c.id,
@@ -65,16 +63,10 @@ export default async function AllGoalsPage() {
 
   return (
     <div style={{ maxWidth: 900 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>All goals.</h1>
         <AddGoalButton spaces={spaceOptions} />
       </div>
-      <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "56ch" }}>
-        {total > 0
-          ? "Every goal in your spaces, grouped by space. Collapse a space with the caret; drag to reorder, or use a goal’s ⋯ menu on a phone."
-          : "Every goal in your spaces will appear here."}
-      </p>
-
       {groups.length === 0 ? (
         <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
           <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
