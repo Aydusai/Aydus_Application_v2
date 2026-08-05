@@ -28,6 +28,7 @@ const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
 export function BoardView({
   boardId,
   boardName,
+  isPersonal,
   canEdit,
   tasks: incoming,
 }: {
@@ -53,6 +54,18 @@ export function BoardView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
+  // Board or list. Remembered per person, and only offered on personal boards.
+  const [view, setView] = useState<"BOARD" | "LIST">("BOARD");
+  useEffect(() => {
+    if (!isPersonal) return;
+    try {
+      if (localStorage.getItem(VIEW_KEY) === "LIST") setView("LIST");
+    } catch { /* private browsing */ }
+  }, [isPersonal]);
+  function chooseView(v: "BOARD" | "LIST") {
+    setView(v);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* private browsing */ }
+  }
 
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.description ?? ""}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,8 +136,25 @@ export function BoardView({
 
   return (
     <div>
-      <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: "0 0 24px" }}>{boardName}</h1>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", margin: "0 0 24px" }}>
+        <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{boardName}</h1>
+        {isPersonal && (
+          <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden" }}>
+            <ViewTab label="Board" active={view === "BOARD"} onClick={() => chooseView("BOARD")} />
+            <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
+          </div>
+        )}
+      </div>
 
+      {isPersonal && view === "LIST" ? (
+        <ListView
+          tasks={tasks}
+          canEdit={canEdit}
+          onOpen={setDetail}
+          onMove={moveTask}
+          onRemove={removeTask}
+        />
+      ) : (
       <div
         style={{
           display: "grid",
@@ -325,10 +355,145 @@ export function BoardView({
           );
         })}
       </div>
+      )}
 
       {detail && (
         <TaskDetailModal task={detail} canEdit={canEdit} onClose={() => setDetail(null)} />
       )}
+    </div>
+  );
+}
+
+const VIEW_KEY = "aydus.kanban.view";
+
+function ViewTab({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600,
+        padding: "8px 16px",
+        background: active ? "var(--ink)" : "var(--sheet)",
+        color: active ? "var(--paper)" : "var(--soft)",
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+/**
+ * The same tasks as one flat list, grouped by status. Useful when a board has
+ * more tasks than three columns can show without scrolling sideways, and it's
+ * the only view that works comfortably on a narrow phone.
+ *
+ * Status is changed from a dropdown rather than by dragging — HTML5 drag events
+ * never fire on touch, and a list has no columns to drag between anyway.
+ */
+function ListView({
+  tasks,
+  canEdit,
+  onOpen,
+  onMove,
+  onRemove,
+}: {
+  tasks: BoardTask[];
+  canEdit: boolean;
+  onOpen: (t: BoardTask) => void;
+  onMove: (id: string, status: TaskStatus) => void;
+  onRemove: (id: string) => void;
+}) {
+  if (tasks.length === 0) {
+    return (
+      <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
+        <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
+          Nothing on this board yet. Switch to <strong>Board</strong> to add a task.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
+      {COLUMNS.map((col) => {
+        const rows = tasks.filter((t) => t.status === col.id);
+        if (rows.length === 0) return null;
+        return (
+          <div key={col.id}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: col.dot }} />
+              <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
+                {col.label} · {rows.length}
+              </span>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {rows.map((t) => (
+                <div
+                  key={t.id}
+                  className="card"
+                  style={{
+                    padding: "12px 14px", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap",
+                    background: col.id === "COMPLETE" ? "var(--panel)" : "var(--sheet)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpen(t)}
+                    title="Open task"
+                    style={{
+                      flex: 1, minWidth: 160, textAlign: "left", background: "none", border: "none", cursor: "pointer",
+                      fontFamily: "var(--font-sans)", padding: 0,
+                    }}
+                  >
+                    <span style={{ fontSize: 14.5, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>{t.title}</span>
+                    {t.assignedBy && (
+                      <span className="faint" style={{ display: "block", fontSize: 11.5, marginTop: 3 }}>
+                        Task assigned by {t.assignedBy}
+                      </span>
+                    )}
+                  </button>
+
+                  <span className="faint" style={{ fontSize: 12.5, flexShrink: 0, minWidth: 92 }}>
+                    {t.deadline ?? "—"}
+                  </span>
+
+                  {canEdit ? (
+                    <select
+                      value={t.status}
+                      onChange={(e) => onMove(t.id, e.target.value as TaskStatus)}
+                      title="Change status"
+                      style={{
+                        fontFamily: "var(--font-sans)", fontSize: 12.5, color: "var(--ink)", background: "var(--paper)",
+                        border: "1px solid var(--line)", borderRadius: 8, padding: "6px 8px", outline: "none", flexShrink: 0,
+                      }}
+                    >
+                      {COLUMNS.map((c) => (
+                        <option key={c.id} value={c.id}>{c.label}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="faint" style={{ fontSize: 12.5, flexShrink: 0 }}>{col.label}</span>
+                  )}
+
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => onRemove(t.id)}
+                      title="Delete task"
+                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: "0 2px", flexShrink: 0 }}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
