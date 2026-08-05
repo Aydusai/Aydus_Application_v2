@@ -13,8 +13,11 @@ import {
   decideLeaveRequest,
   ensureDefaultBoard,
   notify,
-  userIdByLabel,
+  usersByLabels,
   splitOwners,
+  fmtDate,
+  sendTaskAssignedEmail,
+  sendGoalAssignedEmail,
   sendPasswordResetEmail,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
@@ -1030,10 +1033,23 @@ export async function assignTaskAction(
     });
   }
 
+  const told = owners.filter((o) => o.id !== actor.id);
   await notify(
-    owners.map((o) => o.id),
+    told.map((o) => o.id),
     `${actorLabel(actor)} assigned a task to you: “${d.title}”`,
     { href: "/dashboard", exceptUserId: actor.id }
+  );
+  await Promise.all(
+    told.map((o) =>
+      sendTaskAssignedEmail({
+        to: o.email,
+        recipientName: o.name,
+        actorName: actorLabel(actor),
+        title: d.title,
+        description,
+        deadline: deadline ? fmtDate(deadline) : null,
+      })
+    )
   );
 
   await audit({
@@ -1173,7 +1189,7 @@ export async function createGoalAction(campaignId: string, input: GoalInput): Pr
       createdById: actor.id,
     },
   });
-  await notifyGoalOwner(actor, campaignId, d.owner, d.title);
+  await notifyGoalOwner(actor, campaignId, d.owner, d.title, { description: d.description?.trim() || null, deadline });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.create", target: d.title });
   revalidatePath("/sheets");
   revalidatePath("/dashboard");
@@ -1189,19 +1205,35 @@ async function notifyGoalOwner(
   actor: { id: string; name?: string | null; email?: string | null },
   campaignId: string,
   ownerLabel: string | undefined,
-  title: string
+  title: string,
+  extra: { description?: string | null; deadline?: Date | null } = {}
 ): Promise<void> {
   const labels = splitOwners(ownerLabel);
   if (labels.length === 0) return;
-  const ownerIds = (await Promise.all(labels.map(userIdByLabel))).filter(
-    (id): id is string => !!id && id !== actor.id
-  );
-  if (ownerIds.length === 0) return;
+  const owners = (await usersByLabels(labels)).filter((o) => o.id !== actor.id);
+  if (owners.length === 0) return;
+
   const space = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { name: true } });
+  const spaceName = space?.name ?? "a space";
+
   await notify(
-    ownerIds,
-    `${actorLabel(actor)} added a goal in ${space?.name ?? "a space"} to you: “${title}”`,
+    owners.map((o) => o.id),
+    `${actorLabel(actor)} added a goal in ${spaceName} to you: “${title}”`,
     { href: `/sheets?c=${campaignId}`, exceptUserId: actor.id }
+  );
+  await Promise.all(
+    owners.map((o) =>
+      sendGoalAssignedEmail({
+        to: o.email,
+        recipientName: o.name,
+        actorName: actorLabel(actor),
+        title,
+        spaceName,
+        campaignId,
+        description: extra.description ?? null,
+        deadline: extra.deadline ? fmtDate(extra.deadline) : null,
+      })
+    )
   );
 }
 
@@ -1235,7 +1267,7 @@ export async function updateGoalAction(goalId: string, input: GoalInput): Promis
   // Handing an existing goal to someone new is an assignment too — otherwise
   // they'd only find out by stumbling across it.
   if ((d.owner?.trim() || null) !== goal.owner) {
-    await notifyGoalOwner(actor, goal.campaignId, d.owner, d.title);
+    await notifyGoalOwner(actor, goal.campaignId, d.owner, d.title, { description: d.description?.trim() || null, deadline });
   }
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.update", target: d.title });
   revalidatePath("/sheets");

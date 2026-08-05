@@ -63,18 +63,20 @@ export function splitOwners(label: string | null | undefined): string[] {
 }
 
 /**
- * The user behind a free-text owner label. Goal.owner stores the same string
+ * The people behind free-text owner labels. Goal.owner stores the same strings
  * the pickers show — a name, or an email when someone has no name — so this
- * matches on either. Returns null when nothing matches cleanly.
+ * matches on either. Labels that match nothing are simply absent from the
+ * result rather than guessed at.
  */
-export async function userIdByLabel(label: string | null | undefined): Promise<string | null> {
-  const l = (label || "").trim();
-  if (!l) return null;
-  const user = await prisma.user.findFirst({
-    where: { status: "ACTIVE", OR: [{ name: l }, { email: l }] },
-    select: { id: true },
+export async function usersByLabels(
+  labels: string[]
+): Promise<{ id: string; name: string | null; email: string }[]> {
+  const clean = Array.from(new Set(labels.map((l) => l.trim()).filter(Boolean)));
+  if (clean.length === 0) return [];
+  return prisma.user.findMany({
+    where: { status: "ACTIVE", OR: [{ name: { in: clean } }, { email: { in: clean } }] },
+    select: { id: true, name: true, email: true },
   });
-  return user?.id ?? null;
 }
 
 export const PERMISSIONS = [
@@ -762,6 +764,78 @@ export async function sendPasswordResetEmail(to: string, name: string, resetUrl:
     `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you didn’t request this, ignore this email — your password won’t change.</p>`
   );
   await sendMail({ to, subject: `Reset your ${COMPANY} password`, html });
+}
+
+/**
+ * "Someone put work in your name" — the email twin of the in-app notification.
+ *
+ * Both assignment emails are best-effort: sendMail swallows its own failures,
+ * so a bounced address can never undo the assignment that triggered it.
+ */
+function greetingFor(name: string | null, email: string): string {
+  const first = (name || "").trim().split(" ")[0] || email;
+  return `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${first},</p>`;
+}
+
+function ctaButton(href: string, label: string): string {
+  return `<p style="margin:22px 0 0;"><a href="${href}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">${label}</a></p>`;
+}
+
+export async function sendTaskAssignedEmail(opts: {
+  to: string;
+  recipientName: string | null;
+  actorName: string;
+  title: string;
+  description?: string | null;
+  deadline?: string | null;
+}) {
+  const rows =
+    detailRow("Task", opts.title) +
+    (opts.description ? detailRow("Details", opts.description) : "") +
+    (opts.deadline ? detailRow("Deadline", opts.deadline) : "") +
+    detailRow("Assigned by", opts.actorName);
+
+  const html = emailShell(
+    `${opts.actorName} assigned a task to you`,
+    greetingFor(opts.recipientName, opts.to) +
+      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">It's on your personal Kanban board.</p>` +
+      detailTable(rows) +
+      ctaButton(`${BASE_URL}/kanban`, "Open your board"),
+    "Kanban"
+  );
+  await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a task to you — ${opts.title}`, html });
+}
+
+export async function sendGoalAssignedEmail(opts: {
+  to: string;
+  recipientName: string | null;
+  actorName: string;
+  title: string;
+  spaceName: string;
+  campaignId: string;
+  description?: string | null;
+  deadline?: string | null;
+}) {
+  const rows =
+    detailRow("Goal", opts.title) +
+    detailRow("Space", opts.spaceName) +
+    (opts.description ? detailRow("Details", opts.description) : "") +
+    (opts.deadline ? detailRow("Deadline", opts.deadline) : "") +
+    detailRow("Added by", opts.actorName);
+
+  const html = emailShell(
+    `${opts.actorName} added a goal to you in ${opts.spaceName}`,
+    greetingFor(opts.recipientName, opts.to) +
+      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You're named as its owner.</p>` +
+      detailTable(rows) +
+      ctaButton(`${BASE_URL}/sheets?c=${encodeURIComponent(opts.campaignId)}`, "Open the space"),
+    "Spaces"
+  );
+  await sendMail({
+    to: opts.to,
+    subject: `${opts.actorName} added a goal to you in ${opts.spaceName} — ${opts.title}`,
+    html,
+  });
 }
 
 async function notifyApprovers(r: {
