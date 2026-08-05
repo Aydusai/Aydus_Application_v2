@@ -1,4 +1,4 @@
-import { requireUser, namesByIds, weekStart, weekLabel, toISODate } from "@/lib/core";
+import { requireUser, namesByIds, weekStart, weekLabel, toISODate, today } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AddGoalButton, type SpaceGoals, type GoalItem } from "../goals-client";
 import { toGoalItem } from "../goal-item";
@@ -87,7 +87,7 @@ export default async function AllGoalsPage() {
         goals: bySpace.get(c.id)!,
       }));
 
-  const thisKey = toISODate(weekStart(new Date()));
+  const thisKey = toISODate(weekStart(today()));
 
   const buckets: WeekBucket[] = [...byWeek.entries()].map(([key, bySpace]) => {
     const groups = toGroups(bySpace);

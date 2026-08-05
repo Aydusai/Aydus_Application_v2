@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, namesByIds, fmtDate, splitOwners, weekStart, weekLabel, toISODate } from "@/lib/core";
+import { requireUser, namesByIds, fmtDate, splitOwners, weekStart, weekLabel, toISODate, today } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AssignTaskButton, MyWork, type MyTask, type Bucket, type TaskBuckets, type GoalBuckets } from "./dashboard-client";
 import { AddGoalButton, type SpaceGoals } from "../sheets/goals-client";
@@ -82,7 +82,7 @@ export default async function DashboardPage() {
   const isMine = (owner: string | null) => splitOwners(owner).includes(myLabel);
 
   // The same four bands All Goals uses, so the two screens read the same way.
-  const thisKey = toISODate(weekStart(new Date()));
+  const thisKey = toISODate(weekStart(today()));
   const bandOf = (deadline: Date | null): Bucket => {
     if (!deadline) return "none";
     const key = toISODate(weekStart(deadline));

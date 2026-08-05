@@ -230,6 +230,25 @@ export function fmtDate(d: Date): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+/**
+ * Today's date where the team actually is.
+ *
+ * The server runs in UTC, and India is 5½ hours ahead, so between midnight and
+ * 5:30am IST a plain `new Date()` still reports yesterday. That's enough to put
+ * a goal in last week on a Monday morning, or accrue leave against the wrong
+ * month on the 1st.
+ *
+ * Returned at UTC midnight so it compares cleanly against stored dates, which
+ * parseISODate also anchors to UTC midnight. India has had no daylight saving
+ * since 1945, so a fixed offset is exact rather than an approximation.
+ */
+const IST_OFFSET_MINUTES = 5 * 60 + 30;
+
+export function today(): Date {
+  const shifted = new Date(Date.now() + IST_OFFSET_MINUTES * 60_000);
+  return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
+}
+
 const MONTHS_FULL = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -538,7 +557,7 @@ type UserForBalance = {
 };
 
 /** Current balance for a user, for the leave-year that `ref` falls in. */
-export async function getBalance(user: UserForBalance, ref: Date = new Date()): Promise<Balance> {
+export async function getBalance(user: UserForBalance, ref: Date = today()): Promise<Balance> {
   const entitlement = user.annualEntitlement;
   const rate = monthlyRate(entitlement);
 
