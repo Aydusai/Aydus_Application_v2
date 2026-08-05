@@ -236,23 +236,20 @@ const MONTHS_FULL = [
 ];
 
 /**
- * The Monday (UTC midnight) of the week containing `d`.
- *
- * The working week runs Monday–Saturday, but bucketing has to cover Sunday too
- * or a Sunday deadline would belong to no week at all — so Sunday counts as the
- * tail of the week that began the previous Monday.
+ * The Monday (UTC midnight) of the week containing `d`. Weeks run Monday to
+ * Sunday, so every date belongs to exactly one of them.
  */
 export function weekStart(d: Date): Date {
   const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const dow = t.getUTCDay(); // 0 = Sunday
+  const dow = t.getUTCDay(); // 0 = Sunday, the last day of its week
   t.setUTCDate(t.getUTCDate() - (dow === 0 ? 6 : dow - 1));
   return t;
 }
 
-/** "3 – 8 August 2026" — Monday to Saturday, collapsing whatever repeats. */
+/** "3 – 9 August 2026" — Monday to Sunday, collapsing whatever repeats. */
 export function weekLabel(start: Date): string {
   const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + 5); // Saturday
+  end.setUTCDate(end.getUTCDate() + 6); // Sunday
   const d1 = start.getUTCDate(), d2 = end.getUTCDate();
   const m1 = MONTHS_FULL[start.getUTCMonth()], m2 = MONTHS_FULL[end.getUTCMonth()];
   const y1 = start.getUTCFullYear(), y2 = end.getUTCFullYear();

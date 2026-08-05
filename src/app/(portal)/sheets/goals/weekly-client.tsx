@@ -7,7 +7,7 @@ import { GoalGroups, type SpaceGoals } from "../goals-client";
 export type WeekBucket = {
   /** The "YYYY-MM-DD" of the week's Monday. Sorts as a date. */
   key: string;
-  /** "3 – 8 August 2026" */
+  /** "3 – 9 August 2026" */
   label: string;
   count: number;
   groups: SpaceGoals[];
