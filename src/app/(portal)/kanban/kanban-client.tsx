@@ -4,7 +4,9 @@ import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction } from "@/app/actions";
 
-export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
+import { TaskList, TASK_COLUMNS, type TaskStatus } from "../task-list";
+
+export type { TaskStatus };
 
 export interface BoardTask {
   id: string;
@@ -19,11 +21,7 @@ export interface BoardTask {
   assignedBy: string | null;
 }
 
-const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
-  { id: "NOT_STARTED", label: "Not started", dot: "var(--soft)" },
-  { id: "IN_PROGRESS", label: "In Progress", dot: "var(--accent, #4b3fd6)" },
-  { id: "COMPLETE", label: "Complete", dot: "var(--ok, #2f9e6b)" },
-];
+const COLUMNS = TASK_COLUMNS;
 
 export function BoardView({
   boardId,
@@ -95,6 +93,45 @@ export function BoardView({
     });
   }
 
+  /**
+   * The add-a-task form. Shared by the board and the list so a task raised in
+   * either takes a name and an optional deadline the same way.
+   */
+  function renderComposer(status: TaskStatus, row = false) {
+    if (!canEdit || addingCol !== status) return null;
+    const cancel = () => {
+      setDrafts((d) => ({ ...d, [status]: "" }));
+      setDueDrafts((d) => ({ ...d, [status]: "" }));
+      setAddingCol(null);
+    };
+    return (
+      <form
+        onSubmit={(e) => { e.preventDefault(); commitAdd(status, true); }}
+        /* Commit only when focus leaves the whole composer — moving from the
+           name to the date field must not submit it. */
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commitAdd(status, false); }}
+        style={{ display: "flex", flexDirection: row ? "row" : "column", gap: row ? 8 : 6, alignItems: row ? "center" : undefined }}
+      >
+        <input
+          autoFocus
+          value={drafts[status]}
+          onChange={(e) => setDrafts((d) => ({ ...d, [status]: e.target.value }))}
+          onKeyDown={(e) => { if (e.key === "Escape") cancel(); }}
+          placeholder="Task name — Enter to add"
+          style={row ? { ...inlineInput, flex: 1 } : inlineInput}
+        />
+        <input
+          type="date"
+          value={dueDrafts[status]}
+          onChange={(e) => setDueDrafts((d) => ({ ...d, [status]: e.target.value }))}
+          onKeyDown={(e) => { if (e.key === "Escape") cancel(); }}
+          title="Deadline (optional)"
+          style={{ ...inlineInput, fontSize: 12.5, width: row ? 150 : undefined, flexShrink: 0, color: dueDrafts[status] ? "var(--ink)" : "var(--faint)" }}
+        />
+      </form>
+    );
+  }
+
   function startRename(t: BoardTask) {
     setEditingId(t.id);
     setEditTitle(t.title);
@@ -147,12 +184,15 @@ export function BoardView({
       </div>
 
       {isPersonal && view === "LIST" ? (
-        <ListView
-          tasks={tasks}
+        <TaskList
+          tasks={tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, deadline: t.deadline, assignedBy: t.assignedBy }))}
           canEdit={canEdit}
-          onOpen={setDetail}
+          emptyGroups
+          onOpen={(id) => { const t = tasks.find((x) => x.id === id); if (t) setDetail(t); }}
           onMove={moveTask}
           onRemove={removeTask}
+          onStartAdd={(status) => { setAddingCol(status); setDrafts((d) => ({ ...d, [status]: "" })); setDueDrafts((d) => ({ ...d, [status]: "" })); }}
+          renderComposer={renderComposer}
         />
       ) : (
       <div
@@ -210,32 +250,7 @@ export function BoardView({
               </div>
 
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
-                {canEdit && addingCol === col.id && (
-                  <form
-                    onSubmit={(e) => { e.preventDefault(); commitAdd(col.id, true); }}
-                    /* Commit only when focus leaves the whole composer — moving
-                       from the name to the date field must not submit it. */
-                    onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commitAdd(col.id, false); }}
-                    style={{ display: "flex", flexDirection: "column", gap: 6 }}
-                  >
-                    <input
-                      autoFocus
-                      value={drafts[col.id]}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [col.id]: e.target.value }))}
-                      onKeyDown={(e) => { if (e.key === "Escape") { setDrafts((d) => ({ ...d, [col.id]: "" })); setDueDrafts((d) => ({ ...d, [col.id]: "" })); setAddingCol(null); } }}
-                      placeholder="Task name — Enter to add"
-                      style={inlineInput}
-                    />
-                    <input
-                      type="date"
-                      value={dueDrafts[col.id]}
-                      onChange={(e) => setDueDrafts((d) => ({ ...d, [col.id]: e.target.value }))}
-                      onKeyDown={(e) => { if (e.key === "Escape") { setDrafts((d) => ({ ...d, [col.id]: "" })); setDueDrafts((d) => ({ ...d, [col.id]: "" })); setAddingCol(null); } }}
-                      title="Deadline (optional)"
-                      style={{ ...inlineInput, fontSize: 12.5, color: dueDrafts[col.id] ? "var(--ink)" : "var(--faint)" }}
-                    />
-                  </form>
-                )}
+                {renderComposer(col.id)}
 
                 {colTasks.length === 0 && addingCol !== col.id && (
                   <div style={{ padding: "22px 12px", textAlign: "center", color: "var(--faint)", fontSize: 13, border: "1px dashed var(--line)", borderRadius: "var(--radius)" }}>
@@ -381,120 +396,6 @@ function ViewTab({ label, active, onClick }: { label: string; active: boolean; o
     >
       {label}
     </button>
-  );
-}
-
-/**
- * The same tasks as one flat list, grouped by status. Useful when a board has
- * more tasks than three columns can show without scrolling sideways, and it's
- * the only view that works comfortably on a narrow phone.
- *
- * Status is changed from a dropdown rather than by dragging — HTML5 drag events
- * never fire on touch, and a list has no columns to drag between anyway.
- */
-function ListView({
-  tasks,
-  canEdit,
-  onOpen,
-  onMove,
-  onRemove,
-}: {
-  tasks: BoardTask[];
-  canEdit: boolean;
-  onOpen: (t: BoardTask) => void;
-  onMove: (id: string, status: TaskStatus) => void;
-  onRemove: (id: string) => void;
-}) {
-  if (tasks.length === 0) {
-    return (
-      <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
-        <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
-          Nothing on this board yet. Switch to <strong>Board</strong> to add a task.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
-      {COLUMNS.map((col) => {
-        const rows = tasks.filter((t) => t.status === col.id);
-        if (rows.length === 0) return null;
-        return (
-          <div key={col.id}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: col.dot }} />
-              <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
-                {col.label} · {rows.length}
-              </span>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {rows.map((t) => (
-                <div
-                  key={t.id}
-                  className="card"
-                  style={{
-                    padding: "12px 14px", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap",
-                    background: col.id === "COMPLETE" ? "var(--panel)" : "var(--sheet)",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onOpen(t)}
-                    title="Open task"
-                    style={{
-                      flex: 1, minWidth: 160, textAlign: "left", background: "none", border: "none", cursor: "pointer",
-                      fontFamily: "var(--font-sans)", padding: 0,
-                    }}
-                  >
-                    <span style={{ fontSize: 14.5, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>{t.title}</span>
-                    {t.assignedBy && (
-                      <span className="faint" style={{ display: "block", fontSize: 11.5, marginTop: 3 }}>
-                        Task assigned by {t.assignedBy}
-                      </span>
-                    )}
-                  </button>
-
-                  <span className="faint" style={{ fontSize: 12.5, flexShrink: 0, minWidth: 92 }}>
-                    {t.deadline ?? "—"}
-                  </span>
-
-                  {canEdit ? (
-                    <select
-                      value={t.status}
-                      onChange={(e) => onMove(t.id, e.target.value as TaskStatus)}
-                      title="Change status"
-                      style={{
-                        fontFamily: "var(--font-sans)", fontSize: 12.5, color: "var(--ink)", background: "var(--paper)",
-                        border: "1px solid var(--line)", borderRadius: 8, padding: "6px 8px", outline: "none", flexShrink: 0,
-                      }}
-                    >
-                      {COLUMNS.map((c) => (
-                        <option key={c.id} value={c.id}>{c.label}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span className="faint" style={{ fontSize: 12.5, flexShrink: 0 }}>{col.label}</span>
-                  )}
-
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => onRemove(t.id)}
-                      title="Delete task"
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: "0 2px", flexShrink: 0 }}
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
   );
 }
 

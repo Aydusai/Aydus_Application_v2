@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, namesByIds, fmtDate, splitOwners } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AssignTaskButton, MyTasks, type MyTask } from "./dashboard-client";
+import { AssignTaskButton, MyTasks, Section, type MyTask } from "./dashboard-client";
 import { AddGoalButton, GoalGroups, type SpaceGoals } from "../sheets/goals-client";
 import { toGoalItem } from "../sheets/goal-item";
 
@@ -125,14 +125,11 @@ export default async function DashboardPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 40 }}>
           {tasks.length > 0 && <MyTasks tasks={tasks} />}
           {groups.length > 0 && (
-            <div>
-              <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
-                My goals
-              </div>
+            <Section title="My goals" count={groups.reduce((n, g) => n + g.goals.length, 0)}>
               {/* Not reorderable: these are only the goals that name you, and
                   ordering a partial list would shuffle the rest of the space. */}
               <GoalGroups groups={groups} reorderable={false} />
-            </div>
+            </Section>
           )}
         </div>
       )}

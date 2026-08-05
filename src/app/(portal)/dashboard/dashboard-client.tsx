@@ -6,86 +6,70 @@ import { useRouter } from "next/navigation";
 import { assignTaskAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { MultiPicker } from "../sheets/goals-client";
+import { TaskList, type ListTask, type TaskStatus } from "../task-list";
 
 export type PickerOption = { id: string; label: string };
 
-export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
+export type { TaskStatus };
 
-export type MyTask = {
-  id: string;
-  title: string;
-  description: string | null;
-  status: TaskStatus;
-  deadline: string | null;
-  /** Who put it on your board, when that was someone other than you. */
-  assignedBy: string | null;
-};
-
-const STATUS_LABEL: Record<TaskStatus, string> = {
-  NOT_STARTED: "Not started",
-  IN_PROGRESS: "In progress",
-  COMPLETE: "Complete",
-};
+export type MyTask = ListTask & { description: string | null };
 
 /**
- * The tasks on your own Kanban board. Read-only here — the board itself is one
- * click away and is where status is changed — so this stays a summary rather
- * than a second place to do the same job.
+ * A foldable block of the Dashboard. Open by default — collapsing is for when
+ * one half of the screen is in the way, not the normal state.
  */
-export function MyTasks({ tasks }: { tasks: MyTask[] }) {
-  const open = tasks.filter((t) => t.status !== "COMPLETE");
-  const done = tasks.filter((t) => t.status === "COMPLETE");
-
+export function Section({
+  title,
+  count,
+  right,
+  children,
+}: {
+  title: string;
+  count?: number;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(true);
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
-        <span className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>
-          My tasks · {open.length}
-        </span>
-        <Link href="/kanban" style={{ textDecoration: "none" }}>
-          <span className="faint" style={{ fontSize: 12 }}>Open board →</span>
-        </Link>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            title={open ? `Collapse ${title}` : `Expand ${title}`}
+            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 11, lineHeight: 1, padding: "2px 3px", width: 18, textAlign: "left" }}
+          >
+            {open ? "▾" : "▸"}
+          </button>
+          <span className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>
+            {title}{count === undefined ? "" : ` · ${count}`}
+          </span>
+        </div>
+        {right}
       </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {[...open, ...done].map((t) => <TaskRow key={t.id} task={t} />)}
-      </div>
+      {open && children}
     </div>
   );
 }
 
-function TaskRow({ task }: { task: MyTask }) {
-  const done = task.status === "COMPLETE";
+export function MyTasks({ tasks }: { tasks: MyTask[] }) {
+  const open = tasks.filter((t) => t.status !== "COMPLETE");
+
   return (
-    <div
-      className="card"
-      style={{
-        padding: "13px 16px",
-        background: done ? "var(--panel)" : "var(--sheet)",
-        opacity: done ? 0.9 : 1,
-      }}
+    <Section
+      title="My tasks"
+      count={open.length}
+      right={
+        <Link href="/kanban" style={{ textDecoration: "none" }}>
+          <span className="faint" style={{ fontSize: 12 }}>Open board →</span>
+        </Link>
+      }
     >
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 15.5, fontWeight: 600, color: "var(--ink)" }}>{task.title}</span>
-            {task.deadline && <span className="faint" style={{ fontSize: 12.5 }}>due {task.deadline}</span>}
-          </div>
-          {task.description && (
-            <div className="muted serif" style={{ fontSize: 14, marginTop: 3 }}>{task.description}</div>
-          )}
-          {task.assignedBy && (
-            <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>Task assigned by {task.assignedBy}</div>
-          )}
-        </div>
-        <span
-          className="faint"
-          style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase", flexShrink: 0, paddingTop: 3 }}
-        >
-          {STATUS_LABEL[task.status]}
-        </span>
-      </div>
-    </div>
+      {/* Read-only: the board is one click away and is where work is changed. */}
+      <TaskList tasks={tasks} />
+    </Section>
   );
 }
 
