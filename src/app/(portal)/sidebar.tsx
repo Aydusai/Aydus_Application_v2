@@ -338,6 +338,17 @@ export function SidebarNav({
                   </form>
                 )}
 
+                {/* Every space's goals on one screen — above the spaces
+                    themselves, since it's a view across all of them. */}
+                <Link
+                  href="/sheets/goals"
+                  className={`sidebar-link ${pathname === "/sheets/goals" ? "active" : ""}`}
+                  style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit" }}
+                >
+                  <IconSheets />
+                  <span style={{ textTransform: "uppercase" }}>All Goals</span>
+                </Link>
+
                 {orderedCampaigns.map((c) => (
                   <div
                     key={c.id}

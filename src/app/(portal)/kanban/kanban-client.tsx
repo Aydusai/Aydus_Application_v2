@@ -13,6 +13,8 @@ export interface BoardTask {
   description: string | null;
   /** "1 Nov 2025", or null. Set on tasks raised from the Dashboard. */
   deadline: string | null;
+  /** Who put it here, when that was somebody other than the board's owner. */
+  assignedBy: string | null;
 }
 
 const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
@@ -242,6 +244,10 @@ export function BoardView({
                           </svg>
                           {t.deadline}
                         </div>
+                      )}
+
+                      {t.assignedBy && (
+                        <div className="faint" style={{ fontSize: 11.5 }}>Task assigned by {t.assignedBy}</div>
                       )}
 
                       {(canEdit || t.description) && (

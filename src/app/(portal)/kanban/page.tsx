@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, ensureDefaultBoard, defaultBoardName, fmtDate } from "@/lib/core";
+import { requireUser, can, ensureDefaultBoard, defaultBoardName, fmtDate, namesByIds } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { BoardView, type BoardTask } from "./kanban-client";
 
@@ -46,12 +46,19 @@ export default async function KanbanPage({
   const canEdit = canView;
   const isMyOwnBoard = board.type === "DEFAULT" && isOwner;
 
+  // "Assigned by" is only worth saying when someone else put the task here — on
+  // a personal board that means anyone but its owner; on a shared board, anyone
+  // but the person looking at it.
+  const raisers = await namesByIds(board.tasks.map((t) => t.createdById));
+  const selfId = board.type === "DEFAULT" ? board.ownerId : user.id;
+
   const tasks: BoardTask[] = board.tasks.map((t) => ({
     id: t.id,
     title: t.title,
     status: t.status as BoardTask["status"],
     description: t.description,
     deadline: t.deadline ? fmtDate(t.deadline) : null,
+    assignedBy: t.createdById && t.createdById !== selfId ? raisers.get(t.createdById) ?? null : null,
   }));
 
   return (

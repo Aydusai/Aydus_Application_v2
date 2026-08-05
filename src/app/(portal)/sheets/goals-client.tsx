@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   createGoalAction,
   updateGoalAction,
@@ -22,6 +23,8 @@ export type GoalItem = {
   target: number;
   deadline: string | null; // ISO
   lastUpdate: { from: number; to: number; at: string } | null;
+  /** Display name of whoever raised it, when the account still exists. */
+  createdBy: string | null;
 };
 
 // ── formatting helpers (client-safe) ──
@@ -80,6 +83,46 @@ export function activeGoalCount(goals: GoalItem[]): number {
   return goals.filter((g) => fraction(g) < 1).length;
 }
 
+/** One space's goals, as shown on a roll-up screen rather than in the space. */
+export type SpaceGoals = {
+  campaignId: string;
+  name: string;
+  href: string;
+  people: string[];
+  goals: GoalItem[];
+};
+
+/**
+ * Goals from several spaces on one screen, grouped by space.
+ *
+ * Each group is its own list, so reordering stays inside a space and never
+ * disturbs another's order. `reorderable` is off when the groups have been
+ * filtered — see GoalsPanel.
+ */
+export function GoalGroups({ groups, reorderable = true }: { groups: SpaceGoals[]; reorderable?: boolean }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 34 }}>
+      {groups.map((g) => (
+        <GoalsPanel
+          key={g.campaignId}
+          campaignId={g.campaignId}
+          goals={g.goals}
+          people={g.people}
+          showNew={false}
+          reorderable={reorderable}
+          header={
+            <Link href={g.href} style={{ textDecoration: "none" }} title={`Open ${g.name}`}>
+              <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
+                {g.name} · {g.goals.length}
+              </span>
+            </Link>
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
 /**
  * One space's goals: drag-reorderable, editable in place.
  *
@@ -92,12 +135,19 @@ export function GoalsPanel({
   goals,
   people,
   showNew = true,
+  reorderable = true,
   header,
 }: {
   campaignId: string;
   goals: GoalItem[];
   people: string[];
   showNew?: boolean;
+  /**
+   * Off when `goals` is only part of the space's list. Reordering writes
+   * positions for the goals it's given, so reordering a filtered view would
+   * shuffle the ones it can't see.
+   */
+  reorderable?: boolean;
   header?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -190,14 +240,18 @@ export function GoalsPanel({
                   goal={g}
                   index={i}
                   onEdit={() => setFormFor(g)}
-                  drag={{
-                    dragging: dragId === g.id,
-                    onStart: () => setDragId(g.id),
-                    onOver: () => dragOver(g.id),
-                    onEnd: dragEnd,
-                  }}
-                  onMoveUp={i > 0 ? () => nudge(g.id, -1) : undefined}
-                  onMoveDown={i < orderedActive.length - 1 ? () => nudge(g.id, 1) : undefined}
+                  drag={
+                    reorderable
+                      ? {
+                          dragging: dragId === g.id,
+                          onStart: () => setDragId(g.id),
+                          onOver: () => dragOver(g.id),
+                          onEnd: dragEnd,
+                        }
+                      : undefined
+                  }
+                  onMoveUp={reorderable && i > 0 ? () => nudge(g.id, -1) : undefined}
+                  onMoveDown={reorderable && i < orderedActive.length - 1 ? () => nudge(g.id, 1) : undefined}
                 />
               ))}
             </div>
@@ -346,10 +400,16 @@ function GoalRow({
             <span style={{ fontSize: 12.5, fontWeight: 700, color: done ? OK : "var(--soft)", width: 40, textAlign: "right" }}>{pct}%</span>
           </div>
 
-          {/* most recent update */}
-          {goal.lastUpdate && (
-            <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>
-              {showValue(goal.format, goal.lastUpdate.from)} → {showValue(goal.format, goal.lastUpdate.to)} · {logTime(goal.lastUpdate.at)}
+          {/* provenance + most recent update */}
+          {(goal.createdBy || goal.lastUpdate) && (
+            <div className="faint" style={{ fontSize: 12, marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {goal.createdBy && <span>Goal created by {goal.createdBy}</span>}
+              {goal.createdBy && goal.lastUpdate && <span aria-hidden>·</span>}
+              {goal.lastUpdate && (
+                <span>
+                  {showValue(goal.format, goal.lastUpdate.from)} → {showValue(goal.format, goal.lastUpdate.to)} · {logTime(goal.lastUpdate.at)}
+                </span>
+              )}
             </div>
           )}
         </div>

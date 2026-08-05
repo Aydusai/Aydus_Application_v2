@@ -12,37 +12,82 @@ export type PickerOption = { id: string; label: string };
 /** A space, plus the members who can be its goal owners. */
 export type SpaceOption = PickerOption & { people: string[] };
 
-export type DashboardGroup = {
-  campaignId: string;
-  name: string;
-  href: string;
-  people: string[];
-  goals: GoalItem[];
+export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
+
+export type MyTask = {
+  id: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  deadline: string | null;
+  /** Who put it on your board, when that was someone other than you. */
+  assignedBy: string | null;
+};
+
+const STATUS_LABEL: Record<TaskStatus, string> = {
+  NOT_STARTED: "Not started",
+  IN_PROGRESS: "In progress",
+  COMPLETE: "Complete",
 };
 
 /**
- * The roll-up itself: one list per space, each reordered on its own so dragging
- * a card here only changes that space's order.
+ * The tasks on your own Kanban board. Read-only here — the board itself is one
+ * click away and is where status is changed — so this stays a summary rather
+ * than a second place to do the same job.
  */
-export function GoalGroups({ groups }: { groups: DashboardGroup[] }) {
+export function MyTasks({ tasks }: { tasks: MyTask[] }) {
+  const open = tasks.filter((t) => t.status !== "COMPLETE");
+  const done = tasks.filter((t) => t.status === "COMPLETE");
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 34 }}>
-      {groups.map((g) => (
-        <GoalsPanel
-          key={g.campaignId}
-          campaignId={g.campaignId}
-          goals={g.goals}
-          people={g.people}
-          showNew={false}
-          header={
-            <Link href={g.href} style={{ textDecoration: "none" }} title={`Open ${g.name}`}>
-              <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
-                {g.name} · {g.goals.length}
-              </span>
-            </Link>
-          }
-        />
-      ))}
+    <div>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
+        <span className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>
+          My tasks · {open.length}
+        </span>
+        <Link href="/kanban" style={{ textDecoration: "none" }}>
+          <span className="faint" style={{ fontSize: 12 }}>Open board →</span>
+        </Link>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {[...open, ...done].map((t) => <TaskRow key={t.id} task={t} />)}
+      </div>
+    </div>
+  );
+}
+
+function TaskRow({ task }: { task: MyTask }) {
+  const done = task.status === "COMPLETE";
+  return (
+    <div
+      className="card"
+      style={{
+        padding: "13px 16px",
+        background: done ? "var(--panel)" : "var(--sheet)",
+        opacity: done ? 0.9 : 1,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 15.5, fontWeight: 600, color: "var(--ink)" }}>{task.title}</span>
+            {task.deadline && <span className="faint" style={{ fontSize: 12.5 }}>due {task.deadline}</span>}
+          </div>
+          {task.description && (
+            <div className="muted serif" style={{ fontSize: 14, marginTop: 3 }}>{task.description}</div>
+          )}
+          {task.assignedBy && (
+            <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>Task assigned by {task.assignedBy}</div>
+          )}
+        </div>
+        <span
+          className="faint"
+          style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase", flexShrink: 0, paddingTop: 3 }}
+        >
+          {STATUS_LABEL[task.status]}
+        </span>
+      </div>
     </div>
   );
 }

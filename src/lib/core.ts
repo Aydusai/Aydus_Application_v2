@@ -12,6 +12,23 @@ export type UserStatus = "ACTIVE" | "EXITED";
 // 1. Roles & Permissions Catalog (formerly rbac.ts)
 // ==========================================
 
+/**
+ * Display names for a set of user ids.
+ *
+ * Goal.createdById and Task.createdById are plain ids with no relation behind
+ * them, so "created by" / "assigned by" is resolved with one lookup rather than
+ * a schema change. Ids belonging to deleted accounts simply don't come back.
+ */
+export async function namesByIds(ids: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const unique = Array.from(new Set(ids.filter((i): i is string => !!i)));
+  if (unique.length === 0) return new Map();
+  const users = await prisma.user.findMany({
+    where: { id: { in: unique } },
+    select: { id: true, name: true, email: true },
+  });
+  return new Map(users.map((u) => [u.id, u.name?.trim() || u.email]));
+}
+
 export const PERMISSIONS = [
   // Time Off
   // Seeing your own history and balance isn't a separate decision from being

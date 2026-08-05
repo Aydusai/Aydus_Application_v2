@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, can, parseSheetUrl } from "@/lib/core";
+import { requireUser, can, parseSheetUrl, namesByIds } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { CampaignView, type SheetItem } from "./sheets-client";
 import type { GoalItem } from "./goals-client";
+import { toGoalItem } from "./goal-item";
 
 export default async function SheetsPage({
   searchParams,
@@ -47,20 +48,8 @@ export default async function SheetsPage({
       return { id: s.id, title: s.title, description: s.description, embedUrl: p.embedUrl, editUrl: p.editUrl };
     });
 
-    const goals: GoalItem[] = campaign.goals.map((g) => {
-      const u = g.updates[0];
-      return {
-        id: g.id,
-        title: g.title,
-        description: g.description,
-        owner: g.owner,
-        format: g.format as GoalItem["format"],
-        current: g.current,
-        target: g.target,
-        deadline: g.deadline ? g.deadline.toISOString() : null,
-        lastUpdate: u ? { from: u.fromValue, to: u.toValue, at: u.createdAt.toISOString() } : null,
-      };
-    });
+    const raiserNames = await namesByIds(campaign.goals.map((g) => g.createdById));
+    const goals: GoalItem[] = campaign.goals.map((g) => toGoalItem(g, raiserNames));
 
     return (
       <div style={{ maxWidth: 980 }}>
