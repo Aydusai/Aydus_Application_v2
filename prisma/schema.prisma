@@ -279,6 +279,9 @@ model Ticket {
   description String?   @db.Text
   deadline    DateTime?
   status      String    @default("UNRESOLVED") // "UNRESOLVED" | "RESOLVED"
+  // What was actually done, captured when the ticket is closed. Cleared on
+  // reopen — a resolution for a ticket that's open again isn't one.
+  resolution  String?   @db.Text
 
   // Who raised it. Cascades on account deletion, matching how a person's other
   // records are removed with them.

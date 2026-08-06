@@ -20,6 +20,7 @@ import {
   sendGoalAssignedEmail,
   sendTicketAssignedEmail,
   sendTicketClosedEmail,
+  sendTicketReopenedEmail,
   sendPasswordResetEmail,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
@@ -1125,7 +1126,6 @@ const ticketSchema = z.object({
   title: z.string().trim().min(1, "Give the ticket a name.").max(300),
   description: z.string().trim().max(2000).optional(),
   deadline: z.string().trim().optional(), // "YYYY-MM-DD" or ""
-  status: z.enum(TICKET_STATUSES).default("UNRESOLVED"),
   assigneeIds: z.array(z.string()).default([]),
 });
 export type TicketInput = z.infer<typeof ticketSchema>;
@@ -1175,12 +1175,12 @@ export async function createTicketAction(input: TicketInput): Promise<Result> {
       title: d.title,
       description,
       deadline,
-      status: d.status,
       raisedById: actor.id,
       assignees: { create: assignees.map((a) => ({ userId: a.id })) },
     },
   });
 
+  const assigneeNames = assignees.map((a) => a.name?.trim() || a.email).join(", ");
   const told = assignees.filter((a) => a.id !== actor.id);
   await notify(
     told.map((a) => a.id),
@@ -1194,6 +1194,7 @@ export async function createTicketAction(input: TicketInput): Promise<Result> {
         recipientName: a.name,
         actorName: actorLabel(actor),
         title: d.title,
+        assignees: assigneeNames,
         description,
         deadline: deadline ? fmtDate(deadline) : null,
       })
@@ -1205,8 +1206,15 @@ export async function createTicketAction(input: TicketInput): Promise<Result> {
   return { ok: true };
 }
 
-/** Resolve or reopen a ticket — whoever raised it, or whoever it's assigned to. */
-export async function setTicketStatusAction(id: string, status: string): Promise<Result> {
+/**
+ * Resolve or reopen a ticket — whoever raised it, or whoever it's assigned to.
+ * Both sides are told either way; only closing carries a resolution note.
+ */
+export async function setTicketStatusAction(
+  id: string,
+  status: string,
+  resolution?: string
+): Promise<Result> {
   const actor = await requireUser();
   if (!(TICKET_STATUSES as readonly string[]).includes(status)) {
     return { ok: false, message: "Unknown status." };
@@ -1227,14 +1235,31 @@ export async function setTicketStatusAction(id: string, status: string): Promise
     return { ok: false, message: "You can’t change this ticket." };
   }
 
-  await prisma.ticket.update({ where: { id }, data: { status } });
+  const closing = status === "RESOLVED" && ticket.status !== "RESOLVED";
+  const reopening = status === "UNRESOLVED" && ticket.status === "RESOLVED";
 
-  // Closing is the event people care about; reopening isn't announced.
-  if (status === "RESOLVED" && ticket.status !== "RESOLVED") {
+  // Closing a ticket without saying what was done leaves nothing behind for
+  // whoever raised it, so the note is required rather than offered.
+  const note = (resolution || "").trim().slice(0, 2000);
+  if (closing && !note) {
+    return { ok: false, message: "Say how the ticket was resolved before closing it." };
+  }
+
+  await prisma.ticket.update({
+    where: { id },
+    data: {
+      status,
+      // A resolution for a ticket that's open again isn't one.
+      ...(closing ? { resolution: note } : reopening ? { resolution: null } : {}),
+    },
+  });
+
+  if (closing || reopening) {
     const label = (u: { name: string | null; email: string }) => u.name?.trim() || u.email;
     const assigneeNames = ticket.assignees.map((a) => label(a.user)).join(", ");
 
-    // The raiser and everyone it was on — deduplicated, and never the closer.
+    // The raiser and everyone it's on — deduplicated, and never the person who
+    // just did it.
     const seen = new Set<string>();
     const recipients = [
       { id: ticket.raisedById, ...ticket.raisedBy },
@@ -1243,19 +1268,29 @@ export async function setTicketStatusAction(id: string, status: string): Promise
 
     await notify(
       recipients.map((r) => r.id),
-      `${actorLabel(actor)} closed a ticket: “${ticket.title}”`,
+      `${actorLabel(actor)} ${closing ? "closed" : "reopened"} a ticket: “${ticket.title}”`,
       { href: "/tickets", exceptUserId: actor.id }
     );
     await Promise.all(
       recipients.map((r) =>
-        sendTicketClosedEmail({
-          to: r.email,
-          recipientName: r.name,
-          actorName: actorLabel(actor),
-          title: ticket.title,
-          raisedBy: label(ticket.raisedBy),
-          assignees: assigneeNames,
-        })
+        closing
+          ? sendTicketClosedEmail({
+              to: r.email,
+              recipientName: r.name,
+              actorName: actorLabel(actor),
+              title: ticket.title,
+              raisedBy: label(ticket.raisedBy),
+              assignees: assigneeNames,
+              resolution: note,
+            })
+          : sendTicketReopenedEmail({
+              to: r.email,
+              recipientName: r.name,
+              actorName: actorLabel(actor),
+              title: ticket.title,
+              raisedBy: label(ticket.raisedBy),
+              assignees: assigneeNames,
+            })
       )
     );
   }

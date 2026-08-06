@@ -631,8 +631,9 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
 }
 
 /**
- * A checkbox list in a dropdown. Native <select multiple> requires modifier-click
- * to pick more than one, which people don't discover.
+ * A checkbox list in a dropdown, with a filter box once the list is long enough
+ * to scroll. Native <select multiple> requires modifier-click to pick more than
+ * one, which people don't discover.
  */
 export function MultiPicker({
   options,
@@ -648,6 +649,7 @@ export function MultiPicker({
   empty: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -659,8 +661,14 @@ export function MultiPicker({
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
+  // Reset the filter each time it opens — a stale query would hide people.
+  useEffect(() => { if (!open) setQuery(""); }, [open]);
+
   const toggle = (id: string) =>
     onChange(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
+
+  const q = query.trim().toLowerCase();
+  const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
 
   const label = selected.length
     ? options.filter((o) => selected.includes(o.id)).map((o) => o.label).join(", ")
@@ -695,10 +703,26 @@ export function MultiPicker({
           style={{
             position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", maxHeight: 220, overflowY: "auto", padding: 6,
+            boxShadow: "0 18px 44px rgba(23,21,15,.12)", padding: 6,
           }}
         >
-          {options.map((o) => (
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search names…"
+            style={{
+              width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
+              background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 7,
+              padding: "7px 9px", outline: "none", marginBottom: 6,
+            }}
+          />
+
+          <div style={{ maxHeight: 200, overflowY: "auto" }}>
+          {shown.length === 0 && (
+            <div className="faint" style={{ fontSize: 13, padding: "10px 10px" }}>No one matches “{query}”.</div>
+          )}
+          {shown.map((o) => (
             <label
               key={o.id}
               style={{
@@ -710,6 +734,7 @@ export function MultiPicker({
               <span>{o.label}</span>
             </label>
           ))}
+          </div>
         </div>
       )}
     </div>

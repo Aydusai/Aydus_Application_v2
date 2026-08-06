@@ -42,6 +42,7 @@ export default async function TicketsPage() {
     description: t.description,
     deadline: t.deadline ? fmtDate(t.deadline) : null,
     status: t.status as TicketStatus,
+    resolution: t.resolution,
     raisedBy: t.raisedBy.name?.trim() || t.raisedBy.email,
     raisedOn: fmtDate(t.createdAt),
     assignedTo: t.assignees.map((a) => a.user.name?.trim() || a.user.email),

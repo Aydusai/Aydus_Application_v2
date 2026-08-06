@@ -14,6 +14,8 @@ export type TicketItem = {
   description: string | null;
   deadline: string | null; // pre-formatted, e.g. "1 Nov 2025"
   status: TicketStatus;
+  /** What was done, once it's closed. */
+  resolution: string | null;
   raisedBy: string;
   raisedOn: string;
   /** Everyone it's on, already formatted. Empty when it's on nobody yet. */
@@ -28,7 +30,7 @@ export function RaiseTicketButton({ people }: { people: Person[] }) {
   return (
     <>
       <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
-        Raise ticket
+        Open ticket
       </button>
       {open && <TicketModal people={people} onClose={() => setOpen(false)} />}
     </>
@@ -40,7 +42,6 @@ function TicketModal({ people, onClose }: { people: Person[]; onClose: () => voi
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
-  const [status, setStatus] = useState<TicketStatus>("UNRESOLVED");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
@@ -48,7 +49,7 @@ function TicketModal({ people, onClose }: { people: Person[]; onClose: () => voi
   function submit() {
     setErr("");
     startT(async () => {
-      const res = await createTicketAction({ title, description, deadline, status, assigneeIds });
+      const res = await createTicketAction({ title, description, deadline, assigneeIds });
       if (!res.ok) { setErr(res.message || "Couldn’t raise the ticket."); return; }
       onClose();
       router.refresh();
@@ -59,7 +60,7 @@ function TicketModal({ people, onClose }: { people: Person[]; onClose: () => voi
     <div onClick={onClose} style={overlay}>
       <div onClick={(e) => e.stopPropagation()} style={modal}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <h3 style={{ fontSize: 19, margin: 0 }}>Raise ticket</h3>
+          <h3 style={{ fontSize: 19, margin: 0 }}>Open ticket</h3>
           <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
         </div>
 
@@ -93,17 +94,11 @@ function TicketModal({ people, onClose }: { people: Person[]; onClose: () => voi
               placeholder="Choose people"
             />
           </Labeled>
-          <Labeled label="Status">
-            <select style={fInp} value={status} onChange={(e) => setStatus(e.target.value as TicketStatus)}>
-              <option value="UNRESOLVED">Unresolved</option>
-              <option value="RESOLVED">Resolved</option>
-            </select>
-          </Labeled>
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
           <button className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
-          <button className="btn" onClick={submit} disabled={pending}>{pending ? "Raising…" : "Raise ticket"}</button>
+          <button className="btn" onClick={submit} disabled={pending}>{pending ? "Opening…" : "Open ticket"}</button>
         </div>
       </div>
     </div>
@@ -116,11 +111,23 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
   const [pending, startT] = useTransition();
   const resolved = ticket.status === "RESOLVED";
 
-  function toggle() {
+  // Closing asks what was done first; reopening is immediate.
+  const [closing, setClosing] = useState(false);
+
+  function reopen() {
     startT(async () => {
-      const res = await setTicketStatusAction(ticket.id, resolved ? "UNRESOLVED" : "RESOLVED");
+      const res = await setTicketStatusAction(ticket.id, "UNRESOLVED");
       if (!res.ok) alert(res.message || "Couldn’t update the ticket.");
       else router.refresh();
+    });
+  }
+
+  function close(resolution: string) {
+    startT(async () => {
+      const res = await setTicketStatusAction(ticket.id, "RESOLVED", resolution);
+      if (!res.ok) { alert(res.message || "Couldn’t update the ticket."); return; }
+      setClosing(false);
+      router.refresh();
     });
   }
 
@@ -143,6 +150,14 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
           {ticket.description && (
             <div className="muted serif" style={{ fontSize: 15, marginTop: 6, whiteSpace: "pre-wrap" }}>{ticket.description}</div>
           )}
+          {resolved && ticket.resolution && (
+            <div style={{ fontSize: 14, marginTop: 8, padding: "9px 12px", background: "var(--panel)", borderRadius: 8 }}>
+              <span className="faint" style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3 }}>
+                Resolution
+              </span>
+              <span className="serif" style={{ whiteSpace: "pre-wrap" }}>{ticket.resolution}</span>
+            </div>
+          )}
           <div className="faint" style={{ fontSize: 12.5, marginTop: 8 }}>
             Raised by {ticket.raisedBy} · {ticket.raisedOn}
             {ticket.assignedTo.length > 0 ? ` · Assigned to ${ticket.assignedTo.join(", ")}` : ""}
@@ -159,7 +174,7 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
               <button
                 className="btn btn-ghost"
                 style={{ padding: "6px 14px", fontSize: 12.5 }}
-                onClick={toggle}
+                onClick={() => (resolved ? reopen() : setClosing(true))}
                 disabled={pending}
               >
                 {resolved ? "Reopen" : "Resolve"}
@@ -174,6 +189,68 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
               </button>
             </div>
           )}
+        </div>
+      </div>
+
+      {closing && <ResolveModal title={ticket.title} pending={pending} onCancel={() => setClosing(false)} onConfirm={close} />}
+    </div>
+  );
+}
+
+/**
+ * Closing a ticket without saying what was done leaves nothing behind for
+ * whoever raised it, so the note is asked for rather than offered.
+ */
+function ResolveModal({
+  title,
+  pending,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  pending: boolean;
+  onCancel: () => void;
+  onConfirm: (resolution: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+
+  function submit() {
+    if (!text.trim()) { setErr("Say how it was resolved."); return; }
+    onConfirm(text.trim());
+  }
+
+  return (
+    <div onClick={onCancel} style={overlay}>
+      <div onClick={(e) => e.stopPropagation()} style={modal}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 6 }}>
+          <h3 style={{ fontSize: 19, margin: 0 }}>Close ticket</h3>
+          <button onClick={onCancel} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
+        </div>
+        <p className="muted serif" style={{ fontSize: 15, margin: "0 0 16px" }}>{title}</p>
+
+        {err && (
+          <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
+            {err}
+          </div>
+        )}
+
+        <Labeled label="Ticket resolution">
+          <textarea
+            autoFocus
+            value={text}
+            onChange={(e) => { setText(e.target.value); setErr(""); }}
+            placeholder="What was done?"
+            style={{ ...fInp, minHeight: 96, resize: "vertical", lineHeight: 1.5 }}
+          />
+        </Labeled>
+        <p className="faint" style={{ fontSize: 12, margin: "8px 0 0", lineHeight: 1.5 }}>
+          Everyone on the ticket is emailed this.
+        </p>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
+          <button className="btn btn-ghost" onClick={onCancel} disabled={pending}>Cancel</button>
+          <button className="btn" onClick={submit} disabled={pending}>{pending ? "Closing…" : "Close ticket"}</button>
         </div>
       </div>
     </div>

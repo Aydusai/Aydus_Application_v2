@@ -890,19 +890,21 @@ export async function sendTicketAssignedEmail(opts: {
   recipientName: string | null;
   actorName: string;
   title: string;
+  assignees: string;
   description?: string | null;
   deadline?: string | null;
 }) {
   const rows =
     detailRow("Ticket", opts.title) +
     (opts.description ? detailRow("Details", opts.description) : "") +
+    detailRow("Assigned to", opts.assignees || "Nobody") +
     (opts.deadline ? detailRow("Deadline", opts.deadline) : "") +
     detailRow("Assigned by", opts.actorName);
 
   const html = emailShell(
     `${opts.actorName} assigned a ticket to you`,
     greetingFor(opts.recipientName, opts.to) +
-      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">It's waiting on the Tickets page.</p>` +
+      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been opened.</p>` +
       detailTable(rows) +
       ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
     "Tickets"
@@ -918,22 +920,50 @@ export async function sendTicketClosedEmail(opts: {
   title: string;
   raisedBy: string;
   assignees: string;
+  resolution: string;
 }) {
   const rows =
     detailRow("Ticket", opts.title) +
     detailRow("Raised by", opts.raisedBy) +
     detailRow("Assigned to", opts.assignees || "Nobody") +
+    detailRow("Resolution", opts.resolution) +
     detailRow("Closed by", opts.actorName);
 
   const html = emailShell(
     `${opts.actorName} closed a ticket`,
     greetingFor(opts.recipientName, opts.to) +
-      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">It's under Closed tickets now, and can be reopened from there.</p>` +
+      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been closed.</p>` +
       detailTable(rows) +
       ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} closed a ticket — ${opts.title}`, html });
+}
+
+/** Told to the raiser and everyone it's on when a closed ticket comes back. */
+export async function sendTicketReopenedEmail(opts: {
+  to: string;
+  recipientName: string | null;
+  actorName: string;
+  title: string;
+  raisedBy: string;
+  assignees: string;
+}) {
+  const rows =
+    detailRow("Ticket", opts.title) +
+    detailRow("Raised by", opts.raisedBy) +
+    detailRow("Assigned to", opts.assignees || "Nobody") +
+    detailRow("Reopened by", opts.actorName);
+
+  const html = emailShell(
+    `${opts.actorName} reopened a ticket`,
+    greetingFor(opts.recipientName, opts.to) +
+      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been reopened.</p>` +
+      detailTable(rows) +
+      ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    "Tickets"
+  );
+  await sendMail({ to: opts.to, subject: `${opts.actorName} reopened a ticket — ${opts.title}`, html });
 }
 
 async function notifyApprovers(r: {
