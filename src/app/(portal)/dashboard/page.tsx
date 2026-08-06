@@ -41,7 +41,10 @@ export default async function DashboardPage() {
           // "Samantha".
           where: myLabel ? { owner: { contains: myLabel } } : undefined,
           orderBy: { order: "asc" },
-          include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
+          include: {
+            updates: { orderBy: { createdAt: "desc" }, take: 1 },
+            stars: { where: { userId: user.id }, select: { userId: true } },
+          },
         },
       },
     }),

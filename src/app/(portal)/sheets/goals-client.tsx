@@ -10,6 +10,7 @@ import {
   deleteGoalAction,
   setGoalProgressAction,
   reorderGoalsAction,
+  toggleGoalStarAction,
 } from "@/app/actions";
 
 export type GoalFormat = "NUMBER" | "PERCENT" | "CHECK";
@@ -26,6 +27,8 @@ export type GoalItem = {
   lastUpdate: { from: number; to: number; at: string } | null;
   /** Display name of whoever raised it, when the account still exists. */
   createdBy: string | null;
+  /** Whether the person looking at it has starred it. Stars are personal. */
+  starred: boolean;
 };
 
 // ── formatting helpers (client-safe) ──
@@ -374,6 +377,15 @@ function GoalRow({
     saveValue(parsed);
   }
 
+  function toggleStar() {
+    setMenu(false);
+    startT(async () => {
+      const res = await toggleGoalStarAction(goal.id);
+      if (!res.ok) alert(res.message || "Couldn’t change the star.");
+      else router.refresh();
+    });
+  }
+
   function remove() {
     setMenu(false);
     if (!confirm(`Delete the goal "${goal.title}"? Its update history will be removed too.`)) return;
@@ -413,6 +425,7 @@ function GoalRow({
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+            {goal.starred && <span title="Starred" style={{ color: "#c99a17", fontSize: 14 }}>★</span>}
             <span style={{ fontSize: 17, fontWeight: 600, color: "var(--ink)" }}>{goal.title}</span>
             {goal.owner && <span className="faint" style={{ fontSize: 12.5 }}>{goal.owner}</span>}
             {di && (
@@ -479,6 +492,10 @@ function GoalRow({
           </button>
           {menu && (
             <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: "100%", right: 0, marginTop: 6, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.12)", zIndex: 20, minWidth: 140, overflow: "hidden" }}>
+              <button onClick={toggleStar} style={menuItem("var(--ink)")}>
+                {goal.starred ? "Remove star" : "Add star"}
+              </button>
+              <div style={{ height: 1, background: "var(--line)" }} />
               {onMoveUp && <button onClick={() => { setMenu(false); onMoveUp(); }} style={menuItem("var(--ink)")}>Move up</button>}
               {onMoveDown && <button onClick={() => { setMenu(false); onMoveDown(); }} style={menuItem("var(--ink)")}>Move down</button>}
               {(onMoveUp || onMoveDown) && <div style={{ height: 1, background: "var(--line)" }} />}

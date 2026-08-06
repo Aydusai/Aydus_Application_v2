@@ -29,7 +29,11 @@ export default async function AllGoalsPage() {
       },
       goals: {
         orderBy: { order: "asc" },
-        include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
+        include: {
+          updates: { orderBy: { createdAt: "desc" }, take: 1 },
+          // Filtered to this viewer — a star is personal.
+          stars: { where: { userId: user.id }, select: { userId: true } },
+        },
       },
     },
   });
@@ -51,6 +55,9 @@ export default async function AllGoalsPage() {
   // week key (the "YYYY-MM-DD" of its Monday) → space id → that space's goals.
   const byWeek = new Map<string, Map<string, GoalItem[]>>();
   const undated = new Map<string, GoalItem[]>();
+  // Starred goals cut across the weeks — a star says "watch this", not "this
+  // is due then", so they get their own view of everything.
+  const starred = new Map<string, GoalItem[]>();
 
   const push = (into: Map<string, GoalItem[]>, campaignId: string, goal: GoalItem) => {
     const list = into.get(campaignId);
@@ -61,6 +68,7 @@ export default async function AllGoalsPage() {
   for (const c of campaigns) {
     for (const g of c.goals) {
       const item = toGoalItem(g, raiserNames);
+      if (item.starred) push(starred, c.id, item);
       if (!g.deadline) {
         push(undated, c.id, item);
         continue;
@@ -118,6 +126,7 @@ export default async function AllGoalsPage() {
         past={past}
         upcoming={upcoming}
         undated={toGroups(undated)}
+        starred={toGroups(starred)}
       />
     </div>
   );

@@ -1468,6 +1468,33 @@ export async function deleteGoalAction(goalId: string): Promise<Result> {
   return { ok: true };
 }
 
+/**
+ * Star or unstar a goal. Personal: it only ever touches the caller's own star,
+ * and starring is gated on being able to see the goal in the first place.
+ */
+export async function toggleGoalStarAction(goalId: string): Promise<Result> {
+  const actor = await requireUser();
+  const goal = await prisma.goal.findUnique({ where: { id: goalId }, select: { campaignId: true } });
+  if (!goal) return { ok: false, message: "Goal not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+
+  const existing = await prisma.goalStar.findUnique({
+    where: { goalId_userId: { goalId, userId: actor.id } },
+  });
+  if (existing) {
+    await prisma.goalStar.delete({ where: { goalId_userId: { goalId, userId: actor.id } } });
+  } else {
+    await prisma.goalStar.create({ data: { goalId, userId: actor.id } });
+  }
+
+  revalidatePath("/sheets");
+  revalidatePath("/sheets/goals");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
 /** The daily-progress action: set a goal's value and log who/when/from→to. */
 export async function setGoalProgressAction(goalId: string, value: number, note?: string): Promise<Result> {
   const actor = await requireUser();

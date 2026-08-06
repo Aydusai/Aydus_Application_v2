@@ -14,11 +14,12 @@ export type WeekBucket = {
   groups: SpaceGoals[];
 };
 
-type TabKey = "this" | "past" | "upcoming" | "none";
+type TabKey = "this" | "past" | "upcoming" | "none" | "starred";
 
 /**
- * All goals by deadline week, behind four buttons: this week, the weeks behind,
- * the weeks ahead, and the ones with no deadline at all.
+ * All goals by deadline week, behind buttons: this week, the weeks behind, the
+ * weeks ahead, the ones with no deadline — and the starred ones, which cut
+ * across all of it and appear in both their week and here.
  *
  * Buttons rather than four stacked folds — only one of them is ever the answer
  * to "what am I looking at", so showing one at a time keeps the page short.
@@ -31,23 +32,27 @@ export function WeeklyGoals({
   past,
   upcoming,
   undated,
+  starred,
 }: {
   thisWeek: WeekBucket | null;
   thisWeekLabel: string;
   past: WeekBucket[];
   upcoming: WeekBucket[];
   undated: SpaceGoals[];
+  starred: SpaceGoals[];
 }) {
   const [tab, setTab] = useState<TabKey>("this");
 
   const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
   const undatedCount = undated.reduce((n, g) => n + g.goals.length, 0);
+  const starredCount = starred.reduce((n, g) => n + g.goals.length, 0);
 
   const tabs: { key: TabKey; label: string; count: number }[] = [
     { key: "this", label: "This week’s goals", count: thisWeek?.count ?? 0 },
     { key: "past", label: "Previous weeks’ goals", count: sum(past) },
     { key: "upcoming", label: "Upcoming weeks’ goals", count: sum(upcoming) },
     { key: "none", label: "No deadlines", count: undatedCount },
+    { key: "starred", label: "★ Starred", count: starredCount },
   ];
 
   if (tabs.every((t) => t.count === 0)) {
@@ -74,7 +79,7 @@ export function WeeklyGoals({
         ))}
       </div>
 
-      {/* The dates only describe one of the four, so they show on that one. */}
+      {/* The dates only describe one of the tabs, so they show on that one. */}
       <div className="faint" style={{ fontSize: 12.5, minHeight: 18, marginBottom: 20 }}>
         {tab === "this" ? thisWeekLabel : ""}
       </div>
@@ -90,6 +95,13 @@ export function WeeklyGoals({
 
       {tab === "none" &&
         (undatedCount === 0 ? <Empty>Every goal has a deadline.</Empty> : <GoalGroups groups={undated} />)}
+
+      {tab === "starred" &&
+        (starredCount === 0 ? (
+          <Empty>Nothing starred yet. Use a goal’s ⋯ menu to add a star.</Empty>
+        ) : (
+          <GoalGroups groups={starred} />
+        ))}
     </div>
   );
 }

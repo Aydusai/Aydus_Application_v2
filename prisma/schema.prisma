@@ -61,6 +61,7 @@ model User {
   ticketsAssigned     Ticket[]         @relation("ticketAssignee") // deprecated, see Ticket
   ticketAssignments   TicketAssignee[]
   notifications       Notification[]   @relation("notified")
+  goalStars           GoalStar[]
 
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -111,8 +112,23 @@ model Goal {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   updates     GoalUpdate[]
+  stars       GoalStar[]
 
   @@index([campaignId])
+}
+
+// A goal someone has starred. Per-person rather than a flag on the goal: a
+// star is "I'm watching this", which is nobody else's business and shouldn't
+// clutter their view.
+model GoalStar {
+  goalId    String
+  userId    String
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([goalId, userId])
+  @@index([userId])
 }
 
 // One entry in a goal's update log — who changed the number, from what to what.

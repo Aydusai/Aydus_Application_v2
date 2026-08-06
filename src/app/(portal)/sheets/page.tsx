@@ -25,7 +25,11 @@ export default async function SheetsPage({
         members: { select: { userId: true, user: { select: { name: true, email: true, userType: true, role: { select: { name: true } } } } } },
         goals: {
           orderBy: { order: "asc" },
-          include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
+          include: {
+            updates: { orderBy: { createdAt: "desc" }, take: 1 },
+            // Filtered to this viewer — a star is personal.
+            stars: { where: { userId: user.id }, select: { userId: true } },
+          },
         },
       },
     });
