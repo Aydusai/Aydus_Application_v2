@@ -48,11 +48,11 @@ export function WeeklyGoals({
   const starredCount = starred.reduce((n, g) => n + g.goals.length, 0);
 
   const tabs: { key: TabKey; label: string; count: number }[] = [
+    { key: "starred", label: "★ Starred", count: starredCount },
     { key: "this", label: "This week’s goals", count: thisWeek?.count ?? 0 },
     { key: "past", label: "Previous weeks’ goals", count: sum(past) },
     { key: "upcoming", label: "Upcoming weeks’ goals", count: sum(upcoming) },
     { key: "none", label: "No deadlines", count: undatedCount },
-    { key: "starred", label: "★ Starred", count: starredCount },
   ];
 
   if (tabs.every((t) => t.count === 0)) {
