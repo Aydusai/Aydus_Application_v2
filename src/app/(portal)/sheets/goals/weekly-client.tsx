@@ -14,14 +14,16 @@ export type WeekBucket = {
   groups: SpaceGoals[];
 };
 
+type TabKey = "this" | "past" | "upcoming" | "none";
+
 /**
- * All goals by deadline week: this week, the weeks behind, the weeks ahead, and
- * the ones with no deadline at all.
+ * All goals by deadline week, behind four buttons: this week, the weeks behind,
+ * the weeks ahead, and the ones with no deadline at all.
  *
- * Past and upcoming open into one toggle per week rather than a flat list, so
- * a year of history stays one line until you ask for it. Only weeks that
- * actually hold goals appear — empty weeks aren't worth a row. Goals with no
- * deadline get their own band: they aren't due later, they simply aren't dated.
+ * Buttons rather than four stacked folds — only one of them is ever the answer
+ * to "what am I looking at", so showing one at a time keeps the page short.
+ * Previous and Upcoming open into one row per week, so a year of history stays
+ * one line until you ask for it; only weeks that hold goals appear.
  */
 export function WeeklyGoals({
   thisWeek,
@@ -36,11 +38,19 @@ export function WeeklyGoals({
   upcoming: WeekBucket[];
   undated: SpaceGoals[];
 }) {
-  const undatedCount = undated.reduce((n, g) => n + g.goals.length, 0);
-  const nothing =
-    !thisWeek && past.length === 0 && upcoming.length === 0 && undatedCount === 0;
+  const [tab, setTab] = useState<TabKey>("this");
 
-  if (nothing) {
+  const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
+  const undatedCount = undated.reduce((n, g) => n + g.goals.length, 0);
+
+  const tabs: { key: TabKey; label: string; count: number }[] = [
+    { key: "this", label: "This week’s goals", count: thisWeek?.count ?? 0 },
+    { key: "past", label: "Previous weeks’ goals", count: sum(past) },
+    { key: "upcoming", label: "Upcoming weeks’ goals", count: sum(upcoming) },
+    { key: "none", label: "No deadlines", count: undatedCount },
+  ];
+
+  if (tabs.every((t) => t.count === 0)) {
     return (
       <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
         <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
@@ -50,38 +60,81 @@ export function WeeklyGoals({
     );
   }
 
-  const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
-
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      {/* This week is the one you're working in, so it starts open. */}
-      <Toggle title="This week’s goals" note={thisWeekLabel} count={thisWeek?.count ?? 0} defaultOpen>
-        {thisWeek ? (
-          <GoalGroups groups={thisWeek.groups} />
-        ) : (
-          <Empty>Nothing is due this week.</Empty>
-        )}
-      </Toggle>
+    <div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+        {tabs.map((t) => (
+          <TabButton
+            key={t.key}
+            label={t.label}
+            count={t.count}
+            active={tab === t.key}
+            onClick={() => setTab(t.key)}
+          />
+        ))}
+      </div>
 
-      <Toggle title="Previous weeks’ goals" count={sum(past)}>
-        {past.length === 0 ? <Empty>Nothing was due in an earlier week.</Empty> : <Weeks weeks={past} />}
-      </Toggle>
+      {/* The dates only describe one of the four, so they show on that one. */}
+      <div className="faint" style={{ fontSize: 12.5, minHeight: 18, marginBottom: 20 }}>
+        {tab === "this" ? thisWeekLabel : ""}
+      </div>
 
-      <Toggle title="Upcoming weeks’ goals" count={sum(upcoming)}>
-        {upcoming.length === 0 ? <Empty>Nothing is due in a later week.</Empty> : <Weeks weeks={upcoming} />}
-      </Toggle>
+      {tab === "this" &&
+        (thisWeek ? <GoalGroups groups={thisWeek.groups} /> : <Empty>Nothing is due this week.</Empty>)}
 
-      {/* Its own band rather than folded into Upcoming: a goal with no deadline
-          isn't due later, it simply isn't dated. */}
-      <Toggle title="No deadlines" count={undatedCount}>
-        {undatedCount === 0 ? <Empty>Every goal has a deadline.</Empty> : <GoalGroups groups={undated} />}
-      </Toggle>
+      {tab === "past" &&
+        (past.length === 0 ? <Empty>Nothing was due in an earlier week.</Empty> : <Weeks weeks={past} />)}
 
+      {tab === "upcoming" &&
+        (upcoming.length === 0 ? <Empty>Nothing is due in a later week.</Empty> : <Weeks weeks={upcoming} />)}
+
+      {tab === "none" &&
+        (undatedCount === 0 ? <Empty>Every goal has a deadline.</Empty> : <GoalGroups groups={undated} />)}
     </div>
   );
 }
 
-/** One toggle per week — a year of history stays one line until asked for. */
+function TabButton({
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 8,
+        fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600,
+        padding: "9px 16px", borderRadius: 999, cursor: "pointer",
+        background: active ? "var(--ink)" : "var(--sheet)",
+        color: active ? "var(--paper)" : "var(--soft)",
+        border: `1px solid ${active ? "var(--ink)" : "var(--line)"}`,
+        transition: "background .15s, color .15s, border-color .15s",
+      }}
+    >
+      {label}
+      <span
+        style={{
+          fontSize: 11.5, fontWeight: 700, minWidth: 18, padding: "1px 6px", borderRadius: 999,
+          background: active ? "rgba(255,255,255,.18)" : "var(--panel)",
+          color: active ? "var(--paper)" : "var(--faint)",
+        }}
+      >
+        {count}
+      </span>
+    </button>
+  );
+}
+
+/** One row per week — a year of history stays one line until asked for. */
 function Weeks({ weeks }: { weeks: WeekBucket[] }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
