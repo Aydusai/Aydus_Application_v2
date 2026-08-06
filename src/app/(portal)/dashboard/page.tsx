@@ -22,7 +22,7 @@ export default async function DashboardPage() {
   // and the exact match below rejects "" anyway.
   const myLabel: string = user.name?.trim() || user.email || "";
 
-  const [campaigns, people, myBoard] = await Promise.all([
+  const [campaigns, people, myBoard, starredTaskRows, starredGoalRows] = await Promise.all([
     // Spaces you can file into, with the goals that name you as owner.
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
@@ -61,9 +61,40 @@ export default async function DashboardPage() {
       select: {
         tasks: {
           orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
-          select: { id: true, title: true, description: true, status: true, deadline: true, createdById: true },
+          select: {
+            id: true, title: true, description: true, status: true, deadline: true, createdById: true,
+            stars: { where: { userId: user.id }, select: { userId: true } },
+          },
         },
       },
+    }),
+    // Starred tasks from any board this person can still see — their own, the
+    // shared ones they're on, or all of them for the Super Admin.
+    prisma.task.findMany({
+      where: {
+        stars: { some: { userId: user.id } },
+        ...(isSuper
+          ? {}
+          : { board: { OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }] } }),
+      },
+      orderBy: [{ status: "asc" }, { order: "asc" }],
+      select: { id: true, title: true, description: true, status: true, deadline: true, createdById: true },
+      take: 200,
+    }),
+    // Starred goals need their own query: the campaigns above only fetch the
+    // goals that name you, and you can star one that doesn't.
+    prisma.goal.findMany({
+      where: {
+        stars: { some: { userId: user.id } },
+        ...(isSuper ? {} : { campaign: { members: { some: { userId: user.id } } } }),
+      },
+      orderBy: { order: "asc" },
+      include: {
+        campaign: { select: { id: true, name: true } },
+        updates: { orderBy: { createdAt: "desc" }, take: 1 },
+        stars: { where: { userId: user.id }, select: { userId: true } },
+      },
+      take: 200,
     }),
   ]);
 
@@ -71,6 +102,8 @@ export default async function DashboardPage() {
   const names = await namesByIds([
     ...campaigns.flatMap((c) => c.goals.map((g) => g.createdById)),
     ...boardTasks.map((t) => t.createdById),
+    ...starredTaskRows.map((t) => t.createdById),
+    ...starredGoalRows.map((g) => g.createdById),
   ]);
 
   // Owner options match the space page: a space's own members, minus the Super
@@ -114,18 +147,42 @@ export default async function DashboardPage() {
     }
   }
 
+  type TaskRow = { id: string; title: string; description: string | null; status: string; deadline: Date | null; createdById: string | null };
+  const toTask = (t: TaskRow, starred: boolean): MyTask => ({
+    id: t.id,
+    title: t.title,
+    description: t.description,
+    status: t.status as MyTask["status"],
+    deadline: t.deadline ? fmtDate(t.deadline) : null,
+    // Only when someone else put it there — "assigned by yourself" is noise.
+    assignedBy: t.createdById && t.createdById !== user.id ? names.get(t.createdById) ?? null : null,
+    starred,
+  });
+
   const tasks: TaskBuckets = { this: [], past: [], upcoming: [], none: [] };
   for (const t of boardTasks) {
-    tasks[bandOf(t.deadline)].push({
-      id: t.id,
-      title: t.title,
-      description: t.description,
-      status: t.status as MyTask["status"],
-      deadline: t.deadline ? fmtDate(t.deadline) : null,
-      // Only when someone else put it there — "assigned by yourself" is noise.
-      assignedBy: t.createdById && t.createdById !== user.id ? names.get(t.createdById) ?? null : null,
-    });
+    tasks[bandOf(t.deadline)].push(toTask(t, t.stars.length > 0));
   }
+
+  const starredTasks = starredTaskRows.map((t) => toTask(t, true));
+  // Grouped by space, keeping the sidebar order where the space is one you're in.
+  const memberOf = new Map(campaigns.map((c) => [c.id, membersOf(c)]));
+  const starredBySpace = new Map<string, SpaceGoals>();
+  for (const g of starredGoalRows) {
+    let group = starredBySpace.get(g.campaign.id);
+    if (!group) {
+      group = {
+        campaignId: g.campaign.id,
+        name: g.campaign.name,
+        href: `/sheets?c=${g.campaign.id}`,
+        people: memberOf.get(g.campaign.id) ?? [],
+        goals: [],
+      };
+      starredBySpace.set(g.campaign.id, group);
+    }
+    group.goals.push(toGoalItem(g, names));
+  }
+  const starredGoals: SpaceGoals[] = [...starredBySpace.values()];
 
   return (
     <div style={{ maxWidth: 900 }}>
@@ -143,6 +200,8 @@ export default async function DashboardPage() {
       <MyWork
         tasks={tasks}
         goals={goals}
+        starredTasks={starredTasks}
+        starredGoals={starredGoals}
         thisWeekLabel={weekLabel(new Date(`${thisKey}T00:00:00Z`))}
       />
     </div>

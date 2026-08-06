@@ -24,6 +24,8 @@ export type ListTask = {
   status: TaskStatus;
   deadline: string | null;
   assignedBy: string | null;
+  /** Whether the person looking at it has starred it. Stars are personal. */
+  starred: boolean;
 };
 
 /**
@@ -41,6 +43,7 @@ export function TaskList({
   onOpen,
   onMove,
   onRemove,
+  onToggleStar,
   onStartAdd,
   renderComposer,
   emptyGroups = false,
@@ -50,6 +53,7 @@ export function TaskList({
   onOpen?: (id: string) => void;
   onMove?: (id: string, status: TaskStatus) => void;
   onRemove?: (id: string) => void;
+  onToggleStar?: (id: string) => void;
   onStartAdd?: (status: TaskStatus) => void;
   renderComposer?: (status: TaskStatus, row?: boolean) => React.ReactNode;
   /** Show a group even with nothing in it — right when you can add to it. */
@@ -133,7 +137,10 @@ export function TaskList({
                         }}
                       >
                         <span style={{ minWidth: 0 }}>
-                          <span style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>{t.title}</span>
+                          <span style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>
+                            {t.starred && <span title="Starred" style={{ color: "#c99a17", marginRight: 5 }}>★</span>}
+                            {t.title}
+                          </span>
                           {t.assignedBy && (
                             <span className="faint" style={{ display: "block", fontSize: 11.5, marginTop: 2 }}>
                               Task assigned by {t.assignedBy}
@@ -163,7 +170,11 @@ export function TaskList({
                       )}
 
                       {canEdit && onRemove ? (
-                        <RowMenu onDelete={() => setConfirming(t)} />
+                        <RowMenu
+                          starred={t.starred}
+                          onToggleStar={onToggleStar ? () => onToggleStar(t.id) : undefined}
+                          onDelete={() => setConfirming(t)}
+                        />
                       ) : (
                         <span />
                       )}
@@ -190,8 +201,16 @@ export function TaskList({
   );
 }
 
-/** The row's own "⋯" — delete is the only thing it does. */
-function RowMenu({ onDelete }: { onDelete: () => void }) {
+/** The row's own "⋯": star it, or delete it. */
+function RowMenu({
+  starred,
+  onToggleStar,
+  onDelete,
+}: {
+  starred: boolean;
+  onToggleStar?: () => void;
+  onDelete: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -223,6 +242,21 @@ function RowMenu({ onDelete }: { onDelete: () => void }) {
             boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden",
           }}
         >
+          {onToggleStar && (
+            <>
+              <button
+                type="button"
+                onClick={() => { setOpen(false); onToggleStar(); }}
+                style={{
+                  display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
+                  cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
+                }}
+              >
+                {starred ? "Remove star" : "Add star"}
+              </button>
+              <div style={{ height: 1, background: "var(--line)" }} />
+            </>
+          )}
           <button
             type="button"
             onClick={() => { setOpen(false); onDelete(); }}

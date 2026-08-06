@@ -62,6 +62,7 @@ model User {
   ticketAssignments   TicketAssignee[]
   notifications       Notification[]   @relation("notified")
   goalStars           GoalStar[]
+  taskStars           TaskStar[]
 
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -281,8 +282,22 @@ model Task {
   deadline    DateTime?
   createdById String?
   createdAt   DateTime @default(now())
+  stars       TaskStar[]
 
   @@index([boardId])
+}
+
+// A task someone has starred, mirroring GoalStar: per-person, not a flag on
+// the task, so one person's shortlist stays their own.
+model TaskStar {
+  taskId    String
+  userId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([taskId, userId])
+  @@index([userId])
 }
 
 // ─── Tickets module ──────────────────────────────────────────────────

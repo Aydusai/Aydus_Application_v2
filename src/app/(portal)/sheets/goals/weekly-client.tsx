@@ -79,13 +79,18 @@ export function WeeklyGoals({
         ))}
       </div>
 
-      {/* The dates only describe one of the tabs, so they show on that one. */}
-      <div className="faint" style={{ fontSize: 12.5, minHeight: 18, marginBottom: 20 }}>
-        {tab === "this" ? thisWeekLabel : ""}
-      </div>
-
-      {tab === "this" &&
-        (thisWeek ? <GoalGroups groups={thisWeek.groups} /> : <Empty>Nothing is due this week.</Empty>)}
+      <div style={{ marginTop: 20 }}>
+        {/* Every week view is a dated row with a count, this one included —
+            otherwise the current week would be the odd one out. */}
+        {tab === "this" &&
+          (thisWeek ? (
+            <Weeks weeks={[thisWeek]} />
+          ) : (
+            <Weeks
+              weeks={[{ key: "empty", label: thisWeekLabel, count: 0, groups: [] }]}
+              emptyNote="Nothing is due this week."
+            />
+          ))}
 
       {tab === "past" &&
         (past.length === 0 ? <Empty>Nothing was due in an earlier week.</Empty> : <Weeks weeks={past} />)}
@@ -102,6 +107,7 @@ export function WeeklyGoals({
         ) : (
           <GoalGroups groups={starred} />
         ))}
+      </div>
     </div>
   );
 }
@@ -147,12 +153,12 @@ function TabButton({
 }
 
 /** One row per week — a year of history stays one line until asked for. */
-function Weeks({ weeks }: { weeks: WeekBucket[] }) {
+function Weeks({ weeks, emptyNote }: { weeks: WeekBucket[]; emptyNote?: string }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       {weeks.map((w) => (
-        <Toggle key={w.key} title={w.label} count={w.count} nested>
-          <GoalGroups groups={w.groups} />
+        <Toggle key={w.key} title={w.label} count={w.count} nested defaultOpen={weeks.length === 1}>
+          {w.groups.length === 0 ? <Empty>{emptyNote ?? "Nothing here."}</Empty> : <GoalGroups groups={w.groups} />}
         </Toggle>
       ))}
     </div>

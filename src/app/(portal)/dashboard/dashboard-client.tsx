@@ -15,7 +15,7 @@ export type { TaskStatus };
 
 export type MyTask = ListTask & { description: string | null };
 
-/** One deadline band. Everything on the Dashboard is sorted into these four. */
+/** One deadline band. Tasks and goals are both sorted into these four. */
 export type Bucket = "this" | "past" | "upcoming" | "none";
 
 export type TaskBuckets = Record<Bucket, MyTask[]>;
@@ -28,26 +28,33 @@ const BANDS: { key: Bucket; label: string; empty: string }[] = [
   { key: "none", label: "No deadlines", empty: "Everything has a deadline." },
 ];
 
+type View = "starred" | "tasks" | "goals";
+
 /**
- * What's on your plate, as two folds — Tasks and Goals — each opening onto the
- * same four deadline bands. The bands match All Goals so the two screens read
- * the same way; the Dashboard keeps them flat rather than splitting into
- * individual weeks, since it only ever holds your own work.
+ * What's on your plate, behind three buttons: the things you've starred, your
+ * tasks, and your goals. Tasks and goals each open onto the same four deadline
+ * bands All Goals uses, so the two screens read the same way — flat rather than
+ * split week by week, since this only ever holds your own work.
  */
 export function MyWork({
   tasks,
   goals,
+  starredTasks,
+  starredGoals,
   thisWeekLabel,
 }: {
   tasks: TaskBuckets;
   goals: GoalBuckets;
+  starredTasks: MyTask[];
+  starredGoals: SpaceGoals[];
   thisWeekLabel: string;
 }) {
+  const [view, setView] = useState<View>("tasks");
+
+  const goalsIn = (groups: SpaceGoals[]) => groups.reduce((n, g) => n + g.goals.length, 0);
   const taskCount = BANDS.reduce((n, b) => n + tasks[b.key].length, 0);
-  const goalCount = BANDS.reduce(
-    (n, b) => n + goals[b.key].reduce((m, g) => m + g.goals.length, 0),
-    0
-  );
+  const goalCount = BANDS.reduce((n, b) => n + goalsIn(goals[b.key]), 0);
+  const starredCount = starredTasks.length + goalsIn(starredGoals);
 
   if (taskCount === 0 && goalCount === 0) {
     return (
@@ -61,9 +68,42 @@ export function MyWork({
     );
   }
 
+  const views: { key: View; label: string; count: number }[] = [
+    { key: "starred", label: "★ Your starred tasks / goals", count: starredCount },
+    { key: "tasks", label: "Your tasks", count: taskCount },
+    { key: "goals", label: "Your goals", count: goalCount },
+  ];
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <Toggle title="Tasks" count={taskCount} defaultOpen>
+    <div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 22 }}>
+        {views.map((v) => (
+          <ViewButton key={v.key} label={v.label} count={v.count} active={view === v.key} onClick={() => setView(v.key)} />
+        ))}
+      </div>
+
+      {view === "starred" && (
+        starredCount === 0 ? (
+          <Empty>Nothing starred yet. Use a task’s or goal’s ⋯ menu to add a star.</Empty>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+            {starredTasks.length > 0 && (
+              <div>
+                <BandLabel>Tasks</BandLabel>
+                <TaskList tasks={starredTasks} />
+              </div>
+            )}
+            {goalsIn(starredGoals) > 0 && (
+              <div>
+                <BandLabel>Goals</BandLabel>
+                <GoalGroups groups={starredGoals} reorderable={false} />
+              </div>
+            )}
+          </div>
+        )
+      )}
+
+      {view === "tasks" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {BANDS.map((b) => (
             <Toggle
@@ -82,16 +122,16 @@ export function MyWork({
             </Toggle>
           ))}
         </div>
-      </Toggle>
+      )}
 
-      <Toggle title="Goals" count={goalCount}>
+      {view === "goals" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {BANDS.map((b) => (
             <Toggle
               key={b.key}
               title={b.label}
               note={b.key === "this" ? thisWeekLabel : undefined}
-              count={goals[b.key].reduce((m, g) => m + g.goals.length, 0)}
+              count={goalsIn(goals[b.key])}
               nested
             >
               {goals[b.key].length === 0 ? (
@@ -104,8 +144,56 @@ export function MyWork({
             </Toggle>
           ))}
         </div>
-      </Toggle>
+      )}
     </div>
+  );
+}
+
+function BandLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 12 }}>
+      {children}
+    </div>
+  );
+}
+
+function ViewButton({
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 8,
+        fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600,
+        padding: "9px 16px", borderRadius: 999, cursor: "pointer",
+        background: active ? "var(--ink)" : "var(--sheet)",
+        color: active ? "var(--paper)" : "var(--soft)",
+        border: `1px solid ${active ? "var(--ink)" : "var(--line)"}`,
+        transition: "background .15s, color .15s, border-color .15s",
+      }}
+    >
+      {label}
+      <span
+        style={{
+          fontSize: 11.5, fontWeight: 700, minWidth: 18, padding: "1px 6px", borderRadius: 999,
+          background: active ? "rgba(255,255,255,.18)" : "var(--panel)",
+          color: active ? "var(--paper)" : "var(--faint)",
+        }}
+      >
+        {count}
+      </span>
+    </button>
   );
 }
 

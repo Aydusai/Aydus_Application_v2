@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction } from "@/app/actions";
+import { addTaskAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction, toggleTaskStarAction } from "@/app/actions";
 
 import { TaskList, TASK_COLUMNS, type TaskStatus } from "../task-list";
 import { ConfirmDialog } from "../confirm";
@@ -20,6 +20,8 @@ export interface BoardTask {
   deadlineISO: string | null;
   /** Who put it here, when that was somebody other than the board's owner. */
   assignedBy: string | null;
+  /** Whether the person looking at it has starred it. Stars are personal. */
+  starred: boolean;
 }
 
 const COLUMNS = TASK_COLUMNS;
@@ -153,6 +155,14 @@ export function BoardView({
     });
   }
 
+  function toggleStar(id: string) {
+    startT(async () => {
+      const res = await toggleTaskStarAction(id);
+      if (!res.ok) alert(res.message || "Couldn’t change the star.");
+      else router.refresh();
+    });
+  }
+
   function removeTask(id: string) {
     setTasks((prev) => prev.filter((t) => t.id !== id));
     startT(async () => {
@@ -185,12 +195,13 @@ export function BoardView({
 
       {view === "LIST" ? (
         <TaskList
-          tasks={tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, deadline: t.deadline, assignedBy: t.assignedBy }))}
+          tasks={tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, deadline: t.deadline, assignedBy: t.assignedBy, starred: t.starred }))}
           canEdit={canEdit}
           emptyGroups
           onOpen={(id) => { const t = tasks.find((x) => x.id === id); if (t) setDetail(t); }}
           onMove={moveTask}
           onRemove={removeTask}
+          onToggleStar={toggleStar}
           onStartAdd={(status) => { setAddingCol(status); setDrafts((d) => ({ ...d, [status]: "" })); setDueDrafts((d) => ({ ...d, [status]: "" })); }}
           renderComposer={renderComposer}
         />
@@ -336,6 +347,13 @@ export function BoardView({
                                   onClick={(e) => e.stopPropagation()}
                                   style={{ position: "absolute", top: "100%", right: 0, marginTop: 6, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", zIndex: 30, minWidth: 178, overflow: "hidden" }}
                                 >
+                                  <button
+                                    onClick={() => { setMenuTaskId(null); toggleStar(t.id); }}
+                                    style={menuItemStyle}
+                                  >
+                                    {t.starred ? "Remove star" : "Add star"}
+                                  </button>
+                                  <div style={{ height: 1, background: "var(--line)" }} />
                                   {/* Dragging is mouse-only — HTML5 drag events
                                       never fire on touch — so moving a task has
                                       to be possible without it. Also the only

@@ -24,7 +24,11 @@ export default async function KanbanPage({
     include: {
       members: { select: { userId: true } },
       owner: { select: { id: true, name: true, email: true } },
-      tasks: { orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }] },
+      tasks: {
+        orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
+        // Filtered to this viewer — a star is personal.
+        include: { stars: { where: { userId: user.id }, select: { userId: true } } },
+      },
     },
   });
   if (!board) redirect("/kanban");
@@ -60,6 +64,7 @@ export default async function KanbanPage({
     deadline: t.deadline ? fmtDate(t.deadline) : null,
     deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
     assignedBy: t.createdById && t.createdById !== selfId ? raisers.get(t.createdById) ?? null : null,
+    starred: t.stars.length > 0,
   }));
 
   return (

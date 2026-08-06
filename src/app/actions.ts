@@ -948,6 +948,31 @@ export async function setTaskDeadlineAction(taskId: string, deadline: string): P
   return { ok: true };
 }
 
+/**
+ * Star or unstar a task. Personal, like a goal's star, and gated on being able
+ * to see the board it lives on.
+ */
+export async function toggleTaskStarAction(taskId: string): Promise<Result> {
+  const actor = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  if (!task) return { ok: false, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  if (!access) return { ok: false, message: "You can’t see this board." };
+
+  const existing = await prisma.taskStar.findUnique({
+    where: { taskId_userId: { taskId, userId: actor.id } },
+  });
+  if (existing) {
+    await prisma.taskStar.delete({ where: { taskId_userId: { taskId, userId: actor.id } } });
+  } else {
+    await prisma.taskStar.create({ data: { taskId, userId: actor.id } });
+  }
+
+  revalidatePath("/kanban");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
 export async function setTaskDescriptionAction(taskId: string, description: string): Promise<Result> {
   const actor = await requireUser();
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
