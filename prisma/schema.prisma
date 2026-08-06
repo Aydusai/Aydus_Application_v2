@@ -58,7 +58,8 @@ model User {
   ownedBoard          Board?           @relation("BoardOwner")
   boardMemberships    BoardMember[]
   ticketsRaised       Ticket[]         @relation("ticketRaiser")
-  ticketsAssigned     Ticket[]         @relation("ticketAssignee")
+  ticketsAssigned     Ticket[]         @relation("ticketAssignee") // deprecated, see Ticket
+  ticketAssignments   TicketAssignee[]
   notifications       Notification[]   @relation("notified")
 
   createdAt       DateTime   @default(now())
@@ -284,9 +285,13 @@ model Ticket {
   raisedById  String
   raisedBy    User      @relation("ticketRaiser", fields: [raisedById], references: [id], onDelete: Cascade)
 
-  // Who it's for. Optional — a ticket can be raised before anyone is picked to
-  // handle it. Set null rather than cascade: losing the assignee's account
-  // shouldn't take the raiser's ticket with it.
+  // Who it's for. A ticket can be raised before anyone is picked to handle it,
+  // and can land on several people at once.
+  assignees   TicketAssignee[]
+
+  // DEPRECATED — superseded by TicketAssignee, which allows more than one.
+  // Kept for one release so the seed can copy existing values across: db push
+  // runs before the seed, so removing it now would drop the data first.
   assignedToId String?
   assignedTo   User?    @relation("ticketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
 
@@ -296,6 +301,19 @@ model Ticket {
   @@index([raisedById])
   @@index([assignedToId])
   @@index([status])
+}
+
+// Who a ticket is on. Cascades both ways: the row only means "this person has
+// this ticket", so it's meaningless once either side is gone.
+model TicketAssignee {
+  ticketId  String
+  userId    String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([ticketId, userId])
+  @@index([userId])
 }
 
 // ─── Notifications ───────────────────────────────────────────────────

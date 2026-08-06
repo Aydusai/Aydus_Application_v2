@@ -910,6 +910,32 @@ export async function sendTicketAssignedEmail(opts: {
   await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a ticket to you — ${opts.title}`, html });
 }
 
+/** Told to the raiser and everyone it was on, once a ticket is closed. */
+export async function sendTicketClosedEmail(opts: {
+  to: string;
+  recipientName: string | null;
+  actorName: string;
+  title: string;
+  raisedBy: string;
+  assignees: string;
+}) {
+  const rows =
+    detailRow("Ticket", opts.title) +
+    detailRow("Raised by", opts.raisedBy) +
+    detailRow("Assigned to", opts.assignees || "Nobody") +
+    detailRow("Closed by", opts.actorName);
+
+  const html = emailShell(
+    `${opts.actorName} closed a ticket`,
+    greetingFor(opts.recipientName, opts.to) +
+      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">It's under Closed tickets now, and can be reopened from there.</p>` +
+      detailTable(rows) +
+      ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    "Tickets"
+  );
+  await sendMail({ to: opts.to, subject: `${opts.actorName} closed a ticket — ${opts.title}`, html });
+}
+
 async function notifyApprovers(r: {
   reqId: string; token: string; name: string; email: string;
   startDate: string; endDate: string; workingDays: number;

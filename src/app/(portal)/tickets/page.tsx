@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus } from "./tickets-client";
+import { Toggle } from "../toggle";
 
 /**
  * The tickets you raised and the ones you were given, in one list.
@@ -16,10 +17,10 @@ export default async function TicketsPage() {
 
   const [tickets, people] = await Promise.all([
     prisma.ticket.findMany({
-      where: { OR: [{ raisedById: user.id }, { assignedToId: user.id }] },
+      where: { OR: [{ raisedById: user.id }, { assignees: { some: { userId: user.id } } }] },
       include: {
         raisedBy: { select: { name: true, email: true } },
-        assignedTo: { select: { name: true, email: true } },
+        assignees: { select: { userId: true, user: { select: { name: true, email: true } } } },
       },
       // Open ones first, then newest — what still needs attention leads.
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
@@ -43,10 +44,13 @@ export default async function TicketsPage() {
     status: t.status as TicketStatus,
     raisedBy: t.raisedBy.name?.trim() || t.raisedBy.email,
     raisedOn: fmtDate(t.createdAt),
-    assignedTo: t.assignedTo ? t.assignedTo.name?.trim() || t.assignedTo.email : null,
+    assignedTo: t.assignees.map((a) => a.user.name?.trim() || a.user.email),
     // Both sides of a ticket can resolve or remove it.
-    canChange: t.raisedById === user.id || t.assignedToId === user.id,
+    canChange: t.raisedById === user.id || t.assignees.some((a) => a.userId === user.id),
   }));
+
+  const open = items.filter((t) => t.status !== "RESOLVED");
+  const closed = items.filter((t) => t.status === "RESOLVED");
 
   return (
     <div style={{ maxWidth: 860 }}>
@@ -55,7 +59,7 @@ export default async function TicketsPage() {
         <RaiseTicketButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
       </div>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
-        The tickets you’ve raised and the ones assigned to you, unresolved first.
+        The tickets you’ve raised and the ones assigned to you.
       </p>
 
       {items.length === 0 ? (
@@ -65,8 +69,28 @@ export default async function TicketsPage() {
           </p>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {items.map((t) => <TicketRow key={t.id} ticket={t} />)}
+        <div style={{ display: "flex", flexDirection: "column", gap: 30 }}>
+          {open.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {open.map((t) => <TicketRow key={t.id} ticket={t} />)}
+            </div>
+          )}
+
+          {/* Closed tickets stay on the page rather than disappearing — folded
+              away, since they're history rather than work. */}
+          {closed.length > 0 && (
+            <Toggle title="Closed tickets" count={closed.length}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {closed.map((t) => <TicketRow key={t.id} ticket={t} />)}
+              </div>
+            </Toggle>
+          )}
+
+          {open.length === 0 && (
+            <p className="serif muted" style={{ fontSize: 16, margin: 0, order: -1 }}>
+              Nothing open. Everything you have is closed.
+            </p>
+          )}
         </div>
       )}
     </div>

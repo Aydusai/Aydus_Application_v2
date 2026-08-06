@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createTicketAction, setTicketStatusAction, deleteTicketAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
+import { MultiPicker } from "../sheets/goals-client";
 
 export type TicketStatus = "UNRESOLVED" | "RESOLVED";
 
@@ -15,8 +16,8 @@ export type TicketItem = {
   status: TicketStatus;
   raisedBy: string;
   raisedOn: string;
-  /** Who it's on, or null when it's on nobody yet. */
-  assignedTo: string | null;
+  /** Everyone it's on, already formatted. Empty when it's on nobody yet. */
+  assignedTo: string[];
   canChange: boolean;
 };
 
@@ -40,14 +41,14 @@ function TicketModal({ people, onClose }: { people: Person[]; onClose: () => voi
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
   const [status, setStatus] = useState<TicketStatus>("UNRESOLVED");
-  const [assignedToId, setAssignedToId] = useState("");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
 
   function submit() {
     setErr("");
     startT(async () => {
-      const res = await createTicketAction({ title, description, deadline, status, assignedToId });
+      const res = await createTicketAction({ title, description, deadline, status, assigneeIds });
       if (!res.ok) { setErr(res.message || "Couldn’t raise the ticket."); return; }
       onClose();
       router.refresh();
@@ -84,16 +85,13 @@ function TicketModal({ people, onClose }: { people: Person[]; onClose: () => voi
             <DatePicker value={deadline} onChange={setDeadline} />
           </Labeled>
           <Labeled label="Assign to (optional)">
-            {people.length === 0 ? (
-              <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>Nobody to assign to yet.</div>
-            ) : (
-              <select style={fInp} value={assignedToId} onChange={(e) => setAssignedToId(e.target.value)}>
-                <option value="">— Nobody —</option>
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>{p.label}</option>
-                ))}
-              </select>
-            )}
+            <MultiPicker
+              options={people}
+              selected={assigneeIds}
+              onChange={setAssigneeIds}
+              empty="Nobody to assign to yet."
+              placeholder="Choose people"
+            />
           </Labeled>
           <Labeled label="Status">
             <select style={fInp} value={status} onChange={(e) => setStatus(e.target.value as TicketStatus)}>
@@ -147,7 +145,7 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
           )}
           <div className="faint" style={{ fontSize: 12.5, marginTop: 8 }}>
             Raised by {ticket.raisedBy} · {ticket.raisedOn}
-            {ticket.assignedTo ? ` · Assigned to ${ticket.assignedTo}` : ""}
+            {ticket.assignedTo.length > 0 ? ` · Assigned to ${ticket.assignedTo.join(", ")}` : ""}
             {ticket.deadline ? ` · Due ${ticket.deadline}` : ""}
           </div>
         </div>

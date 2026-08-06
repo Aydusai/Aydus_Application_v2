@@ -149,6 +149,21 @@ async function main() {
     console.log(`✓ Backfilled paid/unpaid split on ${needsSplit.length} existing leave request(s)`);
   }
 
+  // 6b) Carry single ticket assignees over to the many-assignee join table.
+  // Ticket.assignedToId is deprecated but still populated by anything deployed
+  // before this release; copying is idempotent, so it's safe to run every build.
+  const singleAssigned = await prisma.ticket.findMany({
+    where: { assignedToId: { not: null } },
+    select: { id: true, assignedToId: true },
+  });
+  if (singleAssigned.length > 0) {
+    const copied = await prisma.ticketAssignee.createMany({
+      data: singleAssigned.map((t) => ({ ticketId: t.id, userId: t.assignedToId! })),
+      skipDuplicates: true,
+    });
+    if (copied.count > 0) console.log(`✓ Carried ${copied.count} ticket assignee(s) to the new table`);
+  }
+
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
   // was folded into "timeoff.request" — seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades
