@@ -118,8 +118,11 @@ export function MyWork({
 
   if (taskCount === 0 && goalCount === 0) {
     return (
-      <div className="card" style={{ padding: "44px 26px", textAlign: "center" }}>
-        <p className="serif muted" style={{ fontSize: 17, margin: 0, maxWidth: "46ch", marginInline: "auto" }}>
+      <div>
+        <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
+          Your tasks / goals
+        </div>
+        <p className="serif muted" style={{ fontSize: 16, margin: 0 }}>
           Nothing assigned to you yet. Goals naming you as owner and tasks on your
           Kanban board will appear here. Every goal across your spaces lives under
           <strong> Spaces → All goals</strong>.
@@ -136,6 +139,10 @@ export function MyWork({
 
   return (
     <div>
+      <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
+        Your tasks / goals
+      </div>
+
       {/* One line: the box is half a page wide, so these stay short enough to
           sit together rather than wrapping onto two rows. */}
       <div style={{ display: "flex", gap: 8, marginBottom: 22 }}>
