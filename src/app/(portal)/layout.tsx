@@ -40,7 +40,17 @@ export default async function PortalLayout({ children }: { children: React.React
     // anyone holding "View team boards" sees the rest.
     isSuper || user.permissions.includes("kanban.view_team")
       ? prisma.board.findMany({
-          where: { type: "DEFAULT", ownerId: { not: user.id } },
+          where: {
+            type: "DEFAULT",
+            ownerId: { not: user.id },
+            owner: {
+              // The Super Admin is the portal's own account, not a member of
+              // staff — its board is left out here as it is from every other
+              // people list. External logins stay hidden from everyone but it.
+              role: { name: { not: "SUPER_ADMIN" } },
+              ...(isSuper ? {} : { userType: "EMPLOYEE" }),
+            },
+          },
           select: { id: true, owner: { select: { name: true, email: true } } },
         })
       : Promise.resolve([] as { id: string; owner: { name: string | null; email: string } | null }[]),

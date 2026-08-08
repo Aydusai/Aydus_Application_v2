@@ -23,7 +23,7 @@ export default async function KanbanPage({
     where: { id: b },
     include: {
       members: { select: { userId: true } },
-      owner: { select: { id: true, name: true, email: true } },
+      owner: { select: { id: true, name: true, email: true, userType: true, role: { select: { name: true } } } },
       tasks: {
         orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
         // Filtered to this viewer — a star is personal.
@@ -40,7 +40,11 @@ export default async function KanbanPage({
   const isOwner = board.ownerId === user.id;
   const isMember = board.members.some((m) => m.userId === user.id);
   const own = board.type === "DEFAULT" ? isOwner : isMember;
-  const viewsTeam = board.type === "DEFAULT" && can(user, "kanban.view_team");
+  // "View team boards" reaches staff boards only — never the Super Admin's, and
+  // never an external login's, matching who appears in the sidebar list.
+  const viewableOwner =
+    !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
+  const viewsTeam = board.type === "DEFAULT" && viewableOwner && can(user, "kanban.view_team");
   if (!isSuper && !own && !viewsTeam) redirect("/?denied=1");
 
   // Personal board names always reflect the owner's current name.

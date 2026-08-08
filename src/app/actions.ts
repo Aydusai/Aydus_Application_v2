@@ -756,7 +756,10 @@ type TaskStatus = (typeof TASK_STATUSES)[number];
 async function getBoardAccess(actor: { id: string; role: string; permissions: string[] }, boardId: string) {
   const board = await prisma.board.findUnique({
     where: { id: boardId },
-    include: { members: { select: { userId: true } } },
+    include: {
+      members: { select: { userId: true } },
+      owner: { select: { userType: true, role: { select: { name: true } } } },
+    },
   });
   if (!board) return null;
   // Boards are private: a personal board is its owner's alone, and a shared
@@ -767,7 +770,11 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   const isOwner = board.ownerId === actor.id;
   const isMember = board.members.some((m) => m.userId === actor.id);
   const own = board.type === "DEFAULT" ? isOwner : isMember;
-  const viewsTeam = board.type === "DEFAULT" && actor.permissions.includes("kanban.view_team");
+  // Staff boards only — never the Super Admin's, never an external login's.
+  const viewableOwner =
+    !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
+  const viewsTeam =
+    board.type === "DEFAULT" && viewableOwner && actor.permissions.includes("kanban.view_team");
   const canView = isSuper || own || viewsTeam;
   // Shared boards work like Spaces: every member has full access — view it, edit
   // its tasks, rename it, and add or remove people. Whoever you trust with the
