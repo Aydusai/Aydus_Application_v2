@@ -24,6 +24,8 @@ export type ListTask = {
   status: TaskStatus;
   deadline: string | null;
   assignedBy: string | null;
+  /** Whose board it's on. Set when the point of the list is where it went. */
+  assignedTo?: string | null;
   /** Whether the person looking at it has starred it. Stars are personal. */
   starred: boolean;
 };
@@ -152,11 +154,15 @@ export function TaskList({
                             {t.starred && <span title="Starred" style={{ color: "#c99a17", marginRight: 5 }}>★</span>}
                             {t.title}
                           </span>
-                          {t.assignedBy && (
+                          {t.assignedTo ? (
+                            <span className="faint" style={{ display: "block", fontSize: 11.5, marginTop: 2 }}>
+                              Assigned to {t.assignedTo}
+                            </span>
+                          ) : t.assignedBy ? (
                             <span className="faint" style={{ display: "block", fontSize: 11.5, marginTop: 2 }}>
                               Task assigned by {t.assignedBy}
                             </span>
-                          )}
+                          ) : null}
                         </span>
                       </button>
 

@@ -16,6 +16,39 @@ export type { TaskStatus };
 export type MyTask = ListTask & { description: string | null };
 
 /**
+ * Tasks that crossed between people: the ones you put on someone else's board,
+ * and the ones somebody put on yours. Both are read-only here — the board is
+ * where work changes.
+ */
+export function AssignedTasks({ byYou, toYou }: { byYou: MyTask[]; toYou: MyTask[] }) {
+  const [view, setView] = useState<"by" | "to">("by");
+  const shown = view === "by" ? byYou : toYou;
+
+  return (
+    <div>
+      <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
+        Assigned tasks
+      </div>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+        <ViewButton label="Tasks you assigned" count={byYou.length} active={view === "by"} onClick={() => setView("by")} />
+        <ViewButton label="Tasks assigned to you" count={toYou.length} active={view === "to"} onClick={() => setView("to")} />
+      </div>
+
+      {shown.length === 0 ? (
+        <Empty>
+          {view === "by"
+            ? "You haven’t assigned anything to anyone yet."
+            : "Nobody has assigned you a task yet."}
+        </Empty>
+      ) : (
+        <TaskList tasks={shown} />
+      )}
+    </div>
+  );
+}
+
+/**
  * Who's off today. Its own box beside the day's work, so it answers "can I
  * expect a reply from them" without being read as part of your own list.
  */

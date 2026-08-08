@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, namesByIds, fmtDate, splitOwners, weekStart, weekLabel, toISODate, today } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AssignTaskButton, MyWork, OnLeaveToday, type MyTask, type Bucket, type TaskBuckets, type GoalBuckets } from "./dashboard-client";
+import { AssignTaskButton, MyWork, OnLeaveToday, AssignedTasks, type MyTask, type Bucket, type TaskBuckets, type GoalBuckets } from "./dashboard-client";
 import { AddGoalButton, type SpaceGoals } from "../sheets/goals-client";
 import { toGoalItem } from "../sheets/goal-item";
 
@@ -24,7 +24,7 @@ export default async function DashboardPage() {
 
   const todayDate = today();
 
-  const [campaigns, people, myBoard, onLeaveToday] = await Promise.all([
+  const [campaigns, people, myBoard, onLeaveToday, assignedByMeRows] = await Promise.all([
     // Spaces you can file into, with the goals that name you as owner.
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
@@ -80,6 +80,20 @@ export default async function DashboardPage() {
       },
       select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
       orderBy: { startDate: "asc" },
+    }),
+    // Tasks you put on someone else's personal board. The other direction —
+    // tasks on yours raised by someone else — is already in boardTasks.
+    prisma.task.findMany({
+      where: {
+        createdById: user.id,
+        board: { type: "DEFAULT", ownerId: { not: user.id } },
+      },
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      select: {
+        id: true, title: true, description: true, status: true, deadline: true, createdById: true,
+        board: { select: { owner: { select: { name: true, email: true } } } },
+      },
+      take: 200,
     }),
   ]);
 
@@ -151,6 +165,17 @@ export default async function DashboardPage() {
   // you. Both are already loaded above, so nothing extra is fetched.
   const starredTasks = boardTasks.filter((t) => t.stars.length > 0).map((t) => toTask(t, true));
 
+  // Assigned in either direction. "To you" means somebody else put it on your
+  // board — a task you raised for yourself isn't an assignment.
+  const assignedToMe = boardTasks
+    .filter((t) => t.createdById && t.createdById !== user.id)
+    .map((t) => toTask(t, t.stars.length > 0));
+
+  const assignedByMe = assignedByMeRows.map((t) => ({
+    ...toTask(t, false),
+    assignedTo: t.board.owner ? t.board.owner.name?.trim() || t.board.owner.email : null,
+  }));
+
   const starredGoals: SpaceGoals[] = campaigns
     .map((c) => ({
       campaignId: c.id,
@@ -201,6 +226,12 @@ export default async function DashboardPage() {
             }))}
           />
         </div>
+      </div>
+
+      {/* Full width below the pair: these tables need the room the two halves
+          can't give them. */}
+      <div className="card" style={{ padding: "22px 22px 26px", marginTop: 20 }}>
+        <AssignedTasks byYou={assignedByMe} toYou={assignedToMe} />
       </div>
     </div>
   );
