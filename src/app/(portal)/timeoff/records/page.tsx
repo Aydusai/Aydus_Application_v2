@@ -1,13 +1,5 @@
 import { redirect } from "next/navigation";
-import {
-  requireUser,
-  can,
-  fmtDate,
-  fmtDateNumeric,
-  getBalance,
-  leaveWindow,
-  today,
-} from "@/lib/core";
+import { requireUser, can, fmtDate, getBalance } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { TimeOffNav } from "../timeoff-client";
 import { LeaveRecordsTable, type RecordRow, type Person } from "./records-client";
@@ -59,19 +51,25 @@ export default async function LeaveRecordsPage() {
 
   // Balances are computed here rather than on selection so picking a name is
   // instant. One extra query per person — fine at a team's scale, and worth
-  // revisiting if the company outgrows it.
-  const ref = today();
+  // revisiting if the company outgrows it. It's the same getBalance the person
+  // sees on their own screen, so the two can't drift apart.
   const people: Person[] = await Promise.all(
     staff.map(async (p) => {
-      const balance = await getBalance(p);
-      const cycle = p.joinDate ? leaveWindow(p.joinDate, ref) : null;
+      const b = await getBalance(p);
       return {
         id: p.id,
         label: p.name?.trim() || p.email,
-        cycle: cycle ? `${fmtDateNumeric(cycle.start)} – ${fmtDateNumeric(cycle.end)}` : null,
-        entitlement: balance.entitlement,
-        remaining: balance.remaining,
-        accrued: balance.accrued,
+        balance: {
+          entitlement: b.entitlement,
+          monthlyRate: b.monthlyRate,
+          accrued: b.accrued,
+          used: b.used,
+          available: b.available,
+          remaining: b.remaining,
+          windowLabel: b.windowLabel,
+          cycleEnd: b.cycleEnd,
+          joinDateLabel: b.joinDateLabel,
+        },
       };
     })
   );

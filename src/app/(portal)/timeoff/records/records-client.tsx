@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { StatusBadge, DeleteRecordButton } from "../timeoff-client";
+import { StatusBadge, DeleteRecordButton, LeaveBalancePanel, type Balance } from "../timeoff-client";
 import type { LeaveStatus } from "@/lib/core";
 
 export type RecordRow = {
@@ -19,11 +19,8 @@ export type RecordRow = {
 export type Person = {
   id: string;
   label: string;
-  /** "02-03-2026 – 01-03-2027", or null when no join date is recorded. */
-  cycle: string | null;
-  entitlement: number;
-  remaining: number;
-  accrued: number;
+  /** The same figures the person sees on their own Request leave screen. */
+  balance: Balance;
 };
 
 /**
@@ -59,7 +56,7 @@ export function LeaveRecordsTable({
         <PersonFilter people={people} selected={selected} onChange={setSelectedId} />
       </div>
 
-      {selected && <BalanceSummary person={selected} />}
+      {selected && <LeaveBalancePanel balance={selected.balance} />}
 
       {shown.length === 0 ? (
         <p className="muted serif" style={{ fontSize: 16 }}>
@@ -99,31 +96,6 @@ export function LeaveRecordsTable({
           </table>
         </div>
       )}
-    </div>
-  );
-}
-
-/** Where the selected person stands, above their history. */
-function BalanceSummary({ person }: { person: Person }) {
-  return (
-    <div className="card" style={{ padding: "16px 20px", marginBottom: 22, display: "flex", gap: 28, flexWrap: "wrap" }}>
-      <Stat label="Leave cycle" value={person.cycle ?? "No join date recorded"} />
-      <Stat
-        label={`Paid day(s) left this cycle out of ${person.entitlement}`}
-        value={`${person.remaining} days`}
-      />
-      <Stat label="Paid day(s) accrued till date" value={`${person.accrued} days`} />
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="faint" style={{ fontSize: 10.5, letterSpacing: ".12em", textTransform: "uppercase", fontWeight: 700, marginBottom: 4 }}>
-        {label}
-      </div>
-      <div className="serif" style={{ fontSize: 16 }}>{value}</div>
     </div>
   );
 }

@@ -225,7 +225,7 @@ export function StatusBadge({ status }: { status: LeaveStatus }) {
 // 3. LeaveForm Component
 // ==========================================
 
-type Balance = {
+export type Balance = {
   entitlement: number;
   monthlyRate: number;
   accrued: number;
@@ -333,6 +333,64 @@ function workingDays(a: string, b: string): number {
   return n;
 }
 
+
+/**
+ * Where somebody stands this cycle: what they've accrued, and what they've
+ * availed. Shared by the request form and the records screen — two versions of
+ * the same sums would eventually disagree, and nobody could say which was right.
+ *
+ * `children` is whatever the screen wants underneath: the request form puts the
+ * paid/unpaid impact of the dates being picked there.
+ */
+export function LeaveBalancePanel({
+  balance,
+  warn = false,
+  children,
+}: {
+  balance: Balance;
+  warn?: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div style={{ background: warn ? "var(--warn-bg)" : "var(--panel)", borderRadius: 14, padding: "18px 20px", margin: "0 0 30px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 12 }}>
+        <span>Leave balance</span>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+          <span style={{ textAlign: "right", color: "var(--faint)", fontWeight: 500, lineHeight: 1.4 }}>
+            DOJ {balance.joinDateLabel}<br />Leave cycle {balance.windowLabel}
+          </span>
+          <LeavePolicyInfo entitlement={balance.entitlement} monthlyRate={balance.monthlyRate} />
+        </div>
+      </div>
+
+      {/* Two figures, both counted from the start of the cycle: what's been
+          earned so far, and what's been spent. The cycle's full allowance is
+          in the (i) — a "left this cycle" headline invited people to spend
+          days they hadn't accrued yet. */}
+      <div style={{ display: "flex", gap: 40, flexWrap: "wrap" }}>
+        <div>
+          <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
+            {n1(balance.accrued)}
+          </div>
+          <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
+            paid day(s) accrued till date
+          </div>
+        </div>
+        <div>
+          <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
+            {n1(balance.used)}
+          </div>
+          <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
+            paid day(s) availed till date
+          </div>
+        </div>
+      </div>
+
+      {children}
+    </div>
+  );
+}
+
 export function LeaveForm({ balance }: { balance: Balance }) {
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -395,38 +453,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
       </div>
 
       {/* Balance panel */}
-      <div style={{ background: over > 0 ? "var(--warn-bg)" : "var(--panel)", borderRadius: 14, padding: "18px 20px", margin: "0 0 30px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 12 }}>
-          <span>Leave balance</span>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-            <span style={{ textAlign: "right", color: "var(--faint)", fontWeight: 500, lineHeight: 1.4 }}>
-              DOJ {balance.joinDateLabel}<br />Leave cycle {balance.windowLabel}
-            </span>
-            <LeavePolicyInfo entitlement={balance.entitlement} monthlyRate={balance.monthlyRate} />
-          </div>
-        </div>
-        {/* Two figures, both counted from the start of the cycle: what's been
-            earned so far, and what's been spent. The cycle's full allowance is
-            in the (i) — a "left this cycle" headline invited people to spend
-            days they hadn't accrued yet. */}
-        <div style={{ display: "flex", gap: 40, flexWrap: "wrap" }}>
-          <div>
-            <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
-              {n1(balance.accrued)}
-            </div>
-            <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
-              paid day(s) accrued till date
-            </div>
-          </div>
-          <div>
-            <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
-              {n1(balance.used)}
-            </div>
-            <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
-              paid day(s) availed till date
-            </div>
-          </div>
-        </div>
+      <LeaveBalancePanel balance={balance} warn={over > 0}>
         <div style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, marginTop: 10, color: over > 0 ? "var(--warn)" : "var(--soft)" }}>
           {!days ? (
             "Pick your dates to see the impact of this request."
@@ -436,7 +463,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
             <>This request is <b>{days}</b> working day(s), all paid.</>
           )}
         </div>
-      </div>
+      </LeaveBalancePanel>
 
       <div style={{ marginBottom: 30 }}>
         <label style={labelStyle}>Reason <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 400 }}>— optional</span></label>
