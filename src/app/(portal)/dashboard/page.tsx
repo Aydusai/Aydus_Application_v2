@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, namesByIds, fmtDate, splitOwners, weekStart, weekLabel, toISODate, today } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AssignTaskButton, MyWork, type MyTask, type Bucket, type TaskBuckets, type GoalBuckets } from "./dashboard-client";
+import { AssignTaskButton, MyWork, OnLeaveToday, type MyTask, type Bucket, type TaskBuckets, type GoalBuckets } from "./dashboard-client";
 import { AddGoalButton, type SpaceGoals } from "../sheets/goals-client";
 import { toGoalItem } from "../sheets/goal-item";
 
@@ -22,7 +22,9 @@ export default async function DashboardPage() {
   // and the exact match below rejects "" anyway.
   const myLabel: string = user.name?.trim() || user.email || "";
 
-  const [campaigns, people, myBoard] = await Promise.all([
+  const todayDate = today();
+
+  const [campaigns, people, myBoard, onLeaveToday] = await Promise.all([
     // Spaces you can file into, with the goals that name you as owner.
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
@@ -68,6 +70,17 @@ export default async function DashboardPage() {
         },
       },
     }),
+    // Who's off today. Approved only — a pending request isn't leave yet — and
+    // whole-team, since knowing who to expect isn't private.
+    prisma.leaveRequest.findMany({
+      where: {
+        status: "APPROVED",
+        startDate: { lte: todayDate },
+        endDate: { gte: todayDate },
+      },
+      select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
+      orderBy: { startDate: "asc" },
+    }),
   ]);
 
   const boardTasks = myBoard?.tasks ?? [];
@@ -88,7 +101,7 @@ export default async function DashboardPage() {
   const isMine = (owner: string | null) => splitOwners(owner).includes(myLabel);
 
   // The same four bands All Goals uses, so the two screens read the same way.
-  const thisKey = toISODate(weekStart(today()));
+  const thisKey = toISODate(weekStart(todayDate));
   const bandOf = (deadline: Date | null): Bucket => {
     if (!deadline) return "none";
     const key = toISODate(weekStart(deadline));
@@ -162,6 +175,14 @@ export default async function DashboardPage() {
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px" }}>
         Your tasks and goals
       </p>
+
+      <OnLeaveToday
+        people={onLeaveToday.map((l) => ({
+          id: l.id,
+          name: l.user.name?.trim() || l.user.email,
+          until: fmtDate(l.endDate),
+        }))}
+      />
 
       <MyWork
         tasks={tasks}

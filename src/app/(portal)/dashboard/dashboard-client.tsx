@@ -15,6 +15,40 @@ export type { TaskStatus };
 
 export type MyTask = ListTask & { description: string | null };
 
+/**
+ * Who's off today, in a line. Small on purpose — it answers "can I expect a
+ * reply from them" and nothing more, so it sits above the day's work rather
+ * than competing with it.
+ */
+export function OnLeaveToday({ people }: { people: { id: string; name: string; until: string }[] }) {
+  return (
+    <div
+      className="card"
+      style={{
+        padding: "12px 16px", marginBottom: 22, display: "flex", alignItems: "baseline",
+        gap: 10, flexWrap: "wrap", background: people.length ? "var(--panel)" : "var(--sheet)",
+      }}
+    >
+      <span className="faint" style={{ fontSize: 10.5, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>
+        On leave today
+      </span>
+      {people.length === 0 ? (
+        <span className="muted serif" style={{ fontSize: 15 }}>Nobody — everyone’s in.</span>
+      ) : (
+        <span className="serif" style={{ fontSize: 15 }}>
+          {people.map((p, i) => (
+            <span key={p.id}>
+              {i > 0 && <span className="faint"> · </span>}
+              {p.name}
+              <span className="faint" style={{ fontSize: 12.5 }}> until {p.until}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** One deadline band. Tasks and goals are both sorted into these four. */
 export type Bucket = "this" | "past" | "upcoming" | "none";
 

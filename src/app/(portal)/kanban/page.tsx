@@ -35,19 +35,21 @@ export default async function KanbanPage({
 
   // Boards are private: a personal board is its owner's alone, and a shared
   // board is visible only to the people added to it. The Super Admin oversees
-  // everything and is the one exception.
+  // everything, and "View team boards" opens other people's personal boards.
   const isSuper = user.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === user.id;
   const isMember = board.members.some((m) => m.userId === user.id);
-  const canView = isSuper || (board.type === "DEFAULT" ? isOwner : isMember);
-  if (!canView) redirect("/?denied=1");
+  const own = board.type === "DEFAULT" ? isOwner : isMember;
+  const viewsTeam = board.type === "DEFAULT" && can(user, "kanban.view_team");
+  if (!isSuper && !own && !viewsTeam) redirect("/?denied=1");
 
   // Personal board names always reflect the owner's current name.
   const displayName =
     board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
 
-  // Whoever can view a board can edit its tasks (per product decision).
-  const canEdit = canView;
+  // Whoever the board belongs to can edit its tasks. Someone here only through
+  // "View team boards" is watching, not working — read-only.
+  const canEdit = isSuper || own;
   const isMyOwnBoard = board.type === "DEFAULT" && isOwner;
 
   // "Assigned by" is only worth saying when someone else put the task here — on

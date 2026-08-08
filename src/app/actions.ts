@@ -760,20 +760,24 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   });
   if (!board) return null;
   // Boards are private: a personal board is its owner's alone, and a shared
-  // board is visible only to its members. No *permission* grants a view across
-  // them — the Super Admin is the single exception, as the account that
-  // oversees the whole portal.
+  // board is visible only to its members. The Super Admin oversees everything,
+  // and "View team boards" opens other people's personal boards — to read, not
+  // to change.
   const isSuper = actor.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === actor.id;
   const isMember = board.members.some((m) => m.userId === actor.id);
-  const canView = isSuper || (board.type === "DEFAULT" ? isOwner : isMember);
+  const own = board.type === "DEFAULT" ? isOwner : isMember;
+  const viewsTeam = board.type === "DEFAULT" && actor.permissions.includes("kanban.view_team");
+  const canView = isSuper || own || viewsTeam;
   // Shared boards work like Spaces: every member has full access — view it, edit
   // its tasks, rename it, and add or remove people. Whoever you trust with the
   // board you trust with its guest list. Deleting is the exception and also
   // needs the create permission (see deleteBoardAction). Personal boards are
   // never "managed" — they have no member list to begin with.
   const canManage = board.type === "CUSTOM" && (isSuper || isMember);
-  return { board, canView, canEdit: canView, canManage };
+  // Watching someone else's board doesn't mean editing it — only the Super
+  // Admin and the board's own people can change what's on it.
+  return { board, canView, canEdit: isSuper || own, canManage };
 }
 
 type BoardResult = { ok: false; message: string } | { ok: true; id: string };

@@ -96,6 +96,9 @@ export const PERMISSIONS = [
   // Nothing grants a view across other people's boards, so creating them is the
   // only thing left worth gating.
   { key: "kanban.manage",     label: "Create kanban boards", category: "Kanban",         description: "Create and delete shared Kanban boards, and add or remove their members." },
+  // Read-only on purpose: seeing what the team is working on is a different
+  // thing from being able to change it.
+  { key: "kanban.view_team",  label: "View team boards",     category: "Kanban",         description: "See everyone's personal boards, read-only. Without it, a personal board is its owner's alone." },
 
   // Tickets — one gate. Everyone sees the tickets they raised and the ones
   // assigned to them; there's nothing else to grant separately.
