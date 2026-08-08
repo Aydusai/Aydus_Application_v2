@@ -117,6 +117,7 @@ export default async function TimeOffPage() {
                 entitlement: balance.entitlement,
                 monthlyRate: balance.monthlyRate,
                 accrued: balance.accrued,
+                used: balance.used,
                 available: balance.available,
                 remaining: balance.remaining,
                 windowLabel: balance.windowLabel,

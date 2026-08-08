@@ -229,6 +229,8 @@ type Balance = {
   entitlement: number;
   monthlyRate: number;
   accrued: number;
+  /** Paid days already committed this cycle — approved plus pending. */
+  used: number;
   available: number;
   remaining: number;
   windowLabel: string;
@@ -344,8 +346,6 @@ export function LeaveForm({ balance }: { balance: Balance }) {
   const days = workingDays(start, end);
   const paid = Math.round(Math.max(0, Math.min(days, balance.available)) * 10) / 10;
   const over = Math.round((days - paid) * 10) / 10;
-  // Accrued but already spoken for by approved or pending requests.
-  const committed = Math.round((balance.accrued - balance.available) * 10) / 10;
 
   function submit() {
     setError("");
@@ -405,21 +405,27 @@ export function LeaveForm({ balance }: { balance: Balance }) {
             <LeavePolicyInfo entitlement={balance.entitlement} monthlyRate={balance.monthlyRate} />
           </div>
         </div>
-        {/* Headline is the cycle's allowance minus what's been used, so an
-            untouched balance reads 18 of 18. It deliberately does NOT say
-            "available now" — only the accrued figure below is spendable today,
-            and claiming 18 were available would contradict the split shown when
-            someone books more than they've earned. */}
-        <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
-          {n1(balance.remaining)}
-          <span style={{ fontSize: 24, color: "var(--soft)" }}> of {balance.entitlement}</span>
-          <span style={{ fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 500, color: "var(--soft)", marginLeft: 8 }}>
-            paid day(s) left this cycle
-          </span>
-        </div>
-        <div style={{ fontFamily: "var(--font-sans)", fontSize: 12.5, marginTop: 7, color: "var(--faint)" }}>
-          {n1(balance.accrued)} paid day(s) accrued till date
-          {committed > 0 && <>, {n1(committed)} already requested or approved</>}.
+        {/* Two figures, both counted from the start of the cycle: what's been
+            earned so far, and what's been spent. The cycle's full allowance is
+            in the (i) — a "left this cycle" headline invited people to spend
+            days they hadn't accrued yet. */}
+        <div style={{ display: "flex", gap: 40, flexWrap: "wrap" }}>
+          <div>
+            <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
+              {n1(balance.accrued)}
+            </div>
+            <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
+              paid day(s) accrued till date
+            </div>
+          </div>
+          <div>
+            <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
+              {n1(balance.used)}
+            </div>
+            <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
+              paid day(s) availed till date
+            </div>
+          </div>
         </div>
         <div style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, marginTop: 10, color: over > 0 ? "var(--warn)" : "var(--soft)" }}>
           {!days ? (
