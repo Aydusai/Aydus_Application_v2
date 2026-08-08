@@ -24,7 +24,7 @@ export default async function DashboardPage() {
 
   const todayDate = today();
 
-  const [campaigns, people, myBoard, onLeaveToday, assignedByMeRows] = await Promise.all([
+  const [campaigns, people, myBoard, onLeaveToday, upcomingLeave, assignedByMeRows] = await Promise.all([
     // Spaces you can file into, with the goals that name you as owner.
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
@@ -80,6 +80,17 @@ export default async function DashboardPage() {
       },
       select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
       orderBy: { startDate: "asc" },
+    }),
+    // Leave that hasn't started yet. Approved only, soonest first — the point is
+    // to see who's about to be away, not to read the whole calendar.
+    prisma.leaveRequest.findMany({
+      where: { status: "APPROVED", startDate: { gt: todayDate } },
+      select: {
+        id: true, startDate: true, endDate: true,
+        user: { select: { name: true, email: true } },
+      },
+      orderBy: { startDate: "asc" },
+      take: 20,
     }),
     // Tasks you put on someone else's personal board. The other direction —
     // tasks on yours raised by someone else — is already in boardTasks.
@@ -219,10 +230,15 @@ export default async function DashboardPage() {
 
         <div className="card" style={{ padding: "22px 22px 26px" }}>
           <OnLeaveToday
-            people={onLeaveToday.map((l) => ({
+            today={onLeaveToday.map((l) => ({
               id: l.id,
               name: l.user.name?.trim() || l.user.email,
-              until: fmtDate(l.endDate),
+              when: `until ${fmtDate(l.endDate)}`,
+            }))}
+            upcoming={upcomingLeave.map((l) => ({
+              id: l.id,
+              name: l.user.name?.trim() || l.user.email,
+              when: `${fmtDate(l.startDate)} → ${fmtDate(l.endDate)}`,
             }))}
           />
         </div>
