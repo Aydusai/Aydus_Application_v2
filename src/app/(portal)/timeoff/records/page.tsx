@@ -48,8 +48,7 @@ export default async function LeaveRecordsPage() {
   return (
     <div style={{ maxWidth: 860 }}>
       <TimeOffNav canRequest={can(user, "timeoff.request")} canViewRecords />
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 26px" }}>Leave records.</h1>
-
+      {/* The heading lives in the table so the filter can share its line. */}
       <LeaveRecordsTable rows={rows} people={people} canDecide={canDecide} />
     </div>
   );
