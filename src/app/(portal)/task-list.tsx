@@ -73,6 +73,17 @@ export function TaskList({
   // straight off a menu click.
   const [confirming, setConfirming] = useState<ListTask | null>(null);
 
+  // Empty groups are hidden, and a read-only board has no "+" to bring them
+  // back — so with nothing to show the list rendered as a blank page while the
+  // board view still drew its three columns.
+  if (tasks.length === 0 && !showAdd) {
+    return (
+      <div className="card" style={{ padding: "38px 26px", textAlign: "center" }}>
+        <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>Nothing on this board yet.</p>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
       {TASK_COLUMNS.map((col) => {
