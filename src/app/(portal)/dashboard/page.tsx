@@ -164,7 +164,7 @@ export default async function DashboardPage() {
     .filter((g) => g.goals.length > 0);
 
   return (
-    <div style={{ maxWidth: 900 }}>
+    <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard.</h1>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -176,21 +176,35 @@ export default async function DashboardPage() {
         Your tasks and goals
       </p>
 
-      <OnLeaveToday
-        people={onLeaveToday.map((l) => ({
-          id: l.id,
-          name: l.user.name?.trim() || l.user.email,
-          until: fmtDate(l.endDate),
-        }))}
-      />
+      {/* Two columns on a wide screen, stacked once there isn't room for both. */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+          gap: 20,
+          alignItems: "start",
+        }}
+      >
+        <div className="card" style={{ padding: "22px 22px 26px" }}>
+          <MyWork
+            tasks={tasks}
+            goals={goals}
+            starredTasks={starredTasks}
+            starredGoals={starredGoals}
+            thisWeekLabel={weekLabel(new Date(`${thisKey}T00:00:00Z`))}
+          />
+        </div>
 
-      <MyWork
-        tasks={tasks}
-        goals={goals}
-        starredTasks={starredTasks}
-        starredGoals={starredGoals}
-        thisWeekLabel={weekLabel(new Date(`${thisKey}T00:00:00Z`))}
-      />
+        <div className="card" style={{ padding: "22px 22px 26px" }}>
+          <OnLeaveToday
+            people={onLeaveToday.map((l) => ({
+              id: l.id,
+              name: l.user.name?.trim() || l.user.email,
+              until: fmtDate(l.endDate),
+            }))}
+          />
+        </div>
+      </div>
     </div>
   );
 }

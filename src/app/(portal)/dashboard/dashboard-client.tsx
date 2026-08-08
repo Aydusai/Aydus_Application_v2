@@ -16,34 +16,27 @@ export type { TaskStatus };
 export type MyTask = ListTask & { description: string | null };
 
 /**
- * Who's off today, in a line. Small on purpose — it answers "can I expect a
- * reply from them" and nothing more, so it sits above the day's work rather
- * than competing with it.
+ * Who's off today. Its own box beside the day's work, so it answers "can I
+ * expect a reply from them" without being read as part of your own list.
  */
 export function OnLeaveToday({ people }: { people: { id: string; name: string; until: string }[] }) {
   return (
-    <div
-      className="card"
-      style={{
-        padding: "12px 16px", marginBottom: 22, display: "flex", alignItems: "baseline",
-        gap: 10, flexWrap: "wrap", background: people.length ? "var(--panel)" : "var(--sheet)",
-      }}
-    >
-      <span className="faint" style={{ fontSize: 10.5, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>
-        On leave today
-      </span>
+    <div>
+      <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
+        On leave today{people.length > 0 ? ` · ${people.length}` : ""}
+      </div>
+
       {people.length === 0 ? (
-        <span className="muted serif" style={{ fontSize: 15 }}>Nobody — everyone’s in.</span>
+        <p className="muted serif" style={{ fontSize: 15.5, margin: 0 }}>Nobody — everyone’s in.</p>
       ) : (
-        <span className="serif" style={{ fontSize: 15 }}>
-          {people.map((p, i) => (
-            <span key={p.id}>
-              {i > 0 && <span className="faint"> · </span>}
-              {p.name}
-              <span className="faint" style={{ fontSize: 12.5 }}> until {p.until}</span>
-            </span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {people.map((p) => (
+            <div key={p.id} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+              <span className="serif" style={{ fontSize: 15.5 }}>{p.name}</span>
+              <span className="faint" style={{ fontSize: 12, flexShrink: 0 }}>until {p.until}</span>
+            </div>
           ))}
-        </span>
+        </div>
       )}
     </div>
   );
