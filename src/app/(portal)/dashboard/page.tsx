@@ -165,16 +165,13 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard.</h1>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <AddGoalButton spaces={campaigns.map((c) => ({ id: c.id, label: c.name, people: membersOf(c) }))} />
           <AssignTaskButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
         </div>
       </div>
-      <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px" }}>
-        Your tasks and goals
-      </p>
 
       {/* Two columns on a wide screen, stacked once there isn't room for both. */}
       <div

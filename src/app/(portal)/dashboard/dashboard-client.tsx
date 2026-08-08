@@ -27,7 +27,7 @@ export function OnLeaveToday({ people }: { people: { id: string; name: string; u
       </div>
 
       {people.length === 0 ? (
-        <p className="muted serif" style={{ fontSize: 15.5, margin: 0 }}>Nobody — everyone’s in.</p>
+        <p className="muted serif" style={{ fontSize: 15.5, margin: 0 }}>No one’s on leave today.</p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {people.map((p) => (
@@ -96,14 +96,16 @@ export function MyWork({
   }
 
   const views: { key: View; label: string; count: number }[] = [
-    { key: "starred", label: "★ Your starred tasks / goals", count: starredCount },
+    { key: "starred", label: "★ Starred", count: starredCount },
     { key: "tasks", label: "Your tasks", count: taskCount },
     { key: "goals", label: "Your goals", count: goalCount },
   ];
 
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 22 }}>
+      {/* One line: the box is half a page wide, so these stay short enough to
+          sit together rather than wrapping onto two rows. */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 22 }}>
         {views.map((v) => (
           <ViewButton key={v.key} label={v.label} count={v.count} active={view === v.key} onClick={() => setView(v.key)} />
         ))}
@@ -202,8 +204,8 @@ function ViewButton({
       aria-pressed={active}
       style={{
         display: "inline-flex", alignItems: "center", gap: 8,
-        fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600,
-        padding: "9px 16px", borderRadius: 999, cursor: "pointer",
+        fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600,
+        padding: "8px 13px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap",
         background: active ? "var(--ink)" : "var(--sheet)",
         color: active ? "var(--paper)" : "var(--soft)",
         border: `1px solid ${active ? "var(--ink)" : "var(--line)"}`,
@@ -213,7 +215,7 @@ function ViewButton({
       {label}
       <span
         style={{
-          fontSize: 11.5, fontWeight: 700, minWidth: 18, padding: "1px 6px", borderRadius: 999,
+          fontSize: 11, fontWeight: 700, minWidth: 17, padding: "1px 5px", borderRadius: 999,
           background: active ? "rgba(255,255,255,.18)" : "var(--panel)",
           color: active ? "var(--paper)" : "var(--faint)",
         }}
