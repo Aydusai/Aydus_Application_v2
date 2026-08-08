@@ -307,20 +307,33 @@ export function monthlyRate(entitlement: number): number {
 /**
  * Paid days accrued by `ref`, within the leave-year that began at `windowStart`.
  *
- * Credited per CALENDAR month entered — the month the cycle begins in counts as
- * the first — and capped at the annual entitlement. On 18/year that means 1.5
- * days in month 1, 3.0 in month 2, and the full 18 from month 12 onward.
+ * Credited on the MONTHLY ANNIVERSARY of the cycle start, beginning with the
+ * start itself. Someone who joined on 16 April holds 1.5 days that day, 3.0 on
+ * 16 May, and 6.0 by 8 August — the fifth 1.5 lands on 16 August, not on the
+ * 1st. Counting calendar months entered instead credited a full month for
+ * turning the page of a calendar, which paid people for time they hadn't served.
  *
- * Accrual is measured from the cycle start, so it resets to zero at each
- * anniversary: nothing carries forward into the next cycle.
+ * A cycle starting on the 31st falls back to the last day of shorter months, so
+ * a January joiner accrues on 28 February rather than skipping the month.
+ *
+ * Capped at the annual entitlement, and measured from the cycle start — so it
+ * resets to zero each anniversary and nothing carries forward.
  */
 export function accruedBy(windowStart: Date, ref: Date, entitlement: number): number {
-  const months =
+  if (ref < windowStart) return 0;
+
+  let months =
     (ref.getUTCFullYear() - windowStart.getUTCFullYear()) * 12 +
-    (ref.getUTCMonth() - windowStart.getUTCMonth()) +
-    1;
-  if (months <= 0) return 0;
-  return Math.min(entitlement, round1(months * monthlyRate(entitlement)));
+    (ref.getUTCMonth() - windowStart.getUTCMonth());
+
+  // Day 0 of the next month is the last day of this one.
+  const daysInRefMonth = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth() + 1, 0)).getUTCDate();
+  const anniversaryDay = Math.min(windowStart.getUTCDate(), daysInRefMonth);
+  if (ref.getUTCDate() < anniversaryDay) months -= 1; // this month's hasn't come round yet
+
+  const grants = months + 1; // the cycle's first day earns straight away
+  if (grants <= 0) return 0;
+  return Math.min(entitlement, round1(grants * monthlyRate(entitlement)));
 }
 
 export type LeaveWindow = { start: Date; end: Date; label: string };
