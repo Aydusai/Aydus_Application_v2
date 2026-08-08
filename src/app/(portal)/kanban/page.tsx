@@ -66,6 +66,9 @@ export default async function KanbanPage({
     deadline: t.deadline ? fmtDate(t.deadline) : null,
     deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
     assignedBy: t.createdById && t.createdById !== selfId ? raisers.get(t.createdById) ?? null : null,
+    // Kept separate from assignedBy, which is null when the raiser's account is
+    // gone — the task was still assigned, so the filter must not lose it.
+    isAssigned: !!t.createdById && t.createdById !== selfId,
     starred: t.stars.length > 0,
   }));
 

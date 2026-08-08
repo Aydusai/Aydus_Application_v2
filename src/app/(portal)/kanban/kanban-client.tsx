@@ -22,6 +22,8 @@ export interface BoardTask {
   assignedBy: string | null;
   /** Whether the person looking at it has starred it. Stars are personal. */
   starred: boolean;
+  /** Somebody other than the board's owner put it here. */
+  isAssigned: boolean;
 }
 
 const COLUMNS = TASK_COLUMNS;
@@ -29,6 +31,7 @@ const COLUMNS = TASK_COLUMNS;
 export function BoardView({
   boardId,
   boardName,
+  isPersonal,
   canEdit,
   tasks: incoming,
 }: {
@@ -59,6 +62,10 @@ export function BoardView({
   const [confirming, setConfirming] = useState<BoardTask | null>(null);
   // Board or list, remembered per person and offered on every board.
   const [view, setView] = useState<"BOARD" | "LIST">("BOARD");
+  // Narrow the board to work somebody else put here. Applies to both views, so
+  // it filters what's rendered rather than the task list itself — moving and
+  // deleting still work on everything.
+  const [assignedOnly, setAssignedOnly] = useState(false);
   useEffect(() => {
     try {
       if (localStorage.getItem(VIEW_KEY) === "LIST") setView("LIST");
@@ -183,27 +190,64 @@ export function BoardView({
     });
   }
 
+  const assignedCount = tasks.filter((t) => t.isAssigned).length;
+  const shown = assignedOnly ? tasks.filter((t) => t.isAssigned) : tasks;
+
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", margin: "0 0 24px" }}>
         <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{boardName}</h1>
-        <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden" }}>
-          <ViewTab label="Board" active={view === "BOARD"} onClick={() => chooseView("BOARD")} />
-          <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
+
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          {/* Only a personal board has an "assigned to me" to speak of — on a
+              shared board everyone's tasks sit together by design. */}
+          {isPersonal && (
+            <button
+              type="button"
+              onClick={() => setAssignedOnly((v) => !v)}
+              aria-pressed={assignedOnly}
+              title="Show only tasks someone else put on this board"
+              style={{
+                display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap",
+                fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600,
+                padding: "8px 14px", borderRadius: 999, cursor: "pointer",
+                background: assignedOnly ? "var(--ink)" : "var(--sheet)",
+                color: assignedOnly ? "var(--paper)" : "var(--soft)",
+                border: `1px solid ${assignedOnly ? "var(--ink)" : "var(--line)"}`,
+                transition: "background .15s, color .15s, border-color .15s",
+              }}
+            >
+              Assigned tasks
+              <span
+                style={{
+                  fontSize: 11, fontWeight: 700, minWidth: 17, padding: "1px 5px", borderRadius: 999,
+                  background: assignedOnly ? "rgba(255,255,255,.18)" : "var(--panel)",
+                  color: assignedOnly ? "var(--paper)" : "var(--faint)",
+                }}
+              >
+                {assignedCount}
+              </span>
+            </button>
+          )}
+
+          <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden" }}>
+            <ViewTab label="Board" active={view === "BOARD"} onClick={() => chooseView("BOARD")} />
+            <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
+          </div>
         </div>
       </div>
 
       {view === "LIST" ? (
         <TaskList
-          tasks={tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, deadline: t.deadline, assignedBy: t.assignedBy, starred: t.starred }))}
+          tasks={shown.map((t) => ({ id: t.id, title: t.title, status: t.status, deadline: t.deadline, assignedBy: t.assignedBy, starred: t.starred }))}
           canEdit={canEdit}
           emptyGroups
           onOpen={(id) => { const t = tasks.find((x) => x.id === id); if (t) setDetail(t); }}
           onMove={moveTask}
           onRemove={removeTask}
           onToggleStar={toggleStar}
-          onStartAdd={(status) => { setAddingCol(status); setDrafts((d) => ({ ...d, [status]: "" })); setDueDrafts((d) => ({ ...d, [status]: "" })); }}
-          renderComposer={renderComposer}
+          onStartAdd={assignedOnly ? undefined : (status) => { setAddingCol(status); setDrafts((d) => ({ ...d, [status]: "" })); setDueDrafts((d) => ({ ...d, [status]: "" })); }}
+          renderComposer={assignedOnly ? undefined : renderComposer}
         />
       ) : (
       <div
@@ -215,7 +259,7 @@ export function BoardView({
         }}
       >
         {COLUMNS.map((col) => {
-          const colTasks = tasks.filter((t) => t.status === col.id);
+          const colTasks = shown.filter((t) => t.status === col.id);
           const isOver = Boolean(canEdit && dragId && overCol === col.id);
           return (
             <div
@@ -249,7 +293,7 @@ export function BoardView({
                   <h3 style={{ fontSize: 15, fontWeight: 600 }}>{col.label}</h3>
                   <span className="faint" style={{ fontSize: 13, fontWeight: 600 }}>{colTasks.length}</span>
                 </div>
-                {canEdit && (
+                {canEdit && !assignedOnly && (
                   <button
                     onClick={() => { setAddingCol((c) => (c === col.id ? null : col.id)); setDrafts((d) => ({ ...d, [col.id]: "" })); setDueDrafts((d) => ({ ...d, [col.id]: "" })); }}
                     title="Add a task"
