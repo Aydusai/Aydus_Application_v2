@@ -61,7 +61,7 @@ export function OnLeaveToday({ today, upcoming }: { today: LeaveEntry[]; upcomin
   return (
     <div>
       <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
-        Who’s on leave today?
+        Time-Off Repository
       </div>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
