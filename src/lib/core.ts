@@ -252,6 +252,12 @@ export function today(): Date {
   return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
 }
 
+/** "02-03-2026" — the numeric form, where a cycle reads as a span of dates. */
+export function fmtDateNumeric(d: Date): string {
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  return `${p2(d.getUTCDate())}-${p2(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`;
+}
+
 const MONTHS_FULL = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",

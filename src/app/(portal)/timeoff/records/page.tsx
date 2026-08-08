@@ -1,8 +1,16 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, fmtDate } from "@/lib/core";
+import {
+  requireUser,
+  can,
+  fmtDate,
+  fmtDateNumeric,
+  getBalance,
+  leaveWindow,
+  today,
+} from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { TimeOffNav } from "../timeoff-client";
-import { LeaveRecordsTable, type RecordRow } from "./records-client";
+import { LeaveRecordsTable, type RecordRow, type Person } from "./records-client";
 
 /**
  * The full history of decided leave, split out from the main Time Off screen so
@@ -14,18 +22,28 @@ export default async function LeaveRecordsPage() {
   if (!can(user, "timeoff.view_records")) redirect("/?denied=1");
   const canDecide = can(user, "timeoff.approve");
 
-  // Approved leave only. A denied request is leave that never happened, so it
-  // doesn't belong in the record of leave taken.
-  //
-  // Ordered by when the leave was taken, not when it was approved: this is a
-  // record of absences, so the most recent months belong at the top even if an
-  // older request was signed off yesterday.
-  const records = await prisma.leaveRequest.findMany({
-    where: { status: "APPROVED" },
-    include: { user: { select: { id: true, name: true, email: true } } },
-    orderBy: [{ startDate: "desc" }, { endDate: "desc" }],
-    take: 300,
-  });
+  const [records, staff] = await Promise.all([
+    // Approved leave only. A denied request is leave that never happened, so it
+    // doesn't belong in the record of leave taken.
+    //
+    // Ordered by when the leave was taken, not when it was approved: this is a
+    // record of absences, so the most recent months belong at the top even if an
+    // older request was signed off yesterday.
+    prisma.leaveRequest.findMany({
+      where: { status: "APPROVED" },
+      include: { user: { select: { id: true, name: true, email: true } } },
+      orderBy: [{ startDate: "desc" }, { endDate: "desc" }],
+      take: 300,
+    }),
+    // Everyone on the team, not only those who've taken leave — the filter is
+    // also how you check that somebody hasn't. The Super Admin is the portal's
+    // own account rather than a member of staff, as everywhere else.
+    prisma.user.findMany({
+      where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, email: true, joinDate: true, annualEntitlement: true },
+    }),
+  ]);
 
   const rows: RecordRow[] = records.map((r) => ({
     id: r.id,
@@ -39,11 +57,24 @@ export default async function LeaveRecordsPage() {
     status: r.status,
   }));
 
-  // Only people who actually appear in the records — a filter offering names
-  // with nothing behind them is just a longer list to read.
-  const people = [...new Map(rows.map((r) => [r.userId, r.name])).entries()]
-    .map(([id, label]) => ({ id, label }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  // Balances are computed here rather than on selection so picking a name is
+  // instant. One extra query per person — fine at a team's scale, and worth
+  // revisiting if the company outgrows it.
+  const ref = today();
+  const people: Person[] = await Promise.all(
+    staff.map(async (p) => {
+      const balance = await getBalance(p);
+      const cycle = p.joinDate ? leaveWindow(p.joinDate, ref) : null;
+      return {
+        id: p.id,
+        label: p.name?.trim() || p.email,
+        cycle: cycle ? `${fmtDateNumeric(cycle.start)} – ${fmtDateNumeric(cycle.end)}` : null,
+        entitlement: balance.entitlement,
+        remaining: balance.remaining,
+        accrued: balance.accrued,
+      };
+    })
+  );
 
   return (
     <div style={{ maxWidth: 860 }}>
