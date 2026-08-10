@@ -380,7 +380,7 @@ export function LeaveBalancePanel({
         </div>
         <div>
           <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
-            {n1(balance.used)}
+            {n1(balance.availed)}
           </div>
           <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
             paid day(s) availed till date
