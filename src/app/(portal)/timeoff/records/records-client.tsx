@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { StatusBadge, DeleteRecordButton, LeaveBalancePanel, type Balance } from "../timeoff-client";
+import { StatusBadge, DeleteRecordButton, LeaveBalancePanel, DatePicker, type Balance } from "../timeoff-client";
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { updateLeaveRecordAction } from "@/app/actions";
 import type { LeaveStatus } from "@/lib/core";
 
 export type RecordRow = {
@@ -10,6 +13,9 @@ export type RecordRow = {
   name: string;
   reason: string | null;
   dates: string;
+  /** The raw dates, for the editor. */
+  startISO: string;
+  endISO: string;
   paidDays: number;
   unpaidDays: number;
   workingDays: number;
@@ -39,6 +45,7 @@ export function LeaveRecordsTable({
   canDecide: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<RecordRow | null>(null);
   const selected = people.find((p) => p.id === selectedId) ?? null;
   const shown = selected ? rows.filter((r) => r.userId === selected.id) : rows;
 
@@ -86,7 +93,18 @@ export function LeaveRecordsTable({
                   <td style={td}>{r.workingDays}</td>
                   <td style={td}><StatusBadge status={r.status as LeaveStatus} /></td>
                   {canDecide && (
-                    <td style={{ ...td, textAlign: "right" }}>
+                    <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
+                      <button
+                        type="button"
+                        onClick={() => setEditing(r)}
+                        title="Edit record"
+                        style={{
+                          background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)",
+                          fontSize: 12.5, fontWeight: 600, color: "var(--soft)", padding: "4px 10px 4px 2px",
+                        }}
+                      >
+                        Edit
+                      </button>
                       <DeleteRecordButton id={r.id} label={r.name} />
                     </td>
                   )}
@@ -96,9 +114,119 @@ export function LeaveRecordsTable({
           </table>
         </div>
       )}
+
+      {editing && <EditRecordModal record={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }
+
+/**
+ * Correcting a record after the fact. Working days aren't asked for — they come
+ * from the dates, and a typed total that disagreed with them would be worse
+ * than no total at all.
+ */
+function EditRecordModal({ record, onClose }: { record: RecordRow; onClose: () => void }) {
+  const router = useRouter();
+  const [start, setStart] = useState(record.startISO);
+  const [end, setEnd] = useState(record.endISO);
+  const [paid, setPaid] = useState(String(record.paidDays));
+  const [unpaid, setUnpaid] = useState(String(record.unpaidDays));
+  const [reason, setReason] = useState(record.reason ?? "");
+  const [err, setErr] = useState("");
+  const [pending, startT] = useTransition();
+
+  function save() {
+    setErr("");
+    startT(async () => {
+      const res = await updateLeaveRecordAction(record.id, {
+        startDate: start,
+        endDate: end,
+        paidDays: Number(paid) || 0,
+        unpaidDays: Number(unpaid) || 0,
+        reason,
+      });
+      if (!res.ok) { setErr(res.message || "Couldn’t save the record."); return; }
+      onClose();
+      router.refresh();
+    });
+  }
+
+  return (
+    <div onClick={onClose} style={overlay}>
+      <div onClick={(e) => e.stopPropagation()} style={modal}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 4 }}>
+          <h3 style={{ fontSize: 19, margin: 0 }}>Edit leave record</h3>
+          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
+        </div>
+        <p className="muted serif" style={{ fontSize: 15, margin: "0 0 18px" }}>{record.name}</p>
+
+        {err && (
+          <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
+            {err}
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
+            <Field label="First day off">
+              <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+            </Field>
+            <Field label="Last day off">
+              <DatePicker value={end} min={start || undefined} onChange={setEnd} />
+            </Field>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
+            <Field label="Paid days">
+              <input style={fInp} type="number" step="0.5" min="0" value={paid} onChange={(e) => setPaid(e.target.value)} />
+            </Field>
+            <Field label="Unpaid days">
+              <input style={fInp} type="number" step="0.5" min="0" value={unpaid} onChange={(e) => setUnpaid(e.target.value)} />
+            </Field>
+          </div>
+
+          <Field label="Reason (optional)">
+            <input style={fInp} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note" />
+          </Field>
+
+          <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
+            Working days are counted from the dates, weekends excluded. Paid and unpaid
+            together can’t exceed them — half days are why the two are set separately.
+          </p>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
+          <button className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
+          <button className="btn" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 7 }}>
+        {label}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+const overlay: React.CSSProperties = {
+  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 70,
+  display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
+};
+const modal: React.CSSProperties = {
+  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+  padding: "24px 24px", width: "100%", maxWidth: 480, maxHeight: "88vh", overflowY: "auto",
+};
+const fInp: React.CSSProperties = {
+  width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
+  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8, padding: "10px 12px", outline: "none",
+};
 
 /**
  * One name at a time, with a search box — the point is to look at a single

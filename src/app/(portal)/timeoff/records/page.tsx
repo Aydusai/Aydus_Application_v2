@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, fmtDate, getBalance } from "@/lib/core";
+import { requireUser, can, fmtDate, toISODate, getBalance } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { TimeOffNav } from "../timeoff-client";
 import { LeaveRecordsTable, type RecordRow, type Person } from "./records-client";
@@ -43,6 +43,8 @@ export default async function LeaveRecordsPage() {
     name: r.user.name || r.user.email,
     reason: r.reason,
     dates: `${fmtDate(r.startDate)} → ${fmtDate(r.endDate)}`,
+    startISO: toISODate(r.startDate),
+    endISO: toISODate(r.endDate),
     paidDays: r.paidDays,
     unpaidDays: r.unpaidDays,
     workingDays: r.workingDays,

@@ -9,6 +9,9 @@ import {
   can,
   audit,
   parseISODate,
+  countWorkingDays,
+  round1,
+  toISODate,
   createLeaveRequest,
   decideLeaveRequest,
   ensureDefaultBoard,
@@ -68,6 +71,79 @@ export async function decideLeaveAction(
     revalidatePath("/timeoff/records");
   }
   return res;
+}
+
+const leaveRecordSchema = z.object({
+  startDate: z.string().trim().min(1, "Pick a first day."),
+  endDate: z.string().trim().min(1, "Pick a last day."),
+  paidDays: z.coerce.number().min(0, "Paid days can’t be negative."),
+  unpaidDays: z.coerce.number().min(0, "Unpaid days can’t be negative."),
+  reason: z.string().trim().max(500).optional(),
+});
+export type LeaveRecordInput = z.infer<typeof leaveRecordSchema>;
+
+/**
+ * Correct a leave record. Whoever decides leave can also fix what was recorded —
+ * a wrong date or a split that should have been half-paid otherwise leaves them
+ * deleting and re-entering someone else's request.
+ *
+ * Working days come from the dates rather than the form: it's arithmetic, not a
+ * judgement, and letting it be typed invites records that don't add up. The
+ * paid/unpaid split stays manual, since half days are a real thing.
+ */
+export async function updateLeaveRecordAction(id: string, input: LeaveRecordInput): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "timeoff.approve")) {
+    return { ok: false, message: "You can’t edit leave records." };
+  }
+  const rec = await prisma.leaveRequest.findUnique({ where: { id }, include: { user: true } });
+  if (!rec) return { ok: false, message: "Record not found." };
+
+  const parsed = leaveRecordSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+
+  const start = parseISODate(d.startDate);
+  const end = parseISODate(d.endDate);
+  if (!start || !end) return { ok: false, message: "Those dates aren’t valid." };
+  if (end < start) return { ok: false, message: "The last day can’t be before the first." };
+
+  const workingDays = countWorkingDays(start, end);
+  if (workingDays === 0) {
+    return { ok: false, message: "That range is all weekend — there are no working days in it." };
+  }
+
+  const paidDays = round1(d.paidDays);
+  const unpaidDays = round1(d.unpaidDays);
+  if (paidDays + unpaidDays === 0) {
+    return { ok: false, message: "A record of no days isn’t a leave record. Delete it instead." };
+  }
+  if (paidDays + unpaidDays > workingDays) {
+    return {
+      ok: false,
+      message: `Paid and unpaid together can’t exceed the ${workingDays} working day(s) in that range.`,
+    };
+  }
+
+  await prisma.leaveRequest.update({
+    where: { id },
+    data: { startDate: start, endDate: end, workingDays, paidDays, unpaidDays, reason: d.reason?.trim() || null },
+  });
+
+  await audit({
+    actorId: actor.id,
+    actorEmail: actor.email,
+    action: "leave.record_edit",
+    target: id,
+    meta: {
+      employee: rec.user.email,
+      from: { start: toISODate(rec.startDate), end: toISODate(rec.endDate), paid: rec.paidDays, unpaid: rec.unpaidDays },
+      to: { start: d.startDate, end: d.endDate, paid: paidDays, unpaid: unpaidDays },
+    },
+  });
+  revalidatePath("/timeoff");
+  revalidatePath("/timeoff/records");
+  return { ok: true };
 }
 
 /** Permanently delete a decided leave record (admin/approver only). */
