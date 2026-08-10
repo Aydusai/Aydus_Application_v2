@@ -229,8 +229,10 @@ export type Balance = {
   entitlement: number;
   monthlyRate: number;
   accrued: number;
-  /** Paid days already committed this cycle — approved plus pending. */
+  /** Committed this cycle: approved plus pending. Draws down the allowance. */
   used: number;
+  /** Actually taken: approved, and already begun. */
+  availed: number;
   available: number;
   remaining: number;
   windowLabel: string;

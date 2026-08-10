@@ -66,6 +66,7 @@ export default async function LeaveRecordsPage() {
           monthlyRate: b.monthlyRate,
           accrued: b.accrued,
           used: b.used,
+          availed: b.availed,
           available: b.available,
           remaining: b.remaining,
           windowLabel: b.windowLabel,

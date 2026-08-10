@@ -556,7 +556,8 @@ export type Balance = {
   entitlement: number; // annual allowance for the cycle, e.g. 18
   monthlyRate: number; // earned per calendar month, e.g. 1.5
   accrued: number;     // earned so far this cycle
-  used: number;        // paid days already committed (approved + pending)
+  used: number;        // paid days already committed (approved + pending) — what draws down the allowance
+  availed: number;     // paid days actually taken: approved, and already begun
   available: number;   // accrued − used → what can be taken as PAID right now
   remaining: number;   // entitlement − used → headroom left in the whole cycle
   windowLabel: string;
@@ -581,7 +582,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
   // (createLeaveRequest refuses these users anyway and asks an admin to set one.)
   if (!user.joinDate) {
     return {
-      entitlement, monthlyRate: rate, accrued: 0, used: 0, available: 0,
+      entitlement, monthlyRate: rate, accrued: 0, used: 0, availed: 0, available: 0,
       remaining: entitlement, windowLabel: "—", cycleEnd: "—", joinDateLabel: "—",
     };
   }
@@ -593,7 +594,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
   if (ref < user.joinDate) {
     const upcoming = leaveWindow(user.joinDate, user.joinDate);
     return {
-      entitlement, monthlyRate: rate, accrued: 0, used: 0, available: 0,
+      entitlement, monthlyRate: rate, accrued: 0, used: 0, availed: 0, available: 0,
       remaining: entitlement,
       windowLabel: upcoming.label,
       cycleEnd: fmtDate(upcoming.end),
@@ -608,11 +609,22 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
       status: { in: ["APPROVED", "PENDING"] },
       startDate: { gte: win.start, lte: win.end },
     },
-    select: { paidDays: true },
+    select: { paidDays: true, status: true, startDate: true },
   });
   // Only the PAID portion draws down the allowance — days already taken as
   // unpaid cost the employee nothing from their balance.
+  //
+  // Two different sums, deliberately:
+  //   used   — approved AND pending, so a day can't be booked twice while a
+  //            request is waiting on a decision.
+  //   availed— approved and already begun. "Availed till date" has to mean days
+  //            actually taken; counting a pending request for next week as
+  //            leave someone has had would be a plain untruth.
+  const now = today();
   const used = round1(rows.reduce((s, r) => s + r.paidDays, 0));
+  const availed = round1(
+    rows.filter((r) => r.status === "APPROVED" && r.startDate <= now).reduce((s, r) => s + r.paidDays, 0)
+  );
   const accrued = accruedBy(win.start, ref, entitlement);
 
   return {
@@ -620,6 +632,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
     monthlyRate: rate,
     accrued,
     used,
+    availed,
     available: round1(Math.max(0, accrued - used)),
     remaining: round1(Math.max(0, entitlement - used)),
     windowLabel: win.label,

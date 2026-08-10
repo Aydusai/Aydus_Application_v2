@@ -33,8 +33,11 @@ export default async function TimeOffPage() {
         orderBy: { createdAt: "asc" },
       })
     : [];
+  // Balances as of today, not as of the leave's first day. Dated to the request
+  // start, this card claimed a person had accrued days they hadn't yet earned,
+  // and contradicted the same person's Leave balance box on the same screen.
   const pendingWithBalance = await Promise.all(
-    pending.map(async (r) => ({ req: r, balance: await getBalance(r.user, r.startDate) }))
+    pending.map(async (r) => ({ req: r, balance: await getBalance(r.user) }))
   );
 
   // Their own side of things.
@@ -64,10 +67,11 @@ export default async function TimeOffPage() {
 
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {pendingWithBalance.map(({ req: r, balance: bal }) => {
-              // Paid only as far as they'd accrued by the first day off; rest unpaid.
-              const paid = Math.round(Math.max(0, Math.min(r.workingDays, bal.available)) * 10) / 10;
-              const over = Math.round((r.workingDays - paid) * 10) / 10;
-              const after = Math.round((bal.available - paid) * 10) / 10;
+              // The split as recorded when the request was made — not recomputed.
+              // bal.used already counts this pending request, so working it out
+              // again from bal.available subtracted the request from itself.
+              const paid = r.paidDays;
+              const over = r.unpaidDays;
               return (
                 <div key={r.id} className="card" style={{ padding: "20px 22px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
@@ -77,8 +81,8 @@ export default async function TimeOffPage() {
                         {fmtDate(r.startDate)} → {fmtDate(r.endDate)}
                       </div>
                       <div className="faint" style={{ fontSize: 13 }}>
-                        {r.workingDays} working day(s) · accrued {bal.accrued} of {bal.entitlement}, {bal.available} available
-                        {over > 0 ? ` · ⚠ ${paid} paid + ${over} unpaid` : ` · all paid, ${after} left after this`}
+                        {r.workingDays} working day(s) · accrued {bal.accrued} of {bal.entitlement}, {bal.availed} availed
+                        {over > 0 ? ` · ⚠ ${paid} paid + ${over} unpaid` : ` · all paid`}
                       </div>
                       {r.reason && (
                         <div className="muted serif" style={{ fontSize: 15, marginTop: 8 }}>“{r.reason}”</div>
@@ -118,6 +122,7 @@ export default async function TimeOffPage() {
                 monthlyRate: balance.monthlyRate,
                 accrued: balance.accrued,
                 used: balance.used,
+                availed: balance.availed,
                 available: balance.available,
                 remaining: balance.remaining,
                 windowLabel: balance.windowLabel,
