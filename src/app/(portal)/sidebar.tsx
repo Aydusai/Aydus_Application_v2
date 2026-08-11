@@ -361,30 +361,37 @@ export function SidebarNav({
                   <div
                     key={c.id}
                     className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`}
-                    style={{ paddingRight: 6, opacity: campDragId === c.id ? 0.4 : 1 }}
+                    /* No padding on the row: it belongs to the children, so
+                       every part of the row is inside something clickable.
+                       Padding here left a dead border where the cursor went
+                       back to an arrow. */
+                    style={{ padding: 0, opacity: campDragId === c.id ? 0.4 : 1 }}
                     draggable={canCreateCampaign && campDragArmed === c.id}
                     onDragStart={canCreateCampaign ? (e) => { setCampDragId(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* noop */ } } : undefined}
                     onDragOver={canCreateCampaign ? (e) => { e.preventDefault(); campDragOver(c.id); } : undefined}
                     onDrop={canCreateCampaign ? (e) => e.preventDefault() : undefined}
                     onDragEnd={canCreateCampaign ? () => { setCampDragArmed(null); campDragEnd(); } : undefined}
                   >
-                    {/* The icon doubles as the drag grip, so the name stays a
-                        plain link that always opens on the first click. */}
+                    {/* The icon doubles as the drag grip so the name stays a
+                        plain link that opens on the first click. A drag
+                        suppresses the click, so pressing it without moving
+                        still opens the space — the grip isn't a dead spot. */}
                     <span
                       onMouseDown={canCreateCampaign ? () => setCampDragArmed(c.id) : undefined}
                       onMouseUp={canCreateCampaign ? () => setCampDragArmed(null) : undefined}
+                      onClick={() => router.push(`/sheets?c=${c.id}`)}
                       title={canCreateCampaign ? "Drag to reorder" : undefined}
-                      style={{ display: "inline-flex", flexShrink: 0, cursor: canCreateCampaign ? "grab" : "default" }}
+                      style={{ display: "inline-flex", flexShrink: 0, padding: "10px 0 10px 14px", cursor: canCreateCampaign ? "grab" : "pointer" }}
                     >
                       <IconSheets />
                     </span>
-                    <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
+                    <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: "10px 0 10px 12px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
                     </Link>
                     <button
                       onClick={() => setMembersFor({ id: c.id, name: c.name })}
                       title="Manage people"
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "0 4px", flexShrink: 0 }}
+                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "10px 10px 10px 4px", flexShrink: 0 }}
                     >
                       ⋯
                     </button>
@@ -443,9 +450,12 @@ export function SidebarNav({
         )}
 
         {/* Shared boards the user can see */}
+        {/* Padding on the children, not the row — see the space rows above. */}
         {kanban.sharedBoards.map((bd) => (
-          <div key={bd.id} className={`sidebar-link ${activeBoardId === bd.id ? "active" : ""}`} style={{ paddingRight: 6 }}>
-            <Link href={`/kanban?b=${bd.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit", minWidth: 0 }}>
+          <div key={bd.id} className={`sidebar-link ${activeBoardId === bd.id ? "active" : ""}`} style={{ padding: 0 }}>
+            {/* Without a "⋯" there's no button to supply the right-hand inset,
+                so the link carries it and the text never touches the edge. */}
+            <Link href={`/kanban?b=${bd.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: bd.canManage ? "10px 0 10px 14px" : "10px 14px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
               <IconBoard />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
             </Link>
@@ -453,7 +463,7 @@ export function SidebarNav({
               <button
                 onClick={() => setBoardMembersFor({ id: bd.id, name: bd.name })}
                 title="Manage people"
-                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "0 4px", flexShrink: 0 }}
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "10px 10px 10px 4px", flexShrink: 0 }}
               >
                 ⋯
               </button>
