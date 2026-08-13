@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireUser, can, fmtDate, namesByIds } from "@/lib/core";
+import { redirect } from "next/navigation";
+import { requireUser, can } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { NewDocButton } from "./knowledge-client";
 
@@ -11,33 +12,35 @@ import { NewDocButton } from "./knowledge-client";
  */
 export default async function KnowledgePage() {
   const user = await requireUser();
+  if (user.userType === "EXTERNAL") redirect("/kanban");
   const isSuper = user.role === "SUPER_ADMIN";
   const canCreate = can(user, "docs.manage");
 
   const docs = await prisma.doc.findMany({
     where: isSuper
       ? {}
-      : { OR: [{ createdById: user.id }, { members: { some: { userId: user.id } } }] },
+      : {
+          OR: [
+            { createdById: user.id },
+            { members: { some: { userId: user.id } } },
+            // Shared with the whole team, so it needs no row per person.
+            { orgAccess: { not: "NONE" } },
+          ],
+        },
     orderBy: { updatedAt: "desc" },
     select: {
-      id: true, title: true, excerpt: true, updatedAt: true,
-      createdById: true, updatedById: true,
+      id: true, title: true, orgAccess: true,
       _count: { select: { members: true } },
     },
     take: 300,
   });
 
-  const names = await namesByIds(docs.flatMap((d) => [d.createdById, d.updatedById]));
-
   return (
     <div style={{ maxWidth: 900 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Knowledge base.</h1>
         {canCreate && <NewDocButton />}
       </div>
-      <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px" }}>
-        Notes, processes and how-tos. Each document is shared with the people you choose.
-      </p>
 
       {docs.length === 0 ? (
         <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
@@ -49,35 +52,20 @@ export default async function KnowledgePage() {
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {docs.map((d) => {
-            const author = d.createdById ? names.get(d.createdById) : null;
-            const editor = d.updatedById ? names.get(d.updatedById) : null;
-            return (
-              <Link key={d.id} href={`/knowledge/${d.id}`} style={{ textDecoration: "none", color: "inherit" }}>
-                <div className="card" style={{ padding: "18px 20px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
-                    <span className="serif" style={{ fontSize: 19 }}>{d.title}</span>
-                    <span className="faint" style={{ fontSize: 12 }}>
-                      {d._count.members === 0 ? "Private" : `Shared with ${d._count.members}`}
-                    </span>
-                  </div>
-
-                  {d.excerpt && (
-                    <p className="muted serif" style={{ fontSize: 15, margin: "8px 0 0", lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                      {d.excerpt}
-                    </p>
-                  )}
-
-                  <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>
-                    {author ? `Written by ${author}` : "Written by someone since removed"}
-                    {" · "}
-                    {editor && editor !== author ? `Last edited by ${editor}, ` : "Updated "}
-                    {fmtDate(d.updatedAt)}
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+          {docs.map((d) => (
+            <Link key={d.id} href={`/knowledge/${d.id}`} style={{ textDecoration: "none", color: "inherit" }}>
+              <div className="card" style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
+                <span className="serif" style={{ fontSize: 19 }}>{d.title}</span>
+                <span className="faint" style={{ fontSize: 12 }}>
+                  {d.orgAccess !== "NONE"
+                    ? "Everyone in Aydus"
+                    : d._count.members === 0
+                      ? "Private"
+                      : `Shared with ${d._count.members}`}
+                </span>
+              </div>
+            </Link>
+          ))}
         </div>
       )}
     </div>

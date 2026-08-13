@@ -372,6 +372,11 @@ model Doc {
   // without every screen having to understand the editor's format.
   excerpt     String?  @db.Text
 
+  // What everyone on the team gets without being named: "NONE" | "VIEW" |
+  // "EDIT". Nothing is open by default — a document has to be shared on
+  // purpose, not by forgetting to close it.
+  orgAccess   String   @default("NONE")
+
   createdById String?
   updatedById String?
   members     DocMember[]

@@ -1713,6 +1713,8 @@ export async function clearNotificationsAction(): Promise<Result> {
 
 const DOC_ROLES = ["VIEW", "EDIT"] as const;
 export type DocRole = (typeof DOC_ROLES)[number];
+const DOC_ORG_LEVELS = ["NONE", "VIEW", "EDIT"] as const;
+export type DocOrgAccess = (typeof DOC_ORG_LEVELS)[number];
 
 const docSchema = z.object({
   title: z.string().trim().min(1, "Give the document a title.").max(200),
@@ -1732,13 +1734,18 @@ export type DocAccess = { canView: boolean; canEdit: boolean; canManage: boolean
  * because a document nobody was shown isn't one anybody should stumble into.
  */
 export async function getDocAccess(
-  actor: { id: string; role: string },
+  actor: { id: string; role: string; userType?: string },
   docId: string
-): Promise<(DocAccess & { doc: { id: string; title: string; content: string; createdById: string | null } }) | null> {
+): Promise<
+  | (DocAccess & {
+      doc: { id: string; title: string; content: string; createdById: string | null; orgAccess: string };
+    })
+  | null
+> {
   const doc = await prisma.doc.findUnique({
     where: { id: docId },
     select: {
-      id: true, title: true, content: true, createdById: true,
+      id: true, title: true, content: true, createdById: true, orgAccess: true,
       members: { select: { userId: true, role: true } },
     },
   });
@@ -1748,9 +1755,17 @@ export async function getDocAccess(
   const isAuthor = doc.createdById === actor.id;
   const membership = doc.members.find((m) => m.userId === actor.id);
 
+  // "Anyone in Aydus" means the team, not client and contractor logins — the
+  // Knowledge Base is internal, and external accounts can't reach it at all.
+  const inTeam = actor.userType !== "EXTERNAL";
+  const orgView = inTeam && (doc.orgAccess === "VIEW" || doc.orgAccess === "EDIT");
+  const orgEdit = inTeam && doc.orgAccess === "EDIT";
+
   const canManage = isSuper || isAuthor;
-  const canEdit = canManage || membership?.role === "EDIT";
-  const canView = canEdit || !!membership;
+  // Named access and team-wide access both grant; whichever gives more wins, so
+  // naming someone can only ever add to what they already had.
+  const canEdit = canManage || membership?.role === "EDIT" || orgEdit;
+  const canView = canEdit || !!membership || orgView;
 
   return { doc, canView, canEdit, canManage };
 }
@@ -1815,34 +1830,41 @@ export async function deleteDocAction(id: string): Promise<Result> {
 }
 
 /**
- * Replace a document's reader list. Managing access is the author's job, not an
- * editor's: someone trusted to change the words isn't automatically trusted to
- * decide who else sees them.
+ * Replace who can reach a document — the team-wide level and the named people
+ * together, since the dialog sets them in one go.
+ *
+ * Managing access is the author's job, not an editor's: someone trusted to
+ * change the words isn't automatically trusted to decide who else sees them.
  */
-export async function setDocMembersAction(
+export async function setDocAccessAction(
   id: string,
-  members: { userId: string; role: string }[]
+  input: { orgAccess: string; members: { userId: string; role: string }[] }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getDocAccess(actor, id);
   if (!access) return { ok: false, message: "Document not found." };
   if (!access.canManage) return { ok: false, message: "You can’t change who sees this document." };
 
-  const clean = members
+  const orgAccess = (DOC_ORG_LEVELS as readonly string[]).includes(input.orgAccess)
+    ? input.orgAccess
+    : "NONE";
+
+  const clean = input.members
     .filter((m) => m.userId && (DOC_ROLES as readonly string[]).includes(m.role))
     // The author already has full control; a row for them would be noise.
     .filter((m) => m.userId !== access.doc.createdById);
 
-  // Only real, active accounts — hiding someone from the picker isn't the same
-  // as refusing them.
+  // Only real, active staff — hiding someone from the picker isn't the same as
+  // refusing them, and an external login has no business in an internal doc.
   const valid = await prisma.user.findMany({
-    where: { id: { in: clean.map((m) => m.userId) }, status: "ACTIVE" },
+    where: { id: { in: clean.map((m) => m.userId) }, status: "ACTIVE", userType: "EMPLOYEE" },
     select: { id: true },
   });
   const allowed = new Set(valid.map((u) => u.id));
   const rows = clean.filter((m) => allowed.has(m.userId));
 
   await prisma.$transaction([
+    prisma.doc.update({ where: { id }, data: { orgAccess } }),
     prisma.docMember.deleteMany({ where: { docId: id } }),
     ...(rows.length
       ? [prisma.docMember.createMany({ data: rows.map((m) => ({ docId: id, userId: m.userId, role: m.role })) })]
@@ -1850,8 +1872,8 @@ export async function setDocMembersAction(
   ]);
 
   await audit({
-    actorId: actor.id, actorEmail: actor.email, action: "doc.members", target: access.doc.title,
-    meta: { people: rows.length },
+    actorId: actor.id, actorEmail: actor.email, action: "doc.access", target: access.doc.title,
+    meta: { orgAccess, people: rows.length },
   });
   revalidatePath("/knowledge");
   revalidatePath(`/knowledge/${id}`);

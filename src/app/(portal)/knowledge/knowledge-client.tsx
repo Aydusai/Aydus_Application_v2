@@ -3,12 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createDocAction, updateDocAction, deleteDocAction, setDocMembersAction } from "@/app/actions";
+import { createDocAction, updateDocAction, deleteDocAction, setDocAccessAction } from "@/app/actions";
 import { DocEditor } from "./editor";
 import { ConfirmDialog } from "../confirm";
 
 export type Person = { id: string; label: string };
 export type DocMemberRow = { userId: string; role: "VIEW" | "EDIT" };
+export type OrgAccess = "NONE" | "VIEW" | "EDIT";
 
 export function NewDocButton() {
   const router = useRouter();
@@ -45,6 +46,7 @@ export function DocView({
   canManage,
   people,
   members,
+  orgAccess,
 }: {
   id: string;
   initialTitle: string;
@@ -53,6 +55,7 @@ export function DocView({
   canManage: boolean;
   people: Person[];
   members: DocMemberRow[];
+  orgAccess: OrgAccess;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
@@ -147,7 +150,7 @@ export function DocView({
       />
 
       {sharing && (
-        <ShareModal id={id} people={people} members={members} onClose={() => setSharing(false)} />
+        <ShareModal id={id} people={people} members={members} orgAccess={orgAccess} onClose={() => setSharing(false)} />
       )}
 
       {confirming && (
@@ -169,16 +172,19 @@ function ShareModal({
   id,
   people,
   members,
+  orgAccess,
   onClose,
 }: {
   id: string;
   people: Person[];
   members: DocMemberRow[];
+  orgAccess: OrgAccess;
   onClose: () => void;
 }) {
   const router = useRouter();
-  const [rows, setRows] = useState<Record<string, "NONE" | "VIEW" | "EDIT">>(() => {
-    const next: Record<string, "NONE" | "VIEW" | "EDIT"> = {};
+  const [org, setOrg] = useState<OrgAccess>(orgAccess);
+  const [rows, setRows] = useState<Record<string, OrgAccess>>(() => {
+    const next: Record<string, OrgAccess> = {};
     for (const p of people) next[p.id] = "NONE";
     for (const m of members) next[m.userId] = m.role;
     return next;
@@ -196,7 +202,7 @@ function ShareModal({
       const picked = Object.entries(rows)
         .filter(([, role]) => role !== "NONE")
         .map(([userId, role]) => ({ userId, role }));
-      const res = await setDocMembersAction(id, picked);
+      const res = await setDocAccessAction(id, { orgAccess: org, members: picked });
       if (!res.ok) { setErr(res.message || "Couldn’t save."); return; }
       onClose();
       router.refresh();
@@ -206,19 +212,34 @@ function ShareModal({
   return (
     <div onClick={onClose} style={overlay}>
       <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <h3 style={{ fontSize: 19, margin: 0 }}>Share document</h3>
           <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
         </div>
-        <p className="muted serif" style={{ fontSize: 15, margin: "0 0 16px" }}>
-          Anyone not listed here can’t open it at all.
-        </p>
 
         {err && (
           <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
             {err}
           </div>
         )}
+
+        <SectionTitle>Anyone in Aydus</SectionTitle>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 16, borderBottom: "1px solid var(--line)" }}>
+          <span className="muted serif" style={{ fontSize: 15 }}>
+            {org === "NONE"
+              ? "Only the people named below."
+              : org === "VIEW"
+                ? "Everyone on the team can read this."
+                : "Everyone on the team can read and change this."}
+          </span>
+          <AccessSelect value={org} onChange={setOrg} />
+        </div>
+
+        <SectionTitle style={{ marginTop: 22 }}>Custom access</SectionTitle>
+        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 12px", lineHeight: 1.5 }}>
+          Give named people more than everyone else gets. Naming someone only ever adds
+          to what they already have.
+        </p>
 
         <input
           value={query}
@@ -227,29 +248,21 @@ function ShareModal({
           style={{
             width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
             background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8,
-            padding: "9px 11px", outline: "none", marginBottom: 12,
+            padding: "9px 11px", outline: "none", marginBottom: 10,
           }}
         />
 
-        <div style={{ maxHeight: 300, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
-          {shown.length === 0 && (
+        <div style={{ maxHeight: 260, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
+          {people.length === 0 && (
+            <div className="faint" style={{ fontSize: 13, padding: "10px 2px" }}>Nobody else to share with yet.</div>
+          )}
+          {people.length > 0 && shown.length === 0 && (
             <div className="faint" style={{ fontSize: 13, padding: "10px 2px" }}>No one matches “{query}”.</div>
           )}
           {shown.map((p) => (
             <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "7px 2px" }}>
               <span style={{ fontSize: 14, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label}</span>
-              <select
-                value={rows[p.id] ?? "NONE"}
-                onChange={(e) => setRows((r) => ({ ...r, [p.id]: e.target.value as "NONE" | "VIEW" | "EDIT" }))}
-                style={{
-                  fontFamily: "var(--font-sans)", fontSize: 12.5, color: "var(--ink)", background: "var(--paper)",
-                  border: "1px solid var(--line)", borderRadius: 7, padding: "5px 7px", outline: "none", flexShrink: 0,
-                }}
-              >
-                <option value="NONE">No access</option>
-                <option value="VIEW">Can view</option>
-                <option value="EDIT">Can edit</option>
-              </select>
+              <AccessSelect value={rows[p.id] ?? "NONE"} onChange={(v) => setRows((r) => ({ ...r, [p.id]: v }))} />
             </div>
           ))}
         </div>
@@ -264,6 +277,34 @@ function ShareModal({
         </div>
       </div>
     </div>
+  );
+}
+
+function SectionTitle({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+  return (
+    <div
+      className="faint"
+      style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 10, ...style }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function AccessSelect({ value, onChange }: { value: OrgAccess; onChange: (v: OrgAccess) => void }) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value as OrgAccess)}
+      style={{
+        fontFamily: "var(--font-sans)", fontSize: 12.5, color: "var(--ink)", background: "var(--paper)",
+        border: "1px solid var(--line)", borderRadius: 7, padding: "6px 8px", outline: "none", flexShrink: 0,
+      }}
+    >
+      <option value="NONE">No access</option>
+      <option value="VIEW">Can view</option>
+      <option value="EDIT">Can edit</option>
+    </select>
   );
 }
 

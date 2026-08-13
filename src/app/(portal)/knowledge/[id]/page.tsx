@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { getDocAccess } from "@/app/actions";
-import { DocView, type DocMemberRow } from "../knowledge-client";
+import { DocView, type DocMemberRow, type OrgAccess } from "../knowledge-client";
 
 export default async function DocPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -21,6 +21,7 @@ export default async function DocPage({ params }: { params: Promise<{ id: string
           where: {
             status: "ACTIVE",
             id: { not: user.id },
+            userType: "EMPLOYEE",
             role: { name: { not: "SUPER_ADMIN" } },
           },
           orderBy: { name: "asc" },
@@ -38,6 +39,7 @@ export default async function DocPage({ params }: { params: Promise<{ id: string
       canManage={access.canManage}
       people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))}
       members={members.map((m) => ({ userId: m.userId, role: m.role as DocMemberRow["role"] }))}
+      orgAccess={access.doc.orgAccess as OrgAccess}
     />
   );
 }
