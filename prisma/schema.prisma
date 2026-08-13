@@ -63,6 +63,7 @@ model User {
   notifications       Notification[]   @relation("notified")
   goalStars           GoalStar[]
   taskStars           TaskStar[]
+  docMemberships      DocMember[]
 
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -353,6 +354,46 @@ model TicketAssignee {
   createdAt DateTime @default(now())
 
   @@id([ticketId, userId])
+  @@index([userId])
+}
+
+// ─── Knowledge Base ──────────────────────────────────────────────────
+
+// A written page: notes, a process, a how-to. Standalone rather than living in
+// a Space, so its readers are set per document rather than inherited.
+model Doc {
+  id          String   @id @default(cuid())
+  title       String
+  // The editor's document, stored as structured JSON rather than HTML — it
+  // stays searchable and re-editable, and nothing user-written is ever treated
+  // as markup.
+  content     String   @db.Text
+  // A plain-text copy of the body, kept only so listings can show a preview
+  // without every screen having to understand the editor's format.
+  excerpt     String?  @db.Text
+
+  createdById String?
+  updatedById String?
+  members     DocMember[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdById])
+  @@index([updatedAt])
+}
+
+// Who can read or write one document. Deliberately not a boolean: "can see it"
+// and "can change it" are different grants, and most people only need the first.
+model DocMember {
+  docId     String
+  userId    String
+  role      String   @default("VIEW") // "VIEW" | "EDIT"
+  doc       Doc      @relation(fields: [docId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([docId, userId])
   @@index([userId])
 }
 

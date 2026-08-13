@@ -28,6 +28,17 @@ function IconTimeOff({ className = "" }: { className?: string }) {
   );
 }
 
+function IconDoc({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="8" y1="13" x2="16" y2="13" />
+      <line x1="8" y1="17" x2="13" y2="17" />
+    </svg>
+  );
+}
+
 function IconTicket({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -250,6 +261,9 @@ export function SidebarNav({
   const canTimeOff =
     can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_records");
   const canTickets = can(user, "tickets.create");
+  // Everyone reaches the Knowledge Base: the tab lists what's been shared with
+  // you, which is nothing until somebody shares one. Only creating is gated.
+  const canDocs = user.userType !== "EXTERNAL";
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
 
   const initials = (user.name || user.email || "U")
@@ -500,8 +514,18 @@ export function SidebarNav({
         </>)}
         </>)}
 
-        {/* Time Off & Administration — standalone links at the bottom, each its own item */}
-        {(canTimeOff || canAdmin) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
+        {/* Knowledge Base, Time Off & Administration — standalone links at the
+            bottom, each its own item */}
+        {(canTimeOff || canAdmin || canDocs) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
+        {canDocs && (
+          <Link
+            href="/knowledge"
+            className={`sidebar-link ${isLinkActive("/knowledge") ? "active" : ""}`}
+          >
+            <IconDoc />
+            <span>Knowledge Base</span>
+          </Link>
+        )}
         {canTickets && (
           <Link
             href="/tickets"

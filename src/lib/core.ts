@@ -104,6 +104,10 @@ export const PERMISSIONS = [
   // assigned to them; there's nothing else to grant separately.
   { key: "tickets.create",    label: "Raise ticket",         category: "Tickets",        description: "Raise tickets, and see the ones they raised or were assigned." },
 
+  // Knowledge Base — creating a doc is the gate. Reading one is decided per
+  // document by its own reader list, so there's nothing else to grant here.
+  { key: "docs.manage",       label: "Create documents",     category: "Knowledge Base", description: "Create documents, and choose who can read or edit each one." },
+
   // Sheets
   { key: "sheets.manage",     label: "Create spaces",        category: "Spaces",         description: "Create new spaces. Access to each space's sheets is then managed per-space (member list)." },
 

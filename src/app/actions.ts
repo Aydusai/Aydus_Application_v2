@@ -1706,3 +1706,154 @@ export async function clearNotificationsAction(): Promise<Result> {
   await prisma.notification.deleteMany({ where: { userId: actor.id } });
   return { ok: true };
 }
+
+// ==========================================
+// 10. Knowledge Base
+// ==========================================
+
+const DOC_ROLES = ["VIEW", "EDIT"] as const;
+export type DocRole = (typeof DOC_ROLES)[number];
+
+const docSchema = z.object({
+  title: z.string().trim().min(1, "Give the document a title.").max(200),
+  content: z.string().max(400_000, "That document is too long to save."),
+  excerpt: z.string().max(400).optional(),
+});
+export type DocInput = z.infer<typeof docSchema>;
+
+export type DocAccess = { canView: boolean; canEdit: boolean; canManage: boolean };
+
+/**
+ * What someone may do with a document.
+ *
+ * The person who wrote it keeps full control, and the Super Admin oversees
+ * everything as it does with Spaces and boards. Everyone else gets exactly what
+ * the document's own reader list gives them — nothing is visible by default,
+ * because a document nobody was shown isn't one anybody should stumble into.
+ */
+export async function getDocAccess(
+  actor: { id: string; role: string },
+  docId: string
+): Promise<(DocAccess & { doc: { id: string; title: string; content: string; createdById: string | null } }) | null> {
+  const doc = await prisma.doc.findUnique({
+    where: { id: docId },
+    select: {
+      id: true, title: true, content: true, createdById: true,
+      members: { select: { userId: true, role: true } },
+    },
+  });
+  if (!doc) return null;
+
+  const isSuper = actor.role === "SUPER_ADMIN";
+  const isAuthor = doc.createdById === actor.id;
+  const membership = doc.members.find((m) => m.userId === actor.id);
+
+  const canManage = isSuper || isAuthor;
+  const canEdit = canManage || membership?.role === "EDIT";
+  const canView = canEdit || !!membership;
+
+  return { doc, canView, canEdit, canManage };
+}
+
+export async function createDocAction(input: DocInput): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
+  const actor = await requireUser();
+  if (!can(actor, "docs.manage")) return { ok: false, message: "You can’t create documents." };
+
+  const parsed = docSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+
+  const doc = await prisma.doc.create({
+    data: {
+      title: d.title,
+      content: d.content,
+      excerpt: d.excerpt?.trim() || null,
+      createdById: actor.id,
+      updatedById: actor.id,
+    },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "doc.create", target: d.title });
+  revalidatePath("/knowledge");
+  return { ok: true, id: doc.id };
+}
+
+export async function updateDocAction(id: string, input: DocInput): Promise<Result> {
+  const actor = await requireUser();
+  const access = await getDocAccess(actor, id);
+  if (!access) return { ok: false, message: "Document not found." };
+  if (!access.canEdit) return { ok: false, message: "You can’t edit this document." };
+
+  const parsed = docSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+
+  await prisma.doc.update({
+    where: { id },
+    data: {
+      title: d.title,
+      content: d.content,
+      excerpt: d.excerpt?.trim() || null,
+      updatedById: actor.id,
+    },
+  });
+  revalidatePath("/knowledge");
+  revalidatePath(`/knowledge/${id}`);
+  return { ok: true };
+}
+
+/** Only the author or the Super Admin — an editor can change a doc, not remove it. */
+export async function deleteDocAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  const access = await getDocAccess(actor, id);
+  if (!access) return { ok: false, message: "Document not found." };
+  if (!access.canManage) return { ok: false, message: "Only whoever wrote this can delete it." };
+
+  await prisma.doc.delete({ where: { id } }); // cascades its reader list
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "doc.delete", target: access.doc.title });
+  revalidatePath("/knowledge");
+  return { ok: true };
+}
+
+/**
+ * Replace a document's reader list. Managing access is the author's job, not an
+ * editor's: someone trusted to change the words isn't automatically trusted to
+ * decide who else sees them.
+ */
+export async function setDocMembersAction(
+  id: string,
+  members: { userId: string; role: string }[]
+): Promise<Result> {
+  const actor = await requireUser();
+  const access = await getDocAccess(actor, id);
+  if (!access) return { ok: false, message: "Document not found." };
+  if (!access.canManage) return { ok: false, message: "You can’t change who sees this document." };
+
+  const clean = members
+    .filter((m) => m.userId && (DOC_ROLES as readonly string[]).includes(m.role))
+    // The author already has full control; a row for them would be noise.
+    .filter((m) => m.userId !== access.doc.createdById);
+
+  // Only real, active accounts — hiding someone from the picker isn't the same
+  // as refusing them.
+  const valid = await prisma.user.findMany({
+    where: { id: { in: clean.map((m) => m.userId) }, status: "ACTIVE" },
+    select: { id: true },
+  });
+  const allowed = new Set(valid.map((u) => u.id));
+  const rows = clean.filter((m) => allowed.has(m.userId));
+
+  await prisma.$transaction([
+    prisma.docMember.deleteMany({ where: { docId: id } }),
+    ...(rows.length
+      ? [prisma.docMember.createMany({ data: rows.map((m) => ({ docId: id, userId: m.userId, role: m.role })) })]
+      : []),
+  ]);
+
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "doc.members", target: access.doc.title,
+    meta: { people: rows.length },
+  });
+  revalidatePath("/knowledge");
+  revalidatePath(`/knowledge/${id}`);
+  return { ok: true };
+}
