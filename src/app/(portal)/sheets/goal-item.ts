@@ -11,9 +11,8 @@ type GoalRow = {
   target: number;
   deadline: Date | null;
   createdById: string | null;
+  starred: boolean;
   updates: { fromValue: number; toValue: number; createdAt: Date }[];
-  /** Filtered to the viewer by the query, so any row here means they starred it. */
-  stars?: { userId: string }[];
 };
 
 /**
@@ -26,7 +25,7 @@ export function toGoalItem(g: GoalRow, names?: Map<string, string>): GoalItem {
   const u = g.updates[0];
   return {
     createdBy: (g.createdById && names?.get(g.createdById)) || null,
-    starred: (g.stars?.length ?? 0) > 0,
+    starred: g.starred,
     id: g.id,
     title: g.title,
     description: g.description,

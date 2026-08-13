@@ -45,7 +45,6 @@ export default async function DashboardPage() {
           orderBy: { order: "asc" },
           include: {
             updates: { orderBy: { createdAt: "desc" }, take: 1 },
-            stars: { where: { userId: user.id }, select: { userId: true } },
           },
         },
       },
@@ -65,6 +64,7 @@ export default async function DashboardPage() {
           orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
           select: {
             id: true, title: true, description: true, status: true, deadline: true, createdById: true,
+            // Task stars are still per-person; only goal stars are shared.
             stars: { where: { userId: user.id }, select: { userId: true } },
           },
         },
@@ -194,7 +194,7 @@ export default async function DashboardPage() {
       href: `/sheets?c=${c.id}`,
       people: membersOf(c),
       goals: c.goals
-        .filter((g) => isMine(g.owner) && g.stars.length > 0)
+        .filter((g) => isMine(g.owner) && g.starred)
         .map((g) => toGoalItem(g, names)),
     }))
     .filter((g) => g.goals.length > 0);

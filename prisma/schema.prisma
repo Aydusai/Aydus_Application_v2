@@ -109,18 +109,24 @@ model Goal {
   target      Float        @default(1)
   deadline    DateTime?
   order       Int          @default(0)
+  // Shared, not personal: a star says "this one matters" to everyone who can
+  // see the space, and anyone in it can set or clear it.
+  starred     Boolean      @default(false)
   createdById String?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   updates     GoalUpdate[]
+
+  // DEPRECATED — superseded by `starred`. Kept for one release so the seed can
+  // carry existing stars across: db push runs before the seed, so removing it
+  // now would drop them first.
   stars       GoalStar[]
 
   @@index([campaignId])
 }
 
-// A goal someone has starred. Per-person rather than a flag on the goal: a
-// star is "I'm watching this", which is nobody else's business and shouldn't
-// clutter their view.
+// DEPRECATED — see Goal.starred. Retained for one release so nothing is lost
+// in the switch from personal stars to a shared one.
 model GoalStar {
   goalId    String
   userId    String

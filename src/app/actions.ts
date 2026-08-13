@@ -1581,25 +1581,22 @@ export async function deleteGoalAction(goalId: string): Promise<Result> {
 }
 
 /**
- * Star or unstar a goal. Personal: it only ever touches the caller's own star,
- * and starring is gated on being able to see the goal in the first place.
+ * Star or unstar a goal. Shared: the star belongs to the goal, so everyone with
+ * access to the space sees it, and anyone in that space can set or clear it.
  */
 export async function toggleGoalStarAction(goalId: string): Promise<Result> {
   const actor = await requireUser();
-  const goal = await prisma.goal.findUnique({ where: { id: goalId }, select: { campaignId: true } });
+  const goal = await prisma.goal.findUnique({ where: { id: goalId }, select: { campaignId: true, starred: true } });
   if (!goal) return { ok: false, message: "Goal not found." };
   if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
   }
 
-  const existing = await prisma.goalStar.findUnique({
-    where: { goalId_userId: { goalId, userId: actor.id } },
+  await prisma.goal.update({ where: { id: goalId }, data: { starred: !goal.starred } });
+  await audit({
+    actorId: actor.id, actorEmail: actor.email,
+    action: goal.starred ? "goal.unstar" : "goal.star", target: goalId,
   });
-  if (existing) {
-    await prisma.goalStar.delete({ where: { goalId_userId: { goalId, userId: actor.id } } });
-  } else {
-    await prisma.goalStar.create({ data: { goalId, userId: actor.id } });
-  }
 
   revalidatePath("/sheets");
   revalidatePath("/sheets/goals");

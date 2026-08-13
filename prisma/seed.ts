@@ -164,6 +164,20 @@ async function main() {
     if (copied.count > 0) console.log(`✓ Carried ${copied.count} ticket assignee(s) to the new table`);
   }
 
+  // 6c) Personal goal stars become the shared one. Anything anybody had starred
+  // stays starred for the whole space. Idempotent, so it's safe every build.
+  const personallyStarred = await prisma.goalStar.findMany({
+    select: { goalId: true },
+    distinct: ["goalId"],
+  });
+  if (personallyStarred.length > 0) {
+    const promoted = await prisma.goal.updateMany({
+      where: { id: { in: personallyStarred.map((g) => g.goalId) }, starred: false },
+      data: { starred: true },
+    });
+    if (promoted.count > 0) console.log(`✓ Carried ${promoted.count} goal star(s) to the shared flag`);
+  }
+
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
   // was folded into "timeoff.request" — seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades

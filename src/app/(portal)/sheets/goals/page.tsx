@@ -31,8 +31,6 @@ export default async function AllGoalsPage() {
         orderBy: { order: "asc" },
         include: {
           updates: { orderBy: { createdAt: "desc" }, take: 1 },
-          // Filtered to this viewer — a star is personal.
-          stars: { where: { userId: user.id }, select: { userId: true } },
         },
       },
     },
