@@ -340,6 +340,39 @@ export function accruedBy(windowStart: Date, ref: Date, entitlement: number): nu
   return Math.min(entitlement, round1(grants * monthlyRate(entitlement)));
 }
 
+/**
+ * How each still-undecided request would split, worked out together rather than
+ * one at a time.
+ *
+ * A request's split can't be settled the moment it's made: another request may
+ * be approved before it, or a later month's accrual may land first. So pending
+ * splits are recomputed from current data every time they're shown, and only
+ * fixed when the request is decided.
+ *
+ * Earliest leave draws first — whoever is off soonest has the better claim on
+ * days already earned, and it stops two pending requests each counting the same
+ * day as paid.
+ */
+export function splitPending(
+  requests: { id: string; startDate: Date; workingDays: number }[],
+  windowStart: Date,
+  entitlement: number,
+  approvedUsed: number
+): { id: string; paid: number; unpaid: number }[] {
+  let allocated = 0;
+  return [...requests]
+    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
+    .map((r) => {
+      // Judged as of the first day off: you can't spend what you won't have
+      // earned by the time the leave starts.
+      const accruedByThen = accruedBy(windowStart, r.startDate, entitlement);
+      const available = Math.max(0, round1(accruedByThen - approvedUsed - allocated));
+      const paid = round1(Math.min(r.workingDays, available));
+      allocated = round1(allocated + paid);
+      return { id: r.id, paid, unpaid: round1(r.workingDays - paid) };
+    });
+}
+
 export type LeaveWindow = { start: Date; end: Date; label: string };
 
 /**
@@ -562,6 +595,11 @@ export type Balance = {
   accrued: number;     // earned so far this cycle
   used: number;        // paid days already committed (approved + pending) — what draws down the allowance
   availed: number;     // paid days actually taken: approved, and already begun
+  /**
+   * Provisional split for each request still awaiting a decision, worked out
+   * live rather than read from the row. See splitPending.
+   */
+  pending: { id: string; paid: number; unpaid: number }[];
   available: number;   // accrued − used → what can be taken as PAID right now
   remaining: number;   // entitlement − used → headroom left in the whole cycle
   windowLabel: string;
@@ -586,7 +624,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
   // (createLeaveRequest refuses these users anyway and asks an admin to set one.)
   if (!user.joinDate) {
     return {
-      entitlement, monthlyRate: rate, accrued: 0, used: 0, availed: 0, available: 0,
+      entitlement, monthlyRate: rate, accrued: 0, used: 0, availed: 0, available: 0, pending: [],
       remaining: entitlement, windowLabel: "—", cycleEnd: "—", joinDateLabel: "—",
     };
   }
@@ -598,7 +636,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
   if (ref < user.joinDate) {
     const upcoming = leaveWindow(user.joinDate, user.joinDate);
     return {
-      entitlement, monthlyRate: rate, accrued: 0, used: 0, availed: 0, available: 0,
+      entitlement, monthlyRate: rate, accrued: 0, used: 0, availed: 0, available: 0, pending: [],
       remaining: entitlement,
       windowLabel: upcoming.label,
       cycleEnd: fmtDate(upcoming.end),
@@ -613,7 +651,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
       status: { in: ["APPROVED", "PENDING"] },
       startDate: { gte: win.start, lte: win.end },
     },
-    select: { paidDays: true, status: true, startDate: true },
+    select: { id: true, paidDays: true, status: true, startDate: true, workingDays: true },
   });
   // Only the PAID portion draws down the allowance — days already taken as
   // unpaid cost the employee nothing from their balance.
@@ -625,11 +663,21 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
   //            actually taken; counting a pending request for next week as
   //            leave someone has had would be a plain untruth.
   const now = today();
-  const used = round1(rows.reduce((s, r) => s + r.paidDays, 0));
-  const availed = round1(
-    rows.filter((r) => r.status === "APPROVED" && r.startDate <= now).reduce((s, r) => s + r.paidDays, 0)
-  );
   const accrued = accruedBy(win.start, ref, entitlement);
+
+  const approved = rows.filter((r) => r.status === "APPROVED");
+  const approvedUsed = round1(approved.reduce((s, r) => s + r.paidDays, 0));
+  const availed = round1(
+    approved.filter((r) => r.startDate <= now).reduce((s, r) => s + r.paidDays, 0)
+  );
+
+  const pending = splitPending(
+    rows.filter((r) => r.status === "PENDING"),
+    win.start,
+    entitlement,
+    approvedUsed
+  );
+  const used = round1(approvedUsed + pending.reduce((s, p) => s + p.paid, 0));
 
   return {
     entitlement,
@@ -637,6 +685,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
     accrued,
     used,
     availed,
+    pending,
     available: round1(Math.max(0, accrued - used)),
     remaining: round1(Math.max(0, entitlement - used)),
     windowLabel: win.label,
@@ -789,10 +838,28 @@ export async function decideLeaveRequest(args: {
   }
 
   const newStatus: LeaveStatus = args.action === "approve" ? "APPROVED" : "DENIED";
+
+  // Settle the split at the moment of approval, from the balance as it stands
+  // now — not as it stood when the request was made. Between those two moments
+  // another request may have been approved or withdrawn, or a month's accrual
+  // may have landed, and the employee should get whichever is true on the day.
+  let paidDays = req.paidDays;
+  let unpaidDays = req.unpaidDays;
+  if (newStatus === "APPROVED") {
+    const bal = await getBalance(req.user);
+    const settled = bal.pending.find((p) => p.id === req.id);
+    if (settled) {
+      paidDays = settled.paid;
+      unpaidDays = settled.unpaid;
+    }
+  }
+
   await prisma.leaveRequest.update({
     where: { id: req.id },
     data: {
       status: newStatus,
+      paidDays,
+      unpaidDays,
       decidedById: args.deciderId ?? null,
       decidedAt: new Date(),
       decidedVia: args.via,
@@ -802,12 +869,12 @@ export async function decideLeaveRequest(args: {
   await audit({ actorId: args.deciderId ?? null, actorEmail: args.deciderEmail ?? null,
     action: `leave.${args.action}`, target: req.id, meta: { via: args.via } });
 
-  // The split was fixed when the request was made — it's what the decision is
-  // about, and unlike a balance it doesn't drift after the email is sent.
+  // The split settled just above is what the employee is told, and what the
+  // record now holds — the two can't disagree.
   await notifyEmployeeDecision({
     to: req.user.email, name: employeeName, decision: newStatus,
     startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
-    workingDays: req.workingDays, paidDays: req.paidDays, unpaidDays: req.unpaidDays,
+    workingDays: req.workingDays, paidDays, unpaidDays,
     reason: req.reason || "",
   });
   if (newStatus === "APPROVED") {
@@ -820,7 +887,7 @@ export async function decideLeaveRequest(args: {
         to,
         name: employeeName, email: req.user.email,
         startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
-        workingDays: req.workingDays, paidDays: req.paidDays, unpaidDays: req.unpaidDays,
+        workingDays: req.workingDays, paidDays, unpaidDays,
         reason: req.reason || "",
       });
     }

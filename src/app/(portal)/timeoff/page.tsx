@@ -36,9 +36,15 @@ export default async function TimeOffPage() {
   // Balances as of today, not as of the leave's first day. Dated to the request
   // start, this card claimed a person had accrued days they hadn't yet earned,
   // and contradicted the same person's Leave balance box on the same screen.
-  const pendingWithBalance = await Promise.all(
-    pending.map(async (r) => ({ req: r, balance: await getBalance(r.user) }))
-  );
+  //
+  // One balance per person rather than per request: several pending requests
+  // from the same person share a cycle, and their splits are worked out
+  // together, so asking once is both cheaper and the only way they agree.
+  const balances = new Map<string, Awaited<ReturnType<typeof getBalance>>>();
+  for (const r of pending) {
+    if (!balances.has(r.userId)) balances.set(r.userId, await getBalance(r.user));
+  }
+  const pendingWithBalance = pending.map((r) => ({ req: r, balance: balances.get(r.userId)! }));
 
   // Their own side of things.
   const dbUser = canOwn ? await prisma.user.findUniqueOrThrow({ where: { id: sessionUser.id } }) : null;
@@ -67,11 +73,13 @@ export default async function TimeOffPage() {
 
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {pendingWithBalance.map(({ req: r, balance: bal }) => {
-              // The split as recorded when the request was made — not recomputed.
-              // bal.used already counts this pending request, so working it out
-              // again from bal.available subtracted the request from itself.
-              const paid = r.paidDays;
-              const over = r.unpaidDays;
+              // The live split, not the one stored when the request was made.
+              // Until a request is decided its share can still move: approving
+              // an earlier one, or a month's accrual landing, changes what's
+              // left for this one.
+              const split = bal.pending.find((p) => p.id === r.id);
+              const paid = split?.paid ?? r.paidDays;
+              const over = split?.unpaid ?? r.unpaidDays;
               return (
                 <div key={r.id} className="card" style={{ padding: "20px 22px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
