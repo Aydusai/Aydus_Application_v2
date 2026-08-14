@@ -64,6 +64,7 @@ model User {
   goalStars           GoalStar[]
   taskStars           TaskStar[]
   docMemberships      DocMember[]
+  reimbursements      Reimbursement[]  @relation("reimbursementClaimant")
 
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -355,6 +356,64 @@ model TicketAssignee {
 
   @@id([ticketId, userId])
   @@index([userId])
+}
+
+// ─── Reimbursements ──────────────────────────────────────────────────
+
+// One submission, which may carry several lines — a month's receipts usually
+// arrive together, and asking for one approval covering all of them is fewer
+// decisions for the approver and fewer emails for everybody.
+model Reimbursement {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation("reimbursementClaimant", fields: [userId], references: [id], onDelete: Cascade)
+
+  status      String   @default("PENDING") // "PENDING" | "APPROVED" | "DENIED"
+  note        String?  @db.Text
+
+  // The month the spending belongs to, chosen on the form and stored as that
+  // month's first day. Budgets are counted against this rather than the
+  // submission date — a July bill handed in during August is July's.
+  forMonth    DateTime
+
+  // Set when decided, so a record shows who signed it off and how.
+  decidedById String?
+  decidedAt   DateTime?
+  // True when an approver changed a line before approving — the claimant is
+  // told a different thing in that case, so it can't be inferred later.
+  editedByApprover Boolean @default(false)
+
+  items       ReimbursementItem[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// One receipt and what it comes to. `claimable` is stored rather than derived:
+// it depends on the budget left at the time, so recomputing it later would
+// quietly change what somebody was told they'd be paid.
+model ReimbursementItem {
+  id          String   @id @default(cuid())
+  claimId     String
+  claim       Reimbursement @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  category    String   // "WELLNESS" | "READING" | "AI_TOOLING" | "OTHER"
+  spend       Float    // the invoice total
+  claimable   Float    // what the policy allows, after the rate and the budget
+
+  // Where the receipt lives in object storage, plus the name it was given.
+  // Files are never held in the database.
+  receiptKey  String?
+  receiptName String?
+
+  createdAt   DateTime @default(now())
+
+  @@index([claimId])
+  @@index([category])
 }
 
 // ─── Knowledge Base ──────────────────────────────────────────────────

@@ -104,6 +104,10 @@ export const PERMISSIONS = [
   // assigned to them; there's nothing else to grant separately.
   { key: "tickets.create",    label: "Raise ticket",         category: "Tickets",        description: "Raise tickets, and see the ones they raised or were assigned." },
 
+  // Reimbursements — everyone may claim, so only deciding is gated. Approvers
+  // also see everyone's claims; there's nothing else to grant separately.
+  { key: "reimbursements.approve", label: "Approve reimbursements", category: "Reimbursements", description: "See everyone's reimbursement claims and decide on them." },
+
   // Knowledge Base — creating a doc is the gate. Reading one is decided per
   // document by its own reader list, so there's nothing else to grant here.
   { key: "docs.manage",       label: "Create documents",     category: "Knowledge Base", description: "Create documents, and choose who can read or edit each one." },

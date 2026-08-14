@@ -1,0 +1,143 @@
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+/**
+ * Receipt storage, on S3.
+ *
+ * Files never go through the database — a few hundred phone photos would fill
+ * the whole plan and bloat every backup. They also never become public: the
+ * bucket blocks public access, and every view is a link signed for a few minutes
+ * and issued only after the portal has checked who's asking.
+ *
+ * Env vars are S3_* rather than AWS_* on purpose: the AWS_ names are reserved by
+ * some hosting runtimes and get quietly overwritten.
+ */
+const REGION = process.env.S3_REGION || "ap-south-1";
+const BUCKET = process.env.S3_BUCKET || "";
+
+let cached: S3Client | null = null;
+
+function client(): S3Client | null {
+  if (!BUCKET || !process.env.S3_ACCESS_KEY_ID || !process.env.S3_SECRET_ACCESS_KEY) return null;
+  if (!cached) {
+    cached = new S3Client({
+      region: REGION,
+      credentials: {
+        accessKeyId: process.env.S3_ACCESS_KEY_ID,
+        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+      },
+    });
+  }
+  return cached;
+}
+
+/** Whether uploads can work at all — used to explain the problem rather than fail silently. */
+export function storageReady(): boolean {
+  return client() !== null;
+}
+
+const MAX_BYTES = 8 * 1024 * 1024; // a compressed receipt is ~200KB; this is a generous ceiling
+const ALLOWED = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+
+export function allowedReceiptType(type: string): boolean {
+  return (ALLOWED as readonly string[]).includes(type);
+}
+
+/** "Sathya Bhargav" + 14 Aug 2026 → "Sathya_Bhargav_140826". */
+export function receiptBaseName(personName: string, on: Date): string {
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${p2(on.getUTCDate())}${p2(on.getUTCMonth() + 1)}${String(on.getUTCFullYear()).slice(2)}`;
+  const safe = personName
+    .normalize("NFKD")
+    .replace(/[^\w\s-]/g, "")   // keep letters, digits, underscore, spaces, hyphens
+    .trim()
+    .replace(/\s+/g, "_")
+    .slice(0, 60) || "Unnamed";
+  return `${safe}_${stamp}`;
+}
+
+function extensionFor(type: string, fallbackName: string): string {
+  if (type === "application/pdf") return "pdf";
+  if (type === "image/png") return "png";
+  if (type === "image/webp") return "webp";
+  if (type === "image/jpeg") return "jpg";
+  const dot = fallbackName.lastIndexOf(".");
+  return dot > -1 ? fallbackName.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, "") : "bin";
+}
+
+/**
+ * Store one receipt and return the key to remember it by.
+ *
+ * The key carries a random suffix as well as the person's name and date: two
+ * receipts from the same person on the same day would otherwise overwrite each
+ * other, and losing one silently is worse than an ugly filename.
+ */
+export async function putReceipt(opts: {
+  bytes: Uint8Array;
+  contentType: string;
+  originalName: string;
+  personName: string;
+  on: Date;
+}): Promise<{ ok: false; message: string } | { ok: true; key: string; fileName: string }> {
+  const s3 = client();
+  if (!s3) return { ok: false, message: "Receipt storage isn’t configured yet." };
+  if (opts.bytes.byteLength === 0) return { ok: false, message: "That file is empty." };
+  if (opts.bytes.byteLength > MAX_BYTES) {
+    return { ok: false, message: "That file is larger than 8 MB. Please photograph it at a lower resolution." };
+  }
+  if (!allowedReceiptType(opts.contentType)) {
+    return { ok: false, message: "Receipts must be a JPG, PNG, WebP or PDF." };
+  }
+
+  const ext = extensionFor(opts.contentType, opts.originalName);
+  const base = receiptBaseName(opts.personName, opts.on);
+  const fileName = `${base}.${ext}`;
+  const key = `receipts/${base}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+
+  try {
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: BUCKET,
+        Key: key,
+        Body: opts.bytes,
+        ContentType: opts.contentType,
+        // The name a browser should use when the file is downloaded.
+        ContentDisposition: `inline; filename="${fileName}"`,
+      })
+    );
+  } catch (err) {
+    console.error("[s3] upload failed:", err);
+    return { ok: false, message: "Couldn’t store that receipt. Please try again." };
+  }
+
+  return { ok: true, key, fileName };
+}
+
+/**
+ * A link to view one receipt, valid for ten minutes.
+ *
+ * Short-lived and signed rather than a permanent address: a receipt shows what
+ * somebody spent money on, and a link that works forever is one that can be
+ * forwarded forever.
+ */
+export async function receiptUrl(key: string): Promise<string | null> {
+  const s3 = client();
+  if (!s3) return null;
+  try {
+    return await getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: 600 });
+  } catch (err) {
+    console.error("[s3] signing failed:", err);
+    return null;
+  }
+}
+
+/** Best-effort: a receipt left behind costs pennies, a failed delete shouldn't block anything. */
+export async function deleteReceipt(key: string): Promise<void> {
+  const s3 = client();
+  if (!s3) return;
+  try {
+    await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+  } catch (err) {
+    console.error("[s3] delete failed:", err);
+  }
+}
