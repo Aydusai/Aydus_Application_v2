@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { StatusBadge, DeleteRecordButton, LeaveBalancePanel, DatePicker, type Balance } from "../timeoff-client";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { updateLeaveRecordAction } from "@/app/actions";
+import { updateLeaveRecordAction, addLeaveRecordAction, suggestLeaveSplitAction } from "@/app/actions";
 import type { LeaveStatus } from "@/lib/core";
 
 export type RecordRow = {
@@ -46,6 +46,7 @@ export function LeaveRecordsTable({
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<RecordRow | null>(null);
+  const [adding, setAdding] = useState(false);
   const selected = people.find((p) => p.id === selectedId) ?? null;
   const shown = selected ? rows.filter((r) => r.userId === selected.id) : rows;
 
@@ -60,7 +61,14 @@ export function LeaveRecordsTable({
             Select specific employee for more details
           </p>
         </div>
-        <PersonFilter people={people} selected={selected} onChange={setSelectedId} />
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          {canDecide && (
+            <button type="button" className="btn btn-ghost" style={{ padding: "9px 16px", fontSize: 12.5, whiteSpace: "nowrap" }} onClick={() => setAdding(true)}>
+              + Add leave
+            </button>
+          )}
+          <PersonFilter people={people} selected={selected} onChange={setSelectedId} />
+        </div>
       </div>
 
       {selected && <LeaveBalancePanel balance={selected.balance} />}
@@ -116,6 +124,140 @@ export function LeaveRecordsTable({
       )}
 
       {editing && <EditRecordModal record={editing} onClose={() => setEditing(null)} />}
+      {adding && (
+        <AddLeaveModal
+          people={people.map((p) => ({ id: p.id, label: p.label }))}
+          preselect={selected?.id ?? ""}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Recording leave somebody took without filing it — historical absences, or one
+ * that was agreed verbally.
+ *
+ * The split is suggested from the balance as it stood on the first day off, which
+ * is how a request raised at the time would have been treated, and can be
+ * overridden. Nothing is emailed: these are usually months old.
+ */
+function AddLeaveModal({
+  people,
+  preselect,
+  onClose,
+}: {
+  people: { id: string; label: string }[];
+  preselect: string;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [userId, setUserId] = useState(preselect);
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [paid, setPaid] = useState("");
+  const [unpaid, setUnpaid] = useState("");
+  const [hint, setHint] = useState("");
+  const [err, setErr] = useState("");
+  const [reason, setReason] = useState("");
+  const [pending, startT] = useTransition();
+
+  // Suggest the split as soon as there's a person and a range to judge.
+  useEffect(() => {
+    if (!userId || !start || !end) { setHint(""); return; }
+    let live = true;
+    (async () => {
+      const res = await suggestLeaveSplitAction(userId, start, end);
+      if (!live) return;
+      if (!res.ok) { setHint(res.message); return; }
+      setPaid(String(res.paidDays));
+      setUnpaid(String(res.unpaidDays));
+      setHint(`${res.workingDays} working day(s) — the policy gives ${res.paidDays} paid, ${res.unpaidDays} unpaid.`);
+    })();
+    return () => { live = false; };
+  }, [userId, start, end]);
+
+  function save() {
+    setErr("");
+    startT(async () => {
+      const res = await addLeaveRecordAction({
+        userId,
+        startDate: start,
+        endDate: end,
+        paidDays: Number(paid) || 0,
+        unpaidDays: Number(unpaid) || 0,
+        reason,
+      });
+      if (!res.ok) { setErr(res.message || "Couldn’t add the record."); return; }
+      onClose();
+      router.refresh();
+    });
+  }
+
+  return (
+    <div onClick={onClose} style={overlay}>
+      <div onClick={(e) => e.stopPropagation()} style={modal}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 6 }}>
+          <h3 style={{ fontSize: 19, margin: 0 }}>Add leave record</h3>
+          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
+        </div>
+        <p className="muted serif" style={{ fontSize: 15, margin: "0 0 18px" }}>
+          Recorded as approved. The employee isn’t emailed.
+        </p>
+
+        {err && (
+          <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
+            {err}
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <Field label="Employee">
+            <select style={fInp} value={userId} onChange={(e) => setUserId(e.target.value)}>
+              <option value="">— Choose someone —</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>{p.label}</option>
+              ))}
+            </select>
+          </Field>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
+            <Field label="First day off">
+              <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+            </Field>
+            <Field label="Last day off">
+              <DatePicker value={end} min={start || undefined} onChange={setEnd} />
+            </Field>
+          </div>
+
+          {hint && <p className="faint" style={{ fontSize: 12.5, margin: 0, lineHeight: 1.5 }}>{hint}</p>}
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
+            <Field label="Paid days">
+              <input style={fInp} type="number" step="0.5" min="0" value={paid} onChange={(e) => setPaid(e.target.value)} />
+            </Field>
+            <Field label="Unpaid days">
+              <input style={fInp} type="number" step="0.5" min="0" value={unpaid} onChange={(e) => setUnpaid(e.target.value)} />
+            </Field>
+          </div>
+
+          <Field label="Reason (optional)">
+            <input style={fInp} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note" />
+          </Field>
+
+          <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
+            Entering someone’s history? Add it <strong>oldest first</strong>. The split is
+            judged against their balance at the time, so a May absence recorded after an
+            August one would be charged against days August had already taken.
+          </p>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
+          <button className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
+          <button className="btn" onClick={save} disabled={pending}>{pending ? "Adding…" : "Add record"}</button>
+        </div>
+      </div>
     </div>
   );
 }

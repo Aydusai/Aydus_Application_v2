@@ -10,6 +10,7 @@ import {
   audit,
   parseISODate,
   countWorkingDays,
+  getBalance,
   round1,
   toISODate,
   createLeaveRequest,
@@ -71,6 +72,124 @@ export async function decideLeaveAction(
     revalidatePath("/timeoff/records");
   }
   return res;
+}
+
+const addLeaveSchema = z.object({
+  userId: z.string().min(1, "Choose an employee."),
+  startDate: z.string().trim().min(1, "Pick a first day."),
+  endDate: z.string().trim().min(1, "Pick a last day."),
+  paidDays: z.coerce.number().min(0, "Paid days can’t be negative."),
+  unpaidDays: z.coerce.number().min(0, "Unpaid days can’t be negative."),
+  reason: z.string().trim().max(500).optional(),
+});
+export type AddLeaveInput = z.infer<typeof addLeaveSchema>;
+
+/**
+ * What the policy would give for a stretch of dates, so the person recording it
+ * doesn't have to work the split out by hand.
+ *
+ * Judged as of the first day off and against the balance at that point, which is
+ * how a request raised at the time would have been treated.
+ */
+export async function suggestLeaveSplitAction(
+  userId: string,
+  startDate: string,
+  endDate: string
+): Promise<{ ok: false; message: string } | { ok: true; workingDays: number; paidDays: number; unpaidDays: number }> {
+  const actor = await requireUser();
+  if (!can(actor, "timeoff.approve")) return { ok: false, message: "You can’t record leave." };
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return { ok: false, message: "Employee not found." };
+
+  const start = parseISODate(startDate);
+  const end = parseISODate(endDate);
+  if (!start || !end) return { ok: false, message: "Those dates aren’t valid." };
+  if (end < start) return { ok: false, message: "The last day can’t be before the first." };
+
+  const workingDays = countWorkingDays(start, end);
+  if (workingDays === 0) return { ok: false, message: "That range is all weekend." };
+
+  const bal = await getBalance(user, start);
+  const paidDays = round1(Math.min(workingDays, bal.available));
+  return { ok: true, workingDays, paidDays, unpaidDays: round1(workingDays - paidDays) };
+}
+
+/**
+ * Record leave on somebody's behalf, already approved.
+ *
+ * This is how leave taken before the portal existed gets entered, and how an
+ * approver fixes an absence nobody filed. It deliberately sends no email: these
+ * are usually historical, and a burst of "your leave was approved" notices about
+ * last March would be noise.
+ *
+ * Enter a person's history OLDEST FIRST. The paid/unpaid split is judged against
+ * the balance at the time, so recording May after August would charge May
+ * against days August had already taken.
+ */
+export async function addLeaveRecordAction(input: AddLeaveInput): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "timeoff.approve")) return { ok: false, message: "You can’t record leave." };
+
+  const parsed = addLeaveSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+
+  const user = await prisma.user.findUnique({ where: { id: d.userId } });
+  if (!user) return { ok: false, message: "Employee not found." };
+  if (user.status !== "ACTIVE") return { ok: false, message: "That account isn’t active." };
+
+  const start = parseISODate(d.startDate);
+  const end = parseISODate(d.endDate);
+  if (!start || !end) return { ok: false, message: "Those dates aren’t valid." };
+  if (end < start) return { ok: false, message: "The last day can’t be before the first." };
+  if (user.joinDate && start < user.joinDate) {
+    return { ok: false, message: `That's before ${user.name || user.email} joined (${fmtDate(user.joinDate)}).` };
+  }
+
+  const workingDays = countWorkingDays(start, end);
+  if (workingDays === 0) {
+    return { ok: false, message: "That range is all weekend — there are no working days in it." };
+  }
+
+  const paidDays = round1(d.paidDays);
+  const unpaidDays = round1(d.unpaidDays);
+  if (paidDays + unpaidDays === 0) {
+    return { ok: false, message: "A record of no days isn’t a leave record." };
+  }
+  if (paidDays + unpaidDays > workingDays) {
+    return {
+      ok: false,
+      message: `Paid and unpaid together can’t exceed the ${workingDays} working day(s) in that range.`,
+    };
+  }
+
+  await prisma.leaveRequest.create({
+    data: {
+      userId: user.id,
+      startDate: start,
+      endDate: end,
+      workingDays,
+      paidDays,
+      unpaidDays,
+      reason: d.reason?.trim() || null,
+      status: "APPROVED",
+      decidedById: actor.id,
+      decidedAt: new Date(),
+      decidedVia: "In-app",
+      // Unused for a record entered this way, but the column is unique and
+      // required — the one-click email links rely on it.
+      token: randomBytes(24).toString("base64url"),
+    },
+  });
+
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "leave.record_add", target: user.email,
+    meta: { start: d.startDate, end: d.endDate, workingDays, paidDays, unpaidDays },
+  });
+  revalidatePath("/timeoff");
+  revalidatePath("/timeoff/records");
+  return { ok: true };
 }
 
 const leaveRecordSchema = z.object({
