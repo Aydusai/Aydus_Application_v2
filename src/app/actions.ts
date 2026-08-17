@@ -11,6 +11,9 @@ import {
   parseISODate,
   countWorkingDays,
   getBalance,
+  leaveWindow,
+  splitPending,
+  accruedBy,
   round1,
   toISODate,
   createLeaveRequest,
@@ -109,9 +112,38 @@ export async function suggestLeaveSplitAction(
 
   const workingDays = countWorkingDays(start, end);
   if (workingDays === 0) return { ok: false, message: "That range is all weekend." };
+  if (!user.joinDate) return { ok: false, message: "Set their join date before recording leave." };
 
-  const bal = await getBalance(user, start);
-  const paidDays = round1(Math.min(workingDays, bal.available));
+  // Deliberately NOT getBalance: that counts every pending request against the
+  // allowance, including ones starting AFTER these dates. A later request
+  // shouldn't block an earlier absence — and it won't in the end, because
+  // pending splits are re-allocated earliest-first the moment this record
+  // exists. Counting it here only understates what's available today.
+  const win = leaveWindow(user.joinDate, start);
+  const rows = await prisma.leaveRequest.findMany({
+    where: {
+      userId: user.id,
+      status: { in: ["APPROVED", "PENDING"] },
+      startDate: { gte: win.start, lte: win.end },
+    },
+    select: { id: true, status: true, startDate: true, workingDays: true, paidDays: true },
+  });
+
+  const approvedUsed = round1(
+    rows.filter((r) => r.status === "APPROVED").reduce((sum, r) => sum + r.paidDays, 0)
+  );
+  // Only pending leave that begins before these dates has the earlier claim.
+  const earlierPending = splitPending(
+    rows.filter((r) => r.status === "PENDING" && r.startDate < start),
+    win.start,
+    user.annualEntitlement,
+    approvedUsed
+  );
+  const committed = round1(approvedUsed + earlierPending.reduce((sum, p) => sum + p.paid, 0));
+
+  const accrued = accruedBy(win.start, start, user.annualEntitlement);
+  const available = Math.max(0, round1(accrued - committed));
+  const paidDays = round1(Math.min(workingDays, available));
   return { ok: true, workingDays, paidDays, unpaidDays: round1(workingDays - paidDays) };
 }
 
