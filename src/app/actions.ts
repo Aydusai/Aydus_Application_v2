@@ -13,7 +13,7 @@ import {
   getBalance,
   leaveWindow,
   splitPending,
-  accruedBy,
+  paidDaysFor,
   round1,
   toISODate,
   createLeaveRequest,
@@ -126,7 +126,7 @@ export async function suggestLeaveSplitAction(
       status: { in: ["APPROVED", "PENDING"] },
       startDate: { gte: win.start, lte: win.end },
     },
-    select: { id: true, status: true, startDate: true, workingDays: true, paidDays: true },
+    select: { id: true, status: true, startDate: true, endDate: true, workingDays: true, paidDays: true },
   });
 
   const approvedUsed = round1(
@@ -141,9 +141,7 @@ export async function suggestLeaveSplitAction(
   );
   const committed = round1(approvedUsed + earlierPending.reduce((sum, p) => sum + p.paid, 0));
 
-  const accrued = accruedBy(win.start, start, user.annualEntitlement);
-  const available = Math.max(0, round1(accrued - committed));
-  const paidDays = round1(Math.min(workingDays, available));
+  const paidDays = paidDaysFor(win.start, start, end, user.annualEntitlement, committed);
   return { ok: true, workingDays, paidDays, unpaidDays: round1(workingDays - paidDays) };
 }
 

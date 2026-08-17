@@ -77,10 +77,17 @@ export function DatePicker({
   value,
   min,
   onChange,
+  align = "left",
 }: {
   value: string;
   min?: string;
   onChange: (v: string) => void;
+  /**
+   * Which edge the calendar hangs from. A right-hand field inside a narrow
+   * dialog pushed the calendar past the edge and clipped the last column, so
+   * those pass "right".
+   */
+  align?: "left" | "right";
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -140,7 +147,9 @@ export function DatePicker({
       {open && (
         <div
           style={{
-            position: "absolute", zIndex: 30, top: "calc(100% + 8px)", left: 0, width: 288, maxWidth: "90vw",
+            position: "absolute", zIndex: 30, top: "calc(100% + 8px)",
+            ...(align === "right" ? { right: 0 } : { left: 0 }),
+            width: 288, maxWidth: "90vw",
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14, padding: 16,
             boxShadow: "0 18px 44px rgba(23,21,15,.12)",
           }}
@@ -450,7 +459,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
         </div>
         <div style={{ flex: 1, minWidth: 180, marginBottom: 30 }}>
           <label style={labelStyle}>Last day off</label>
-          <DatePicker value={end} min={start || undefined} onChange={setEnd} />
+          <DatePicker value={end} min={start || undefined} onChange={setEnd} align="right" />
         </div>
       </div>
 

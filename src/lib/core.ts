@@ -345,6 +345,38 @@ export function accruedBy(windowStart: Date, ref: Date, entitlement: number): nu
 }
 
 /**
+ * How many of a leave's working days can be paid, taken a day at a time.
+ *
+ * Judging the whole stretch by the accrual on its first day understated any
+ * leave that crosses a monthly anniversary: somebody off from the 14th to the
+ * 17th who earns 1.5 more on the 16th should have the 17th paid, and reading
+ * only the 14th's balance said otherwise.
+ *
+ * Fractions fall out naturally — a day with only half a day's allowance behind
+ * it comes out half paid, which is what half days already meant everywhere else.
+ */
+export function paidDaysFor(
+  windowStart: Date,
+  start: Date,
+  end: Date,
+  entitlement: number,
+  alreadyUsed: number
+): number {
+  let allocated = 0;
+  const d = new Date(start.getTime());
+  while (d <= end) {
+    const dow = d.getUTCDay();
+    if (dow !== 0 && dow !== 6) {
+      const earnedByToday = accruedBy(windowStart, d, entitlement);
+      const spare = Math.max(0, round1(earnedByToday - alreadyUsed - allocated));
+      allocated = round1(allocated + Math.min(1, spare));
+    }
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return allocated;
+}
+
+/**
  * How each still-undecided request would split, worked out together rather than
  * one at a time.
  *
@@ -358,7 +390,7 @@ export function accruedBy(windowStart: Date, ref: Date, entitlement: number): nu
  * day as paid.
  */
 export function splitPending(
-  requests: { id: string; startDate: Date; workingDays: number }[],
+  requests: { id: string; startDate: Date; endDate: Date; workingDays: number }[],
   windowStart: Date,
   entitlement: number,
   approvedUsed: number
@@ -367,11 +399,7 @@ export function splitPending(
   return [...requests]
     .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
     .map((r) => {
-      // Judged as of the first day off: you can't spend what you won't have
-      // earned by the time the leave starts.
-      const accruedByThen = accruedBy(windowStart, r.startDate, entitlement);
-      const available = Math.max(0, round1(accruedByThen - approvedUsed - allocated));
-      const paid = round1(Math.min(r.workingDays, available));
+      const paid = paidDaysFor(windowStart, r.startDate, r.endDate, entitlement, approvedUsed + allocated);
       allocated = round1(allocated + paid);
       return { id: r.id, paid, unpaid: round1(r.workingDays - paid) };
     });
@@ -655,7 +683,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
       status: { in: ["APPROVED", "PENDING"] },
       startDate: { gte: win.start, lte: win.end },
     },
-    select: { id: true, paidDays: true, status: true, startDate: true, workingDays: true },
+    select: { id: true, paidDays: true, status: true, startDate: true, endDate: true, workingDays: true },
   });
   // Only the PAID portion draws down the allowance — days already taken as
   // unpaid cost the employee nothing from their balance.
@@ -755,10 +783,11 @@ export async function createLeaveRequest(
     return { ok: false, message: "That range has no working days — Saturday & Sunday are excluded." };
   }
 
-  // Accrual is judged as of the FIRST day off — you can't spend what you won't
-  // have earned by the time the leave starts.
+  // Day by day, so leave that crosses an accrual anniversary picks up the days
+  // it earns partway through.
   const bal = await getBalance(user, start);
-  const paidDays = round1(Math.min(workingDays, bal.available));
+  const win = leaveWindow(user.joinDate, start);
+  const paidDays = paidDaysFor(win.start, start, end, user.annualEntitlement, bal.used);
   const unpaidDays = round1(workingDays - paidDays);
   // "After this" counts against the CYCLE allowance, not what's accrued today —
   // it's the number people track, and it matches the balance panel's headline.

@@ -214,12 +214,12 @@ function AddLeaveModal({
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <Field label="Employee">
-            <select style={fInp} value={userId} onChange={(e) => setUserId(e.target.value)}>
-              <option value="">— Choose someone —</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>{p.label}</option>
-              ))}
-            </select>
+            <SearchSelect
+              options={people}
+              value={userId}
+              onChange={setUserId}
+              placeholder="Choose someone"
+            />
           </Field>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
@@ -227,7 +227,7 @@ function AddLeaveModal({
               <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
             </Field>
             <Field label="Last day off">
-              <DatePicker value={end} min={start || undefined} onChange={setEnd} />
+              <DatePicker value={end} min={start || undefined} onChange={setEnd} align="right" />
             </Field>
           </div>
 
@@ -314,7 +314,7 @@ function EditRecordModal({ record, onClose }: { record: RecordRow; onClose: () =
               <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
             </Field>
             <Field label="Last day off">
-              <DatePicker value={end} min={start || undefined} onChange={setEnd} />
+              <DatePicker value={end} min={start || undefined} onChange={setEnd} align="right" />
             </Field>
           </div>
 
@@ -342,6 +342,96 @@ function EditRecordModal({ record, onClose }: { record: RecordRow; onClose: () =
           <button className="btn" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A single-choice dropdown with a filter box. A bare <select> is unsearchable,
+ * which is fine for four options and useless for forty.
+ */
+function SearchSelect({
+  options,
+  value,
+  onChange,
+  placeholder,
+}: {
+  options: { id: string; label: string }[];
+  value: string;
+  onChange: (id: string) => void;
+  placeholder: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  // Reset the filter each time it opens — a stale query would hide people.
+  useEffect(() => { if (!open) setQuery(""); }, [open]);
+
+  const chosen = options.find((o) => o.id === value) ?? null;
+  const q = query.trim().toLowerCase();
+  const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+
+  return (
+    <div ref={wrapRef} style={{ position: "relative" }}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        style={{
+          ...fInp, textAlign: "left", cursor: "pointer",
+          color: chosen ? "var(--ink)" : "var(--faint)",
+          display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center",
+        }}
+      >
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {chosen ? chosen.label : placeholder}
+        </span>
+        <span style={{ color: "var(--soft)", fontSize: 11 }}>{open ? "▲" : "▼"}</span>
+      </button>
+
+      {open && (
+        <div
+          style={{
+            position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
+            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
+            boxShadow: "0 18px 44px rgba(23,21,15,.12)", padding: 6,
+          }}
+        >
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search names…"
+            style={{
+              width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
+              background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 7,
+              padding: "7px 9px", outline: "none", marginBottom: 6,
+            }}
+          />
+          <div style={{ maxHeight: 200, overflowY: "auto" }}>
+            {shown.length === 0 && (
+              <div className="faint" style={{ fontSize: 13, padding: "10px" }}>No one matches “{query}”.</div>
+            )}
+            {shown.map((o) => (
+              <Option
+                key={o.id}
+                label={o.label}
+                active={o.id === value}
+                onClick={() => { onChange(o.id); setOpen(false); }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
