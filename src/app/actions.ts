@@ -1753,6 +1753,67 @@ export async function toggleGoalStarAction(goalId: string): Promise<Result> {
   return { ok: true };
 }
 
+/**
+ * Edit one goal from the list: which space it belongs to, who owns it, when
+ * it's due. Each field is optional so a single cell can be changed without the
+ * others being sent and silently overwritten.
+ *
+ * Moving a goal needs access to BOTH spaces — the one it's leaving and the one
+ * it's joining. Otherwise a member of one space could push work into another
+ * they can't see.
+ */
+export async function updateGoalRowAction(
+  goalId: string,
+  input: { campaignId?: string; owner?: string; deadline?: string }
+): Promise<Result> {
+  const actor = await requireUser();
+  const goal = await prisma.goal.findUnique({
+    where: { id: goalId },
+    select: { campaignId: true, title: true, order: true },
+  });
+  if (!goal) return { ok: false, message: "Goal not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, goal.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+
+  const data: { campaignId?: string; owner?: string | null; deadline?: Date | null; order?: number } = {};
+
+  if (input.campaignId && input.campaignId !== goal.campaignId) {
+    if (!(await isCampaignManager(actor.id, actor.role, input.campaignId))) {
+      return { ok: false, message: "You don’t have access to the space you’re moving it to." };
+    }
+    data.campaignId = input.campaignId;
+    // Land it at the end of its new space rather than colliding with whatever
+    // already holds its old position there.
+    const last = await prisma.goal.findFirst({
+      where: { campaignId: input.campaignId },
+      orderBy: { order: "desc" },
+      select: { order: true },
+    });
+    data.order = (last?.order ?? 0) + 1;
+  }
+
+  if (input.owner !== undefined) data.owner = input.owner.trim() || null;
+  if (input.deadline !== undefined) {
+    data.deadline = input.deadline.trim() ? parseISODate(input.deadline.trim()) : null;
+  }
+
+  if (Object.keys(data).length === 0) return { ok: true };
+
+  await prisma.goal.update({ where: { id: goalId }, data });
+
+  // A goal handed to somebody new is an assignment, wherever it was done from.
+  if (input.owner !== undefined) {
+    await notifyGoalOwner(actor, data.campaignId ?? goal.campaignId, input.owner, goal.title);
+  }
+
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.row_update", target: goal.title });
+  revalidatePath("/sheets");
+  revalidatePath("/sheets/goals");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
 /** The daily-progress action: set a goal's value and log who/when/from→to. */
 export async function setGoalProgressAction(goalId: string, value: number, note?: string): Promise<Result> {
   const actor = await requireUser();

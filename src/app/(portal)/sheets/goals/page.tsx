@@ -48,6 +48,8 @@ export default async function AllGoalsPage() {
       .sort((a, b) => a.localeCompare(b));
 
   const spaceOptions = campaigns.map((c) => ({ id: c.id, label: c.name, people: membersOf(c) }));
+  // The same list the table's Space column moves goals between.
+  const spaceRows = campaigns.map((c) => ({ id: c.id, name: c.name, people: membersOf(c) }));
   const meta = new Map(campaigns.map((c) => [c.id, { name: c.name, people: membersOf(c) }]));
 
   // week key (the "YYYY-MM-DD" of its Monday) → space id → that space's goals.
@@ -125,6 +127,7 @@ export default async function AllGoalsPage() {
         upcoming={upcoming}
         undated={toGroups(undated)}
         starred={toGroups(starred)}
+        spaces={spaceRows}
       />
     </div>
   );

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { GoalGroups, GoalList, type SpaceGoals } from "../goals-client";
-import { Toggle, Empty } from "../../toggle";
+import { GoalList, type SpaceGoals, type SpaceOptionRow } from "../goals-client";
+import { Empty } from "../../toggle";
 
 /** One week's worth of goals, already grouped by space. */
 export type WeekBucket = {
@@ -14,17 +14,18 @@ export type WeekBucket = {
   groups: SpaceGoals[];
 };
 
-type TabKey = "this" | "past" | "upcoming" | "none" | "starred";
+type TabKey = "starred" | "this" | "past" | "upcoming" | "none";
+type Mode = "ALL" | "WEEKLY";
 
 /**
- * All goals by deadline week, behind buttons: this week, the weeks behind, the
- * weeks ahead, the ones with no deadline — and the starred ones, which cut
- * across all of it and appear in both their week and here.
+ * Every goal you can see, as an editable table.
  *
- * Buttons rather than four stacked folds — only one of them is ever the answer
- * to "what am I looking at", so showing one at a time keeps the page short.
- * Previous and Upcoming open into one row per week, so a year of history stays
- * one line until you ask for it; only weeks that hold goals appear.
+ * Two ways in. "All goals" is the whole list at once, starred first — the view
+ * for scanning or tidying up. "Weekly goals" narrows to a deadline band, which
+ * is the view for working out what's due.
+ *
+ * There are no cards here any more: the table shows more in less space and can
+ * be edited in place, which is what the cards couldn't do.
  */
 export function WeeklyGoals({
   thisWeek,
@@ -33,6 +34,7 @@ export function WeeklyGoals({
   upcoming,
   undated,
   starred,
+  spaces,
 }: {
   thisWeek: WeekBucket | null;
   thisWeekLabel: string;
@@ -40,39 +42,29 @@ export function WeeklyGoals({
   upcoming: WeekBucket[];
   undated: SpaceGoals[];
   starred: SpaceGoals[];
+  spaces: SpaceOptionRow[];
 }) {
-  // Starred leads and opens first: it's the shortlist people come back to.
+  const [mode, setMode] = useState<Mode>("ALL");
   const [tab, setTab] = useState<TabKey>("starred");
-  // Cards or a table. Remembered per person, and it's the same goals either
-  // way — the tab chooses which, this chooses how they're drawn.
-  const [view, setView] = useState<"CARDS" | "LIST">("CARDS");
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(VIEW_KEY) === "LIST") setView("LIST");
-    } catch { /* private browsing */ }
-  }, []);
-  function chooseView(v: "CARDS" | "LIST") {
-    setView(v);
-    try { localStorage.setItem(VIEW_KEY, v); } catch { /* private browsing */ }
-  }
-
-  // In a table the week headings are just noise — every row carries its own
-  // deadline, so past and upcoming flatten into one list.
-  const flat = (weeks: WeekBucket[]) => weeks.flatMap((w) => w.groups);
 
   const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
-  const undatedCount = undated.reduce((n, g) => n + g.goals.length, 0);
-  const starredCount = starred.reduce((n, g) => n + g.goals.length, 0);
+  const count = (groups: SpaceGoals[]) => groups.reduce((n, g) => n + g.goals.length, 0);
+  const flat = (weeks: WeekBucket[]) => weeks.flatMap((w) => w.groups);
 
-  const tabs: { key: TabKey; label: string; count: number }[] = [
-    { key: "starred", label: "★ Starred", count: starredCount },
-    { key: "this", label: "This week’s goals", count: thisWeek?.count ?? 0 },
-    { key: "past", label: "Previous weeks’ goals", count: sum(past) },
-    { key: "upcoming", label: "Upcoming weeks’ goals", count: sum(upcoming) },
-    { key: "none", label: "No deadlines", count: undatedCount },
+  const undatedCount = count(undated);
+  const starredCount = count(starred);
+
+  // Every goal, once. The same goal can't sit in two bands, so concatenating
+  // the bands is the whole list — no de-duplication needed.
+  const everything: SpaceGoals[] = [
+    ...(thisWeek?.groups ?? []),
+    ...flat(past),
+    ...flat(upcoming),
+    ...undated,
   ];
+  const total = count(everything);
 
-  if (tabs.every((t) => t.count === 0)) {
+  if (total === 0) {
     return (
       <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
         <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
@@ -82,68 +74,55 @@ export function WeeklyGoals({
     );
   }
 
+  const tabs: { key: TabKey; label: string; count: number }[] = [
+    { key: "starred", label: "★ Starred", count: starredCount },
+    { key: "this", label: "This week’s goals", count: thisWeek?.count ?? 0 },
+    { key: "past", label: "Previous weeks’ goals", count: sum(past) },
+    { key: "upcoming", label: "Upcoming weeks’ goals", count: sum(upcoming) },
+    { key: "none", label: "No deadlines", count: undatedCount },
+  ];
+
+  const weeklyGroups =
+    tab === "starred" ? starred
+    : tab === "this" ? (thisWeek?.groups ?? [])
+    : tab === "past" ? flat(past)
+    : tab === "upcoming" ? flat(upcoming)
+    : undated;
+
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {tabs.map((t) => (
-            <TabButton
-              key={t.key}
-              label={t.label}
-              count={t.count}
-              active={tab === t.key}
-              onClick={() => setTab(t.key)}
-            />
-          ))}
-        </div>
-
-        <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden", flexShrink: 0 }}>
-          <ViewTab label="Cards" active={view === "CARDS"} onClick={() => chooseView("CARDS")} />
-          <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
-        </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+        <TabButton label="All goals" count={total} active={mode === "ALL"} onClick={() => setMode("ALL")} />
+        <TabButton label="Weekly goals" count={total} active={mode === "WEEKLY"} onClick={() => setMode("WEEKLY")} />
       </div>
 
-      <div style={{ marginTop: 20 }}>
-        {/* Every week view is a dated row with a count, this one included —
-            otherwise the current week would be the odd one out. */}
-        {view === "LIST" ? (
+      {mode === "WEEKLY" && (
         <>
-          {tab === "this" && <GoalList groups={thisWeek?.groups ?? []} />}
-          {tab === "past" && <GoalList groups={flat(past)} />}
-          {tab === "upcoming" && <GoalList groups={flat(upcoming)} />}
-          {tab === "none" && <GoalList groups={undated} />}
-          {tab === "starred" && <GoalList groups={starred} />}
-        </>
-      ) : (
-        <>
-          {tab === "this" &&
-            (thisWeek ? (
-              <Weeks weeks={[thisWeek]} />
-            ) : (
-              <Weeks
-                weeks={[{ key: "empty", label: thisWeekLabel, count: 0, groups: [] }]}
-                emptyNote="Nothing is due this week."
-              />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+            {tabs.map((t) => (
+              <TabButton key={t.key} label={t.label} count={t.count} active={tab === t.key} onClick={() => setTab(t.key)} small />
             ))}
-
-          {tab === "past" &&
-            (past.length === 0 ? <Empty>Nothing was due in an earlier week.</Empty> : <Weeks weeks={past} />)}
-
-          {tab === "upcoming" &&
-            (upcoming.length === 0 ? <Empty>Nothing is due in a later week.</Empty> : <Weeks weeks={upcoming} />)}
-
-          {tab === "none" &&
-            (undatedCount === 0 ? <Empty>Every goal has a deadline.</Empty> : <GoalGroups groups={undated} />)}
-
-          {tab === "starred" &&
-            (starredCount === 0 ? (
-              <Empty>Nothing starred yet. Use a goal’s ⋯ menu to add a star.</Empty>
-            ) : (
-              <GoalGroups groups={starred} />
-            ))}
+          </div>
+          {/* The dates describe one band only, so they show on that one. */}
+          <div className="faint" style={{ fontSize: 12.5, minHeight: 18, marginBottom: 16 }}>
+            {tab === "this" ? thisWeekLabel : ""}
+          </div>
         </>
       )}
-      </div>
+
+      {mode === "ALL" ? (
+        <GoalList groups={everything} spaces={spaces} />
+      ) : weeklyGroups.length === 0 ? (
+        <Empty>
+          {tab === "starred" ? "Nothing starred yet. Use a goal’s ⋯ menu to add a star."
+            : tab === "this" ? "Nothing is due this week."
+            : tab === "past" ? "Nothing was due in an earlier week."
+            : tab === "upcoming" ? "Nothing is due in a later week."
+            : "Every goal has a deadline."}
+        </Empty>
+      ) : (
+        <GoalList groups={weeklyGroups} spaces={spaces} />
+      )}
     </div>
   );
 }
@@ -153,11 +132,13 @@ function TabButton({
   count,
   active,
   onClick,
+  small = false,
 }: {
   label: string;
   count: number;
   active: boolean;
   onClick: () => void;
+  small?: boolean;
 }) {
   return (
     <button
@@ -166,8 +147,8 @@ function TabButton({
       aria-pressed={active}
       style={{
         display: "inline-flex", alignItems: "center", gap: 8,
-        fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600,
-        padding: "9px 16px", borderRadius: 999, cursor: "pointer",
+        fontFamily: "var(--font-sans)", fontSize: small ? 12.5 : 13.5, fontWeight: 600,
+        padding: small ? "8px 14px" : "10px 18px", borderRadius: 999, cursor: "pointer",
         background: active ? "var(--ink)" : "var(--sheet)",
         color: active ? "var(--paper)" : "var(--soft)",
         border: `1px solid ${active ? "var(--ink)" : "var(--line)"}`,
@@ -185,38 +166,5 @@ function TabButton({
         {count}
       </span>
     </button>
-  );
-}
-
-const VIEW_KEY = "aydus.goals.view";
-
-function ViewTab({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      style={{
-        border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600,
-        padding: "8px 16px",
-        background: active ? "var(--ink)" : "var(--sheet)",
-        color: active ? "var(--paper)" : "var(--soft)",
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
-/** One row per week — a year of history stays one line until asked for. */
-function Weeks({ weeks, emptyNote }: { weeks: WeekBucket[]; emptyNote?: string }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      {weeks.map((w) => (
-        <Toggle key={w.key} title={w.label} count={w.count} nested defaultOpen={weeks.length === 1}>
-          {w.groups.length === 0 ? <Empty>{emptyNote ?? "Nothing here."}</Empty> : <GoalGroups groups={w.groups} />}
-        </Toggle>
-      ))}
-    </div>
   );
 }
