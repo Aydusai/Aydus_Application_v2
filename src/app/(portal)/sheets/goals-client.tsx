@@ -17,12 +17,22 @@ import {
 
 export type GoalFormat = "NUMBER" | "PERCENT" | "CHECK";
 
+/** How binding a goal is — separate from how it's measured. */
+export type GoalCommitment = "NORMAL" | "COMMITTED" | "NON_NEGOTIABLE";
+
+export const COMMITMENTS: { key: GoalCommitment; label: string }[] = [
+  { key: "COMMITTED", label: "Committed" },
+  { key: "NON_NEGOTIABLE", label: "Non negotiable" },
+  { key: "NORMAL", label: "Normal" },
+];
+
 export type GoalItem = {
   id: string;
   title: string;
   description: string | null;
   owner: string | null;
   format: GoalFormat;
+  commitment: GoalCommitment;
   current: number;
   target: number;
   deadline: string | null; // ISO
@@ -187,9 +197,9 @@ export function GoalList({
   return (
     // Narrow screens scroll this table, never the page itself.
     <div style={{ overflowX: "auto" }}>
-      <div style={{ minWidth: 860 }}>
+      <div style={{ minWidth: 1000 }}>
         <GRow header>
-          <span>Space</span><span>Goal</span><span>Owner</span><span>Deadline</span><span>Progress</span>
+          <span>Space</span><span>Goal</span><span>Owner</span><span>Deadline</span><span>Type</span><span>Progress</span>
         </GRow>
         {ordered.map(({ goal, space }) => (
           <GoalRowEditable key={goal.id} goal={goal} space={space} spaces={spaces} />
@@ -222,7 +232,10 @@ function GoalRowEditable({
   const owners = splitOwnerLabels(goal.owner);
   const people = spaces.find((s) => s.id === space.campaignId)?.people ?? space.people;
 
-  function save(input: { campaignId?: string; owner?: string; deadline?: string }) {
+  function save(input: {
+    campaignId?: string; owner?: string; deadline?: string;
+    title?: string; description?: string; commitment?: string;
+  }) {
     startT(async () => {
       const res = await updateGoalRowAction(goal.id, input);
       if (!res.ok) alert(res.message || "Couldn’t save.");
@@ -262,17 +275,11 @@ function GoalRowEditable({
         ))}
       </select>
 
-      <span style={{ minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>
-          {goal.starred && <span title="Starred" style={{ color: "#c99a17", marginRight: 5 }}>★</span>}
-          {goal.title}
-        </span>
-        {goal.description && (
-          <span className="muted serif" style={{ display: "block", fontSize: 13, lineHeight: 1.45, marginTop: 3, wordBreak: "break-word" }}>
-            {goal.description}
-          </span>
-        )}
-      </span>
+      <TitleCell
+        goal={goal}
+        disabled={pending}
+        onSave={(title, description) => save({ title, description })}
+      />
 
       <OwnerCell
         people={people}
@@ -295,6 +302,18 @@ function GoalRowEditable({
           </span>
         )}
       </span>
+
+      <select
+        value={goal.commitment}
+        disabled={pending}
+        onChange={(e) => save({ commitment: e.target.value })}
+        title="How binding this goal is"
+        style={cell}
+      >
+        {COMMITMENTS.map((c) => (
+          <option key={c.key} value={c.key}>{c.label}</option>
+        ))}
+      </select>
 
       <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         {goal.format === "CHECK" ? (
@@ -394,6 +413,96 @@ function OwnerCell({
   );
 }
 
+/**
+ * The goal's name and note, edited where they're read. Click to open, Escape to
+ * abandon; it saves on the way out rather than needing a separate button, like
+ * every other cell in this table.
+ */
+function TitleCell({
+  goal,
+  disabled,
+  onSave,
+}: {
+  goal: GoalItem;
+  disabled: boolean;
+  onSave: (title: string, description: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(goal.title);
+  const [description, setDescription] = useState(goal.description ?? "");
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (editing) return;
+    setTitle(goal.title);
+    setDescription(goal.description ?? "");
+  }, [goal.title, goal.description, editing]);
+
+  function commit() {
+    setEditing(false);
+    const t = title.trim();
+    // An empty name would leave a row nobody could identify, so it reverts.
+    if (!t) { setTitle(goal.title); setDescription(goal.description ?? ""); return; }
+    if (t === goal.title && description.trim() === (goal.description ?? "")) return;
+    onSave(t, description.trim());
+  }
+
+  function cancel() {
+    setTitle(goal.title);
+    setDescription(goal.description ?? "");
+    setEditing(false);
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        disabled={disabled}
+        title="Click to rename"
+        style={{
+          minWidth: 0, textAlign: "left", background: "none", border: 0, padding: 0,
+          cursor: disabled ? "default" : "text", fontFamily: "var(--font-sans)",
+        }}
+      >
+        <span style={{ display: "block", fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>
+          {goal.starred && <span title="Starred" style={{ color: "#c99a17", marginRight: 5 }}>★</span>}
+          {goal.title}
+        </span>
+        {goal.description && (
+          <span className="muted serif" style={{ display: "block", fontSize: 13, lineHeight: 1.45, marginTop: 3, wordBreak: "break-word" }}>
+            {goal.description}
+          </span>
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      ref={wrapRef}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commit(); }}
+      style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}
+    >
+      <input
+        autoFocus
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") cancel(); }}
+        placeholder="Goal"
+        style={cell}
+      />
+      <input
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") cancel(); }}
+        placeholder="Description (optional)"
+        style={{ ...cell, fontSize: 12.5 }}
+      />
+    </div>
+  );
+}
+
 /** "Ann, Ben" → ["Ann", "Ben"] — the client-side twin of splitOwners. */
 function splitOwnerLabels(label: string | null): string[] {
   return (label || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -410,7 +519,7 @@ function GRow({ header = false, children }: { header?: boolean; children: React.
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "minmax(130px,1fr) minmax(0,2fr) minmax(130px,1.2fr) 150px minmax(160px,1.4fr)",
+        gridTemplateColumns: "minmax(120px,1fr) minmax(0,2fr) minmax(120px,1fr) 145px minmax(120px,1fr) minmax(150px,1.3fr)",
         gap: 12,
         alignItems: header ? "center" : "start",
         padding: header ? "0 0 8px" : "10px 0",

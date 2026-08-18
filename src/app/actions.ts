@@ -1762,9 +1762,18 @@ export async function toggleGoalStarAction(goalId: string): Promise<Result> {
  * it's joining. Otherwise a member of one space could push work into another
  * they can't see.
  */
+const GOAL_COMMITMENTS = ["NORMAL", "COMMITTED", "NON_NEGOTIABLE"] as const;
+
 export async function updateGoalRowAction(
   goalId: string,
-  input: { campaignId?: string; owner?: string; deadline?: string }
+  input: {
+    campaignId?: string;
+    owner?: string;
+    deadline?: string;
+    title?: string;
+    description?: string;
+    commitment?: string;
+  }
 ): Promise<Result> {
   const actor = await requireUser();
   const goal = await prisma.goal.findUnique({
@@ -1776,7 +1785,10 @@ export async function updateGoalRowAction(
     return { ok: false, message: "You don’t have access to this space." };
   }
 
-  const data: { campaignId?: string; owner?: string | null; deadline?: Date | null; order?: number } = {};
+  const data: {
+    campaignId?: string; owner?: string | null; deadline?: Date | null; order?: number;
+    title?: string; description?: string | null; commitment?: string;
+  } = {};
 
   if (input.campaignId && input.campaignId !== goal.campaignId) {
     if (!(await isCampaignManager(actor.id, actor.role, input.campaignId))) {
@@ -1793,6 +1805,20 @@ export async function updateGoalRowAction(
     data.order = (last?.order ?? 0) + 1;
   }
 
+  if (input.title !== undefined) {
+    const t = input.title.trim();
+    // A nameless goal is a row nobody can identify, so an empty title is
+    // refused rather than saved.
+    if (!t) return { ok: false, message: "Give the goal a title." };
+    data.title = t.slice(0, 120);
+  }
+  if (input.description !== undefined) data.description = input.description.trim().slice(0, 600) || null;
+  if (input.commitment !== undefined) {
+    if (!(GOAL_COMMITMENTS as readonly string[]).includes(input.commitment)) {
+      return { ok: false, message: "Unknown type." };
+    }
+    data.commitment = input.commitment;
+  }
   if (input.owner !== undefined) data.owner = input.owner.trim() || null;
   if (input.deadline !== undefined) {
     data.deadline = input.deadline.trim() ? parseISODate(input.deadline.trim()) : null;
@@ -1807,7 +1833,10 @@ export async function updateGoalRowAction(
     await notifyGoalOwner(actor, data.campaignId ?? goal.campaignId, input.owner, goal.title);
   }
 
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.row_update", target: goal.title });
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "goal.row_update",
+    target: data.title ?? goal.title,
+  });
   revalidatePath("/sheets");
   revalidatePath("/sheets/goals");
   revalidatePath("/dashboard");

@@ -7,6 +7,7 @@ type GoalRow = {
   description: string | null;
   owner: string | null;
   format: string;
+  commitment: string;
   current: number;
   target: number;
   deadline: Date | null;
@@ -31,6 +32,7 @@ export function toGoalItem(g: GoalRow, names?: Map<string, string>): GoalItem {
     description: g.description,
     owner: g.owner,
     format: g.format as GoalItem["format"],
+    commitment: g.commitment as GoalItem["commitment"],
     current: g.current,
     target: g.target,
     deadline: g.deadline ? g.deadline.toISOString() : null,

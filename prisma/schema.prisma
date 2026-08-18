@@ -106,6 +106,9 @@ model Goal {
   description String?      @db.Text
   owner       String?      // free-text owner label (e.g. "Matthew")
   format      String       @default("NUMBER") // "NUMBER" | "PERCENT" | "CHECK"
+  // How binding the goal is, separate from how it's measured:
+  // "NORMAL" | "COMMITTED" | "NON_NEGOTIABLE". Everything starts Normal.
+  commitment  String       @default("NORMAL")
   unit        String?      // optional label for NUMBER goals: views, videos, hires…
   current     Float        @default(0)
   target      Float        @default(1)

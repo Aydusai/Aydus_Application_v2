@@ -14,14 +14,16 @@ export type WeekBucket = {
   groups: SpaceGoals[];
 };
 
-type TabKey = "starred" | "all" | "this" | "past" | "upcoming" | "none";
+type Mode = "starred" | "all" | "weekly";
+type WeekKey = "this" | "past" | "upcoming" | "none";
 
 /**
  * Every goal you can see, as an editable table.
  *
- * One row of buttons: the shortlist, everything at once, then the deadline
- * bands. Each is a different question about the same goals, so they sit at the
- * same level rather than one nested inside another.
+ * Three ways in: the shortlist, everything at once, or by deadline. The week
+ * bands sit under "Weekly goals" rather than alongside it — they're four
+ * answers to one question, and putting all six on a line made the two that
+ * aren't about dates hard to find.
  *
  * There are no cards here any more: the table shows more in less space and can
  * be edited in place, which is what the cards couldn't do.
@@ -43,7 +45,8 @@ export function WeeklyGoals({
   starred: SpaceGoals[];
   spaces: SpaceOptionRow[];
 }) {
-  const [tab, setTab] = useState<TabKey>("starred");
+  const [mode, setMode] = useState<Mode>("starred");
+  const [week, setWeek] = useState<WeekKey>("this");
 
   const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
   const count = (groups: SpaceGoals[]) => groups.reduce((n, g) => n + g.goals.length, 0);
@@ -72,9 +75,12 @@ export function WeeklyGoals({
     );
   }
 
-  const tabs: { key: TabKey; label: string; count: number }[] = [
+  const modes: { key: Mode; label: string; count: number }[] = [
     { key: "starred", label: "★ Starred", count: starredCount },
     { key: "all", label: "All goals", count: total },
+    { key: "weekly", label: "Weekly goals", count: total },
+  ];
+  const weeks: { key: WeekKey; label: string; count: number }[] = [
     { key: "this", label: "This week’s goals", count: thisWeek?.count ?? 0 },
     { key: "past", label: "Previous weeks’ goals", count: sum(past) },
     { key: "upcoming", label: "Upcoming weeks’ goals", count: sum(upcoming) },
@@ -82,37 +88,43 @@ export function WeeklyGoals({
   ];
 
   const shown =
-    tab === "starred" ? starred
-    : tab === "all" ? everything
-    : tab === "this" ? (thisWeek?.groups ?? [])
-    : tab === "past" ? flat(past)
-    : tab === "upcoming" ? flat(upcoming)
+    mode === "starred" ? starred
+    : mode === "all" ? everything
+    : week === "this" ? (thisWeek?.groups ?? [])
+    : week === "past" ? flat(past)
+    : week === "upcoming" ? flat(upcoming)
     : undated;
+
+  const emptyNote =
+    mode === "starred" ? "Nothing starred yet. Use a goal’s ⋯ menu to add a star."
+    : mode === "all" ? "No goals yet."
+    : week === "this" ? "Nothing is due this week."
+    : week === "past" ? "Nothing was due in an earlier week."
+    : week === "upcoming" ? "Nothing is due in a later week."
+    : "Every goal has a deadline.";
 
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-        {tabs.map((t) => (
-          <TabButton key={t.key} label={t.label} count={t.count} active={tab === t.key} onClick={() => setTab(t.key)} />
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {modes.map((m) => (
+          <TabButton key={m.key} label={m.label} count={m.count} active={mode === m.key} onClick={() => setMode(m.key)} />
         ))}
       </div>
 
+      {mode === "weekly" && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10, paddingLeft: 2 }}>
+          {weeks.map((w) => (
+            <TabButton key={w.key} label={w.label} count={w.count} active={week === w.key} onClick={() => setWeek(w.key)} quiet />
+          ))}
+        </div>
+      )}
+
       {/* The dates describe one band only, so they show on that one. */}
-      <div className="faint" style={{ fontSize: 12.5, minHeight: 18, marginBottom: 16 }}>
-        {tab === "this" ? thisWeekLabel : ""}
+      <div className="faint" style={{ fontSize: 12.5, minHeight: 18, margin: "12px 0 16px" }}>
+        {mode === "weekly" && week === "this" ? thisWeekLabel : ""}
       </div>
 
-      {shown.length === 0 ? (
-        <Empty>
-          {tab === "starred" ? "Nothing starred yet. Use a goal’s ⋯ menu to add a star."
-            : tab === "this" ? "Nothing is due this week."
-            : tab === "past" ? "Nothing was due in an earlier week."
-            : tab === "upcoming" ? "Nothing is due in a later week."
-            : "Every goal has a deadline."}
-        </Empty>
-      ) : (
-        <GoalList groups={shown} spaces={spaces} />
-      )}
+      {shown.length === 0 ? <Empty>{emptyNote}</Empty> : <GoalList groups={shown} spaces={spaces} />}
     </div>
   );
 }
@@ -122,11 +134,14 @@ function TabButton({
   count,
   active,
   onClick,
+  quiet = false,
 }: {
   label: string;
   count: number;
   active: boolean;
   onClick: () => void;
+  /** The nested week buttons, drawn lighter so the row above still leads. */
+  quiet?: boolean;
 }) {
   return (
     <button
@@ -137,9 +152,9 @@ function TabButton({
         display: "inline-flex", alignItems: "center", gap: 8,
         fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600,
         padding: "8px 14px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap",
-        background: active ? "var(--ink)" : "var(--sheet)",
-        color: active ? "var(--paper)" : "var(--soft)",
-        border: `1px solid ${active ? "var(--ink)" : "var(--line)"}`,
+        background: active ? (quiet ? "var(--panel)" : "var(--ink)") : "var(--sheet)",
+        color: active ? (quiet ? "var(--ink)" : "var(--paper)") : "var(--soft)",
+        border: `1px solid ${active ? (quiet ? "var(--soft)" : "var(--ink)") : "var(--line)"}`,
         transition: "background .15s, color .15s, border-color .15s",
       }}
     >
@@ -147,8 +162,8 @@ function TabButton({
       <span
         style={{
           fontSize: 11.5, fontWeight: 700, minWidth: 18, padding: "1px 6px", borderRadius: 999,
-          background: active ? "rgba(255,255,255,.18)" : "var(--panel)",
-          color: active ? "var(--paper)" : "var(--faint)",
+          background: active && !quiet ? "rgba(255,255,255,.18)" : "var(--panel)",
+          color: active && !quiet ? "var(--paper)" : "var(--faint)",
         }}
       >
         {count}
