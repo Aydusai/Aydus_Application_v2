@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { GoalGroups, type SpaceGoals } from "../goals-client";
+import { useEffect, useState } from "react";
+import { GoalGroups, GoalList, type SpaceGoals } from "../goals-client";
 import { Toggle, Empty } from "../../toggle";
 
 /** One week's worth of goals, already grouped by space. */
@@ -41,7 +41,24 @@ export function WeeklyGoals({
   undated: SpaceGoals[];
   starred: SpaceGoals[];
 }) {
-  const [tab, setTab] = useState<TabKey>("this");
+  // Starred leads and opens first: it's the shortlist people come back to.
+  const [tab, setTab] = useState<TabKey>("starred");
+  // Cards or a table. Remembered per person, and it's the same goals either
+  // way — the tab chooses which, this chooses how they're drawn.
+  const [view, setView] = useState<"CARDS" | "LIST">("CARDS");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(VIEW_KEY) === "LIST") setView("LIST");
+    } catch { /* private browsing */ }
+  }, []);
+  function chooseView(v: "CARDS" | "LIST") {
+    setView(v);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* private browsing */ }
+  }
+
+  // In a table the week headings are just noise — every row carries its own
+  // deadline, so past and upcoming flatten into one list.
+  const flat = (weeks: WeekBucket[]) => weeks.flatMap((w) => w.groups);
 
   const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
   const undatedCount = undated.reduce((n, g) => n + g.goals.length, 0);
@@ -67,46 +84,65 @@ export function WeeklyGoals({
 
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-        {tabs.map((t) => (
-          <TabButton
-            key={t.key}
-            label={t.label}
-            count={t.count}
-            active={tab === t.key}
-            onClick={() => setTab(t.key)}
-          />
-        ))}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {tabs.map((t) => (
+            <TabButton
+              key={t.key}
+              label={t.label}
+              count={t.count}
+              active={tab === t.key}
+              onClick={() => setTab(t.key)}
+            />
+          ))}
+        </div>
+
+        <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden", flexShrink: 0 }}>
+          <ViewTab label="Cards" active={view === "CARDS"} onClick={() => chooseView("CARDS")} />
+          <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
+        </div>
       </div>
 
       <div style={{ marginTop: 20 }}>
         {/* Every week view is a dated row with a count, this one included —
             otherwise the current week would be the odd one out. */}
-        {tab === "this" &&
-          (thisWeek ? (
-            <Weeks weeks={[thisWeek]} />
-          ) : (
-            <Weeks
-              weeks={[{ key: "empty", label: thisWeekLabel, count: 0, groups: [] }]}
-              emptyNote="Nothing is due this week."
-            />
-          ))}
+        {view === "LIST" ? (
+        <>
+          {tab === "this" && <GoalList groups={thisWeek?.groups ?? []} />}
+          {tab === "past" && <GoalList groups={flat(past)} />}
+          {tab === "upcoming" && <GoalList groups={flat(upcoming)} />}
+          {tab === "none" && <GoalList groups={undated} />}
+          {tab === "starred" && <GoalList groups={starred} />}
+        </>
+      ) : (
+        <>
+          {tab === "this" &&
+            (thisWeek ? (
+              <Weeks weeks={[thisWeek]} />
+            ) : (
+              <Weeks
+                weeks={[{ key: "empty", label: thisWeekLabel, count: 0, groups: [] }]}
+                emptyNote="Nothing is due this week."
+              />
+            ))}
 
-      {tab === "past" &&
-        (past.length === 0 ? <Empty>Nothing was due in an earlier week.</Empty> : <Weeks weeks={past} />)}
+          {tab === "past" &&
+            (past.length === 0 ? <Empty>Nothing was due in an earlier week.</Empty> : <Weeks weeks={past} />)}
 
-      {tab === "upcoming" &&
-        (upcoming.length === 0 ? <Empty>Nothing is due in a later week.</Empty> : <Weeks weeks={upcoming} />)}
+          {tab === "upcoming" &&
+            (upcoming.length === 0 ? <Empty>Nothing is due in a later week.</Empty> : <Weeks weeks={upcoming} />)}
 
-      {tab === "none" &&
-        (undatedCount === 0 ? <Empty>Every goal has a deadline.</Empty> : <GoalGroups groups={undated} />)}
+          {tab === "none" &&
+            (undatedCount === 0 ? <Empty>Every goal has a deadline.</Empty> : <GoalGroups groups={undated} />)}
 
-      {tab === "starred" &&
-        (starredCount === 0 ? (
-          <Empty>Nothing starred yet. Use a goal’s ⋯ menu to add a star.</Empty>
-        ) : (
-          <GoalGroups groups={starred} />
-        ))}
+          {tab === "starred" &&
+            (starredCount === 0 ? (
+              <Empty>Nothing starred yet. Use a goal’s ⋯ menu to add a star.</Empty>
+            ) : (
+              <GoalGroups groups={starred} />
+            ))}
+        </>
+      )}
       </div>
     </div>
   );
@@ -148,6 +184,26 @@ function TabButton({
       >
         {count}
       </span>
+    </button>
+  );
+}
+
+const VIEW_KEY = "aydus.goals.view";
+
+function ViewTab({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600,
+        padding: "8px 16px",
+        background: active ? "var(--ink)" : "var(--sheet)",
+        color: active ? "var(--paper)" : "var(--soft)",
+      }}
+    >
+      {label}
     </button>
   );
 }

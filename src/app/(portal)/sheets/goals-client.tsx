@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "../timeoff/timeoff-client";
+import { Empty } from "../toggle";
 import {
   createGoalAction,
   updateGoalAction,
@@ -153,6 +154,98 @@ export function GoalGroups({ groups, reorderable = true }: { groups: SpaceGoals[
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The same goals as a dense table rather than cards.
+ *
+ * Read-only on purpose: a goal's value is a number, a percentage or a
+ * done/not-done depending on its format, and three editors squeezed into one
+ * column would be worse than a row that opens the space. Progress is changed
+ * where the goal lives.
+ */
+export function GoalList({ groups }: { groups: SpaceGoals[] }) {
+  const rows = groups.flatMap((g) => g.goals.map((goal) => ({ goal, space: g })));
+  if (rows.length === 0) return <Empty>Nothing here.</Empty>;
+
+  // Unfinished first, then completed — the same order the cards use.
+  const ordered = [
+    ...rows.filter((r) => fraction(r.goal) < 1),
+    ...rows.filter((r) => fraction(r.goal) >= 1),
+  ];
+
+  return (
+    // Narrow screens scroll this table, never the page itself.
+    <div style={{ overflowX: "auto" }}>
+      <div style={{ minWidth: 620 }}>
+        <Row header>
+          <span>Goal</span><span>Space</span><span>Owner</span><span>Deadline</span><span>Progress</span>
+        </Row>
+
+        {ordered.map(({ goal, space }) => {
+          const f = fraction(goal);
+          const pct = Math.round(f * 100);
+          const done = f >= 1;
+          const di = goal.deadline && !done ? deadlineInfo(goal.deadline) : null;
+
+          return (
+            <Row key={goal.id}>
+              <Link href={space.href} style={{ textDecoration: "none", color: "inherit", minWidth: 0 }} title={`Open ${space.name}`}>
+                <span style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>
+                  {goal.starred && <span title="Starred" style={{ color: "#c99a17", marginRight: 5 }}>★</span>}
+                  {goal.title}
+                </span>
+              </Link>
+
+              <span className="faint" style={{ fontSize: 12.5, textTransform: "uppercase", letterSpacing: ".04em" }}>{space.name}</span>
+              <span className="faint" style={{ fontSize: 12.5 }}>{goal.owner || "—"}</span>
+
+              <span style={{ fontSize: 12.5, color: di?.overdue ? "var(--err)" : di?.soon ? "#a8710f" : "var(--faint)" }}>
+                {goal.deadline ? fmtShort(goal.deadline) : "—"}
+                {di && <span style={{ display: "block", fontSize: 11 }}>{di.label}</span>}
+              </span>
+
+              <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                <span style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--panel)", overflow: "hidden", minWidth: 40 }}>
+                  <span style={{ display: "block", height: "100%", width: `${pct}%`, background: done ? OK : "var(--ink)", borderRadius: 999 }} />
+                </span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: done ? OK : "var(--soft)", flexShrink: 0 }}>
+                  {goal.format === "CHECK" ? (done ? "Done" : "Open") : `${pct}%`}
+                </span>
+              </span>
+            </Row>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** "12 Aug 2026" from the stored ISO date. */
+function fmtShort(isoDate: string): string {
+  const d = new Date(isoDate);
+  return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function Row({ header = false, children }: { header?: boolean; children: React.ReactNode }) {
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 110px minmax(120px,1.2fr)",
+        gap: 14,
+        alignItems: header ? "center" : "start",
+        padding: header ? "0 0 8px" : "12px 0",
+        borderBottom: "1px solid var(--line)",
+        ...(header
+          ? { fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase" as const, color: "var(--faint)", fontWeight: 600 }
+          : {}),
+      }}
+    >
+      {children}
     </div>
   );
 }
