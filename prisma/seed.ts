@@ -178,6 +178,14 @@ async function main() {
     if (promoted.count > 0) console.log(`✓ Carried ${promoted.count} goal star(s) to the shared flag`);
   }
 
+  // 6d) "Normal" was dropped from goal types. Anything still holding it becomes
+  // Committed, or its dropdown would show a value no longer on the list.
+  const renamed = await prisma.goal.updateMany({
+    where: { commitment: "NORMAL" },
+    data: { commitment: "COMMITTED" },
+  });
+  if (renamed.count > 0) console.log(`✓ Moved ${renamed.count} goal(s) from Normal to Committed`);
+
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
   // was folded into "timeoff.request" — seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades

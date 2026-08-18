@@ -114,7 +114,7 @@ export default async function AllGoalsPage() {
   const upcoming = buckets.filter((b) => b.key > thisKey).sort((a, b) => a.key.localeCompare(b.key));
 
   return (
-    <div style={{ maxWidth: 900 }}>
+    <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>All goals.</h1>
         <AddGoalButton spaces={spaceOptions} />

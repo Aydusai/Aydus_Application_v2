@@ -1762,7 +1762,7 @@ export async function toggleGoalStarAction(goalId: string): Promise<Result> {
  * it's joining. Otherwise a member of one space could push work into another
  * they can't see.
  */
-const GOAL_COMMITMENTS = ["NORMAL", "COMMITTED", "NON_NEGOTIABLE"] as const;
+const GOAL_COMMITMENTS = ["COMMITTED", "NON_NEGOTIABLE"] as const;
 
 export async function updateGoalRowAction(
   goalId: string,

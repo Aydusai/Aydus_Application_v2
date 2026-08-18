@@ -18,12 +18,11 @@ import {
 export type GoalFormat = "NUMBER" | "PERCENT" | "CHECK";
 
 /** How binding a goal is — separate from how it's measured. */
-export type GoalCommitment = "NORMAL" | "COMMITTED" | "NON_NEGOTIABLE";
+export type GoalCommitment = "COMMITTED" | "NON_NEGOTIABLE";
 
 export const COMMITMENTS: { key: GoalCommitment; label: string }[] = [
   { key: "COMMITTED", label: "Committed" },
   { key: "NON_NEGOTIABLE", label: "Non negotiable" },
-  { key: "NORMAL", label: "Normal" },
 ];
 
 export type GoalItem = {
@@ -197,7 +196,7 @@ export function GoalList({
   return (
     // Narrow screens scroll this table, never the page itself.
     <div style={{ overflowX: "auto" }}>
-      <div style={{ minWidth: 1000 }}>
+      <div style={{ minWidth: 880 }}>
         <GRow header>
           <span>Space</span><span>Goal</span><span>Owner</span><span>Deadline</span><span>Type</span><span>Progress</span>
         </GRow>
@@ -318,7 +317,7 @@ function GoalRowEditable({
       <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         {goal.format === "CHECK" ? (
           <button disabled={pending} onClick={() => saveValue(done ? 0 : 1)} style={miniBtn(done)}>
-            {done ? "Done" : "Mark done"}
+            {done ? "Done" : "Mark"}
           </button>
         ) : (
           <>
@@ -330,10 +329,10 @@ function GoalRowEditable({
               onBlur={commitField}
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setFocused(false); e.currentTarget.blur(); } }}
               title="Type e.g. 60000, 60k or 1.5M"
-              style={{ ...cell, width: 78, textAlign: "right" }}
+              style={{ ...cell, width: 58, textAlign: "right" }}
             />
-            <span className="faint" style={{ fontSize: 12, flexShrink: 0 }}>
-              {goal.format === "PERCENT" ? "%" : `/ ${compact(goal.target)}`}
+            <span className="faint" style={{ fontSize: 11.5, flexShrink: 0 }}>
+              {goal.format === "PERCENT" ? "%" : `/${compact(goal.target)}`}
             </span>
           </>
         )}
@@ -511,7 +510,7 @@ function splitOwnerLabels(label: string | null): string[] {
 const cell: React.CSSProperties = {
   width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)",
   background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 7,
-  padding: "6px 8px", outline: "none",
+  padding: "6px 7px", outline: "none", minWidth: 0,
 };
 
 function GRow({ header = false, children }: { header?: boolean; children: React.ReactNode }) {
@@ -519,8 +518,8 @@ function GRow({ header = false, children }: { header?: boolean; children: React.
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "minmax(120px,1fr) minmax(0,2fr) minmax(120px,1fr) 145px minmax(120px,1fr) minmax(150px,1.3fr)",
-        gap: 12,
+        gridTemplateColumns: "110px minmax(0,1.8fr) 130px 140px 140px 165px",
+        gap: 10,
         alignItems: header ? "center" : "start",
         padding: header ? "0 0 8px" : "10px 0",
         borderBottom: "1px solid var(--line)",
@@ -1251,8 +1250,8 @@ function miniBtn(active: boolean): React.CSSProperties {
     border: `1px solid ${active ? OK : "var(--line)"}`,
     background: active ? "rgba(47,158,107,.08)" : "var(--sheet)",
     color: active ? OK : "var(--soft)",
-    borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 600, cursor: "pointer",
-    fontFamily: "var(--font-sans)",
+    borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer",
+    fontFamily: "var(--font-sans)", whiteSpace: "nowrap", flexShrink: 0,
   };
 }
 function menuItem(color: string): React.CSSProperties {
