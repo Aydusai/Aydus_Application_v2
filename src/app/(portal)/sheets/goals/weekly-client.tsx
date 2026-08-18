@@ -14,15 +14,14 @@ export type WeekBucket = {
   groups: SpaceGoals[];
 };
 
-type TabKey = "starred" | "this" | "past" | "upcoming" | "none";
-type Mode = "ALL" | "WEEKLY";
+type TabKey = "starred" | "all" | "this" | "past" | "upcoming" | "none";
 
 /**
  * Every goal you can see, as an editable table.
  *
- * Two ways in. "All goals" is the whole list at once, starred first — the view
- * for scanning or tidying up. "Weekly goals" narrows to a deadline band, which
- * is the view for working out what's due.
+ * One row of buttons: the shortlist, everything at once, then the deadline
+ * bands. Each is a different question about the same goals, so they sit at the
+ * same level rather than one nested inside another.
  *
  * There are no cards here any more: the table shows more in less space and can
  * be edited in place, which is what the cards couldn't do.
@@ -44,7 +43,6 @@ export function WeeklyGoals({
   starred: SpaceGoals[];
   spaces: SpaceOptionRow[];
 }) {
-  const [mode, setMode] = useState<Mode>("ALL");
   const [tab, setTab] = useState<TabKey>("starred");
 
   const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
@@ -76,14 +74,16 @@ export function WeeklyGoals({
 
   const tabs: { key: TabKey; label: string; count: number }[] = [
     { key: "starred", label: "★ Starred", count: starredCount },
+    { key: "all", label: "All goals", count: total },
     { key: "this", label: "This week’s goals", count: thisWeek?.count ?? 0 },
     { key: "past", label: "Previous weeks’ goals", count: sum(past) },
     { key: "upcoming", label: "Upcoming weeks’ goals", count: sum(upcoming) },
     { key: "none", label: "No deadlines", count: undatedCount },
   ];
 
-  const weeklyGroups =
+  const shown =
     tab === "starred" ? starred
+    : tab === "all" ? everything
     : tab === "this" ? (thisWeek?.groups ?? [])
     : tab === "past" ? flat(past)
     : tab === "upcoming" ? flat(upcoming)
@@ -91,28 +91,18 @@ export function WeeklyGoals({
 
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
-        <TabButton label="All goals" count={total} active={mode === "ALL"} onClick={() => setMode("ALL")} />
-        <TabButton label="Weekly goals" count={total} active={mode === "WEEKLY"} onClick={() => setMode("WEEKLY")} />
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+        {tabs.map((t) => (
+          <TabButton key={t.key} label={t.label} count={t.count} active={tab === t.key} onClick={() => setTab(t.key)} />
+        ))}
       </div>
 
-      {mode === "WEEKLY" && (
-        <>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-            {tabs.map((t) => (
-              <TabButton key={t.key} label={t.label} count={t.count} active={tab === t.key} onClick={() => setTab(t.key)} small />
-            ))}
-          </div>
-          {/* The dates describe one band only, so they show on that one. */}
-          <div className="faint" style={{ fontSize: 12.5, minHeight: 18, marginBottom: 16 }}>
-            {tab === "this" ? thisWeekLabel : ""}
-          </div>
-        </>
-      )}
+      {/* The dates describe one band only, so they show on that one. */}
+      <div className="faint" style={{ fontSize: 12.5, minHeight: 18, marginBottom: 16 }}>
+        {tab === "this" ? thisWeekLabel : ""}
+      </div>
 
-      {mode === "ALL" ? (
-        <GoalList groups={everything} spaces={spaces} />
-      ) : weeklyGroups.length === 0 ? (
+      {shown.length === 0 ? (
         <Empty>
           {tab === "starred" ? "Nothing starred yet. Use a goal’s ⋯ menu to add a star."
             : tab === "this" ? "Nothing is due this week."
@@ -121,7 +111,7 @@ export function WeeklyGoals({
             : "Every goal has a deadline."}
         </Empty>
       ) : (
-        <GoalList groups={weeklyGroups} spaces={spaces} />
+        <GoalList groups={shown} spaces={spaces} />
       )}
     </div>
   );
@@ -132,13 +122,11 @@ function TabButton({
   count,
   active,
   onClick,
-  small = false,
 }: {
   label: string;
   count: number;
   active: boolean;
   onClick: () => void;
-  small?: boolean;
 }) {
   return (
     <button
@@ -147,8 +135,8 @@ function TabButton({
       aria-pressed={active}
       style={{
         display: "inline-flex", alignItems: "center", gap: 8,
-        fontFamily: "var(--font-sans)", fontSize: small ? 12.5 : 13.5, fontWeight: 600,
-        padding: small ? "8px 14px" : "10px 18px", borderRadius: 999, cursor: "pointer",
+        fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600,
+        padding: "8px 14px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap",
         background: active ? "var(--ink)" : "var(--sheet)",
         color: active ? "var(--paper)" : "var(--soft)",
         border: `1px solid ${active ? "var(--ink)" : "var(--line)"}`,

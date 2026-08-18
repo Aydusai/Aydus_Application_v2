@@ -313,8 +313,13 @@ function GoalRowEditable({
             </span>
           </>
         )}
-        <span style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--panel)", overflow: "hidden", minWidth: 32 }}>
+        <span style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--panel)", overflow: "hidden", minWidth: 28 }}>
           <span style={{ display: "block", height: "100%", width: `${pct}%`, background: done ? OK : "var(--ink)", borderRadius: 999 }} />
+        </span>
+        {/* Every format reads as a percentage here, done/not-done included —
+            one column of numbers you can scan down beats three kinds. */}
+        <span style={{ fontSize: 12, fontWeight: 700, color: done ? OK : "var(--soft)", flexShrink: 0, width: 34, textAlign: "right" }}>
+          {pct}%
         </span>
       </span>
     </GRow>
