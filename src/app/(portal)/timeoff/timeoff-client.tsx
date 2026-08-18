@@ -78,6 +78,8 @@ export function DatePicker({
   min,
   onChange,
   align = "left",
+  compact = false,
+  disabled = false,
 }: {
   value: string;
   min?: string;
@@ -88,6 +90,9 @@ export function DatePicker({
    * those pass "right".
    */
   align?: "left" | "right";
+  /** Boxed and small, for a table cell rather than a form field. */
+  compact?: boolean;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -129,15 +134,25 @@ export function DatePicker({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        style={{
-          width: "100%", textAlign: "left", fontFamily: "var(--font-serif)", fontSize: 18,
-          color: value ? "var(--ink)" : "var(--faint)", background: "transparent", border: 0,
-          borderBottom: `1px solid ${open ? "var(--ink)" : "var(--line)"}`, padding: "6px 24px 11px 2px",
-          cursor: "pointer", position: "relative",
-        }}
+        disabled={disabled}
+        style={
+          compact
+            ? {
+                width: "100%", textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 13,
+                color: value ? "var(--ink)" : "var(--faint)", background: "var(--paper)",
+                border: `1px solid ${open ? "var(--soft)" : "var(--line)"}`, borderRadius: 7,
+                padding: "6px 22px 6px 7px", cursor: "pointer", position: "relative", minWidth: 0,
+              }
+            : {
+                width: "100%", textAlign: "left", fontFamily: "var(--font-serif)", fontSize: 18,
+                color: value ? "var(--ink)" : "var(--faint)", background: "transparent", border: 0,
+                borderBottom: `1px solid ${open ? "var(--ink)" : "var(--line)"}`, padding: "6px 24px 11px 2px",
+                cursor: "pointer", position: "relative",
+              }
+        }
       >
-        {value ? fmtNice(value) : "Select a date"}
-        <span style={{ position: "absolute", right: 2, top: 10, color: "var(--soft)" }}>
+        {value ? fmtNice(value) : compact ? "—" : "Select a date"}
+        <span style={{ position: "absolute", right: compact ? 6 : 2, top: compact ? 7 : 10, color: "var(--soft)" }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" />
           </svg>

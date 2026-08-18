@@ -185,25 +185,137 @@ export function GoalList({
   groups: SpaceGoals[];
   spaces: SpaceOptionRow[];
 }) {
-  const rows = groups.flatMap((g) => g.goals.map((goal) => ({ goal, space: g })));
-  if (rows.length === 0) return <Empty>Nothing here.</Empty>;
+  // Several bands can contribute the same space, so merge before drawing —
+  // otherwise a space would appear twice with its goals split between them.
+  const bySpace = new Map<string, SpaceGoals>();
+  for (const g of groups) {
+    const existing = bySpace.get(g.campaignId);
+    if (existing) existing.goals = [...existing.goals, ...g.goals];
+    else bySpace.set(g.campaignId, { ...g, goals: [...g.goals] });
+  }
+  const spaceGroups = [...bySpace.values()].filter((g) => g.goals.length > 0);
+  if (spaceGroups.length === 0) return <Empty>Nothing here.</Empty>;
 
-  // Starred first, then unfinished, then done — most worth looking at on top.
-  const rank = (r: (typeof rows)[number]) =>
-    (r.goal.starred ? 0 : 1) * 2 + (fraction(r.goal) >= 1 ? 1 : 0);
-  const ordered = [...rows].sort((a, b) => rank(a) - rank(b));
+  const { widths, template, startResize, total } = useColumnWidths();
 
   return (
     // Narrow screens scroll this table, never the page itself.
     <div style={{ overflowX: "auto" }}>
-      <div style={{ minWidth: 880 }}>
+      {/* The widths live on the wrapper as a custom property so every row picks
+          up a resize without each one having to be told about it. */}
+      <div style={{ minWidth: total, ["--goal-cols" as string]: template } as React.CSSProperties}>
         <GRow header>
-          <span>Space</span><span>Goal</span><span>Owner</span><span>Deadline</span><span>Type</span><span>Progress</span>
+          {COLUMNS.map((label, i) => (
+            <span key={label || i} style={{ position: "relative", minWidth: 0 }}>
+              <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+              {i < widths.length - 1 && (
+                <span
+                  onMouseDown={(e) => startResize(i, e.clientX)}
+                  title="Drag to resize"
+                  style={{
+                    position: "absolute", top: -8, bottom: -8, right: -9, width: 12,
+                    cursor: "col-resize", userSelect: "none",
+                  }}
+                />
+              )}
+            </span>
+          ))}
         </GRow>
-        {ordered.map(({ goal, space }) => (
-          <GoalRowEditable key={goal.id} goal={goal} space={space} spaces={spaces} />
+        {spaceGroups.map((g) => (
+          <SpaceBlock key={g.campaignId} group={g} spaces={spaces} />
         ))}
       </div>
+    </div>
+  );
+}
+
+const COLUMNS = ["Space", "Goal", "Owner", "Deadline", "Type", "Progress", ""];
+const DEFAULT_WIDTHS = [110, 260, 125, 130, 135, 185, 24];
+const MIN_WIDTH = 70;
+const WIDTHS_KEY = "aydus.goals.columns";
+
+/**
+ * Drag-to-resize columns, remembered per person.
+ *
+ * Widths become fixed pixels once they're a person's choice — a column that
+ * kept re-flowing after being set by hand wouldn't have been set at all.
+ */
+function useColumnWidths() {
+  const [widths, setWidths] = useState<number[]>(DEFAULT_WIDTHS);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WIDTHS_KEY) || "null");
+      if (Array.isArray(saved) && saved.length === DEFAULT_WIDTHS.length && saved.every((n) => typeof n === "number")) {
+        setWidths(saved);
+      }
+    } catch { /* private browsing, or something older stored under this key */ }
+  }, []);
+
+  function startResize(index: number, startX: number) {
+    const startWidth = widths[index];
+    const move = (e: MouseEvent) => {
+      const next = [...widths];
+      next[index] = Math.max(MIN_WIDTH, Math.round(startWidth + (e.clientX - startX)));
+      setWidths(next);
+    };
+    const up = () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      setWidths((w) => {
+        try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(w)); } catch { /* private browsing */ }
+        return w;
+      });
+    };
+    // Held on the body so the drag survives the pointer leaving the handle.
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  }
+
+  const GAP = 10;
+  return {
+    widths,
+    template: widths.map((w) => `${w}px`).join(" "),
+    total: widths.reduce((a, b) => a + b, 0) + GAP * (widths.length - 1),
+    startResize,
+  };
+}
+
+/** One space's rows, foldable — a long list is mostly other people's spaces. */
+function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionRow[] }) {
+  const [open, setOpen] = useState(true);
+
+  // Starred first, then unfinished, then done — most worth looking at on top.
+  const rank = (g: GoalItem) => (g.starred ? 0 : 2) + (fraction(g) >= 1 ? 1 : 0);
+  const ordered = [...group.goals].sort((a, b) => rank(a) - rank(b));
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        title={open ? `Collapse ${group.name}` : `Expand ${group.name}`}
+        style={{
+          display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
+          background: "none", border: 0, borderBottom: "1px solid var(--line)",
+          padding: "10px 0 8px", cursor: "pointer", fontFamily: "var(--font-sans)",
+        }}
+      >
+        <span style={{ color: "var(--soft)", fontSize: 11, width: 12 }}>{open ? "▾" : "▸"}</span>
+        <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
+          {group.name}
+        </span>
+        <span className="faint" style={{ fontSize: 12 }}>{ordered.length}</span>
+      </button>
+
+      {open && ordered.map((goal) => (
+        <GoalRowEditable key={goal.id} goal={goal} space={group} spaces={spaces} />
+      ))}
     </div>
   );
 }
@@ -221,6 +333,7 @@ function GoalRowEditable({
   const [pending, startT] = useTransition();
   const [draft, setDraft] = useState(editableStr(goal));
   const [focused, setFocused] = useState(false);
+  const [fullEdit, setFullEdit] = useState(false);
 
   useEffect(() => { if (!focused) setDraft(editableStr(goal)); }, [goal.current, goal.format, focused]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -288,12 +401,11 @@ function GoalRowEditable({
       />
 
       <span>
-        <input
-          type="date"
-          value={goal.deadline ? goal.deadline.slice(0, 10) : ""}
+        <DatePicker
+          compact
           disabled={pending}
-          onChange={(e) => save({ deadline: e.target.value })}
-          style={{ ...cell, color: goal.deadline ? "var(--ink)" : "var(--faint)" }}
+          value={goal.deadline ? goal.deadline.slice(0, 10) : ""}
+          onChange={(v) => save({ deadline: v })}
         />
         {di && (
           <span style={{ display: "block", fontSize: 11, marginTop: 3, color: di.overdue ? "var(--err)" : di.soon ? "#a8710f" : "var(--faint)" }}>
@@ -317,7 +429,7 @@ function GoalRowEditable({
       <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         {goal.format === "CHECK" ? (
           <button disabled={pending} onClick={() => saveValue(done ? 0 : 1)} style={miniBtn(done)}>
-            {done ? "Done" : "Mark"}
+            {done ? "Done" : "Mark done"}
           </button>
         ) : (
           <>
@@ -345,6 +457,26 @@ function GoalRowEditable({
           {pct}%
         </span>
       </span>
+
+      {/* Everything the row can't hold — the goal's format, its target, the
+          full description — lives behind here in the same form the space uses. */}
+      <button
+        type="button"
+        onClick={() => setFullEdit(true)}
+        title="Edit everything"
+        style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 16, padding: "4px 0", lineHeight: 1 }}
+      >
+        ⋯
+      </button>
+
+      {fullEdit && (
+        <GoalFormModal
+          campaignId={space.campaignId}
+          goal={goal}
+          people={people}
+          onClose={() => setFullEdit(false)}
+        />
+      )}
     </GRow>
   );
 }
@@ -518,7 +650,7 @@ function GRow({ header = false, children }: { header?: boolean; children: React.
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "110px minmax(0,1.8fr) 130px 140px 140px 165px",
+        gridTemplateColumns: "var(--goal-cols)",
         gap: 10,
         alignItems: header ? "center" : "start",
         padding: header ? "0 0 8px" : "10px 0",
@@ -718,6 +850,7 @@ function GoalRow({
   const [menu, setMenu] = useState(false);
   const [draft, setDraft] = useState(editableStr(goal));
   const [focused, setFocused] = useState(false);
+  const [fullEdit, setFullEdit] = useState(false);
 
   useEffect(() => {
     if (!menu) return;
