@@ -263,10 +263,15 @@ function GoalRowEditable({
       </select>
 
       <span style={{ minWidth: 0 }}>
-        <span style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>
+        <span style={{ display: "block", fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>
           {goal.starred && <span title="Starred" style={{ color: "#c99a17", marginRight: 5 }}>★</span>}
           {goal.title}
         </span>
+        {goal.description && (
+          <span className="muted serif" style={{ display: "block", fontSize: 13, lineHeight: 1.45, marginTop: 3, wordBreak: "break-word" }}>
+            {goal.description}
+          </span>
+        )}
       </span>
 
       <OwnerCell
