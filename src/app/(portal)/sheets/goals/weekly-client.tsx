@@ -46,6 +46,7 @@ export function WeeklyGoals({
   spaces: SpaceOptionRow[];
 }) {
   const [mode, setMode] = useState<Mode>("starred");
+  const [adding, setAdding] = useState(false);
   const [week, setWeek] = useState<WeekKey>("this");
 
   const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
@@ -65,15 +66,6 @@ export function WeeklyGoals({
   ];
   const total = count(everything);
 
-  if (total === 0) {
-    return (
-      <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
-        <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
-          No goals yet. Add one with <strong>+ Add Goal</strong>, or from inside a space.
-        </p>
-      </div>
-    );
-  }
 
   const modes: { key: Mode; label: string; count: number }[] = [
     { key: "starred", label: "★ Starred", count: starredCount },
@@ -103,8 +95,26 @@ export function WeeklyGoals({
     : week === "upcoming" ? "Nothing is due in a later week."
     : "Every goal has a deadline.";
 
+  const nothingAtAll = total === 0 && !adding;
+
   return (
     <div>
+      {/* The heading shares this component so "+ Add Goal" can open the blank
+          row in the table below it. */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 26 }}>
+        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>All goals.</h1>
+        {spaces.length > 0 && (
+          <button
+            type="button"
+            className="btn"
+            style={{ padding: "10px 20px", fontSize: 13.5 }}
+            onClick={() => { setMode("all"); setAdding(true); }}
+          >
+            + Add Goal
+          </button>
+        )}
+      </div>
+
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {modes.map((m) => (
           <TabButton key={m.key} label={m.label} count={m.count} active={mode === m.key} onClick={() => setMode(m.key)} />
@@ -124,7 +134,22 @@ export function WeeklyGoals({
         {mode === "weekly" && week === "this" ? thisWeekLabel : ""}
       </div>
 
-      {shown.length === 0 ? <Empty>{emptyNote}</Empty> : <GoalList groups={shown} spaces={spaces} />}
+      {nothingAtAll ? (
+        <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
+          <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
+            No goals yet. Add one with <strong>+ Add Goal</strong>, or from inside a space.
+          </p>
+        </div>
+      ) : shown.length === 0 && !adding ? (
+        <Empty>{emptyNote}</Empty>
+      ) : (
+        <GoalList
+          groups={shown}
+          spaces={spaces}
+          adding={adding}
+          onDoneAdding={() => setAdding(false)}
+        />
+      )}
     </div>
   );
 }

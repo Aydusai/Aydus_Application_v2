@@ -1,6 +1,6 @@
 import { requireUser, namesByIds, weekStart, weekLabel, toISODate, today } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AddGoalButton, type SpaceGoals, type GoalItem } from "../goals-client";
+import { type SpaceGoals, type GoalItem } from "../goals-client";
 import { toGoalItem } from "../goal-item";
 import { WeeklyGoals, type WeekBucket } from "./weekly-client";
 
@@ -47,8 +47,8 @@ export default async function AllGoalsPage() {
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b));
 
-  const spaceOptions = campaigns.map((c) => ({ id: c.id, label: c.name, people: membersOf(c) }));
-  // The same list the table's Space column moves goals between.
+  // The list the table's Space column moves goals between, and the blank row
+  // picks from.
   const spaceRows = campaigns.map((c) => ({ id: c.id, name: c.name, people: membersOf(c) }));
   const meta = new Map(campaigns.map((c) => [c.id, { name: c.name, people: membersOf(c) }]));
 
@@ -115,11 +115,6 @@ export default async function AllGoalsPage() {
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
-        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>All goals.</h1>
-        <AddGoalButton spaces={spaceOptions} />
-      </div>
-
       <WeeklyGoals
         thisWeek={thisWeek}
         thisWeekLabel={weekLabel(new Date(`${thisKey}T00:00:00Z`))}

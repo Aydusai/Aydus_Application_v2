@@ -1762,6 +1762,69 @@ export async function toggleGoalStarAction(goalId: string): Promise<Result> {
  * it's joining. Otherwise a member of one space could push work into another
  * they can't see.
  */
+/**
+ * Create a goal from the blank row in the table.
+ *
+ * It comes out as done/not-done with a target of 1 — the row has no place to ask
+ * "counted, percentage, or simply done", and that's the honest default for
+ * something just written down. The "⋯" form changes it afterwards.
+ */
+export async function createGoalInlineAction(input: {
+  campaignId: string;
+  title: string;
+  description?: string;
+  owner?: string;
+  deadline?: string;
+  commitment?: string;
+  starred?: boolean;
+}): Promise<{ ok: false; message: string } | { ok: true }> {
+  const actor = await requireUser();
+  if (!input.campaignId) return { ok: false, message: "Choose a space." };
+  if (!(await isCampaignManager(actor.id, actor.role, input.campaignId))) {
+    return { ok: false, message: "You don’t have access to that space." };
+  }
+
+  const title = (input.title || "").trim();
+  if (!title) return { ok: false, message: "Give the goal a title." };
+
+  const commitment =
+    input.commitment && (GOAL_COMMITMENTS as readonly string[]).includes(input.commitment)
+      ? input.commitment
+      : "COMMITTED";
+
+  const deadline = input.deadline?.trim() ? parseISODate(input.deadline.trim()) : null;
+
+  const last = await prisma.goal.findFirst({
+    where: { campaignId: input.campaignId },
+    orderBy: { order: "desc" },
+    select: { order: true },
+  });
+
+  await prisma.goal.create({
+    data: {
+      campaignId: input.campaignId,
+      title: title.slice(0, 120),
+      description: input.description?.trim().slice(0, 600) || null,
+      owner: input.owner?.trim() || null,
+      format: "CHECK",
+      target: 1,
+      current: 0,
+      commitment,
+      starred: !!input.starred,
+      deadline,
+      order: (last?.order ?? 0) + 1,
+      createdById: actor.id,
+    },
+  });
+
+  await notifyGoalOwner(actor, input.campaignId, input.owner, title);
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "goal.create", target: title });
+  revalidatePath("/sheets");
+  revalidatePath("/sheets/goals");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
 const GOAL_COMMITMENTS = ["COMMITTED", "NON_NEGOTIABLE"] as const;
 
 export async function updateGoalRowAction(

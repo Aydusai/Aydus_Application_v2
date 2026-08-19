@@ -13,6 +13,7 @@ import {
   reorderGoalsAction,
   toggleGoalStarAction,
   updateGoalRowAction,
+  createGoalInlineAction,
 } from "@/app/actions";
 
 export type GoalFormat = "NUMBER" | "PERCENT" | "CHECK";
@@ -181,9 +182,14 @@ export type SpaceOptionRow = { id: string; name: string; people: string[] };
 export function GoalList({
   groups,
   spaces,
+  adding,
+  onDoneAdding,
 }: {
   groups: SpaceGoals[];
   spaces: SpaceOptionRow[];
+  /** A blank row at the top, opened by "+ Add Goal". */
+  adding?: boolean;
+  onDoneAdding?: () => void;
 }) {
   // Several bands can contribute the same space, so merge before drawing —
   // otherwise a space would appear twice with its goals split between them.
@@ -194,7 +200,7 @@ export function GoalList({
     else bySpace.set(g.campaignId, { ...g, goals: [...g.goals] });
   }
   const spaceGroups = [...bySpace.values()].filter((g) => g.goals.length > 0);
-  if (spaceGroups.length === 0) return <Empty>Nothing here.</Empty>;
+  if (spaceGroups.length === 0 && !adding) return <Empty>Nothing here.</Empty>;
 
   const { widths, template, startResize, total } = useColumnWidths();
 
@@ -221,6 +227,8 @@ export function GoalList({
             </span>
           ))}
         </GRow>
+        {adding && <DraftRow spaces={spaces} onDone={() => onDoneAdding?.()} />}
+
         {spaceGroups.map((g) => (
           <SpaceBlock key={g.campaignId} group={g} spaces={spaces} />
         ))}
@@ -283,6 +291,116 @@ function useColumnWidths() {
     total: widths.reduce((a, b) => a + b, 0) + GAP * (widths.length - 1),
     startResize,
   };
+}
+
+/**
+ * The blank row. Filled in place and saved with one button, rather than saving
+ * per cell as the existing rows do — there's nothing to save against until the
+ * goal exists, and a half-written row shouldn't become a real goal.
+ */
+function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => void }) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  const [campaignId, setCampaignId] = useState(spaces[0]?.id ?? "");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [owners, setOwners] = useState<string[]>([]);
+  const [deadline, setDeadline] = useState("");
+  const [commitment, setCommitment] = useState<GoalCommitment>("COMMITTED");
+  const [starred, setStarred] = useState(false);
+
+  const people = spaces.find((sp) => sp.id === campaignId)?.people ?? [];
+
+  function create() {
+    startT(async () => {
+      const res = await createGoalInlineAction({
+        campaignId, title, description, owner: owners.join(", "), deadline, commitment, starred,
+      });
+      if (!res.ok) { alert(res.message); return; }
+      onDone();
+      router.refresh();
+    });
+  }
+
+  return (
+    <GRow>
+      <select
+        value={campaignId}
+        disabled={pending}
+        // Owners come from the space, so a change of space clears them.
+        onChange={(e) => { setCampaignId(e.target.value); setOwners([]); }}
+        style={cell}
+      >
+        {spaces.map((sp) => (
+          <option key={sp.id} value={sp.id}>{sp.name}</option>
+        ))}
+      </select>
+
+      <span style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+          <button
+            type="button"
+            onClick={() => setStarred((v) => !v)}
+            aria-pressed={starred}
+            title={starred ? "Starred" : "Add a star"}
+            style={{
+              background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0,
+              fontSize: 15, lineHeight: 1, color: starred ? "#c99a17" : "var(--faint)",
+            }}
+          >
+            {starred ? "★" : "☆"}
+          </button>
+          <input
+            autoFocus
+            value={title}
+            disabled={pending}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") create(); if (e.key === "Escape") onDone(); }}
+            placeholder="New goal"
+            style={cell}
+          />
+        </span>
+        <input
+          value={description}
+          disabled={pending}
+          onChange={(e) => setDescription(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") create(); if (e.key === "Escape") onDone(); }}
+          placeholder="Description (optional)"
+          style={{ ...cell, fontSize: 12.5 }}
+        />
+      </span>
+
+      <OwnerCell people={people} selected={owners} disabled={pending} onChange={setOwners} />
+
+      <DatePicker compact disabled={pending} value={deadline} onChange={setDeadline} />
+
+      <select
+        value={commitment}
+        disabled={pending}
+        onChange={(e) => setCommitment(e.target.value as GoalCommitment)}
+        style={cell}
+      >
+        {COMMITMENTS.map((c) => (
+          <option key={c.key} value={c.key}>{c.label}</option>
+        ))}
+      </select>
+
+      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <button className="btn" style={{ padding: "6px 14px", fontSize: 12 }} disabled={pending || !title.trim()} onClick={create}>
+          {pending ? "Adding…" : "Add"}
+        </button>
+      </span>
+
+      <button
+        type="button"
+        onClick={onDone}
+        title="Discard"
+        style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 14, padding: "4px 0", lineHeight: 1 }}
+      >
+        ✕
+      </button>
+    </GRow>
+  );
 }
 
 /** One space's rows, foldable — a long list is mostly other people's spaces. */
