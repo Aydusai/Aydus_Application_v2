@@ -117,16 +117,17 @@ export function WeeklyGoals({
         )}
       </div>
 
-      {/* Centred, and with no rule of its own: the only line is the one under
-          whichever tab is chosen, so nothing competes with it. */}
-      <nav style={{ display: "flex", justifyContent: "center", gap: 30, flexWrap: "wrap" }}>
+      {/* Left, with the heading above and the table below — the page reads down
+          one edge instead of jumping left, centre, left. No rule of its own
+          either: the only line is under whichever tab is chosen. */}
+      <nav style={{ display: "flex", gap: 26, flexWrap: "wrap" }}>
         {modes.map((m) => (
           <Tab key={m.key} label={m.label} count={m.count} active={mode === m.key} onClick={() => setMode(m.key)} />
         ))}
       </nav>
 
       {mode === "weekly" && (
-        <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", marginTop: 14 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 14, marginLeft: -12 }}>
           {weeks.map((w) => (
             <Chip key={w.key} label={w.label} count={w.count} active={week === w.key} onClick={() => setWeek(w.key)} />
           ))}
