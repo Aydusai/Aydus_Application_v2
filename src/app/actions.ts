@@ -1765,9 +1765,8 @@ export async function toggleGoalStarAction(goalId: string): Promise<Result> {
 /**
  * Create a goal from the blank row in the table.
  *
- * It comes out as done/not-done with a target of 1 — the row has no place to ask
- * "counted, percentage, or simply done", and that's the honest default for
- * something just written down. The "⋯" form changes it afterwards.
+ * Done/not-done unless told otherwise, since most things jotted down are simply
+ * finished or not.
  */
 export async function createGoalInlineAction(input: {
   campaignId: string;
@@ -1777,6 +1776,8 @@ export async function createGoalInlineAction(input: {
   deadline?: string;
   commitment?: string;
   starred?: boolean;
+  format?: string;
+  target?: number;
 }): Promise<{ ok: false; message: string } | { ok: true }> {
   const actor = await requireUser();
   if (!input.campaignId) return { ok: false, message: "Choose a space." };
@@ -1792,6 +1793,7 @@ export async function createGoalInlineAction(input: {
       ? input.commitment
       : "COMMITTED";
 
+  const format = ["NUMBER", "PERCENT", "CHECK"].includes(input.format ?? "") ? input.format! : "CHECK";
   const deadline = input.deadline?.trim() ? parseISODate(input.deadline.trim()) : null;
 
   const last = await prisma.goal.findFirst({
@@ -1806,8 +1808,8 @@ export async function createGoalInlineAction(input: {
       title: title.slice(0, 120),
       description: input.description?.trim().slice(0, 600) || null,
       owner: input.owner?.trim() || null,
-      format: "CHECK",
-      target: 1,
+      format,
+      target: targetFor(format, input.target ?? 1),
       current: 0,
       commitment,
       starred: !!input.starred,

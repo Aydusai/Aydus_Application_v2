@@ -389,6 +389,33 @@ h1, h2, h3 {
 .goal-row:hover {
   background: var(--sheet);
 }
+
+/* Past its deadline, and finished. Tinted rather than outlined: at a glance you
+   want to spot the row, not read a badge. */
+.goal-row-overdue { background: rgba(154, 43, 30, 0.045); }
+.goal-row-overdue:hover { background: rgba(154, 43, 30, 0.075); }
+.goal-row-done { background: rgba(47, 107, 58, 0.05); }
+.goal-row-done:hover { background: rgba(47, 107, 58, 0.085); }
+
+/* A space heading is a rung on the page, not another row — it gets its own
+   shade and a rule above so the eye stops there. */
+.goal-space-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  background: var(--panel);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 9px 12px;
+  margin-top: 14px;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+.goal-space-head:hover { background: var(--line); }
 /* The cell you're pointing at says so, so the whole row doesn't have to look
    like a form to be editable. */
 .goal-row button:hover:not(:disabled) {
