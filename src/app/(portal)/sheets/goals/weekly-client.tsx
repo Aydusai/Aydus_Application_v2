@@ -115,22 +115,25 @@ export function WeeklyGoals({
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {/* Underlined tabs, as Time Off and Spaces already use. Two stacked rows of
+          filled pills read as six competing buttons; this reads as a heading
+          with a choice under it. */}
+      <nav style={{ display: "flex", gap: 24, flexWrap: "wrap", borderBottom: "1px solid var(--line)" }}>
         {modes.map((m) => (
-          <TabButton key={m.key} label={m.label} count={m.count} active={mode === m.key} onClick={() => setMode(m.key)} />
+          <Tab key={m.key} label={m.label} count={m.count} active={mode === m.key} onClick={() => setMode(m.key)} />
         ))}
-      </div>
+      </nav>
 
       {mode === "weekly" && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10, paddingLeft: 2 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 14 }}>
           {weeks.map((w) => (
-            <TabButton key={w.key} label={w.label} count={w.count} active={week === w.key} onClick={() => setWeek(w.key)} quiet />
+            <Chip key={w.key} label={w.label} count={w.count} active={week === w.key} onClick={() => setWeek(w.key)} />
           ))}
         </div>
       )}
 
       {/* The dates describe one band only, so they show on that one. */}
-      <div className="faint" style={{ fontSize: 12.5, minHeight: 18, margin: "12px 0 16px" }}>
+      <div className="faint" style={{ fontSize: 12.5, minHeight: 18, margin: "12px 0 14px" }}>
         {mode === "weekly" && week === "this" ? thisWeekLabel : ""}
       </div>
 
@@ -154,19 +157,17 @@ export function WeeklyGoals({
   );
 }
 
-function TabButton({
+/** A top-level tab: a label, a quiet count, and a rule under the active one. */
+function Tab({
   label,
   count,
   active,
   onClick,
-  quiet = false,
 }: {
   label: string;
   count: number;
   active: boolean;
   onClick: () => void;
-  /** The nested week buttons, drawn lighter so the row above still leads. */
-  quiet?: boolean;
 }) {
   return (
     <button
@@ -174,25 +175,48 @@ function TabButton({
       onClick={onClick}
       aria-pressed={active}
       style={{
-        display: "inline-flex", alignItems: "center", gap: 8,
-        fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600,
-        padding: "8px 14px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap",
-        background: active ? (quiet ? "var(--panel)" : "var(--ink)") : "var(--sheet)",
-        color: active ? (quiet ? "var(--ink)" : "var(--paper)") : "var(--soft)",
-        border: `1px solid ${active ? (quiet ? "var(--soft)" : "var(--ink)") : "var(--line)"}`,
-        transition: "background .15s, color .15s, border-color .15s",
+        display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap",
+        background: "none", border: 0, cursor: "pointer", padding: "0 0 11px",
+        fontFamily: "var(--font-sans)", fontSize: 14.5, fontWeight: active ? 600 : 500,
+        color: active ? "var(--ink)" : "var(--soft)",
+        borderBottom: `2px solid ${active ? "var(--ink)" : "transparent"}`,
+        marginBottom: -1,
       }}
     >
       {label}
-      <span
-        style={{
-          fontSize: 11.5, fontWeight: 700, minWidth: 18, padding: "1px 6px", borderRadius: 999,
-          background: active && !quiet ? "rgba(255,255,255,.18)" : "var(--panel)",
-          color: active && !quiet ? "var(--paper)" : "var(--faint)",
-        }}
-      >
-        {count}
-      </span>
+      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--faint)" }}>{count}</span>
+    </button>
+  );
+}
+
+/** The nested week choice: quiet, so the tabs above still lead. */
+function Chip({
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap",
+        fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: active ? 600 : 500,
+        padding: "6px 12px", borderRadius: 7, cursor: "pointer",
+        background: active ? "var(--panel)" : "transparent",
+        color: active ? "var(--ink)" : "var(--soft)",
+        border: `1px solid ${active ? "var(--line)" : "transparent"}`,
+      }}
+    >
+      {label}
+      <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--faint)" }}>{count}</span>
     </button>
   );
 }

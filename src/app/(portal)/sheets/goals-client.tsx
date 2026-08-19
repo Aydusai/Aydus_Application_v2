@@ -344,6 +344,7 @@ function GoalTableRow({
   const [editing, setEditing] = useState<null | "title" | "owner" | "deadline" | "type" | "value">(null);
   const [fullEdit, setFullEdit] = useState(false);
   const [unstarring, setUnstarring] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -412,17 +413,7 @@ function GoalTableRow({
               vary from three words to three lines, and inline they made every
               title fight for the same space. */}
           {goal.description && (
-            <button
-              type="button"
-              onClick={() => setEditing("title")}
-              title={goal.description}
-              aria-label="Description"
-              style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, color: "var(--soft)", display: "inline-flex" }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="12" y2="17" />
-              </svg>
-            </button>
+            <DescPreview text={goal.description} onOpen={() => setNoteOpen(true)} />
           )}
 
           <Plain onClick={() => setEditing("title")} title="Click to rename">
@@ -545,6 +536,16 @@ function GoalTableRow({
         <GoalFormModal campaignId={space.campaignId} goal={goal} people={people} onClose={() => setFullEdit(false)} />
       )}
 
+      {noteOpen && (
+        <NoteModal
+          title={goal.title}
+          text={goal.description ?? ""}
+          pending={pending}
+          onClose={() => setNoteOpen(false)}
+          onSave={(text) => { setNoteOpen(false); save({ description: text }); }}
+        />
+      )}
+
       {unstarring && (
         <ConfirmDialog
           title="Remove the star?"
@@ -567,6 +568,91 @@ function GoalTableRow({
         />
       )}
     </GRow>
+  );
+}
+
+/**
+ * The note behind an icon, the way a Kanban card carries one: hover reads it,
+ * clicking opens it to edit. Descriptions run from three words to three lines,
+ * and inline every title was fighting them for the same space.
+ */
+function DescPreview({ text, onOpen }: { text: string; onOpen: () => void }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span
+      style={{ position: "relative", display: "inline-flex", alignItems: "center", flexShrink: 0 }}
+      onMouseEnter={() => setShow(true)}
+      onMouseLeave={() => setShow(false)}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        title="Description"
+        aria-label="Description"
+        style={{ background: "none", border: 0, cursor: "pointer", padding: 0, display: "inline-flex", color: "var(--soft)" }}
+      >
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+          <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="12" y2="17" />
+        </svg>
+      </button>
+      {show && (
+        <span
+          style={{
+            position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 40,
+            width: 250, maxWidth: "72vw", background: "var(--sheet)", color: "var(--ink)",
+            border: "1px solid var(--line)", borderRadius: 12, padding: "11px 13px",
+            fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.5,
+            whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto",
+            boxShadow: "0 14px 34px rgba(23,21,15,.14)", pointerEvents: "none",
+          }}
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The note, full size, as a board's task detail opens it. */
+function NoteModal({
+  title,
+  text,
+  pending,
+  onClose,
+  onSave,
+}: {
+  title: string;
+  text: string;
+  pending: boolean;
+  onClose: () => void;
+  onSave: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState(text);
+  return (
+    <div onClick={onClose} style={overlay}>
+      <div onClick={(e) => e.stopPropagation()} style={modal}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
+          <h3 style={{ fontSize: 19, margin: 0, lineHeight: 1.3, wordBreak: "break-word" }}>{title}</h3>
+          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)", flexShrink: 0 }} aria-label="Close">✕</button>
+        </div>
+        <label style={{ display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 8px" }}>
+          Description
+        </label>
+        <textarea
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Add notes, links, or context for this goal…"
+          style={{ width: "100%", minHeight: 160, resize: "vertical", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 15.5, lineHeight: 1.55, color: "var(--ink)", background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 10, padding: "12px 13px", outline: "none" }}
+        />
+        <div style={{ display: "flex", gap: 10, marginTop: 16, justifyContent: "flex-end" }}>
+          <button className="btn btn-ghost" style={{ padding: "10px 16px", fontSize: 13 }} onClick={onClose}>Cancel</button>
+          <button className="btn" style={{ padding: "10px 20px", fontSize: 13 }} disabled={pending} onClick={() => onSave(draft)}>
+            {pending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -749,7 +835,9 @@ function ValueEditor({
 function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => void }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
-  const [campaignId, setCampaignId] = useState(spaces[0]?.id ?? "");
+  // Nothing preselected: a goal filed into whichever space happened to be first
+  // is worse than one that asks.
+  const [campaignId, setCampaignId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [owners, setOwners] = useState<string[]>([]);
@@ -799,8 +887,9 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
             disabled={pending}
             onChange={(e) => { setCampaignId(e.target.value); setOwners([]); }}
             title="Which space"
-            style={cell}
+            style={{ ...cell, color: campaignId ? "var(--ink)" : "var(--faint)" }}
           >
+            <option value="">Select space</option>
             {spaces.map((sp) => (
               <option key={sp.id} value={sp.id}>{sp.name}</option>
             ))}
@@ -871,7 +960,7 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
             style={cell}
           />
         )}
-        <button className="btn" style={{ padding: "6px 14px", fontSize: 12 }} disabled={pending || !title.trim()} onClick={create}>
+        <button className="btn" style={{ padding: "6px 14px", fontSize: 12 }} disabled={pending || !title.trim() || !campaignId} onClick={create}>
           {pending ? "Adding…" : "Add"}
         </button>
       </span>
