@@ -115,17 +115,16 @@ export function WeeklyGoals({
         )}
       </div>
 
-      {/* Underlined tabs, as Time Off and Spaces already use. Two stacked rows of
-          filled pills read as six competing buttons; this reads as a heading
-          with a choice under it. */}
-      <nav style={{ display: "flex", gap: 24, flexWrap: "wrap", borderBottom: "1px solid var(--line)" }}>
+      {/* Centred, and with no rule of its own: the only line is the one under
+          whichever tab is chosen, so nothing competes with it. */}
+      <nav style={{ display: "flex", justifyContent: "center", gap: 30, flexWrap: "wrap" }}>
         {modes.map((m) => (
           <Tab key={m.key} label={m.label} count={m.count} active={mode === m.key} onClick={() => setMode(m.key)} />
         ))}
       </nav>
 
       {mode === "weekly" && (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 14 }}>
+        <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", marginTop: 14 }}>
           {weeks.map((w) => (
             <Chip key={w.key} label={w.label} count={w.count} active={week === w.key} onClick={() => setWeek(w.key)} />
           ))}
@@ -180,7 +179,6 @@ function Tab({
         fontFamily: "var(--font-sans)", fontSize: 14.5, fontWeight: active ? 600 : 500,
         color: active ? "var(--ink)" : "var(--soft)",
         borderBottom: `2px solid ${active ? "var(--ink)" : "transparent"}`,
-        marginBottom: -1,
       }}
     >
       {label}
