@@ -172,12 +172,22 @@ export function GoalGroups({ groups, reorderable = true }: { groups: SpaceGoals[
 /** A space the goals can be moved into, with the people who can own one there. */
 export type SpaceOptionRow = { id: string; name: string; people: string[] };
 
+const COLUMNS = ["Goal", "Owner", "Deadline", "Type", "Progress", ""];
+const DEFAULT_WIDTHS = [300, 140, 155, 110, 165, 24];
+const MIN_WIDTH = 70;
+const WIDTHS_KEY = "aydus.goals.columns.v2";
+
 /**
- * The goals as an editable table.
+ * The goals as a table.
  *
- * Every cell writes on change rather than behind a Save button: there's no
- * multi-field form here to keep consistent, and a row that quietly forgot an
- * edit would be worse than one that saves as you go.
+ * Cells read as plain text and become controls only when clicked. Rendering
+ * every cell as a live input turned twenty rows into a hundred and fifty
+ * bordered boxes — the same information, unreadable. Borders now appear where
+ * you're working and nowhere else.
+ *
+ * There's no Space column: rows sit under a space heading that already says it,
+ * and moving a goal elsewhere belongs in the "⋯" form where it's deliberate
+ * rather than a dropdown you can nudge by accident.
  */
 export function GoalList({
   groups,
@@ -191,6 +201,8 @@ export function GoalList({
   adding?: boolean;
   onDoneAdding?: () => void;
 }) {
+  const { widths, template, startResize, total } = useColumnWidths();
+
   // Several bands can contribute the same space, so merge before drawing —
   // otherwise a space would appear twice with its goals split between them.
   const bySpace = new Map<string, SpaceGoals>();
@@ -201,8 +213,6 @@ export function GoalList({
   }
   const spaceGroups = [...bySpace.values()].filter((g) => g.goals.length > 0);
   if (spaceGroups.length === 0 && !adding) return <Empty>Nothing here.</Empty>;
-
-  const { widths, template, startResize, total } = useColumnWidths();
 
   return (
     // Narrow screens scroll this table, never the page itself.
@@ -218,15 +228,13 @@ export function GoalList({
                 <span
                   onMouseDown={(e) => startResize(i, e.clientX)}
                   title="Drag to resize"
-                  style={{
-                    position: "absolute", top: -8, bottom: -8, right: -9, width: 12,
-                    cursor: "col-resize", userSelect: "none",
-                  }}
+                  style={{ position: "absolute", top: -8, bottom: -8, right: -9, width: 12, cursor: "col-resize", userSelect: "none" }}
                 />
               )}
             </span>
           ))}
         </GRow>
+
         {adding && <DraftRow spaces={spaces} onDone={() => onDoneAdding?.()} />}
 
         {spaceGroups.map((g) => (
@@ -236,11 +244,6 @@ export function GoalList({
     </div>
   );
 }
-
-const COLUMNS = ["Space", "Goal", "Owner", "Deadline", "Type", "Progress", ""];
-const DEFAULT_WIDTHS = [110, 260, 125, 130, 135, 185, 24];
-const MIN_WIDTH = 70;
-const WIDTHS_KEY = "aydus.goals.columns";
 
 /**
  * Drag-to-resize columns, remembered per person.
@@ -293,6 +296,364 @@ function useColumnWidths() {
   };
 }
 
+/** One space's rows, foldable — a long list is mostly other people's spaces. */
+function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionRow[] }) {
+  const [open, setOpen] = useState(true);
+
+  // Starred first, then unfinished, then done — most worth looking at on top.
+  const rank = (g: GoalItem) => (g.starred ? 0 : 2) + (fraction(g) >= 1 ? 1 : 0);
+  const ordered = [...group.goals].sort((a, b) => rank(a) - rank(b));
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        title={open ? `Collapse ${group.name}` : `Expand ${group.name}`}
+        style={{
+          display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
+          background: "none", border: 0, borderBottom: "1px solid var(--line)",
+          padding: "14px 0 7px", cursor: "pointer", fontFamily: "var(--font-sans)",
+        }}
+      >
+        <span style={{ color: "var(--soft)", fontSize: 11, width: 12 }}>{open ? "▾" : "▸"}</span>
+        <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
+          {group.name}
+        </span>
+        <span className="faint" style={{ fontSize: 12 }}>{ordered.length}</span>
+      </button>
+
+      {open && ordered.map((goal) => (
+        <GoalTableRow key={goal.id} goal={goal} space={group} spaces={spaces} />
+      ))}
+    </div>
+  );
+}
+
+function GoalTableRow({
+  goal,
+  space,
+  spaces,
+}: {
+  goal: GoalItem;
+  space: SpaceGoals;
+  spaces: SpaceOptionRow[];
+}) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  const [editing, setEditing] = useState<null | "title" | "owner" | "deadline" | "type" | "value">(null);
+  const [fullEdit, setFullEdit] = useState(false);
+
+  const f = fraction(goal);
+  const pct = Math.round(f * 100);
+  const done = f >= 1;
+  const di = goal.deadline && !done ? deadlineInfo(goal.deadline) : null;
+  const owners = splitOwnerLabels(goal.owner);
+  const people = spaces.find((s) => s.id === space.campaignId)?.people ?? space.people;
+
+  function save(input: Parameters<typeof updateGoalRowAction>[1]) {
+    setEditing(null);
+    startT(async () => {
+      const res = await updateGoalRowAction(goal.id, input);
+      if (!res.ok) alert(res.message || "Couldn’t save.");
+      router.refresh();
+    });
+  }
+
+  function saveValue(value: number) {
+    setEditing(null);
+    startT(async () => {
+      const res = await setGoalProgressAction(goal.id, value, "");
+      if (!res.ok) alert(res.message || "Couldn’t update.");
+      router.refresh();
+    });
+  }
+
+  return (
+    <GRow row>
+      {/* Goal */}
+      {editing === "title" ? (
+        <TitleEditor goal={goal} onCancel={() => setEditing(null)} onSave={(title, description) => save({ title, description })} />
+      ) : (
+        <Plain onClick={() => setEditing("title")} title="Click to rename">
+          <span style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 }}>
+            {goal.starred && <span title="Starred" style={{ color: "#c99a17", flexShrink: 0 }}>★</span>}
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--ink)" }}>
+              {goal.title}
+            </span>
+            {goal.description && (
+              <span className="muted" style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }} title={goal.description}>
+                {goal.description}
+              </span>
+            )}
+          </span>
+        </Plain>
+      )}
+
+      {/* Owner */}
+      {editing === "owner" ? (
+        <OwnerEditor people={people} selected={owners} onDone={(next) => save({ owner: next.join(", ") })} />
+      ) : (
+        <Plain onClick={() => setEditing("owner")} title="Click to assign" muted={owners.length === 0}>
+          {owners.length ? owners.join(", ") : "Unassigned"}
+        </Plain>
+      )}
+
+      {/* Deadline */}
+      {editing === "deadline" ? (
+        <DatePicker compact value={goal.deadline ? goal.deadline.slice(0, 10) : ""} onChange={(v) => save({ deadline: v })} />
+      ) : (
+        <Plain onClick={() => setEditing("deadline")} title="Click to set a deadline" muted={!goal.deadline}>
+          {goal.deadline ? (
+            <>
+              {fmtShort(goal.deadline)}
+              {di && (
+                <span style={{ marginLeft: 6, fontSize: 11.5, color: di.overdue ? "var(--err)" : di.soon ? "#a8710f" : "var(--faint)" }}>
+                  {di.label}
+                </span>
+              )}
+            </>
+          ) : "—"}
+        </Plain>
+      )}
+
+      {/* Type */}
+      {editing === "type" ? (
+        <select
+          autoFocus
+          value={goal.commitment}
+          onChange={(e) => save({ commitment: e.target.value })}
+          onBlur={() => setEditing(null)}
+          style={cell}
+        >
+          {COMMITMENTS.map((c) => (
+            <option key={c.key} value={c.key}>{c.label}</option>
+          ))}
+        </select>
+      ) : (
+        <Plain onClick={() => setEditing("type")} title="Click to change">
+          {COMMITMENTS.find((c) => c.key === goal.commitment)?.label ?? goal.commitment}
+        </Plain>
+      )}
+
+      {/* Progress */}
+      <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, paddingTop: 1 }}>
+        {goal.format === "CHECK" ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => saveValue(done ? 0 : 1)}
+            title={done ? "Mark as not done" : "Mark done"}
+            style={{ ...plainBtn, color: done ? OK : "var(--soft)", fontWeight: 600, flexShrink: 0 }}
+          >
+            {done ? "Done" : "Mark done"}
+          </button>
+        ) : editing === "value" ? (
+          <ValueEditor goal={goal} onDone={saveValue} onCancel={() => setEditing(null)} />
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => setEditing("value")}
+            title="Click to update"
+            style={{ ...plainBtn, flexShrink: 0 }}
+          >
+            {goal.format === "PERCENT" ? `${compact(goal.current)}%` : `${compact(goal.current)}/${compact(goal.target)}`}
+          </button>
+        )}
+
+        <span style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--panel)", overflow: "hidden", minWidth: 24 }}>
+          <span style={{ display: "block", height: "100%", width: `${pct}%`, background: done ? OK : "var(--ink)", borderRadius: 999 }} />
+        </span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: done ? OK : "var(--soft)", flexShrink: 0, width: 32, textAlign: "right" }}>
+          {pct}%
+        </span>
+      </span>
+
+      {/* Everything the row can't hold — the goal's format, its target, which
+          space it belongs to — lives behind here, in the form the space uses. */}
+      <button
+        type="button"
+        onClick={() => setFullEdit(true)}
+        title="Edit everything"
+        style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}
+      >
+        ⋯
+      </button>
+
+      {fullEdit && (
+        <GoalFormModal campaignId={space.campaignId} goal={goal} people={people} onClose={() => setFullEdit(false)} />
+      )}
+    </GRow>
+  );
+}
+
+/** A cell at rest: text, with a click target the size of the cell. */
+function Plain({
+  onClick,
+  title,
+  muted = false,
+  children,
+}: {
+  onClick: () => void;
+  title: string;
+  muted?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      style={{
+        ...plainBtn,
+        width: "100%", textAlign: "left", minWidth: 0, display: "block",
+        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        color: muted ? "var(--faint)" : "var(--ink)",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+const plainBtn: React.CSSProperties = {
+  background: "none", border: 0, padding: "1px 0", cursor: "pointer",
+  fontFamily: "var(--font-sans)", fontSize: 14, lineHeight: 1.5, color: "var(--ink)",
+};
+
+/** The name and note, opened by clicking the title. */
+function TitleEditor({
+  goal,
+  onSave,
+  onCancel,
+}: {
+  goal: GoalItem;
+  onSave: (title: string, description: string) => void;
+  onCancel: () => void;
+}) {
+  const [title, setTitle] = useState(goal.title);
+  const [description, setDescription] = useState(goal.description ?? "");
+
+  function commit() {
+    const t = title.trim();
+    // An empty name would leave a row nobody could identify, so it reverts.
+    if (!t) { onCancel(); return; }
+    if (t === goal.title && description.trim() === (goal.description ?? "")) { onCancel(); return; }
+    onSave(t, description.trim());
+  }
+
+  return (
+    <div
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commit(); }}
+      style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}
+    >
+      <input
+        autoFocus
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") onCancel(); }}
+        placeholder="Goal"
+        style={cell}
+      />
+      <input
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") onCancel(); }}
+        placeholder="Description (optional)"
+        style={{ ...cell, fontSize: 12.5 }}
+      />
+    </div>
+  );
+}
+
+/** Several owners, ticked from the space's members. */
+function OwnerEditor({
+  people,
+  selected,
+  onDone,
+}: {
+  people: string[];
+  selected: string[];
+  onDone: (next: string[]) => void;
+}) {
+  const [picked, setPicked] = useState(selected);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Committed on the way out rather than per tick, so choosing three people is
+  // one save instead of three.
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onDone(picked);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [picked, onDone]);
+
+  const toggle = (name: string) =>
+    setPicked((p) => (p.includes(name) ? p.filter((n) => n !== name) : [...p, name]));
+
+  return (
+    <div ref={ref} style={{ position: "relative", minWidth: 0 }}>
+      <span style={{ ...cell, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {picked.length ? picked.join(", ") : "Unassigned"}
+      </span>
+      <div
+        style={{
+          position: "absolute", zIndex: 40, top: "calc(100% + 4px)", left: 0, minWidth: 190,
+          background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
+          boxShadow: "0 18px 44px rgba(23,21,15,.12)", padding: 6, maxHeight: 220, overflowY: "auto",
+        }}
+      >
+        {people.length === 0 && (
+          <div className="faint" style={{ fontSize: 13, padding: "8px 10px" }}>No members in this space.</div>
+        )}
+        {people.map((p) => (
+          <label key={p} style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 9px", borderRadius: 7, cursor: "pointer", fontSize: 13.5 }}>
+            <input type="checkbox" checked={picked.includes(p)} onChange={() => toggle(p)} />
+            <span>{p}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The number behind a counted or percentage goal. */
+function ValueEditor({
+  goal,
+  onDone,
+  onCancel,
+}: {
+  goal: GoalItem;
+  onDone: (value: number) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(String(goal.current));
+
+  function commit() {
+    const parsed = goal.format === "PERCENT"
+      ? (draft.trim() === "" ? null : Math.min(100, Math.max(0, Number(draft))))
+      : parseHuman(draft);
+    if (parsed == null || !Number.isFinite(parsed) || parsed === goal.current) { onCancel(); return; }
+    onDone(parsed);
+  }
+
+  return (
+    <input
+      autoFocus
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") onCancel(); }}
+      onFocus={(e) => e.target.select()}
+      title="Type e.g. 60000, 60k or 1.5M"
+      style={{ ...cell, width: 62, textAlign: "right", flexShrink: 0 }}
+    />
+  );
+}
+
 /**
  * The blank row. Filled in place and saved with one button, rather than saving
  * per cell as the existing rows do — there's nothing to save against until the
@@ -308,6 +669,7 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
   const [deadline, setDeadline] = useState("");
   const [commitment, setCommitment] = useState<GoalCommitment>("COMMITTED");
   const [starred, setStarred] = useState(false);
+  const [pickingOwners, setPickingOwners] = useState(false);
 
   const people = spaces.find((sp) => sp.id === campaignId)?.people ?? [];
 
@@ -323,30 +685,29 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
   }
 
   return (
-    <GRow>
-      <select
-        value={campaignId}
-        disabled={pending}
-        // Owners come from the space, so a change of space clears them.
-        onChange={(e) => { setCampaignId(e.target.value); setOwners([]); }}
-        style={cell}
-      >
-        {spaces.map((sp) => (
-          <option key={sp.id} value={sp.id}>{sp.name}</option>
-        ))}
-      </select>
-
+    <GRow row>
       <span style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+        {/* The space lives here because the table has no Space column — a new
+            goal still has to be told where it goes. */}
+        <select
+          value={campaignId}
+          disabled={pending}
+          onChange={(e) => { setCampaignId(e.target.value); setOwners([]); }}
+          title="Which space"
+          style={{ ...cell, fontSize: 12 }}
+        >
+          {spaces.map((sp) => (
+            <option key={sp.id} value={sp.id}>{sp.name}</option>
+          ))}
+        </select>
+
         <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
           <button
             type="button"
             onClick={() => setStarred((v) => !v)}
             aria-pressed={starred}
             title={starred ? "Starred" : "Add a star"}
-            style={{
-              background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0,
-              fontSize: 15, lineHeight: 1, color: starred ? "#c99a17" : "var(--faint)",
-            }}
+            style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 15, lineHeight: 1, color: starred ? "#c99a17" : "var(--faint)" }}
           >
             {starred ? "★" : "☆"}
           </button>
@@ -370,7 +731,13 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
         />
       </span>
 
-      <OwnerCell people={people} selected={owners} disabled={pending} onChange={setOwners} />
+      {pickingOwners ? (
+        <OwnerEditor people={people} selected={owners} onDone={(next) => { setOwners(next); setPickingOwners(false); }} />
+      ) : (
+        <Plain onClick={() => setPickingOwners(true)} title="Click to assign" muted={owners.length === 0}>
+          {owners.length ? owners.join(", ") : "Unassigned"}
+        </Plain>
+      )}
 
       <DatePicker compact disabled={pending} value={deadline} onChange={setDeadline} />
 
@@ -395,360 +762,11 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
         type="button"
         onClick={onDone}
         title="Discard"
-        style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 14, padding: "4px 0", lineHeight: 1 }}
+        style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 14, padding: 0, lineHeight: 1 }}
       >
         ✕
       </button>
     </GRow>
-  );
-}
-
-/** One space's rows, foldable — a long list is mostly other people's spaces. */
-function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionRow[] }) {
-  const [open, setOpen] = useState(true);
-
-  // Starred first, then unfinished, then done — most worth looking at on top.
-  const rank = (g: GoalItem) => (g.starred ? 0 : 2) + (fraction(g) >= 1 ? 1 : 0);
-  const ordered = [...group.goals].sort((a, b) => rank(a) - rank(b));
-
-  return (
-    <div>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        title={open ? `Collapse ${group.name}` : `Expand ${group.name}`}
-        style={{
-          display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
-          background: "none", border: 0, borderBottom: "1px solid var(--line)",
-          padding: "10px 0 8px", cursor: "pointer", fontFamily: "var(--font-sans)",
-        }}
-      >
-        <span style={{ color: "var(--soft)", fontSize: 11, width: 12 }}>{open ? "▾" : "▸"}</span>
-        <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
-          {group.name}
-        </span>
-        <span className="faint" style={{ fontSize: 12 }}>{ordered.length}</span>
-      </button>
-
-      {open && ordered.map((goal) => (
-        <GoalRowEditable key={goal.id} goal={goal} space={group} spaces={spaces} />
-      ))}
-    </div>
-  );
-}
-
-function GoalRowEditable({
-  goal,
-  space,
-  spaces,
-}: {
-  goal: GoalItem;
-  space: SpaceGoals;
-  spaces: SpaceOptionRow[];
-}) {
-  const router = useRouter();
-  const [pending, startT] = useTransition();
-  const [draft, setDraft] = useState(editableStr(goal));
-  const [focused, setFocused] = useState(false);
-  const [fullEdit, setFullEdit] = useState(false);
-
-  useEffect(() => { if (!focused) setDraft(editableStr(goal)); }, [goal.current, goal.format, focused]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const f = fraction(goal);
-  const pct = Math.round(f * 100);
-  const done = f >= 1;
-  const di = goal.deadline && !done ? deadlineInfo(goal.deadline) : null;
-  const owners = splitOwnerLabels(goal.owner);
-  const people = spaces.find((s) => s.id === space.campaignId)?.people ?? space.people;
-
-  function save(input: {
-    campaignId?: string; owner?: string; deadline?: string;
-    title?: string; description?: string; commitment?: string;
-  }) {
-    startT(async () => {
-      const res = await updateGoalRowAction(goal.id, input);
-      if (!res.ok) alert(res.message || "Couldn’t save.");
-      router.refresh();
-    });
-  }
-
-  function saveValue(value: number) {
-    startT(async () => {
-      const res = await setGoalProgressAction(goal.id, value, "");
-      if (!res.ok) alert(res.message || "Couldn’t update.");
-      router.refresh();
-    });
-  }
-
-  function commitField() {
-    setFocused(false);
-    const parsed = goal.format === "PERCENT"
-      ? (draft.trim() === "" ? null : Math.min(100, Math.max(0, Number(draft))))
-      : parseHuman(draft);
-    if (parsed == null || !Number.isFinite(parsed) || parsed === goal.current) return;
-    saveValue(parsed);
-  }
-
-  return (
-    <GRow>
-      {/* Space — moving a goal is a real edit, so it's a control not a label. */}
-      <select
-        value={space.campaignId}
-        disabled={pending}
-        onChange={(e) => save({ campaignId: e.target.value })}
-        title="Move to another space"
-        style={cell}
-      >
-        {spaces.map((s) => (
-          <option key={s.id} value={s.id}>{s.name}</option>
-        ))}
-      </select>
-
-      <TitleCell
-        goal={goal}
-        disabled={pending}
-        onSave={(title, description) => save({ title, description })}
-      />
-
-      <OwnerCell
-        people={people}
-        selected={owners}
-        disabled={pending}
-        onChange={(next) => save({ owner: next.join(", ") })}
-      />
-
-      <span>
-        <DatePicker
-          compact
-          disabled={pending}
-          value={goal.deadline ? goal.deadline.slice(0, 10) : ""}
-          onChange={(v) => save({ deadline: v })}
-        />
-        {di && (
-          <span style={{ display: "block", fontSize: 11, marginTop: 3, color: di.overdue ? "var(--err)" : di.soon ? "#a8710f" : "var(--faint)" }}>
-            {di.label}
-          </span>
-        )}
-      </span>
-
-      <select
-        value={goal.commitment}
-        disabled={pending}
-        onChange={(e) => save({ commitment: e.target.value })}
-        title="How binding this goal is"
-        style={cell}
-      >
-        {COMMITMENTS.map((c) => (
-          <option key={c.key} value={c.key}>{c.label}</option>
-        ))}
-      </select>
-
-      <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-        {goal.format === "CHECK" ? (
-          <button disabled={pending} onClick={() => saveValue(done ? 0 : 1)} style={miniBtn(done)}>
-            {done ? "Done" : "Mark done"}
-          </button>
-        ) : (
-          <>
-            <input
-              value={draft}
-              disabled={pending}
-              onChange={(e) => setDraft(e.target.value)}
-              onFocus={(e) => { setFocused(true); setDraft(String(goal.current)); e.target.select(); }}
-              onBlur={commitField}
-              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setFocused(false); e.currentTarget.blur(); } }}
-              title="Type e.g. 60000, 60k or 1.5M"
-              style={{ ...cell, width: 58, textAlign: "right" }}
-            />
-            <span className="faint" style={{ fontSize: 11.5, flexShrink: 0 }}>
-              {goal.format === "PERCENT" ? "%" : `/${compact(goal.target)}`}
-            </span>
-          </>
-        )}
-        <span style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--panel)", overflow: "hidden", minWidth: 28 }}>
-          <span style={{ display: "block", height: "100%", width: `${pct}%`, background: done ? OK : "var(--ink)", borderRadius: 999 }} />
-        </span>
-        {/* Every format reads as a percentage here, done/not-done included —
-            one column of numbers you can scan down beats three kinds. */}
-        <span style={{ fontSize: 12, fontWeight: 700, color: done ? OK : "var(--soft)", flexShrink: 0, width: 34, textAlign: "right" }}>
-          {pct}%
-        </span>
-      </span>
-
-      {/* Everything the row can't hold — the goal's format, its target, the
-          full description — lives behind here in the same form the space uses. */}
-      <button
-        type="button"
-        onClick={() => setFullEdit(true)}
-        title="Edit everything"
-        style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 16, padding: "4px 0", lineHeight: 1 }}
-      >
-        ⋯
-      </button>
-
-      {fullEdit && (
-        <GoalFormModal
-          campaignId={space.campaignId}
-          goal={goal}
-          people={people}
-          onClose={() => setFullEdit(false)}
-        />
-      )}
-    </GRow>
-  );
-}
-
-/** Several owners on one goal, stored as one comma-separated label. */
-function OwnerCell({
-  people,
-  selected,
-  disabled,
-  onChange,
-}: {
-  people: string[];
-  selected: string[];
-  disabled: boolean;
-  onChange: (next: string[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [open]);
-
-  const toggle = (name: string) =>
-    onChange(selected.includes(name) ? selected.filter((n) => n !== name) : [...selected, name]);
-
-  return (
-    <div ref={wrapRef} style={{ position: "relative", minWidth: 0 }}>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
-        style={{ ...cell, textAlign: "left", cursor: "pointer", color: selected.length ? "var(--ink)" : "var(--faint)" }}
-      >
-        <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {selected.length ? selected.join(", ") : "Unassigned"}
-        </span>
-      </button>
-
-      {open && (
-        <div
-          style={{
-            position: "absolute", zIndex: 40, top: "calc(100% + 4px)", left: 0, minWidth: 190,
-            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", padding: 6, maxHeight: 220, overflowY: "auto",
-          }}
-        >
-          {people.length === 0 && (
-            <div className="faint" style={{ fontSize: 13, padding: "8px 10px" }}>No members in this space.</div>
-          )}
-          {people.map((p) => (
-            <label key={p} style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 9px", borderRadius: 7, cursor: "pointer", fontSize: 13.5 }}>
-              <input type="checkbox" checked={selected.includes(p)} onChange={() => toggle(p)} />
-              <span>{p}</span>
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * The goal's name and note, edited where they're read. Click to open, Escape to
- * abandon; it saves on the way out rather than needing a separate button, like
- * every other cell in this table.
- */
-function TitleCell({
-  goal,
-  disabled,
-  onSave,
-}: {
-  goal: GoalItem;
-  disabled: boolean;
-  onSave: (title: string, description: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(goal.title);
-  const [description, setDescription] = useState(goal.description ?? "");
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (editing) return;
-    setTitle(goal.title);
-    setDescription(goal.description ?? "");
-  }, [goal.title, goal.description, editing]);
-
-  function commit() {
-    setEditing(false);
-    const t = title.trim();
-    // An empty name would leave a row nobody could identify, so it reverts.
-    if (!t) { setTitle(goal.title); setDescription(goal.description ?? ""); return; }
-    if (t === goal.title && description.trim() === (goal.description ?? "")) return;
-    onSave(t, description.trim());
-  }
-
-  function cancel() {
-    setTitle(goal.title);
-    setDescription(goal.description ?? "");
-    setEditing(false);
-  }
-
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        disabled={disabled}
-        title="Click to rename"
-        style={{
-          minWidth: 0, textAlign: "left", background: "none", border: 0, padding: 0,
-          cursor: disabled ? "default" : "text", fontFamily: "var(--font-sans)",
-        }}
-      >
-        <span style={{ display: "block", fontSize: 14, color: "var(--ink)", lineHeight: 1.4, wordBreak: "break-word" }}>
-          {goal.starred && <span title="Starred" style={{ color: "#c99a17", marginRight: 5 }}>★</span>}
-          {goal.title}
-        </span>
-        {goal.description && (
-          <span className="muted serif" style={{ display: "block", fontSize: 13, lineHeight: 1.45, marginTop: 3, wordBreak: "break-word" }}>
-            {goal.description}
-          </span>
-        )}
-      </button>
-    );
-  }
-
-  return (
-    <div
-      ref={wrapRef}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commit(); }}
-      style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}
-    >
-      <input
-        autoFocus
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") cancel(); }}
-        placeholder="Goal"
-        style={cell}
-      />
-      <input
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") cancel(); }}
-        placeholder="Description (optional)"
-        style={{ ...cell, fontSize: 12.5 }}
-      />
-    </div>
   );
 }
 
@@ -757,24 +775,40 @@ function splitOwnerLabels(label: string | null): string[] {
   return (label || "").split(",").map((x) => x.trim()).filter(Boolean);
 }
 
+/** "12 Aug 2026" from the stored ISO date. */
+function fmtShort(isoDate: string): string {
+  const d = new Date(isoDate);
+  return `${d.getUTCDate()} ${MON_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+const MON_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 const cell: React.CSSProperties = {
-  width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)",
-  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 7,
-  padding: "6px 7px", outline: "none", minWidth: 0,
+  width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
+  background: "var(--paper)", border: "1px solid var(--soft)", borderRadius: 7,
+  padding: "6px 8px", outline: "none", minWidth: 0,
 };
 
-function GRow({ header = false, children }: { header?: boolean; children: React.ReactNode }) {
+function GRow({
+  header = false,
+  row = false,
+  children,
+}: {
+  header?: boolean;
+  row?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div
+      className={row ? "goal-row" : undefined}
       style={{
         display: "grid",
         gridTemplateColumns: "var(--goal-cols)",
         gap: 10,
         alignItems: header ? "center" : "start",
-        padding: header ? "0 0 8px" : "10px 0",
+        padding: header ? "0 0 9px" : "10px 0",
         borderBottom: "1px solid var(--line)",
         ...(header
-          ? { fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase" as const, color: "var(--faint)", fontWeight: 600 }
+          ? { fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase" as const, color: "var(--soft)", fontWeight: 700 }
           : {}),
       }}
     >

@@ -378,3 +378,19 @@ h1, h2, h3 {
   height: 0;
   pointer-events: none;
 }
+
+/* ── All Goals table ───────────────────────────────────────────────── */
+
+/* A faint rail for the eye. Seven columns without one and you lose your line
+   somewhere around the middle. */
+.goal-row {
+  transition: background 0.12s ease;
+}
+.goal-row:hover {
+  background: var(--sheet);
+}
+/* The cell you're pointing at says so, so the whole row doesn't have to look
+   like a form to be editable. */
+.goal-row button:hover:not(:disabled) {
+  color: var(--accent);
+}
