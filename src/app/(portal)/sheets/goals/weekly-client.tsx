@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { GoalList, type SpaceGoals, type SpaceOptionRow } from "../goals-client";
+import { GoalList, openCount, type SpaceGoals, type SpaceOptionRow } from "../goals-client";
 import { Empty } from "../../toggle";
 
 /** One week's worth of goals, already grouped by space. */
@@ -49,9 +49,11 @@ export function WeeklyGoals({
   const [adding, setAdding] = useState(false);
   const [week, setWeek] = useState<WeekKey>("this");
 
-  const sum = (weeks: WeekBucket[]) => weeks.reduce((n, w) => n + w.count, 0);
-  const count = (groups: SpaceGoals[]) => groups.reduce((n, g) => n + g.goals.length, 0);
+  // Counted here rather than taken from the bucket's own total: every number on
+  // this page means "still to do", and the bucket counts everything.
   const flat = (weeks: WeekBucket[]) => weeks.flatMap((w) => w.groups);
+  const sum = (weeks: WeekBucket[]) => openCount(flat(weeks));
+  const count = (groups: SpaceGoals[]) => openCount(groups);
 
   const undatedCount = count(undated);
   const starredCount = count(starred);
@@ -73,7 +75,7 @@ export function WeeklyGoals({
     { key: "weekly", label: "Weekly goals", count: total },
   ];
   const weeks: { key: WeekKey; label: string; count: number }[] = [
-    { key: "this", label: "This week’s goals", count: thisWeek?.count ?? 0 },
+    { key: "this", label: "This week’s goals", count: count(thisWeek?.groups ?? []) },
     { key: "past", label: "Previous weeks’ goals", count: sum(past) },
     { key: "upcoming", label: "Upcoming weeks’ goals", count: sum(upcoming) },
     { key: "none", label: "No deadlines", count: undatedCount },

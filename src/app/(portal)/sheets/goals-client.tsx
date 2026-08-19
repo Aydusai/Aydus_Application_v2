@@ -100,6 +100,17 @@ export function activeGoalCount(goals: GoalItem[]): number {
   return goals.filter((g) => fraction(g) < 1).length;
 }
 
+/**
+ * Unfinished goals across a set of spaces.
+ *
+ * Every count on the page means "still to do". Including finished ones made a
+ * space of four completed goals read as four outstanding, which is the opposite
+ * of what the number is for.
+ */
+export function openCount(groups: SpaceGoals[]): number {
+  return groups.reduce((n, g) => n + activeGoalCount(g.goals), 0);
+}
+
 /** One space's goals, as shown on a roll-up screen rather than in the space. */
 export type SpaceGoals = {
   campaignId: string;
@@ -318,8 +329,11 @@ function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionR
         <span style={{ fontSize: 11.5, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 800, color: "var(--ink)" }}>
           {group.name}
         </span>
-        <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--soft)", background: "var(--sheet)", borderRadius: 999, padding: "1px 8px" }}>
-          {ordered.length}
+        <span
+          title={`${activeGoalCount(ordered)} still to do of ${ordered.length}`}
+          style={{ fontSize: 11.5, fontWeight: 700, color: "var(--soft)", background: "var(--sheet)", borderRadius: 999, padding: "1px 8px" }}
+        >
+          {activeGoalCount(ordered)}
         </span>
       </button>
 
