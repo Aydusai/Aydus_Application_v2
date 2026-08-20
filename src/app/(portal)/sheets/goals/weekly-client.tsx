@@ -72,7 +72,9 @@ export function WeeklyGoals({
   const modes: { key: Mode; label: string; count: number }[] = [
     { key: "starred", label: "★ Starred", count: starredCount },
     { key: "all", label: "All goals", count: total },
-    { key: "weekly", label: "Weekly goals", count: total },
+    // This week's, since that's the band it opens on — the grand total was
+    // the same number as "All goals" beside it, which told you nothing.
+    { key: "weekly", label: "Weekly goals", count: count(thisWeek?.groups ?? []) },
   ];
   const weeks: { key: WeekKey; label: string; count: number }[] = [
     { key: "this", label: "This week’s goals", count: count(thisWeek?.groups ?? []) },

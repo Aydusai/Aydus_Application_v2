@@ -95,6 +95,13 @@ function editableStr(g: GoalItem): string {
 }
 const OK = "var(--ok, #2f9e6b)";
 
+/** Nothing started reads as a warning, nearly there as success. */
+function pctColour(pct: number): string {
+  if (pct <= 0) return "var(--err)";
+  if (pct < 80) return "#a8710f";
+  return OK;
+}
+
 /** Number of unfinished goals — used for the "Goals" tab badge. */
 export function activeGoalCount(goals: GoalItem[]): number {
   return goals.filter((g) => fraction(g) < 1).length;
@@ -308,6 +315,54 @@ function useColumnWidths() {
   };
 }
 
+/**
+ * One space's goals, as the same table All Goals uses.
+ *
+ * Shared rather than reimplemented: two tables of the same thing drift, and
+ * anything learned in one place should hold in the other.
+ */
+export function SpaceGoalsTable({
+  campaignId,
+  campaignName,
+  goals,
+  people,
+}: {
+  campaignId: string;
+  campaignName: string;
+  goals: GoalItem[];
+  people: string[];
+}) {
+  const [adding, setAdding] = useState(false);
+  const group: SpaceGoals = { campaignId, name: campaignName, href: `/sheets?c=${campaignId}`, people, goals };
+  const spaces: SpaceOptionRow[] = [{ id: campaignId, name: campaignName, people }];
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
+        <button className="btn" style={{ padding: "10px 20px", fontSize: 13 }} onClick={() => setAdding(true)}>
+          + New goal
+        </button>
+      </div>
+
+      {goals.length === 0 && !adding ? (
+        <div className="card" style={{ padding: "34px 24px", textAlign: "center" }}>
+          <p className="serif muted" style={{ fontSize: 18, margin: "0 0 4px" }}>No goals yet.</p>
+          <p className="faint" style={{ fontSize: 14, margin: 0 }}>
+            Add your first goal with <strong>+ New goal</strong> to start tracking progress.
+          </p>
+        </div>
+      ) : (
+        <GoalList
+          groups={[group]}
+          spaces={spaces}
+          adding={adding}
+          onDoneAdding={() => setAdding(false)}
+        />
+      )}
+    </div>
+  );
+}
+
 /** One space's rows, foldable — a long list is mostly other people's spaces. */
 function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionRow[] }) {
   const [open, setOpen] = useState(true);
@@ -337,8 +392,14 @@ function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionR
         </span>
       </button>
 
-      {open && ordered.map((goal) => (
-        <GoalTableRow key={goal.id} goal={goal} space={group} spaces={spaces} />
+      {open && ordered.map((goal, i) => (
+        <GoalTableRow
+          key={goal.id}
+          goal={goal}
+          space={group}
+          spaces={spaces}
+          last={i === ordered.length - 1}
+        />
       ))}
     </div>
   );
@@ -348,10 +409,12 @@ function GoalTableRow({
   goal,
   space,
   spaces,
+  last = false,
 }: {
   goal: GoalItem;
   space: SpaceGoals;
   spaces: SpaceOptionRow[];
+  last?: boolean;
 }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
@@ -408,11 +471,9 @@ function GoalTableRow({
   const overdue = !!di?.overdue;
 
   return (
-    <GRow row tone={done ? "done" : overdue ? "overdue" : undefined}>
+    <GRow row last={last} tone={done ? "done" : overdue ? "overdue" : undefined}>
       {/* Goal */}
-      {editing === "title" ? (
-        <TitleEditor goal={goal} onCancel={() => setEditing(null)} onSave={(title, description) => save({ title, description })} />
-      ) : (
+      {(
         <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           <button
             type="button"
@@ -430,7 +491,7 @@ function GoalTableRow({
             <DescPreview text={goal.description} onOpen={() => setNoteOpen(true)} />
           )}
 
-          <Plain onClick={() => setEditing("title")} title="Click to rename">
+          <Plain onClick={() => setNoteOpen(true)} title="Click to open">
             {goal.title}
           </Plain>
         </span>
@@ -440,8 +501,8 @@ function GoalTableRow({
       {editing === "owner" ? (
         <OwnerEditor people={people} selected={owners} onDone={(next) => save({ owner: next.join(", ") })} />
       ) : (
-        <Plain onClick={() => setEditing("owner")} title="Click to assign" muted={owners.length === 0}>
-          {owners.length ? owners.join(", ") : "Unassigned"}
+        <Plain onClick={() => setEditing("owner")} title={owners.length ? owners.join(", ") : "Click to assign"} muted={owners.length === 0}>
+          {ownerLabel(owners)}
         </Plain>
       )}
 
@@ -511,7 +572,7 @@ function GoalTableRow({
         <span style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--panel)", overflow: "hidden", minWidth: 24 }}>
           <span style={{ display: "block", height: "100%", width: `${pct}%`, background: done ? OK : "var(--ink)", borderRadius: 999 }} />
         </span>
-        <span style={{ fontSize: 12, fontWeight: 700, color: done ? OK : "var(--soft)", flexShrink: 0, width: 32, textAlign: "right" }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: pctColour(pct), flexShrink: 0, width: 32, textAlign: "right" }}>
           {pct}%
         </span>
       </span>
@@ -552,11 +613,11 @@ function GoalTableRow({
 
       {noteOpen && (
         <NoteModal
-          title={goal.title}
-          text={goal.description ?? ""}
+          initialTitle={goal.title}
+          initialText={goal.description ?? ""}
           pending={pending}
           onClose={() => setNoteOpen(false)}
-          onSave={(text) => { setNoteOpen(false); save({ description: text }); }}
+          onSave={(title, description) => { setNoteOpen(false); save({ title, description }); }}
         />
       )}
 
@@ -627,27 +688,39 @@ function DescPreview({ text, onOpen }: { text: string; onOpen: () => void }) {
   );
 }
 
-/** The note, full size, as a board's task detail opens it. */
+/** The goal's name and note, full size, as a board's task detail opens it. */
 function NoteModal({
-  title,
-  text,
+  initialTitle,
+  initialText,
   pending,
   onClose,
   onSave,
 }: {
-  title: string;
-  text: string;
+  initialTitle: string;
+  initialText: string;
   pending: boolean;
   onClose: () => void;
-  onSave: (text: string) => void;
+  onSave: (title: string, description: string) => void;
 }) {
-  const [draft, setDraft] = useState(text);
+  const [title, setTitle] = useState(initialTitle);
+  const [draft, setDraft] = useState(initialText);
+  const clean = title.trim();
+
   return (
     <div onClick={onClose} style={overlay}>
       <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
-          <h3 style={{ fontSize: 19, margin: 0, lineHeight: 1.3, wordBreak: "break-word" }}>{title}</h3>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)", flexShrink: 0 }} aria-label="Close">✕</button>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Goal"
+            style={{
+              flex: 1, minWidth: 0, fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 500,
+              color: "var(--ink)", background: "transparent", border: 0,
+              borderBottom: "1px solid var(--line)", padding: "0 0 6px", outline: "none",
+            }}
+          />
+          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)", flexShrink: 0, marginTop: 4 }} aria-label="Close">✕</button>
         </div>
         <label style={{ display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 8px" }}>
           Description
@@ -661,7 +734,13 @@ function NoteModal({
         />
         <div style={{ display: "flex", gap: 10, marginTop: 16, justifyContent: "flex-end" }}>
           <button className="btn btn-ghost" style={{ padding: "10px 16px", fontSize: 13 }} onClick={onClose}>Cancel</button>
-          <button className="btn" style={{ padding: "10px 20px", fontSize: 13 }} disabled={pending} onClick={() => onSave(draft)}>
+          <button
+            className="btn"
+            style={{ padding: "10px 20px", fontSize: 13 }}
+            /* A nameless goal is a row nobody can identify. */
+            disabled={pending || !clean}
+            onClick={() => onSave(clean, draft)}
+          >
             {pending ? "Saving…" : "Save"}
           </button>
         </div>
@@ -711,50 +790,6 @@ const plainBtn: React.CSSProperties = {
 };
 
 /** The name and note, opened by clicking the title. */
-function TitleEditor({
-  goal,
-  onSave,
-  onCancel,
-}: {
-  goal: GoalItem;
-  onSave: (title: string, description: string) => void;
-  onCancel: () => void;
-}) {
-  const [title, setTitle] = useState(goal.title);
-  const [description, setDescription] = useState(goal.description ?? "");
-
-  function commit() {
-    const t = title.trim();
-    // An empty name would leave a row nobody could identify, so it reverts.
-    if (!t) { onCancel(); return; }
-    if (t === goal.title && description.trim() === (goal.description ?? "")) { onCancel(); return; }
-    onSave(t, description.trim());
-  }
-
-  return (
-    <div
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commit(); }}
-      style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}
-    >
-      <input
-        autoFocus
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") onCancel(); }}
-        placeholder="Goal"
-        style={cell}
-      />
-      <input
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") onCancel(); }}
-        placeholder="Description (optional)"
-        style={{ ...cell, fontSize: 12.5 }}
-      />
-    </div>
-  );
-}
-
 /** Several owners, ticked from the space's members. */
 function OwnerEditor({
   people,
@@ -849,9 +884,10 @@ function ValueEditor({
 function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => void }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
-  // Nothing preselected: a goal filed into whichever space happened to be first
-  // is worse than one that asks.
-  const [campaignId, setCampaignId] = useState("");
+  // Nothing preselected when there's a choice to make — a goal filed into
+  // whichever space sorted first is worse than one that asks. With a single
+  // space there's no choice, so it's filled in.
+  const [campaignId, setCampaignId] = useState(spaces.length === 1 ? spaces[0].id : "");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [owners, setOwners] = useState<string[]>([]);
@@ -991,6 +1027,18 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
   );
 }
 
+/**
+ * "Mathew Varghese, Ann, Ben" → "Mathew +2".
+ *
+ * A truncated list read as "Mathew Varghese …" — the ellipsis hid whether one
+ * more person was on it or five. A first name and a tally says which.
+ */
+function ownerLabel(owners: string[]): string {
+  if (owners.length === 0) return "Unassigned";
+  const first = owners[0].trim().split(/\s+/)[0];
+  return owners.length === 1 ? first : `${first} +${owners.length - 1}`;
+}
+
 /** "Ann, Ben" → ["Ann", "Ben"] — the client-side twin of splitOwners. */
 function splitOwnerLabels(label: string | null): string[] {
   return (label || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -1012,11 +1060,14 @@ const cell: React.CSSProperties = {
 function GRow({
   header = false,
   row = false,
+  last = false,
   tone,
   children,
 }: {
   header?: boolean;
   row?: boolean;
+  /** The last row in a space: the next heading is divider enough. */
+  last?: boolean;
   /** Overdue reads warm, finished reads green — visible at a glance, quiet enough to read over. */
   tone?: "overdue" | "done";
   children: React.ReactNode;
@@ -1030,7 +1081,7 @@ function GRow({
         gap: 10,
         alignItems: header ? "center" : "start",
         padding: header ? "0 0 9px" : "10px 0",
-        borderBottom: "1px solid var(--line)",
+        borderBottom: last ? "none" : "1px solid var(--line)",
         ...(header
           ? { fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase" as const, color: "var(--soft)", fontWeight: 700 }
           : {}),
