@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useTransition } from "react";
+import type { CSSProperties, RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "../timeoff/timeoff-client";
@@ -462,6 +464,8 @@ function GoalTableRow({
   const [unstarring, setUnstarring] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [menu, setMenu] = useState(false);
+  const menuAnchor = useRef<HTMLSpanElement>(null);
+  const menuAt = useAnchored(menuAnchor, menu, { height: 92, align: "right" });
   const [deleting, setDeleting] = useState(false);
 
   function toggleStar() {
@@ -616,7 +620,7 @@ function GoalTableRow({
         </span>
       </span>
 
-      <span style={{ position: "relative" }}>
+      <span ref={menuAnchor} style={{ position: "relative" }}>
         <button
           type="button"
           onClick={() => setMenu((m) => !m)}
@@ -625,12 +629,12 @@ function GoalTableRow({
         >
           ⋯
         </button>
-        {menu && (
+        {menu && menuAt && createPortal(
           <>
-            <span onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 39 }} />
+            <span onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
             <span
               style={{
-                position: "absolute", top: "100%", right: 0, marginTop: 6, minWidth: 150, zIndex: 40,
+                ...menuAt, minWidth: 150,
                 background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
                 boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden", display: "block",
               }}
@@ -642,7 +646,8 @@ function GoalTableRow({
                 Delete goal
               </button>
             </span>
-          </>
+          </>,
+          document.body
         )}
       </span>
 
@@ -692,8 +697,11 @@ function GoalTableRow({
  */
 function DescPreview({ text, onOpen }: { text: string; onOpen: () => void }) {
   const [show, setShow] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const at = useAnchored(ref, show, { height: 220, prefer: "above" });
   return (
     <span
+      ref={ref}
       style={{ position: "relative", display: "inline-flex", alignItems: "center", flexShrink: 0 }}
       onMouseEnter={() => setShow(true)}
       onMouseLeave={() => setShow(false)}
@@ -709,10 +717,10 @@ function DescPreview({ text, onOpen }: { text: string; onOpen: () => void }) {
           <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="12" y2="17" />
         </svg>
       </button>
-      {show && (
+      {show && at && createPortal(
         <span
           style={{
-            position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 40,
+            ...at,
             width: 250, maxWidth: "72vw", background: "var(--sheet)", color: "var(--ink)",
             border: "1px solid var(--line)", borderRadius: 12, padding: "11px 13px",
             fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.5,
@@ -721,7 +729,8 @@ function DescPreview({ text, onOpen }: { text: string; onOpen: () => void }) {
           }}
         >
           {text}
-        </span>
+        </span>,
+        document.body
       )}
     </span>
   );
@@ -830,6 +839,56 @@ const plainBtn: React.CSSProperties = {
 
 /** The name and note, opened by clicking the title. */
 /** Several owners, ticked from the space's members. */
+/**
+ * Where a popover should sit, in screen coordinates.
+ *
+ * The goals table scrolls sideways, and a box that scrolls in one direction
+ * clips in both — so anything drawn inside a row was cut off at the table's
+ * edge. Popovers are drawn on the body instead and positioned against the cell
+ * they belong to, which also lets them flip above it when the window has no
+ * room below.
+ */
+function useAnchored(
+  ref: RefObject<HTMLElement | null>,
+  open: boolean,
+  opts: { height: number; align?: "left" | "right"; prefer?: "below" | "above" }
+): CSSProperties | null {
+  const { height, align = "left", prefer = "below" } = opts;
+  const [at, setAt] = useState<CSSProperties | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) { setAt(null); return; }
+    const place = () => {
+      const el = ref.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - 12;
+      const above = r.top - 12;
+      const up = prefer === "above" ? above >= height || above > below : below < height && above > below;
+      const style: CSSProperties = {
+        position: "fixed",
+        zIndex: 80,
+        top: up ? r.top - 6 : r.bottom + 6,
+        ...(up ? { transform: "translateY(-100%)" } : null),
+        ...(align === "right"
+          ? { right: Math.max(8, window.innerWidth - r.right) }
+          : { left: Math.max(8, r.left) }),
+      };
+      setAt(style);
+    };
+    place();
+    // Anything that moves the cell moves the popover with it.
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [ref, open, height, align, prefer]);
+
+  return at;
+}
+
 function OwnerEditor({
   people,
   selected,
@@ -841,42 +900,56 @@ function OwnerEditor({
 }) {
   const [picked, setPicked] = useState(selected);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const at = useAnchored(ref, true, { height: Math.min(232, Math.max(56, people.length * 34 + 14)) });
 
   // Committed on the way out rather than per tick, so choosing three people is
   // one save instead of three.
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onDone(picked);
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || menuRef.current?.contains(t)) return;
+      onDone(picked);
     };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onDone(selected); };
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [picked, onDone]);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [picked, onDone, selected]);
 
   const toggle = (name: string) =>
     setPicked((p) => (p.includes(name) ? p.filter((n) => n !== name) : [...p, name]));
+
+  const menu = at && (
+    <div
+      ref={menuRef}
+      style={{
+        ...at, minWidth: 200,
+        background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
+        boxShadow: "0 18px 44px rgba(23,21,15,.14)", padding: 6, maxHeight: 232, overflowY: "auto",
+      }}
+    >
+      {people.length === 0 && (
+        <div className="faint" style={{ fontSize: 13, padding: "8px 10px" }}>No members in this space.</div>
+      )}
+      {people.map((p) => (
+        <label key={p} style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 9px", borderRadius: 7, cursor: "pointer", fontSize: 13.5, whiteSpace: "nowrap" }}>
+          <input type="checkbox" checked={picked.includes(p)} onChange={() => toggle(p)} />
+          <span>{p}</span>
+        </label>
+      ))}
+    </div>
+  );
 
   return (
     <div ref={ref} style={{ position: "relative", minWidth: 0 }}>
       <span style={{ ...cell, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {picked.length ? picked.join(", ") : "Unassigned"}
       </span>
-      <div
-        style={{
-          position: "absolute", zIndex: 40, top: "calc(100% + 4px)", left: 0, minWidth: 190,
-          background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-          boxShadow: "0 18px 44px rgba(23,21,15,.12)", padding: 6, maxHeight: 220, overflowY: "auto",
-        }}
-      >
-        {people.length === 0 && (
-          <div className="faint" style={{ fontSize: 13, padding: "8px 10px" }}>No members in this space.</div>
-        )}
-        {people.map((p) => (
-          <label key={p} style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 9px", borderRadius: 7, cursor: "pointer", fontSize: 13.5 }}>
-            <input type="checkbox" checked={picked.includes(p)} onChange={() => toggle(p)} />
-            <span>{p}</span>
-          </label>
-        ))}
-      </div>
+      {typeof document !== "undefined" && menu ? createPortal(menu, document.body) : null}
     </div>
   );
 }
