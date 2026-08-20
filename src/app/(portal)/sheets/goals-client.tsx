@@ -938,6 +938,10 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
   const [target, setTarget] = useState("10");
 
   const people = spaces.find((sp) => sp.id === campaignId)?.people ?? [];
+  // On a space's own page there's only ever one space, and it's the page you're
+  // already looking at — asking which one would be asking a question the screen
+  // has already answered. The All Goals table still needs it.
+  const askSpace = spaces.length > 1;
 
   function create() {
     startT(async () => {
@@ -956,7 +960,7 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
       {/* The star sits in its own gutter so the three fields line up as one
           column rather than the middle one being pushed in. */}
       <span style={{ display: "flex", gap: 7, minWidth: 0 }}>
-        <span style={{ width: 16, flexShrink: 0, display: "flex", justifyContent: "center", paddingTop: 30 }}>
+        <span style={{ width: 16, flexShrink: 0, display: "flex", justifyContent: "center", paddingTop: askSpace ? 30 : 8 }}>
           <button
             type="button"
             onClick={() => setStarred((v) => !v)}
@@ -971,18 +975,20 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
         <span style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0, flex: 1 }}>
           {/* The space lives here because the table has no Space column — a new
               goal still has to be told where it goes. */}
-          <select
-            value={campaignId}
-            disabled={pending}
-            onChange={(e) => { setCampaignId(e.target.value); setOwners([]); }}
-            title="Which space"
-            style={{ ...cell, color: campaignId ? "var(--ink)" : "var(--faint)" }}
-          >
-            <option value="">Select space</option>
-            {spaces.map((sp) => (
-              <option key={sp.id} value={sp.id}>{sp.name}</option>
-            ))}
-          </select>
+          {askSpace && (
+            <select
+              value={campaignId}
+              disabled={pending}
+              onChange={(e) => { setCampaignId(e.target.value); setOwners([]); }}
+              title="Which space"
+              style={{ ...cell, color: campaignId ? "var(--ink)" : "var(--faint)" }}
+            >
+              <option value="">Select space</option>
+              {spaces.map((sp) => (
+                <option key={sp.id} value={sp.id}>{sp.name}</option>
+              ))}
+            </select>
+          )}
           <input
             autoFocus
             value={title}
