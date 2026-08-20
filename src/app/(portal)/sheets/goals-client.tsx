@@ -367,9 +367,13 @@ export function SpaceGoalsTable({
 function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionRow[] }) {
   const [open, setOpen] = useState(true);
 
-  // Starred first, then unfinished, then done — most worth looking at on top.
-  const rank = (g: GoalItem) => (g.starred ? 0 : 2) + (fraction(g) >= 1 ? 1 : 0);
-  const ordered = [...group.goals].sort((a, b) => rank(a) - rank(b));
+  // Finished goals fold away below the live ones: they're a record, not work,
+  // and a space that's mostly done shouldn't read as a space that's mostly busy.
+  const [showDone, setShowDone] = useState(false);
+
+  const live = group.goals.filter((g) => fraction(g) < 1).sort((a, b) => (a.starred === b.starred ? 0 : a.starred ? -1 : 1));
+  const finished = group.goals.filter((g) => fraction(g) >= 1);
+  const ordered = group.goals;
 
   return (
     <div>
@@ -392,15 +396,50 @@ function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionR
         </span>
       </button>
 
-      {open && ordered.map((goal, i) => (
-        <GoalTableRow
-          key={goal.id}
-          goal={goal}
-          space={group}
-          spaces={spaces}
-          last={i === ordered.length - 1}
-        />
-      ))}
+      {open && (
+        <>
+          {live.map((goal, i) => (
+            <GoalTableRow
+              key={goal.id}
+              goal={goal}
+              space={group}
+              spaces={spaces}
+              last={i === live.length - 1 && finished.length === 0}
+            />
+          ))}
+
+          {finished.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowDone((v) => !v)}
+                aria-expanded={showDone}
+                style={{
+                  display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
+                  background: "none", border: 0, borderBottom: showDone ? "1px solid var(--line)" : "none",
+                  padding: "9px 0 9px 2px", cursor: "pointer", fontFamily: "var(--font-sans)",
+                }}
+              >
+                <span style={{ color: "var(--faint)", fontSize: 10, width: 12 }}>{showDone ? "▾" : "▸"}</span>
+                <span style={{ fontSize: 12.5, color: "var(--faint)" }}>
+                  Completed goals
+                </span>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--faint)" }}>{finished.length}</span>
+              </button>
+
+              {showDone && finished.map((goal, i) => (
+                <GoalTableRow
+                  key={goal.id}
+                  goal={goal}
+                  space={group}
+                  spaces={spaces}
+                  last={i === finished.length - 1}
+                />
+              ))}
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }

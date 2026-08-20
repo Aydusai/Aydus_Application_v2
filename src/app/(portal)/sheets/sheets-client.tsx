@@ -46,7 +46,9 @@ export function CampaignView({
 
   return (
     <div>
-      <h1 style={{ fontSize: "clamp(30px,5vw,44px)", marginBottom: 16, letterSpacing: "-0.01em" }}>{campaignName}</h1>
+      {/* Space names are set in capitals wherever they appear — the sidebar, the
+          goals table, here — so one space reads the same on every screen. */}
+      <h1 style={{ fontSize: "clamp(26px,4.4vw,38px)", marginBottom: 16, letterSpacing: "0.01em", textTransform: "uppercase" }}>{campaignName}</h1>
 
       {/* Section switcher: Goals · Sheets · External */}
       <div style={{ display: "flex", gap: 26, borderBottom: "1px solid var(--line)", marginBottom: 26 }}>

@@ -97,7 +97,7 @@ export default async function SheetsPage({
           {campaigns.map((c) => (
             <Link key={c.id} href={`/sheets?c=${c.id}`} style={{ textDecoration: "none" }}>
               <div className="card" style={{ padding: "22px 22px", height: "100%" }}>
-                <h2 style={{ fontSize: 21 }}>{c.name}</h2>
+                <h2 style={{ fontSize: 19, textTransform: "uppercase", letterSpacing: "0.01em" }}>{c.name}</h2>
                 <p className="faint" style={{ fontSize: 13, margin: "8px 0 0" }}>
                   {c._count.sheets} sheet{c._count.sheets === 1 ? "" : "s"}
                 </p>
