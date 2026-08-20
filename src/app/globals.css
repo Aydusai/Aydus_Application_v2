@@ -379,27 +379,27 @@ h1, h2, h3 {
   pointer-events: none;
 }
 
-/* ── All Goals table ───────────────────────────────────────────────── */
+/* ── Data tables (All Goals, Kanban list) ──────────────────────────── */
 
-/* A faint rail for the eye. Seven columns without one and you lose your line
-   somewhere around the middle. */
-.goal-row {
+/* A faint rail for the eye. Across five columns you lose your line somewhere
+   around the middle without one. */
+.data-row {
   transition: background 0.12s ease;
 }
-.goal-row:hover {
+.data-row:hover {
   background: var(--sheet);
 }
 
 /* Past its deadline, and finished. Tinted rather than outlined: at a glance you
    want to spot the row, not read a badge. */
-.goal-row-overdue { background: rgba(154, 43, 30, 0.045); }
-.goal-row-overdue:hover { background: rgba(154, 43, 30, 0.075); }
-.goal-row-done { background: rgba(47, 107, 58, 0.05); }
-.goal-row-done:hover { background: rgba(47, 107, 58, 0.085); }
+.data-row-overdue { background: rgba(154, 43, 30, 0.045); }
+.data-row-overdue:hover { background: rgba(154, 43, 30, 0.075); }
+.data-row-done { background: rgba(47, 107, 58, 0.05); }
+.data-row-done:hover { background: rgba(47, 107, 58, 0.085); }
 
-/* A space heading is a rung on the page, not another row — it gets its own
+/* A group heading is a rung on the page, not another row — it gets its own
    shade and a rule above so the eye stops there. */
-.goal-space-head {
+.data-head {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -415,9 +415,15 @@ h1, h2, h3 {
   cursor: pointer;
   font-family: var(--font-sans);
 }
-.goal-space-head:hover { background: var(--line); }
+.data-head:hover { background: var(--line); }
 /* The cell you're pointing at says so, so the whole row doesn't have to look
    like a form to be editable. */
-.goal-row button:hover:not(:disabled) {
+.data-row button:hover:not(:disabled) {
   color: var(--accent);
+}
+
+/* A page that wants the whole screen rather than the reading width. The main
+   area caps itself for prose; a board of columns has no reason to. */
+.portal-main:has(> .full-bleed) {
+  max-width: none;
 }

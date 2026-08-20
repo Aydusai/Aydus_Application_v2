@@ -194,7 +194,9 @@ export function BoardView({
   const shown = assignedOnly ? tasks.filter((t) => t.isAssigned) : tasks;
 
   return (
-    <div>
+    // A board is columns, not prose — it should use the screen it's given rather
+    // than stopping at the width that suits a page of text.
+    <div className="full-bleed">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", margin: "0 0 24px" }}>
         <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{boardName}</h1>
 
@@ -239,13 +241,24 @@ export function BoardView({
 
       {view === "LIST" ? (
         <TaskList
-          tasks={shown.map((t) => ({ id: t.id, title: t.title, status: t.status, deadline: t.deadline, assignedBy: t.assignedBy, starred: t.starred }))}
+          tasks={shown.map((t) => ({
+            id: t.id, title: t.title, status: t.status,
+            deadline: t.deadline, deadlineISO: t.deadlineISO,
+            assignedBy: t.assignedBy, starred: t.starred,
+          }))}
           canEdit={canEdit}
           emptyGroups
           onOpen={(id) => { const t = tasks.find((x) => x.id === id); if (t) setDetail(t); }}
           onMove={moveTask}
           onRemove={removeTask}
           onToggleStar={toggleStar}
+          onDeadline={(id, date) => {
+            startT(async () => {
+              const res = await setTaskDeadlineAction(id, date);
+              if (!res.ok) alert(res.message || "Couldn’t set the deadline.");
+              else router.refresh();
+            });
+          }}
           onStartAdd={assignedOnly ? undefined : (status) => { setAddingCol(status); setDrafts((d) => ({ ...d, [status]: "" })); setDueDrafts((d) => ({ ...d, [status]: "" })); }}
           renderComposer={assignedOnly ? undefined : renderComposer}
         />

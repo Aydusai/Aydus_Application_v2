@@ -378,7 +378,7 @@ function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionR
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         title={open ? `Collapse ${group.name}` : `Expand ${group.name}`}
-        className="goal-space-head"
+        className="data-head"
       >
         <span style={{ color: "var(--ink)", fontSize: 11, width: 12 }}>{open ? "▾" : "▸"}</span>
         <span style={{ fontSize: 11.5, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 800, color: "var(--ink)" }}>
@@ -1074,7 +1074,7 @@ function GRow({
 }) {
   return (
     <div
-      className={row ? `goal-row${tone ? ` goal-row-${tone}` : ""}` : undefined}
+      className={row ? `data-row${tone ? ` data-row-${tone}` : ""}` : undefined}
       style={{
         display: "grid",
         gridTemplateColumns: "var(--goal-cols)",
