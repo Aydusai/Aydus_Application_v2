@@ -1,0 +1,22 @@
+{
+  "name": "slack-mention-relay",
+  "version": "1.0.0",
+  "description": "Emails people when they are @mentioned in Slack, then nudges them again if they have not responded within N minutes.",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "check": "node --check src/index.js",
+    "preview": "node scripts/preview-emails.js"
+  },
+  "dependencies": {
+    "@slack/bolt": "^3.19.0",
+    "better-sqlite3": "^11.5.0",
+    "dotenv": "^16.4.5",
+    "nodemailer": "^6.9.15"
+  }
+}

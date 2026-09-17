@@ -1,0 +1,186 @@
+'use strict';
+const store = require('./db');
+const { config } = require('./config');
+
+const USER_MENTION = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
+const GROUP_MENTION = /<!subteam\^([A-Z0-9]+)(?:\|[^>]*)?>/g;
+const CHANNEL_WIDE = /<!(channel|here|everyone)>/;
+
+async function lookupUser(client, userId) {
+  const cached = store.getCachedUser(userId);
+  if (cached) return cached;
+  try {
+    const res = await client.users.info({ user: userId });
+    const u = res.user || {};
+    const row = {
+      user_id: userId,
+      email: (u.profile && u.profile.email) || null,
+      name: u.profile?.display_name || u.real_name || u.name || userId,
+      is_bot: u.is_bot || u.id === 'USLACKBOT' ? 1 : 0,
+    };
+    store.cacheUser(row);
+    return row;
+  } catch (err) {
+    console.warn(`[slack] users.info failed for ${userId}: ${err.message}`);
+    const row = { user_id: userId, email: null, name: userId, is_bot: 0 };
+    store.cacheUser(row);
+    return row;
+  }
+}
+
+async function lookupChannelName(client, channelId) {
+  const cached = store.getCachedChannel(channelId);
+  if (cached) return cached.name;
+  try {
+    const res = await client.conversations.info({ channel: channelId });
+    const name = res.channel?.name || channelId;
+    store.cacheChannel(channelId, name);
+    return name;
+  } catch (err) {
+    console.warn(`[slack] conversations.info failed for ${channelId}: ${err.message}`);
+    store.cacheChannel(channelId, channelId);
+    return channelId;
+  }
+}
+
+async function getPermalink(client, channelId, messageTs) {
+  try {
+    const res = await client.chat.getPermalink({ channel: channelId, message_ts: messageTs });
+    return res.permalink;
+  } catch {
+    return `https://slack.com/app_redirect?channel=${channelId}`;
+  }
+}
+
+async function expandUserGroup(client, groupId) {
+  try {
+    const res = await client.usergroups.users.list({ usergroup: groupId });
+    return res.users || [];
+  } catch (err) {
+    console.warn(`[slack] usergroups.users.list failed for ${groupId}: ${err.message}`);
+    return [];
+  }
+}
+
+async function channelMembers(client, channelId) {
+  const members = [];
+  let cursor;
+  try {
+    do {
+      const res = await client.conversations.members({ channel: channelId, limit: 200, cursor });
+      members.push(...(res.members || []));
+      cursor = res.response_metadata?.next_cursor || undefined;
+    } while (cursor);
+  } catch (err) {
+    console.warn(`[slack] conversations.members failed for ${channelId}: ${err.message}`);
+  }
+  return members;
+}
+
+/** Returns a de-duplicated Set of user IDs mentioned in the message text. */
+async function extractMentionedUserIds(client, event) {
+  const text = event.text || '';
+  const ids = new Set();
+
+  for (const m of text.matchAll(USER_MENTION)) ids.add(m[1]);
+
+  if (config.expandUserGroups) {
+    for (const m of text.matchAll(GROUP_MENTION)) {
+      for (const id of await expandUserGroup(client, m[1])) ids.add(id);
+    }
+  }
+
+  if (config.notifyOnChannelWide && CHANNEL_WIDE.test(text)) {
+    for (const id of await channelMembers(client, event.channel)) ids.add(id);
+  }
+
+  return ids;
+}
+
+/**
+ * Asks the Slack API whether the user has responded since the mention.
+ * This is the fallback that covers gaps while the service was restarting.
+ * Returns a reason string if resolved, otherwise null.
+ */
+async function apiCheckResolved(client, pending) {
+  const since = parseFloat(pending.message_ts);
+
+  try {
+    const replies = await client.conversations.replies({
+      channel: pending.channel_id,
+      ts: pending.thread_root,
+      limit: 200,
+    });
+    const hit = (replies.messages || []).some(
+      (m) => m.user === pending.user_id && parseFloat(m.ts) > since
+    );
+    if (hit) return 'thread reply';
+  } catch (err) {
+    console.warn(`[slack] conversations.replies failed: ${err.message}`);
+  }
+
+  try {
+    const history = await client.conversations.history({
+      channel: pending.channel_id,
+      oldest: pending.message_ts,
+      inclusive: false,
+      limit: 200,
+    });
+    const hit = (history.messages || []).some(
+      (m) => m.user === pending.user_id && parseFloat(m.ts) > since
+    );
+    if (hit) return 'channel message';
+  } catch (err) {
+    console.warn(`[slack] conversations.history failed: ${err.message}`);
+  }
+
+  try {
+    const reactions = await client.reactions.get({
+      channel: pending.channel_id,
+      timestamp: pending.message_ts,
+      full: true,
+    });
+    const list = reactions.message?.reactions || [];
+    const hit = list.some((r) => (r.users || []).includes(pending.user_id));
+    if (hit) return 'emoji reaction';
+  } catch (err) {
+    if (!String(err.message).includes('message_not_found')) {
+      console.warn(`[slack] reactions.get failed: ${err.message}`);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Turns Slack's raw markup into something readable in an email body.
+ * <@U123> becomes @Name, <#C123|ops> becomes #ops, <url|label> becomes label.
+ */
+async function prettifyText(client, text = '') {
+  let out = String(text);
+
+  const ids = [...new Set([...out.matchAll(USER_MENTION)].map((m) => m[1]))];
+  for (const id of ids) {
+    const user = await lookupUser(client, id);
+    out = out.replace(new RegExp(`<@${id}(?:\\|[^>]*)?>`, 'g'), `@${user.name}`);
+  }
+
+  out = out.replace(/<#[A-Z0-9]+\|([^>]*)>/g, (_, name) => `#${name}`);
+  out = out.replace(/<#([A-Z0-9]+)>/g, (_, id) => `#${id}`);
+  out = out.replace(/<!subteam\^[A-Z0-9]+\|([^>]*)>/g, (_, name) => name);
+  out = out.replace(/<!(channel|here|everyone)>/g, (_, w) => `@${w}`);
+  out = out.replace(/<((?:https?|mailto):[^>|]+)\|([^>]*)>/g, (_, url, label) => label);
+  out = out.replace(/<((?:https?|mailto):[^>|]+)>/g, (_, url) => url);
+  out = out.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+
+  return out;
+}
+
+module.exports = {
+  lookupUser,
+  prettifyText,
+  lookupChannelName,
+  getPermalink,
+  extractMentionedUserIds,
+  apiCheckResolved,
+};
