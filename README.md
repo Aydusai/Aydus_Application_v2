@@ -1,15 +1,22 @@
 # Slack Mention Relay
 
-Watches every Slack channel the bot is invited to. When someone is @mentioned, they get an
-email straight away. If they have not responded within 15 minutes, they get one reminder.
+Watches every Slack channel the bot is invited to and makes sure internal
+mentions get answered.
 
-A person counts as having responded if any of these happen inside the window:
+## Rules
 
-- they reply in the thread
-- they post any message in that channel
-- they add any emoji reaction to the message
+1. Someone is @mentioned and does not respond within **15 minutes** -> reminder email.
+2. Still no response -> another reminder **every hour**, indefinitely, until they respond.
+3. Every email carries a **Stop reminders** button that ends the chain for that one message.
+4. A message with **nobody tagged** goes to whoever it names in plain text. If it names
+   nobody and reads like a request, it goes to the default owners.
+5. **Internal addresses only.** Nobody outside `aydus.co` is ever emailed. Clients and
+   external guests in shared channels are skipped, by design.
+6. **Replying anywhere counts.** A thread reply, any message from them in the channel, or
+   an emoji reaction all stop the reminders. It does not have to be in the thread.
 
-No response inside the window means one reminder email, then the item is closed. It never nags twice.
+Reminders also pause outside `NUDGE_WINDOW` (09:00 to 23:00 by default) so nobody is
+woken at 3am, and resume in the morning.
 
 ## What you need
 

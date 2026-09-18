@@ -28,6 +28,25 @@ async function lookupUser(client, userId) {
   }
 }
 
+/** Resolves an email address to a Slack user, for the default-owner fallback. */
+async function lookupUserByEmail(client, email) {
+  try {
+    const res = await client.users.lookupByEmail({ email });
+    const u = res.user;
+    if (!u) return null;
+    const row = {
+      user_id: u.id,
+      email: (u.profile && u.profile.email) || email,
+      name: u.profile?.display_name || u.real_name || u.name || email,
+    };
+    store.cacheUser({ user_id: row.user_id, email: row.email, name: row.name, is_bot: u.is_bot ? 1 : 0 });
+    return row;
+  } catch (err) {
+    console.warn(`[slack] users.lookupByEmail failed for ${email}: ${err.message}`);
+    return null;
+  }
+}
+
 async function lookupChannelName(client, channelId) {
   const cached = store.getCachedChannel(channelId);
   if (cached) return cached.name;
@@ -178,6 +197,7 @@ async function prettifyText(client, text = '') {
 
 module.exports = {
   lookupUser,
+  lookupUserByEmail,
   prettifyText,
   lookupChannelName,
   getPermalink,

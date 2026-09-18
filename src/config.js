@@ -11,12 +11,27 @@ function num(value, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function list(value, fallback = []) {
+  if (!value) return fallback;
+  return String(value)
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 const config = {
   slack: {
     botToken: process.env.SLACK_BOT_TOKEN,
     appToken: process.env.SLACK_APP_TOKEN,
   },
+
+  // Reminder cadence. First reminder after NUDGE_DELAY_MINUTES, then every
+  // REPEAT_EVERY_MINUTES until they respond or press Stop reminders.
   nudgeDelayMinutes: num(process.env.NUDGE_DELAY_MINUTES, 15),
+  repeatEveryMinutes: num(process.env.REPEAT_EVERY_MINUTES, 60),
+  // 0 means keep reminding indefinitely.
+  maxReminders: num(process.env.MAX_REMINDERS, 0),
+
   sweepIntervalSeconds: num(process.env.SWEEP_INTERVAL_SECONDS, 30),
   nudgeWindow: (process.env.NUDGE_WINDOW || '').trim(),
   timezone: process.env.TZ_DISPLAY || 'Asia/Kolkata',
@@ -25,6 +40,25 @@ const config = {
   expandUserGroups: bool(process.env.EXPAND_USER_GROUPS, false),
   notifyOnChannelWide: bool(process.env.NOTIFY_ON_CHANNEL_WIDE, false),
   ignoreBotMessages: bool(process.env.IGNORE_BOT_MESSAGES, true),
+
+  // Internal-only guard. Nobody outside these domains is ever emailed.
+  allowedDomains: list(process.env.ALLOWED_EMAIL_DOMAINS, ['aydus.co']),
+
+  // Messages with no @mention.
+  untagged: {
+    enabled: bool(process.env.UNTAGGED_ENABLED, true),
+    matchNames: bool(process.env.UNTAGGED_MATCH_NAMES, true),
+    // Fallback recipients when no name is recognised in the text.
+    defaultOwners: list(process.env.DEFAULT_OWNERS, ['soumya@aydus.co', 'ak@aydus.co']),
+    // Only fall back to the owners when the message actually looks like it
+    // wants an answer. Without this, every "ok" and "thanks" mails them.
+    ownersOnlyForQuestions: bool(process.env.OWNERS_ONLY_FOR_QUESTIONS, true),
+  },
+
+  // Public base URL for the Stop reminders link, e.g. https://x.up.railway.app
+  publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
+  httpPort: num(process.env.PORT, 8080),
+  stopSecret: process.env.STOP_SECRET || '',
 
   mail: {
     provider: (process.env.MAIL_PROVIDER || 'resend').toLowerCase(),
@@ -41,6 +75,14 @@ const config = {
 
   dbPath: process.env.DB_PATH || './data/relay.db',
 };
+
+/** True only for addresses inside the allowed internal domains. */
+function isInternal(email) {
+  if (!email) return false;
+  const domain = String(email).toLowerCase().split('@')[1];
+  if (!domain) return false;
+  return config.allowedDomains.includes(domain);
+}
 
 function validate() {
   const missing = [];
@@ -59,6 +101,10 @@ function validate() {
   if (missing.length) {
     throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
   }
+
+  if (!config.allowedDomains.length) {
+    throw new Error('ALLOWED_EMAIL_DOMAINS cannot be empty, that would allow emailing anyone');
+  }
 }
 
-module.exports = { config, validate };
+module.exports = { config, validate, isInternal };

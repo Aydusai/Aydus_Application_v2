@@ -25,8 +25,11 @@ CREATE TABLE IF NOT EXISTS pending (
   created_at    INTEGER NOT NULL,
   due_at        INTEGER NOT NULL,
   status        TEXT NOT NULL DEFAULT 'pending',
-  resolved_by   TEXT
+  resolved_by   TEXT,
+  reminder_count INTEGER NOT NULL DEFAULT 0,
+  stop_token    TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_pending_token ON pending(stop_token);
 CREATE INDEX IF NOT EXISTS idx_pending_due ON pending(status, due_at);
 
 CREATE TABLE IF NOT EXISTS activity (
@@ -63,16 +66,23 @@ const statements = {
   insertPending: db.prepare(`
     INSERT OR IGNORE INTO pending
       (id, channel_id, channel_name, message_ts, thread_root, user_id, user_email, user_name,
-       author_id, author_name, text, permalink, created_at, due_at, status)
+       author_id, author_name, text, permalink, created_at, due_at, status, reminder_count, stop_token)
     VALUES
       (@id, @channel_id, @channel_name, @message_ts, @thread_root, @user_id, @user_email, @user_name,
-       @author_id, @author_name, @text, @permalink, @created_at, @due_at, 'pending')
+       @author_id, @author_name, @text, @permalink, @created_at, @due_at, 'pending', 0, @stop_token)
   `),
   duePendings: db.prepare(`
     SELECT * FROM pending WHERE status = 'pending' AND due_at <= ? ORDER BY due_at ASC LIMIT 100
   `),
   setStatus: db.prepare(`UPDATE pending SET status = ?, resolved_by = ? WHERE id = ?`),
   postpone: db.prepare(`UPDATE pending SET due_at = ? WHERE id = ?`),
+  recordReminder: db.prepare(
+    `UPDATE pending SET reminder_count = reminder_count + 1, due_at = ? WHERE id = ?`
+  ),
+  byToken: db.prepare(`SELECT * FROM pending WHERE stop_token = ?`),
+  stopByToken: db.prepare(
+    `UPDATE pending SET status = 'stopped', resolved_by = 'stopped by recipient' WHERE stop_token = ? AND status = 'pending'`
+  ),
 
   insertActivity: db.prepare(`INSERT INTO activity (user_id, channel_id, ts) VALUES (?, ?, ?)`),
   hasActivityAfter: db.prepare(`
@@ -123,6 +133,17 @@ module.exports = {
   },
   postpone(id, dueAt) {
     statements.postpone.run(dueAt, id);
+  },
+  /** Counts a reminder as sent and schedules the next one. */
+  recordReminder(id, nextDueAt) {
+    statements.recordReminder.run(nextDueAt, id);
+  },
+  findByToken(token) {
+    return token ? statements.byToken.get(token) : undefined;
+  },
+  /** Returns true when this click actually stopped a live reminder. */
+  stopByToken(token) {
+    return statements.stopByToken.run(token).changes > 0;
   },
 
   recordActivity(userId, channelId, ts) {

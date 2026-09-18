@@ -14,7 +14,12 @@ function truncate(str = '', max = 900) {
   return s.length > max ? `${s.slice(0, max)}...` : s;
 }
 
-function shell({ heading, headingColor, intro, channelName, authorName, body, permalink, footer }) {
+function stopButton(stopUrl) {
+  if (!stopUrl) return '';
+  return `<div style="margin-top:12px;"><a href="${escapeHtml(stopUrl)}" style="display:inline-block;padding:11px 18px;background:#ffffff;color:#52525b;text-decoration:none;border:1px solid #d4d4d8;border-radius:8px;font-size:14px;font-weight:600;">Stop reminders</a></div>`;
+}
+
+function shell({ heading, headingColor, intro, channelName, authorName, body, permalink, footer, stopUrl }) {
   return `<!doctype html>
 <html>
   <body style="margin:0;padding:24px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
@@ -36,6 +41,7 @@ function shell({ heading, headingColor, intro, channelName, authorName, body, pe
       <tr>
         <td style="padding:20px 24px 24px 24px;">
           <a href="${escapeHtml(permalink)}" style="display:inline-block;padding:11px 20px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Open in Slack and reply</a>
+          ${stopButton(stopUrl)}
           <div style="margin-top:16px;font-size:12px;color:#a1a1aa;line-height:1.5;">${escapeHtml(footer)}</div>
         </td>
       </tr>
@@ -44,7 +50,7 @@ function shell({ heading, headingColor, intro, channelName, authorName, body, pe
 </html>`;
 }
 
-function firstEmail(p) {
+function firstEmail(p, stopUrl) {
   const channelName = p.channel_name || 'channel';
   const authorName = p.author_name || 'a teammate';
   const body = truncate(p.text || '(no message text)');
@@ -57,8 +63,9 @@ function firstEmail(p) {
     '',
     `Reply here: ${p.permalink}`,
     '',
-    `If you have not responded in ${config.nudgeDelayMinutes} minutes, you will get one reminder.`,
-  ].join('\n');
+    `If you have not responded in ${config.nudgeDelayMinutes} minutes, you will be reminded.`,
+    stopUrl ? `Stop reminders for this message: ${stopUrl}` : '',
+  ].filter(Boolean).join('\n');
 
   return {
     subject,
@@ -71,26 +78,32 @@ function firstEmail(p) {
       authorName,
       body,
       permalink: p.permalink,
-      footer: `A thread reply, a message in the channel, or an emoji reaction all count as a response. If none arrives within ${config.nudgeDelayMinutes} minutes, you will get one reminder.`,
+      stopUrl,
+      footer: `A reply in the thread, any message from you in the channel, or an emoji reaction all count as a response. If none arrives within ${config.nudgeDelayMinutes} minutes you will be reminded, then every ${config.repeatEveryMinutes} minutes until you respond.`,
     }),
   };
 }
 
-function nudgeEmail(p) {
+function nudgeEmail(p, stopUrl) {
   const channelName = p.channel_name || 'channel';
   const authorName = p.author_name || 'a teammate';
   const body = truncate(p.text || '(no message text)');
-  const subject = `Still waiting on you in #${channelName}`;
+  const round = (p.reminder_count || 0) + 1;
+  const subject =
+    round === 1
+      ? `Still waiting on you in #${channelName}`
+      : `Reminder ${round}: still waiting on you in #${channelName}`;
 
   const text = [
-    `Reminder: ${authorName} mentioned you in #${channelName} about ${config.nudgeDelayMinutes} minutes ago and there is still no response from you.`,
+    `${authorName} mentioned you in #${channelName} and there is still no response from you.`,
     '',
     body,
     '',
     `Reply here: ${p.permalink}`,
     '',
-    'This is the last reminder for this message.',
-  ].join('\n');
+    `Reminders continue every ${config.repeatEveryMinutes} minutes until you respond.`,
+    stopUrl ? `Stop reminders for this message: ${stopUrl}` : '',
+  ].filter(Boolean).join('\n');
 
   return {
     subject,
@@ -98,12 +111,16 @@ function nudgeEmail(p) {
     html: shell({
       heading: 'Still unanswered',
       headingColor: '#dc2626',
-      intro: `${config.nudgeDelayMinutes} minutes on, this is still waiting for you`,
+      intro:
+        round === 1
+          ? `${config.nudgeDelayMinutes} minutes on, this is still waiting for you`
+          : `Still waiting, reminder ${round}`,
       channelName,
       authorName,
       body,
       permalink: p.permalink,
-      footer: 'This is the last reminder for this message.',
+      stopUrl,
+      footer: `Reminders repeat every ${config.repeatEveryMinutes} minutes until you reply in Slack. Replying anywhere in the channel counts, it does not have to be in the thread.`,
     }),
   };
 }
