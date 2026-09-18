@@ -33,9 +33,17 @@ async function sendViaResend({ to, subject, html, text }) {
   return res.json();
 }
 
+/** Masks an address for logs: sathya@aydus.co -> s****a@aydus.co */
+function maskEmail(address = '') {
+  const [local, domain] = String(address).split('@');
+  if (!domain) return '(hidden)';
+  const shown = local.length <= 2 ? local[0] || '' : `${local[0]}${'*'.repeat(local.length - 2)}${local.slice(-1)}`;
+  return `${shown}@${domain}`;
+}
+
 async function sendMail({ to, subject, html, text }) {
   if (config.mail.provider === 'console') {
-    console.log(`[mail:console] to=${to} subject=${subject}\n${text}\n`);
+    console.log(`[mail:console] to=${maskEmail(to)} subject=${subject}\n${text}\n`);
     return { dryRun: true };
   }
   if (config.mail.provider === 'resend') {
