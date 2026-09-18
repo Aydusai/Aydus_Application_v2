@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS channel_cache (
 );
 `);
 
+require('./migrate')(db);
+
 const statements = {
   insertPending: db.prepare(`
     INSERT OR IGNORE INTO pending
