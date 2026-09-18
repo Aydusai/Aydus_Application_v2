@@ -81,6 +81,26 @@ async function expandUserGroup(client, groupId) {
   }
 }
 
+const memberCache = new Map(); // channelId -> { ids:Set, at:number }
+const MEMBER_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Is this person actually in the channel?
+ *
+ * Used before reminding the default owners about an untagged message. There is
+ * no point chasing someone about a conversation they cannot see, and it would
+ * be noise for every channel they are not part of.
+ */
+async function isChannelMember(client, channelId, userId) {
+  const cached = memberCache.get(channelId);
+  if (cached && Date.now() - cached.at < MEMBER_TTL_MS) return cached.ids.has(userId);
+
+  const ids = new Set(await channelMembers(client, channelId));
+  if (!ids.size) return false; // treat an unreadable member list as "not a member"
+  memberCache.set(channelId, { ids, at: Date.now() });
+  return ids.has(userId);
+}
+
 async function channelMembers(client, channelId) {
   const members = [];
   let cursor;
@@ -198,6 +218,7 @@ async function prettifyText(client, text = '') {
 module.exports = {
   lookupUser,
   lookupUserByEmail,
+  isChannelMember,
   prettifyText,
   lookupChannelName,
   getPermalink,

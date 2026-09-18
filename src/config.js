@@ -44,10 +44,14 @@ const config = {
   // Internal-only guard. Nobody outside these domains is ever emailed.
   allowedDomains: list(process.env.ALLOWED_EMAIL_DOMAINS, ['aydus.co']),
 
+  // Consecutive messages from the same person in the same channel within this
+  // window are treated as one message, not several. Someone typing "hi" then
+  // "we noticed xyz" then "how can we fix it" is one thought, one reminder.
+  burstWindowMinutes: num(process.env.BURST_WINDOW_MINUTES, 5),
+
   // Messages with no @mention.
   untagged: {
     enabled: bool(process.env.UNTAGGED_ENABLED, true),
-    matchNames: bool(process.env.UNTAGGED_MATCH_NAMES, true),
     // Fallback recipients when no name is recognised in the text.
     defaultOwners: list(process.env.DEFAULT_OWNERS, ['soumya@aydus.co', 'ak@aydus.co']),
     // Only fall back to the owners when the message actually looks like it

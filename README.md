@@ -8,12 +8,19 @@ mentions get answered.
 1. Someone is @mentioned and does not respond within **15 minutes** -> reminder email.
 2. Still no response -> another reminder **every hour**, indefinitely, until they respond.
 3. Every email carries a **Stop reminders** button that ends the chain for that one message.
-4. A message with **nobody tagged** goes to whoever it names in plain text. If it names
-   nobody and reads like a request, it goes to the default owners.
+4. A message with **nobody tagged** goes to the default owners, but only when both are
+   true: the message reads like a request, and that owner is actually a member of the
+   channel. Plain "ok" and "thanks" are ignored, and nobody is chased about a
+   conversation they cannot open.
 5. **Internal addresses only.** Nobody outside `aydus.co` is ever emailed. Clients and
    external guests in shared channels are skipped, by design.
 6. **Replying anywhere counts.** A thread reply, any message from them in the channel, or
    an emoji reaction all stop the reminders. It does not have to be in the thread.
+
+7. **Several messages are one message.** Consecutive messages from the same person in the
+   same channel within 5 minutes are folded into a single reminder, and the 15 minute clock
+   restarts each time they add a line. Someone typing "hi", then "we noticed xyz", then
+   "how can we make it better" produces one reminder, not three.
 
 Reminders also pause outside `NUDGE_WINDOW` (09:00 to 23:00 by default) so nobody is
 woken at 3am, and resume in the morning.

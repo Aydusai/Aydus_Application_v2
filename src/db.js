@@ -80,6 +80,9 @@ const statements = {
     `UPDATE pending SET reminder_count = reminder_count + 1, due_at = ? WHERE id = ?`
   ),
   byToken: db.prepare(`SELECT * FROM pending WHERE stop_token = ?`),
+  extendBurst: db.prepare(
+    `UPDATE pending SET text = ?, message_ts = ?, due_at = ? WHERE id = ? AND status = 'pending'`
+  ),
   stopByToken: db.prepare(
     `UPDATE pending SET status = 'stopped', resolved_by = 'stopped by recipient' WHERE stop_token = ? AND status = 'pending'`
   ),
@@ -137,6 +140,10 @@ module.exports = {
   /** Counts a reminder as sent and schedules the next one. */
   recordReminder(id, nextDueAt) {
     statements.recordReminder.run(nextDueAt, id);
+  },
+  /** Folds a follow-up message into the reminder already waiting, and restarts its clock. */
+  extendBurst(id, text, messageTs, dueAt) {
+    return statements.extendBurst.run(text, messageTs, dueAt, id).changes > 0;
   },
   findByToken(token) {
     return token ? statements.byToken.get(token) : undefined;

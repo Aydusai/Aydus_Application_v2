@@ -83,6 +83,53 @@ function heartbeat() {
 /* ------------------------------------------------------------------ *
  * 1. Every message: record the author as active, then queue mentions.
  * ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ *
+ * Burst grouping.
+ *   People rarely say everything in one message. "hi" then "we noticed xyz"
+ *   then "how can we make it better" is one thought typed over 40 seconds,
+ *   not three things to chase. Consecutive messages from the same person in
+ *   the same channel inside BURST_WINDOW are folded into one reminder, and
+ *   the 15 minute clock restarts each time they add another line, so it only
+ *   starts counting once they have stopped talking.
+ * ------------------------------------------------------------------ */
+const bursts = new Map(); // `${channel}:${author}` -> burst
+
+function burstKey(event) {
+  return `${event.channel}:${event.user}`;
+}
+
+function currentBurst(event, now) {
+  const key = burstKey(event);
+  const windowMs = config.burstWindowMinutes * 60 * 1000;
+  let b = bursts.get(key);
+  if (!b || now - b.lastAt > windowMs) {
+    b = {
+      firstTs: event.ts,
+      threadRoot: event.thread_ts || event.ts,
+      permalink: null,
+      texts: [],
+      pendingByUser: new Map(),
+      sawMention: false,
+      lastAt: now,
+    };
+    bursts.set(key, b);
+  }
+  b.lastAt = now;
+  b.lastTs = event.ts;
+  return b;
+}
+
+function pruneBursts() {
+  const windowMs = config.burstWindowMinutes * 60 * 1000;
+  const now = Date.now();
+  for (const [key, b] of bursts) {
+    if (now - b.lastAt > windowMs * 2) bursts.delete(key);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 1. Every message: record the author as active, then queue reminders.
+ * ------------------------------------------------------------------ */
 app.event('message', async ({ event, client }) => {
   try {
     if (!ALLOWED_SUBTYPES.has(event.subtype)) return;
@@ -90,41 +137,55 @@ app.event('message', async ({ event, client }) => {
     if (config.ignoreBotMessages && (event.bot_id || event.subtype === 'bot_message')) return;
     if (!event.user) return;
 
-    // Recording activity first is what cancels any reminder this person was due.
-    // Any message from them in the channel counts, thread or not.
+    // Recording activity first is what cancels any reminder this person was
+    // due. Any message from them in the channel counts, thread or not.
     store.recordActivity(event.user, event.channel, parseFloat(event.ts));
 
-    const recipients = await resolveRecipients(client, event);
+    const now = Date.now();
+    const burst = currentBurst(event, now);
+    const prettyText = await slack.prettifyText(client, event.text || '');
+    if (prettyText.trim()) burst.texts.push(prettyText.trim());
+    const combined = burst.texts.join('\n');
+
+    const recipients = await resolveRecipients(client, event, burst, combined);
     if (!recipients.length) return;
 
     const channelName = await slack.lookupChannelName(client, event.channel);
     const author = await slack.lookupUser(client, event.user);
-    const prettyText = await slack.prettifyText(client, event.text || '');
-    let permalink = null;
+    const dueAt = now + config.nudgeDelayMinutes * 60 * 1000;
+
+    if (!burst.permalink) {
+      burst.permalink = await slack.getPermalink(client, event.channel, burst.firstTs);
+    }
 
     for (const user of recipients) {
-      if (!permalink) permalink = await slack.getPermalink(client, event.channel, event.ts);
+      const existingId = burst.pendingByUser.get(user.user_id);
+      if (existingId && store.extendBurst(existingId, combined, burst.lastTs, dueAt)) {
+        console.log(`[relay] folded follow-up into existing reminder for ${user.name} in #${channelName}`);
+        continue;
+      }
 
       const token = httpServer.newToken();
       const pending = {
-        id: `${event.channel}:${event.ts}:${user.user_id}`,
+        id: `${event.channel}:${burst.firstTs}:${user.user_id}`,
         channel_id: event.channel,
         channel_name: channelName,
-        message_ts: event.ts,
-        thread_root: event.thread_ts || event.ts,
+        message_ts: burst.lastTs,
+        thread_root: burst.threadRoot,
         user_id: user.user_id,
         user_email: user.email,
         user_name: user.name,
         author_id: event.user,
         author_name: author.name,
-        text: prettyText,
-        permalink,
-        created_at: Date.now(),
-        due_at: Date.now() + config.nudgeDelayMinutes * 60 * 1000,
+        text: combined,
+        permalink: burst.permalink,
+        created_at: now,
+        due_at: dueAt,
         stop_token: token,
       };
 
       const isNew = store.addPending(pending);
+      burst.pendingByUser.set(user.user_id, pending.id);
       if (!isNew) continue; // duplicate delivery of the same event
 
       console.log(`[relay] queued: ${user.name} in #${channelName} (${user.via})`);
@@ -145,22 +206,23 @@ app.event('message', async ({ event, client }) => {
 });
 
 /**
- * Who should be reminded about this message.
+ * Who should be reminded.
  *
- * Explicit @mentions win. If nobody is tagged we look for a teammate's name in
- * the text, and only if that finds nobody do we fall back to the default
- * owners, and then only when the message reads like it wants an answer.
+ * Explicit @mentions win. If nobody in the whole burst has been tagged and the
+ * burst reads like it wants an answer, it goes to the default owners. We do not
+ * guess at names in the text, because "we spoke to Aparna" is not a request to
+ * Aparna and guessing wrong emails the wrong person.
  *
  * Every path ends at the same gate: internal addresses only. Clients and
  * external guests in shared channels are never emailed by this system.
  */
-async function resolveRecipients(client, event) {
+async function resolveRecipients(client, event, burst, combined) {
   const out = [];
   const seen = new Set();
 
   const add = (user, via) => {
     if (!user || !user.user_id || seen.has(user.user_id)) return;
-    if (user.user_id === event.user) return; // never remind someone about their own message
+    if (user.user_id === event.user) return; // never chase someone about their own message
     if (!isInternal(user.email)) {
       console.log(`[relay] skipping ${user.name || user.user_id}, not an internal address`);
       return;
@@ -170,6 +232,7 @@ async function resolveRecipients(client, event) {
   };
 
   const mentioned = await slack.extractMentionedUserIds(client, event);
+  if (mentioned.size) burst.sawMention = true;
   for (const userId of mentioned) {
     const u = await slack.lookupUser(client, userId);
     if (u.is_bot) continue;
@@ -179,25 +242,25 @@ async function resolveRecipients(client, event) {
     }
     add({ user_id: userId, email: u.email, name: u.name }, 'mentioned');
   }
-  if (out.length || mentioned.size) return out;
+  if (out.length || burst.sawMention) return out;
 
   if (!config.untagged.enabled) return out;
-  const text = event.text || '';
+  if (config.untagged.ownersOnlyForQuestions && !roster.looksLikeRequest(combined)) return out;
 
-  if (config.untagged.matchNames) {
-    for (const userId of roster.matchNames(text)) {
-      const u = await slack.lookupUser(client, userId);
-      if (u.is_bot || !u.email) continue;
-      add({ user_id: userId, email: u.email, name: u.name }, 'name in text');
+  for (const email of roster.defaultOwnerEmails()) {
+    const u = await slack.lookupUserByEmail(client, email);
+    if (!u) continue;
+    // Only chase an owner about a channel they are actually in. Reminding
+    // someone about a conversation they cannot open helps nobody.
+    const inChannel = await slack.isChannelMember(client, event.channel, u.user_id);
+    if (!inChannel) {
+      console.log(`[relay] ${u.name} is not in #${event.channel}, not reminding them`);
+      continue;
     }
-    if (out.length) return out;
+    add({ user_id: u.user_id, email: u.email, name: u.name }, 'default owner');
   }
-
-  if (!config.untagged.ownersOnlyForQuestions || roster.looksLikeRequest(text)) {
-    for (const email of roster.defaultOwnerEmails()) {
-      const u = await slack.lookupUserByEmail(client, email);
-      if (u) add({ user_id: u.user_id, email: u.email, name: u.name }, 'default owner');
-    }
+  if (!out.length) {
+    console.log(`[relay] untagged request in ${event.channel} but no default owner is in the channel`);
   }
   return out;
 }
@@ -309,8 +372,6 @@ async function sweep() {
   );
 
   httpServer.startServer();
-  await roster.loadRoster(app.client);
-  setInterval(() => roster.loadRoster(app.client, true), 6 * 60 * 60 * 1000);
 
   setInterval(sweep, config.sweepIntervalSeconds * 1000);
   setInterval(watchdog, 30 * 1000);
@@ -320,6 +381,7 @@ async function sweep() {
     process.exit(0);
   }, MAX_UPTIME_MS);
   setInterval(() => store.prune(), 60 * 60 * 1000);
+  setInterval(pruneBursts, 5 * 60 * 1000);
   sweep();
 })();
 
