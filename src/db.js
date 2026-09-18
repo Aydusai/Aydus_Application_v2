@@ -29,7 +29,6 @@ CREATE TABLE IF NOT EXISTS pending (
   reminder_count INTEGER NOT NULL DEFAULT 0,
   stop_token    TEXT
 );
-CREATE INDEX IF NOT EXISTS idx_pending_token ON pending(stop_token);
 CREATE INDEX IF NOT EXISTS idx_pending_due ON pending(status, due_at);
 
 CREATE TABLE IF NOT EXISTS activity (
