@@ -3,8 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm install --omit=dev --no-audit --no-fund
 COPY src ./src
-RUN mkdir -p /app/data
-ENV NODE_ENV=production DB_PATH=/app/data/relay.db
+ENV NODE_ENV=production
 CMD ["node", "src/index.js"]
