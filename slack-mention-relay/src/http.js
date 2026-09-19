@@ -60,6 +60,26 @@ function passwordMatches(given) {
 const esc = (s = '') =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/**
+ * A stage field holds one address, or several comma-separated — set by the
+ * internal tool's UI, which lets an escalation reach more than one person.
+ * Splits, cleans, and sorts the internal ones from the outside ones so the
+ * caller can store the former and report the latter, per address rather than
+ * losing the whole field to one bad entry.
+ */
+function splitAndValidate(raw) {
+  const seen = new Set();
+  const valid = [];
+  const invalid = [];
+  for (const piece of String(raw || '').split(',')) {
+    const email = piece.trim().toLowerCase();
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    (isInternal(email) ? valid : invalid).push(email);
+  }
+  return { valid, invalid };
+}
+
 function shell(title, body) {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -118,7 +138,7 @@ function settingsPage(saved) {
             ? '<span class="tag ok">strategist set</span>'
             : '<span class="tag warn">no strategist</span>';
         const f = (n, val, ph) =>
-          `<div><label>Stage ${n}</label><input type="email" name="${esc(c.channel_id)}__s${n}" value="${esc(val || '')}" placeholder="${esc(ph)}"></div>`;
+          `<div><label>Stage ${n}</label><input type="email" multiple name="${esc(c.channel_id)}__s${n}" value="${esc(val || '')}" placeholder="${esc(ph)}"></div>`;
         return `<div class="card">
 <div class="chan"><strong>#${esc(c.channel_name || c.channel_id)}</strong>${badge}
 <span class="tag">${esc(c.channel_id)}</span></div>
@@ -138,8 +158,8 @@ Every channel the bot is in appears here automatically. Stage 1 goes to that cha
 plus anyone tagged in the message, after ${s1} minutes with no reply. Each later stage adds one more
 person: stage 2 at ${s2} minutes, stage 3 at ${s3}, stage 4 at ${s4}, then everyone again every
 ${config.repeatMinutes} minutes until someone replies in Slack.<br>
-Leave stages 2 to 4 blank to use the defaults shown. Only <strong>${esc(config.allowedDomains.join(', '))}</strong>
-addresses are ever emailed.
+Leave stages 2 to 4 blank to use the defaults shown. Each box takes more than one address, comma-separated.
+Only <strong>${esc(config.allowedDomains.join(', '))}</strong> addresses are ever emailed.
 </p>
 ${saved ? '<div class="card" style="border-color:#bbf7d0;background:#f0fdf4"><strong>Saved.</strong> Changes apply to the next message, not to reminders already in flight.</div>' : ''}
 <form method="POST" action="/save">
@@ -192,10 +212,9 @@ function saveSettings(body) {
     if (!m) continue;
     const [, channelId, stage] = m;
     if (!byChannel.has(channelId)) byChannel.set(channelId, {});
-    const email = value.trim().toLowerCase();
-    // Silently drop anything external. This page must not be a way to route
+    // Silently drops anything external. This page must not be a way to route
     // client message content to an outside address.
-    byChannel.get(channelId)[`s${stage}`] = email && isInternal(email) ? email : '';
+    byChannel.get(channelId)[`s${stage}`] = splitAndValidate(value).valid.join(', ');
   }
   for (const [channelId, s] of byChannel) {
     store.saveChannelStages(channelId, s.s1, s.s2, s.s3, s.s4);
@@ -287,9 +306,11 @@ function apiSave(payload) {
       // A field the caller leaves out keeps its current value, so a partial
       // update cannot silently wipe the other three stages.
       if (!(key in (item || {}))) { out[key] = current[key] || ''; continue; }
-      const email = String(item[key] || '').trim().toLowerCase();
-      if (email && !isInternal(email)) { rejected.push({ channel_id: id, stage: n, email }); out[key] = ''; continue; }
-      out[key] = email;
+      const { valid, invalid } = splitAndValidate(item[key]);
+      // One bad address in a list of three doesn't cost the other two — only
+      // the bad one is dropped and reported.
+      for (const email of invalid) rejected.push({ channel_id: id, stage: n, email });
+      out[key] = valid.join(', ');
     }
     store.saveChannelStages(id, out.stage1_email, out.stage2_email, out.stage3_email, out.stage4_email);
     saved.push(id);

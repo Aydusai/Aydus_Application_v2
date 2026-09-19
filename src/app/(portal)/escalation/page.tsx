@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireUser, can } from "@/lib/core";
 import { fetchEscalationChannels } from "@/lib/slack-relay";
-import { AdminNav } from "../admin-client";
 import { EscalationClient } from "./escalation-client";
 
 /**
@@ -11,6 +10,10 @@ import { EscalationClient } from "./escalation-client";
  * endpoints. Nothing here is cached — the relay polls Slack for channel
  * membership every ten minutes, and this page is meant to show whatever it
  * currently knows, not a snapshot from the last deploy.
+ *
+ * Its own sidebar link rather than a tab under Administration — the people
+ * who manage this aren't necessarily the people who manage employees or
+ * permissions.
  */
 export default async function EscalationPage() {
   const user = await requireUser();
@@ -20,7 +23,6 @@ export default async function EscalationPage() {
 
   return (
     <div>
-      <AdminNav userPermissions={user.permissions} />
       <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Slack escalation.</h1>
 
       <EscalationClient initial={initial} />

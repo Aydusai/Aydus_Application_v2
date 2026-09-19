@@ -68,6 +68,15 @@ function IconAdmin({ className = "" }: { className?: string }) {
   );
 }
 
+/** Ascending steps — a ladder, for the escalation settings. */
+function IconEscalation({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M3 20h4v-4H3v4zM10 20h4v-9h-4v9zM17 20h4V5h-4v15z" />
+    </svg>
+  );
+}
+
 function IconSheets({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -264,9 +273,11 @@ export function SidebarNav({
   // Everyone reaches the Knowledge Base: the tab lists what's been shared with
   // you, which is nothing until somebody shares one. Only creating is gated.
   const canDocs = user.userType !== "EXTERNAL";
-  const canAdmin =
-    can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view") ||
-    can(user, "escalation.manage");
+  const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
+  // Its own sidebar link, not a tab under Administration — the people who
+  // manage it aren't necessarily the people who manage employees or
+  // permissions, and nesting it made it a click harder to find for them.
+  const canEscalation = can(user, "escalation.manage");
 
   const initials = (user.name || user.email || "U")
     .split(" ")
@@ -516,9 +527,9 @@ export function SidebarNav({
         </>)}
         </>)}
 
-        {/* Knowledge Base, Time Off & Administration — standalone links at the
-            bottom, each its own item */}
-        {(canTimeOff || canAdmin || canDocs) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
+        {/* Knowledge Base, Time Off, Slack escalation & Administration —
+            standalone links at the bottom, each its own item */}
+        {(canTimeOff || canAdmin || canDocs || canEscalation) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
         {canDocs && (
           <Link
             href="/knowledge"
@@ -547,11 +558,21 @@ export function SidebarNav({
             <span>Time Off</span>
           </Link>
         )}
+        {canEscalation && (
+          <Link
+            href="/escalation"
+            className={`sidebar-link ${isLinkActive("/escalation") ? "active" : ""}`}
+            style={{ marginTop: canTimeOff ? 6 : 0 }}
+          >
+            <IconEscalation />
+            <span>Slack escalation</span>
+          </Link>
+        )}
         {canAdmin && (
           <Link
             href="/admin"
             className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`}
-            style={{ marginTop: canTimeOff ? 6 : 0 }}
+            style={{ marginTop: canTimeOff || canEscalation ? 6 : 0 }}
           >
             <IconAdmin />
             <span>Administration</span>

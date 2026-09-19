@@ -191,12 +191,17 @@ function recipientsForStage(row, stage) {
     if (!e || !isInternal(e) || out.has(e)) return;
     out.set(e, why);
   };
+  // Each stage field can hold more than one address, comma-separated — set by
+  // the internal tool. A field with no comma is just a list of one.
+  const addAll = (raw, why) => {
+    for (const email of String(raw || '').split(',')) add(email, why);
+  };
 
   for (const t of tagged) add(t.email, 'tagged');
-  add(cfg.stage1_email, 'strategist');
-  if (stage >= 2) add(cfg.stage2_email || config.defaultStage2, 'stage 2');
-  if (stage >= 3) add(cfg.stage3_email || config.defaultStage3, 'stage 3');
-  if (stage >= 4) add(cfg.stage4_email || config.defaultStage4, 'stage 4');
+  addAll(cfg.stage1_email, 'strategist');
+  if (stage >= 2) addAll(cfg.stage2_email || config.defaultStage2, 'stage 2');
+  if (stage >= 3) addAll(cfg.stage3_email || config.defaultStage3, 'stage 3');
+  if (stage >= 4) addAll(cfg.stage4_email || config.defaultStage4, 'stage 4');
   return [...out.keys()];
 }
 

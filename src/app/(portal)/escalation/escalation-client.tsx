@@ -23,10 +23,21 @@ function ago(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-function validEmail(value: string, domains: string[]): boolean {
-  const v = value.trim().toLowerCase();
-  if (!v) return true; // blank is always allowed — it means "use the default" (or "unset" for stage 1)
-  return domains.some((d) => v.endsWith(`@${d.toLowerCase()}`));
+/** 15 -> "15 min", 60 -> "1 hr", 90 -> "1.5 hrs", 180 -> "3 hrs". */
+function formatMinutes(mins: number): string {
+  if (mins < 60) return `${mins} min`;
+  const hrs = mins / 60;
+  const rounded = Math.round(hrs * 10) / 10;
+  return `${rounded} hr${rounded === 1 ? "" : "s"}`;
+}
+
+/** Split "a@x.com, b@x.com" into ["a@x.com","b@x.com"], trimmed, empties dropped. */
+function splitEmails(value: string): string[] {
+  return value.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+function invalidEmails(value: string, domains: string[]): string[] {
+  return splitEmails(value).filter((e) => !domains.some((d) => e.toLowerCase().endsWith(`@${d.toLowerCase()}`)));
 }
 
 type Row = { stage1_email: string; stage2_email: string; stage3_email: string; stage4_email: string };
@@ -88,7 +99,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
     for (const id of dirtyIds) {
       const row = values[id];
       if (!row) continue;
-      for (const f of FIELDS) if (!validEmail(row[f], domains)) n++;
+      for (const f of FIELDS) n += invalidEmails(row[f], domains).length;
     }
     return n;
   }, [dirtyIds, values, domains]);
@@ -122,7 +133,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
         setRejected(byChannel);
         setBanner({
           tone: "err",
-          text: `Saved ${res.data.saved.length} channel${res.data.saved.length === 1 ? "" : "s"} — but ${res.data.rejected.length} address${res.data.rejected.length === 1 ? "" : "es"} ${res.data.rejected.length === 1 ? "was" : "were"} outside ${domainList || "the allowed domains"} and stayed blank. Fixed below in red.`,
+          text: `Saved ${res.data.saved.length} channel${res.data.saved.length === 1 ? "" : "s"} — but ${res.data.rejected.length} address${res.data.rejected.length === 1 ? "" : "es"} ${res.data.rejected.length === 1 ? "was" : "were"} outside ${domainList || "the allowed domains"} and stayed out. Fixed below in red.`,
         });
       } else {
         setRejected({});
@@ -143,19 +154,36 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
   }
   if (!snapshot) return null;
 
+  const stages = snapshot.stages;
+
   return (
     <div>
-      <p className="serif muted" style={{ fontSize: 17, margin: "0 0 8px", maxWidth: "64ch" }}>
-        Stage 1 goes to the channel&rsquo;s strategist plus anyone tagged in the message. Each later
-        stage adds one more person and re-emails everyone above. After the last stage, the whole
-        group is reminded every {snapshot.repeat_minutes} minutes until someone replies in Slack from
-        an @{domains[0] ?? "aydus.co"} teammate — anywhere in the channel, it doesn&rsquo;t have to be
-        in the thread.
+      <div style={{ margin: "0 0 8px", maxWidth: "68ch" }}>
+        <p className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
+          Anyone directly @mentioned in the Slack message is emailed right away, on top of whoever&rsquo;s
+          set below.
+        </p>
+        {stages.map((st, i) => (
+          <p key={st.stage} className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
+            <strong>Escalation {i + 1}</strong> — after {formatMinutes(st.after_minutes)}:{" "}
+            {i === 0
+              ? "the channel's strategist."
+              : `adds one more person, and re-emails everyone from Escalation ${i} too.`}
+          </p>
+        ))}
+        <p className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
+          After that, the whole group is reminded every {formatMinutes(snapshot.repeat_minutes)} until
+          someone replies in Slack from an @{domains[0] ?? "aydus.co"} teammate — anywhere in the channel,
+          it doesn&rsquo;t have to be in the thread.
+        </p>
+      </div>
+      <p className="faint" style={{ fontSize: 13.5, margin: "0 0 8px" }}>
+        Only {domainList || "internal"} addresses are accepted; anything else is ignored, since this
+        ladder is internal-only. A channel is added to the list below by inviting the bot into it —{" "}
+        <code>/invite @Mention Relay</code> in Slack.
       </p>
       <p className="faint" style={{ fontSize: 13.5, margin: "0 0 26px" }}>
-        Only {domainList || "internal"} addresses are accepted; anything else is ignored, since this
-        ladder is internal-only. Channels appear here automatically once the bot is invited — there&rsquo;s
-        nothing to add by hand.
+        Each box takes more than one address — separate them with commas.
       </p>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 18 }}>
@@ -188,7 +216,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
             <ChannelCard
               key={c.channel_id}
               channel={c}
-              stages={snapshot.stages}
+              stages={stages}
               domains={domains}
               row={values[c.channel_id] ?? rowOf(c)}
               rejectedFields={rejected[c.channel_id]}
@@ -236,30 +264,31 @@ function ChannelCard({
           const field = FIELDS[i];
           if (!field) return null;
           const value = row[field];
-          const invalid = !validEmail(value, domains);
+          const bad = invalidEmails(value, domains);
           const flagged = rejectedFields?.has(field);
           return (
             <div key={st.stage}>
               <label className="faint" style={{ display: "block", fontSize: 11.5, marginBottom: 5 }}>
-                {st.label} — after {st.after_minutes} min
+                Escalation {i + 1} — after {formatMinutes(st.after_minutes)}
               </label>
               <input
                 type="email"
+                multiple
                 value={value}
                 onChange={(e) => onChange(field, e.target.value)}
                 placeholder={st.stage === 1 ? "Required — no default" : st.default_email ?? ""}
                 style={{
                   width: "100%", fontSize: 14, padding: "8px 10px", borderRadius: 8,
-                  border: `1px solid ${invalid || flagged ? "var(--err-ln)" : "var(--line)"}`,
-                  background: invalid || flagged ? "var(--err-bg)" : "var(--sheet)", color: "var(--ink)", outline: "none",
+                  border: `1px solid ${bad.length || flagged ? "var(--err-ln)" : "var(--line)"}`,
+                  background: bad.length || flagged ? "var(--err-bg)" : "var(--sheet)", color: "var(--ink)", outline: "none",
                 }}
               />
-              {invalid && (
+              {bad.length > 0 && (
                 <p className="faint" style={{ color: "var(--err)", fontSize: 11.5, margin: "5px 0 0" }}>
-                  Must end in @{domains[0] ?? "aydus.co"}.
+                  {bad.join(", ")} must end in @{domains[0] ?? "aydus.co"}.
                 </p>
               )}
-              {!invalid && flagged && (
+              {bad.length === 0 && flagged && (
                 <p className="faint" style={{ color: "var(--err)", fontSize: 11.5, margin: "5px 0 0" }}>
                   Rejected by the relay — cleared.
                 </p>
