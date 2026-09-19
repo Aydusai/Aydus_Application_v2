@@ -97,13 +97,23 @@ function pruneBursts() {
  * ------------------------------------------------------------------ */
 app.event('message', async ({ event, client }) => {
   try {
-    if (!ALLOWED_SUBTYPES.has(event.subtype)) return;
-    if (event.channel_type === 'im' || event.channel_type === 'mpim') return;
-    if (config.ignoreBotMessages && (event.bot_id || event.subtype === 'bot_message')) return;
-    if (!event.user) return;
+    // Every filter below used to return silently — which meant a message that
+    // never got chased left no trace of why, and diagnosing one meant guessing
+    // between five different gates. One line per skip fixes that for good.
+    if (!ALLOWED_SUBTYPES.has(event.subtype)) {
+      return console.log(`[relay] skip: subtype "${event.subtype}"`);
+    }
+    if (event.channel_type === 'im' || event.channel_type === 'mpim') {
+      return console.log(`[relay] skip: dm/mpim`);
+    }
+    if (config.ignoreBotMessages && (event.bot_id || event.subtype === 'bot_message')) {
+      return console.log(`[relay] skip: looks like a bot message (bot_id=${event.bot_id || 'none'})`);
+    }
+    if (!event.user) return console.log(`[relay] skip: no user id on the event`);
 
     const author = await slack.lookupUser(client, event.user);
     const authorInternal = isInternal(author.email);
+    console.log(`[relay] message from ${author.email || event.user} (internal=${authorInternal}) in ${event.channel}`);
 
     // Recording activity first is what closes any open ladder. Any reply from
     // an internal teammate counts, in the thread or not.
@@ -119,18 +129,30 @@ app.event('message', async ({ event, client }) => {
     const combined = burst.texts.join('\n');
 
     // Who was explicitly tagged, internal only.
-    for (const userId of await slack.extractMentionedUserIds(client, event)) {
+    const mentionedIds = await slack.extractMentionedUserIds(client, event);
+    for (const userId of mentionedIds) {
       if (userId === event.user) continue;
       const u = await slack.lookupUser(client, userId);
-      if (u.is_bot || !isInternal(u.email)) continue;
+      if (u.is_bot) { console.log(`[relay] mention ${userId} skipped: is a bot`); continue; }
+      if (!isInternal(u.email)) { console.log(`[relay] mention ${userId} skipped: email "${u.email || '(none)'}" isn't internal`); continue; }
       if (!burst.tagged.some((t) => t.email === u.email)) burst.tagged.push({ email: u.email, name: u.name });
+    }
+    if (mentionedIds.length) {
+      console.log(`[relay] ${mentionedIds.length} raw mention(s) found, ${burst.tagged.length} counted as internal`);
     }
 
     // An internal teammate posting is not something to chase, unless they
     // tagged someone. A client message is, provided it wants an answer.
     const wantsAnswer = burst.tagged.length > 0 || (!authorInternal && (!config.untagged.onlyQuestions || roster.looksLikeRequest(combined)));
-    if (!wantsAnswer) return;
-    if (!config.untagged.enabled && burst.tagged.length === 0) return;
+    if (!wantsAnswer) {
+      return console.log(
+        `[relay] skip: not chasing — internal author with no tag, or an outside message that ` +
+          `didn't read like a question (onlyQuestions=${config.untagged.onlyQuestions})`
+      );
+    }
+    if (!config.untagged.enabled && burst.tagged.length === 0) {
+      return console.log(`[relay] skip: untagged escalation is disabled and nobody was tagged`);
+    }
 
     const dueAt = now + config.escalation[0] * 60 * 1000;
 
@@ -326,6 +348,12 @@ async function refreshChannels() {
     `[relay] ladder ${config.escalation.join('/')} min then every ${config.repeatMinutes} min, ` +
       `internal domains: ${config.allowedDomains.join(', ')}` +
       (config.nudgeWindow ? `, quiet outside ${config.nudgeWindow} ${config.timezone}` : ', no quiet hours')
+  );
+  console.log(
+    `[relay] untagged messages: ${config.untagged.enabled ? 'watched' : 'ignored entirely'}` +
+      (config.untagged.enabled
+        ? `, ${config.untagged.onlyQuestions ? 'only when they read like a question' : 'any message, question or not'}`
+        : '')
   );
 
   web.startServer();
