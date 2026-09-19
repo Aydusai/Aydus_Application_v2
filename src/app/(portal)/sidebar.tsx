@@ -264,7 +264,9 @@ export function SidebarNav({
   // Everyone reaches the Knowledge Base: the tab lists what's been shared with
   // you, which is nothing until somebody shares one. Only creating is gated.
   const canDocs = user.userType !== "EXTERNAL";
-  const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
+  const canAdmin =
+    can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view") ||
+    can(user, "escalation.manage");
 
   const initials = (user.name || user.email || "U")
     .split(" ")

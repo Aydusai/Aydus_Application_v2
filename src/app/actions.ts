@@ -36,6 +36,12 @@ import {
   type PermissionKey,
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
+import {
+  fetchEscalationChannels,
+  saveEscalationChannels,
+  type EscalationSnapshot,
+  type EscalationSaveResult,
+} from "@/lib/slack-relay";
 
 // ==========================================
 // 1. Time Off Actions
@@ -2182,4 +2188,46 @@ export async function setDocAccessAction(
   revalidatePath("/knowledge");
   revalidatePath(`/knowledge/${id}`);
   return { ok: true };
+}
+
+// ==========================================
+// Slack escalation settings (proxied to the Mention Relay bot)
+// ==========================================
+
+/**
+ * The channel list and stage config, fresh from the relay. A thin server-side
+ * proxy: the relay's bearer token lives only in this process's env, never in
+ * the browser, and the client fetches this action instead of the relay
+ * directly. No caching — the relay polls Slack for channel membership every
+ * ten minutes, and this is meant to show whatever it currently knows.
+ */
+export async function getEscalationChannelsAction(): Promise<
+  { ok: true; data: EscalationSnapshot } | { ok: false; message: string }
+> {
+  const actor = await requireUser();
+  if (!can(actor, "escalation.manage")) return { ok: false, message: "Not permitted." };
+  return fetchEscalationChannels();
+}
+
+/**
+ * Save a batch of per-channel edits in one call. The relay is the source of
+ * truth for what actually got stored — an address outside @aydus.co comes
+ * back in `rejected` rather than raising an error, so the caller can show
+ * exactly which fields didn't save instead of losing the whole batch.
+ */
+export async function saveEscalationChannelsAction(
+  channels: { channel_id: string; stage1_email?: string; stage2_email?: string; stage3_email?: string; stage4_email?: string }[]
+): Promise<{ ok: true; data: EscalationSaveResult } | { ok: false; message: string }> {
+  const actor = await requireUser();
+  if (!can(actor, "escalation.manage")) return { ok: false, message: "Not permitted." };
+  if (channels.length === 0) return { ok: false, message: "Nothing to save." };
+
+  const result = await saveEscalationChannels(channels);
+  if (result.ok) {
+    await audit({
+      actorId: actor.id, actorEmail: actor.email, action: "escalation.save",
+      meta: { channels: result.data.saved, rejected: result.data.rejected.length },
+    });
+  }
+  return result;
 }

@@ -16,15 +16,19 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
   // The Employees tab covers both reading the lists and changing them.
   const canManageUsers = userPermissions.includes("users.manage") || userPermissions.includes("users.view");
   const canManagePermissions = userPermissions.includes("permissions.manage");
+  const canManageEscalation = userPermissions.includes("escalation.manage");
 
   const items = [
     { key: "employees", href: "/admin/employees", label: "Employees", show: canManageUsers },
     { key: "permissions", href: "/admin/permissions", label: "Permissions", show: canManagePermissions },
+    { key: "escalation", href: "/admin/escalation", label: "Slack escalation", show: canManageEscalation },
   ].filter((i) => i.show);
 
   let active = "employees";
   if (pathname.startsWith("/admin/permissions")) {
     active = "permissions";
+  } else if (pathname.startsWith("/admin/escalation")) {
+    active = "escalation";
   }
 
   return (

@@ -122,6 +122,11 @@ export const PERMISSIONS = [
   { key: "users.view",        label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone." },
   { key: "users.manage",      label: "Manage employees",     category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
   { key: "permissions.manage",label: "Toggle permissions",   category: "Administration", description: "Control what each person can do (this screen)." },
+
+  // Integrations — the escalation ladder lists internal email addresses and
+  // decides who hears about client messages, so it's gated like the rest of
+  // Administration rather than left open to everyone with tickets.create.
+  { key: "escalation.manage", label: "Slack escalation settings", category: "Integrations", description: "Set who each Slack channel's unanswered-message ladder emails, and when." },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];

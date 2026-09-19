@@ -10,5 +10,6 @@ export default async function AdminPage() {
   // out with a denial, despite /admin/permissions being theirs to use.
   if (can(user, "users.manage") || can(user, "users.view")) redirect("/admin/employees");
   if (can(user, "permissions.manage")) redirect("/admin/permissions");
+  if (can(user, "escalation.manage")) redirect("/admin/escalation");
   redirect("/?denied=1");
 }
