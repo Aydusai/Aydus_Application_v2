@@ -7,7 +7,7 @@ const { sendMail, verifyMailer } = require('./mailer');
 const templates = require('./templates');
 const { insideNudgeWindow } = require('./window');
 const roster = require('./roster');
-const httpServer = require('./http');
+const web = require('./http');
 
 validate();
 
@@ -20,19 +20,12 @@ const app = new App({
 const ALLOWED_SUBTYPES = new Set([undefined, null, 'file_share', 'thread_broadcast', 'me_message']);
 
 /* ------------------------------------------------------------------ *
- * 0. Socket health.
- *    A Socket Mode connection can die without the process crashing.
- *    Railway still shows the service as healthy while mentions are
- *    silently no longer delivered, which is the worst failure mode
- *    this app has. So we watch the connection and exit on a stall,
- *    letting the platform restart us.
+ * Socket health. A Socket Mode connection can die without the process
+ * crashing, leaving the dashboard green while mentions silently stop
+ * arriving. Watch it, exit on a stall, and recycle periodically.
  * ------------------------------------------------------------------ */
 const SOCKET_GRACE_MS = 2 * 60 * 1000;
 const HEARTBEAT_MS = 15 * 60 * 1000;
-// Belt and braces. A websocket can half-die without ever emitting
-// 'disconnected', which the watchdog below would never catch. Recycling the
-// process on a fixed schedule caps how long a silent death can go unnoticed.
-// Pending reminders survive: they live in SQLite on the mounted volume.
 const MAX_UPTIME_MS = 6 * 60 * 60 * 1000;
 
 let socketConnected = false;
@@ -50,68 +43,43 @@ function attachSocketMonitor() {
     socketChangedAt = Date.now();
     console.log(`[relay] socket ${state}`);
   };
-  for (const state of ['connecting', 'connected', 'reconnecting', 'disconnecting', 'disconnected']) {
-    client.on(state, () => mark(state));
+  for (const s of ['connecting', 'connected', 'reconnecting', 'disconnecting', 'disconnected']) {
+    client.on(s, () => mark(s));
   }
   client.on('error', (err) => console.error(`[relay] socket error: ${err && err.message}`));
-  client.on('slack_event', () => {
-    lastEventAt = Date.now();
-  });
+  client.on('slack_event', () => { lastEventAt = Date.now(); });
   return true;
 }
 
 function watchdog() {
   if (socketConnected) return;
-  const downFor = Date.now() - socketChangedAt;
-  if (downFor > SOCKET_GRACE_MS) {
-    console.error(
-      `[relay] socket has been down ${Math.round(downFor / 1000)}s, exiting so the platform restarts it`
-    );
+  const down = Date.now() - socketChangedAt;
+  if (down > SOCKET_GRACE_MS) {
+    console.error(`[relay] socket down ${Math.round(down / 1000)}s, exiting so the platform restarts it`);
     process.exit(1);
   }
 }
 
 function heartbeat() {
   const pending = (store.stats().find((r) => r.status === 'pending') || {}).n || 0;
-  const quiet = Math.round((Date.now() - lastEventAt) / 1000);
   console.log(
-    `[relay] heartbeat: socket=${socketConnected ? 'connected' : 'DOWN'}, ` +
-      `pending=${pending}, last slack event ${quiet}s ago`
+    `[relay] heartbeat: socket=${socketConnected ? 'connected' : 'DOWN'}, open=${pending}, ` +
+      `last slack event ${Math.round((Date.now() - lastEventAt) / 1000)}s ago`
   );
 }
 
 /* ------------------------------------------------------------------ *
- * 1. Every message: record the author as active, then queue mentions.
+ * Burst grouping. "hi" then "we noticed xyz" then "how can we fix it"
+ * is one thought typed over a minute, not three things to chase.
  * ------------------------------------------------------------------ */
-/* ------------------------------------------------------------------ *
- * Burst grouping.
- *   People rarely say everything in one message. "hi" then "we noticed xyz"
- *   then "how can we make it better" is one thought typed over 40 seconds,
- *   not three things to chase. Consecutive messages from the same person in
- *   the same channel inside BURST_WINDOW are folded into one reminder, and
- *   the 15 minute clock restarts each time they add another line, so it only
- *   starts counting once they have stopped talking.
- * ------------------------------------------------------------------ */
-const bursts = new Map(); // `${channel}:${author}` -> burst
-
-function burstKey(event) {
-  return `${event.channel}:${event.user}`;
-}
+const bursts = new Map();
 
 function currentBurst(event, now) {
-  const key = burstKey(event);
+  const key = `${event.channel}:${event.user}`;
   const windowMs = config.burstWindowMinutes * 60 * 1000;
   let b = bursts.get(key);
   if (!b || now - b.lastAt > windowMs) {
-    b = {
-      firstTs: event.ts,
-      threadRoot: event.thread_ts || event.ts,
-      permalink: null,
-      texts: [],
-      pendingByUser: new Map(),
-      sawMention: false,
-      lastAt: now,
-    };
+    b = { firstTs: event.ts, threadRoot: event.thread_ts || event.ts, permalink: null, texts: [], tagged: [], pendingId: null, lastAt: now };
     bursts.set(key, b);
   }
   b.lastAt = now;
@@ -120,15 +88,12 @@ function currentBurst(event, now) {
 }
 
 function pruneBursts() {
-  const windowMs = config.burstWindowMinutes * 60 * 1000;
-  const now = Date.now();
-  for (const [key, b] of bursts) {
-    if (now - b.lastAt > windowMs * 2) bursts.delete(key);
-  }
+  const windowMs = config.burstWindowMinutes * 60 * 1000 * 2;
+  for (const [k, b] of bursts) if (Date.now() - b.lastAt > windowMs) bursts.delete(k);
 }
 
 /* ------------------------------------------------------------------ *
- * 1. Every message: record the author as active, then queue reminders.
+ * Messages
  * ------------------------------------------------------------------ */
 app.event('message', async ({ event, client }) => {
   try {
@@ -137,151 +102,113 @@ app.event('message', async ({ event, client }) => {
     if (config.ignoreBotMessages && (event.bot_id || event.subtype === 'bot_message')) return;
     if (!event.user) return;
 
-    // Recording activity first is what cancels any reminder this person was
-    // due. Any message from them in the channel counts, thread or not.
-    store.recordActivity(event.user, event.channel, parseFloat(event.ts));
+    const author = await slack.lookupUser(client, event.user);
+    const authorInternal = isInternal(author.email);
+
+    // Recording activity first is what closes any open ladder. Any reply from
+    // an internal teammate counts, in the thread or not.
+    store.recordActivity(event.user, event.channel, parseFloat(event.ts), authorInternal);
+
+    const channelName = await slack.lookupChannelName(client, event.channel);
+    store.seeChannel(event.channel, channelName);
 
     const now = Date.now();
     const burst = currentBurst(event, now);
-    const prettyText = await slack.prettifyText(client, event.text || '');
-    if (prettyText.trim()) burst.texts.push(prettyText.trim());
+    const pretty = await slack.prettifyText(client, event.text || '');
+    if (pretty.trim()) burst.texts.push(pretty.trim());
     const combined = burst.texts.join('\n');
 
-    const recipients = await resolveRecipients(client, event, burst, combined);
-    if (!recipients.length) return;
-
-    const channelName = await slack.lookupChannelName(client, event.channel);
-    const author = await slack.lookupUser(client, event.user);
-    const dueAt = now + config.nudgeDelayMinutes * 60 * 1000;
-
-    if (!burst.permalink) {
-      burst.permalink = await slack.getPermalink(client, event.channel, burst.firstTs);
+    // Who was explicitly tagged, internal only.
+    for (const userId of await slack.extractMentionedUserIds(client, event)) {
+      if (userId === event.user) continue;
+      const u = await slack.lookupUser(client, userId);
+      if (u.is_bot || !isInternal(u.email)) continue;
+      if (!burst.tagged.some((t) => t.email === u.email)) burst.tagged.push({ email: u.email, name: u.name });
     }
 
-    for (const user of recipients) {
-      const existingId = burst.pendingByUser.get(user.user_id);
-      if (existingId && store.extendBurst(existingId, combined, burst.lastTs, dueAt)) {
-        console.log(`[relay] folded follow-up into existing reminder for ${user.name} in #${channelName}`);
-        continue;
-      }
+    // An internal teammate posting is not something to chase, unless they
+    // tagged someone. A client message is, provided it wants an answer.
+    const wantsAnswer = burst.tagged.length > 0 || (!authorInternal && (!config.untagged.onlyQuestions || roster.looksLikeRequest(combined)));
+    if (!wantsAnswer) return;
+    if (!config.untagged.enabled && burst.tagged.length === 0) return;
 
-      const token = httpServer.newToken();
-      const pending = {
-        id: `${event.channel}:${burst.firstTs}:${user.user_id}`,
-        channel_id: event.channel,
-        channel_name: channelName,
-        message_ts: burst.lastTs,
-        thread_root: burst.threadRoot,
-        user_id: user.user_id,
-        user_email: user.email,
-        user_name: user.name,
-        author_id: event.user,
-        author_name: author.name,
-        text: combined,
-        permalink: burst.permalink,
-        created_at: now,
-        due_at: dueAt,
-        stop_token: token,
-      };
+    const dueAt = now + config.escalation[0] * 60 * 1000;
 
-      const isNew = store.addPending(pending);
-      burst.pendingByUser.set(user.user_id, pending.id);
-      if (!isNew) continue; // duplicate delivery of the same event
+    if (burst.pendingId && store.extendBurst(burst.pendingId, combined, burst.lastTs, burst.tagged, dueAt)) {
+      console.log(`[relay] folded follow-up into the open item for #${channelName}`);
+      return;
+    }
 
-      console.log(`[relay] queued: ${user.name} in #${channelName} (${user.via})`);
+    if (!burst.permalink) burst.permalink = await slack.getPermalink(client, event.channel, burst.firstTs);
 
-      if (config.sendImmediateEmail) {
-        const mail = templates.firstEmail(pending, httpServer.stopUrl(token));
-        try {
-          await sendMail({ to: user.email, ...mail });
-          console.log(`[relay] first email sent to ${user.name}`);
-        } catch (err) {
-          console.error(`[relay] first email failed for ${user.name}: ${err.message}`);
-        }
-      }
+    const id = `${event.channel}:${burst.firstTs}`;
+    const created = store.addPending({
+      id,
+      channel_id: event.channel,
+      channel_name: channelName,
+      message_ts: burst.lastTs,
+      thread_root: burst.threadRoot,
+      author_id: event.user,
+      author_name: author.name,
+      text: combined,
+      permalink: burst.permalink,
+      tagged_json: JSON.stringify(burst.tagged),
+      created_at: now,
+      due_at: dueAt,
+      stop_token: web.newToken(),
+    });
+    burst.pendingId = id;
+    if (created) {
+      console.log(`[relay] watching #${channelName}, first reminder in ${config.escalation[0]}m` +
+        (burst.tagged.length ? ` (tagged: ${burst.tagged.map((t) => t.name).join(', ')})` : ' (untagged)'));
     }
   } catch (err) {
     console.error(`[relay] message handler error: ${err.stack || err.message}`);
   }
 });
 
-/**
- * Who should be reminded.
- *
- * Explicit @mentions win. If nobody in the whole burst has been tagged and the
- * burst reads like it wants an answer, it goes to the default owners. We do not
- * guess at names in the text, because "we spoke to Aparna" is not a request to
- * Aparna and guessing wrong emails the wrong person.
- *
- * Every path ends at the same gate: internal addresses only. Clients and
- * external guests in shared channels are never emailed by this system.
- */
-async function resolveRecipients(client, event, burst, combined) {
-  const out = [];
-  const seen = new Set();
-
-  const add = (user, via) => {
-    if (!user || !user.user_id || seen.has(user.user_id)) return;
-    if (user.user_id === event.user) return; // never chase someone about their own message
-    if (!isInternal(user.email)) {
-      console.log(`[relay] skipping ${user.name || user.user_id}, not an internal address`);
-      return;
-    }
-    seen.add(user.user_id);
-    out.push({ ...user, via });
-  };
-
-  const mentioned = await slack.extractMentionedUserIds(client, event);
-  if (mentioned.size) burst.sawMention = true;
-  for (const userId of mentioned) {
-    const u = await slack.lookupUser(client, userId);
-    if (u.is_bot) continue;
-    if (!u.email) {
-      console.warn(`[relay] no email on file for ${userId}, skipping`);
-      continue;
-    }
-    add({ user_id: userId, email: u.email, name: u.name }, 'mentioned');
-  }
-  if (out.length || burst.sawMention) return out;
-
-  if (!config.untagged.enabled) return out;
-  if (config.untagged.ownersOnlyForQuestions && !roster.looksLikeRequest(combined)) return out;
-
-  for (const email of roster.defaultOwnerEmails()) {
-    const u = await slack.lookupUserByEmail(client, email);
-    if (!u) continue;
-    // Only chase an owner about a channel they are actually in. Reminding
-    // someone about a conversation they cannot open helps nobody.
-    const inChannel = await slack.isChannelMember(client, event.channel, u.user_id);
-    if (!inChannel) {
-      console.log(`[relay] ${u.name} is not in #${event.channel}, not reminding them`);
-      continue;
-    }
-    add({ user_id: u.user_id, email: u.email, name: u.name }, 'default owner');
-  }
-  if (!out.length) {
-    console.log(`[relay] untagged request in ${event.channel} but no default owner is in the channel`);
-  }
-  return out;
-}
-
-/* ------------------------------------------------------------------ *
- * 2. An emoji reaction counts as acknowledgement.
- * ------------------------------------------------------------------ */
-app.event('reaction_added', async ({ event }) => {
+app.event('reaction_added', async ({ event, client }) => {
   try {
     const channel = event.item?.channel;
     const ts = event.item?.ts;
     if (!channel || !ts || event.item.type !== 'message') return;
-    store.recordAck(event.user, channel, ts);
-    store.recordActivity(event.user, channel, parseFloat(ts) + 0.000001);
+    const u = await slack.lookupUser(client, event.user);
+    store.recordActivity(event.user, channel, parseFloat(ts) + 0.000001, isInternal(u.email));
   } catch (err) {
     console.error(`[relay] reaction handler error: ${err.message}`);
   }
 });
 
 /* ------------------------------------------------------------------ *
- * 3. Sweeper: anything overdue and still unanswered gets one nudge.
+ * Who to email at each rung of the ladder
+ * ------------------------------------------------------------------ */
+function recipientsForStage(row, stage) {
+  const cfg = store.getChannelConfig(row.channel_id) || {};
+  const tagged = JSON.parse(row.tagged_json || '[]');
+  const out = new Map();
+  const add = (email, why) => {
+    const e = String(email || '').trim().toLowerCase();
+    if (!e || !isInternal(e) || out.has(e)) return;
+    out.set(e, why);
+  };
+
+  for (const t of tagged) add(t.email, 'tagged');
+  add(cfg.stage1_email, 'strategist');
+  if (stage >= 2) add(cfg.stage2_email || config.defaultStage2, 'stage 2');
+  if (stage >= 3) add(cfg.stage3_email || config.defaultStage3, 'stage 3');
+  if (stage >= 4) add(cfg.stage4_email || config.defaultStage4, 'stage 4');
+  return [...out.keys()];
+}
+
+function nextDueAt(row, nextStage) {
+  if (nextStage <= config.escalation.length) {
+    return row.created_at + config.escalation[nextStage - 1] * 60 * 1000;
+  }
+  return Date.now() + config.repeatMinutes * 60 * 1000;
+}
+
+/* ------------------------------------------------------------------ *
+ * Sweeper
  * ------------------------------------------------------------------ */
 let sweeping = false;
 
@@ -289,53 +216,48 @@ async function sweep() {
   if (sweeping) return;
   sweeping = true;
   try {
-    const due = store.duePendings(Date.now());
-    for (const p of due) {
-      const localReason =
-        (store.hasActivityAfter(p.user_id, p.channel_id, parseFloat(p.message_ts)) && 'activity in channel') ||
-        (store.hasAck(p.user_id, p.channel_id, p.message_ts) && 'emoji reaction') ||
-        null;
-
-      if (localReason) {
-        store.setStatus(p.id, 'resolved', localReason);
-        console.log(`[relay] resolved (${localReason}): ${p.user_name} in #${p.channel_name}`);
+    for (const row of store.duePendings(Date.now())) {
+      const replier = store.internalReplyAfter(row.channel_id, parseFloat(row.message_ts), row.author_id);
+      if (replier) {
+        store.setStatus(row.id, 'resolved', 'internal reply in channel');
+        console.log(`[relay] resolved: someone replied in #${row.channel_name}`);
         continue;
       }
 
-      const apiReason = await slack.apiCheckResolved(app.client, p);
+      const apiReason = await slack.apiCheckResolved(app.client, row, isInternal);
       if (apiReason) {
-        store.setStatus(p.id, 'resolved', apiReason);
-        console.log(`[relay] resolved (${apiReason}): ${p.user_name} in #${p.channel_name}`);
+        store.setStatus(row.id, 'resolved', apiReason);
+        console.log(`[relay] resolved (${apiReason}): #${row.channel_name}`);
         continue;
       }
 
       if (!insideNudgeWindow()) {
-        store.postpone(p.id, Date.now() + 10 * 60 * 1000);
+        store.postponeTo(row.id, Date.now() + 10 * 60 * 1000);
         continue;
       }
 
-      if (!isInternal(p.user_email)) {
-        store.setStatus(p.id, 'resolved', 'external address, never emailed');
+      const stage = row.stage + 1;
+      const to = recipientsForStage(row, stage);
+      const label = stage <= config.escalation.length ? `stage ${stage}` : `repeat`;
+
+      if (!to.length) {
+        console.warn(`[relay] ${label} for #${row.channel_name} has nobody to email, no strategist set`);
+        store.advanceStage(row.id, stage, [], nextDueAt(row, stage + 1));
         continue;
       }
 
-      const round = (p.reminder_count || 0) + 1;
-      try {
-        await sendMail({ to: p.user_email, ...templates.nudgeEmail(p, httpServer.stopUrl(p.stop_token)) });
-        const atLimit = config.maxReminders > 0 && round >= config.maxReminders;
-        if (atLimit) {
-          store.setStatus(p.id, 'nudged', `stopped after ${round} reminders`);
-          console.log(`[relay] reminder ${round} sent to ${p.user_name} for #${p.channel_name}, limit reached`);
-        } else {
-          store.recordReminder(p.id, Date.now() + config.repeatEveryMinutes * 60 * 1000);
-          console.log(
-            `[relay] reminder ${round} sent to ${p.user_name} for #${p.channel_name}, next in ${config.repeatEveryMinutes}m`
-          );
+      const mail = templates.escalationEmail(row, stage, web.stopUrl(row.stop_token));
+      let sent = 0;
+      for (const address of to) {
+        try {
+          await sendMail({ to: address, ...mail });
+          sent += 1;
+        } catch (err) {
+          console.error(`[relay] send failed for ${label} in #${row.channel_name}: ${err.message}`);
         }
-      } catch (err) {
-        store.setStatus(p.id, 'failed', err.message);
-        console.error(`[relay] reminder failed for ${p.user_name}: ${err.message}`);
       }
+      store.advanceStage(row.id, stage, to, nextDueAt(row, stage + 1));
+      console.log(`[relay] ${label} sent for #${row.channel_name} to ${sent} recipient(s)`);
     }
   } catch (err) {
     console.error(`[relay] sweep error: ${err.stack || err.message}`);
@@ -345,7 +267,37 @@ async function sweep() {
 }
 
 /* ------------------------------------------------------------------ *
- * 4. Boot
+ * Keep the channel list on the settings page honest
+ * ------------------------------------------------------------------ */
+async function refreshChannels() {
+  try {
+    const seen = new Set();
+    let cursor;
+    do {
+      const res = await app.client.users.conversations({
+        types: 'public_channel,private_channel',
+        exclude_archived: true,
+        limit: 200,
+        cursor,
+      });
+      for (const c of res.channels || []) {
+        store.seeChannel(c.id, c.name);
+        seen.add(c.id);
+      }
+      cursor = res.response_metadata?.next_cursor || undefined;
+    } while (cursor);
+
+    for (const c of store.allChannels()) {
+      if (!seen.has(c.channel_id) && c.is_member) store.setChannelMembership(c.channel_id, false);
+    }
+    console.log(`[relay] channel list refreshed, bot is in ${seen.size}`);
+  } catch (err) {
+    console.warn(`[relay] channel refresh failed: ${err.message}`);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Boot
  * ------------------------------------------------------------------ */
 (async () => {
   if (config.mail.provider !== 'console') {
@@ -356,32 +308,34 @@ async function sweep() {
       console.error(`[relay] mail verification failed: ${err.message}`);
     }
   } else {
-    console.log('[relay] DRY RUN: emails will be printed to the logs, not sent');
+    console.log('[relay] DRY RUN: emails print to the logs, nothing is sent');
   }
 
   const monitored = attachSocketMonitor();
   await app.start();
   if (!monitored) attachSocketMonitor();
+
   const auth = await app.client.auth.test();
   console.log(`[relay] connected to ${auth.team} as ${auth.user}`);
   console.log(
-    `[relay] first reminder ${config.nudgeDelayMinutes}m, repeat every ${config.repeatEveryMinutes}m` +
-      (config.maxReminders > 0 ? `, max ${config.maxReminders}` : ', no limit') +
-      `, internal domains: ${config.allowedDomains.join(', ')}` +
-      (config.nudgeWindow ? `, nudge window ${config.nudgeWindow} ${config.timezone}` : '')
+    `[relay] ladder ${config.escalation.join('/')} min then every ${config.repeatMinutes} min, ` +
+      `internal domains: ${config.allowedDomains.join(', ')}` +
+      (config.nudgeWindow ? `, quiet outside ${config.nudgeWindow} ${config.timezone}` : ', no quiet hours')
   );
 
-  httpServer.startServer();
+  web.startServer();
+  await refreshChannels();
 
   setInterval(sweep, config.sweepIntervalSeconds * 1000);
   setInterval(watchdog, 30 * 1000);
   setInterval(heartbeat, HEARTBEAT_MS);
+  setInterval(refreshChannels, 10 * 60 * 1000);
+  setInterval(pruneBursts, 5 * 60 * 1000);
+  setInterval(() => store.prune(), 60 * 60 * 1000);
   setTimeout(() => {
-    console.log('[relay] scheduled recycle after 6h uptime, restarting to refresh the Slack connection');
+    console.log('[relay] scheduled recycle after 6h, restarting to refresh the Slack connection');
     process.exit(0);
   }, MAX_UPTIME_MS);
-  setInterval(() => store.prune(), 60 * 60 * 1000);
-  setInterval(pruneBursts, 5 * 60 * 1000);
   sweep();
 })();
 

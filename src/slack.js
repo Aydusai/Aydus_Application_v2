@@ -141,47 +141,51 @@ async function extractMentionedUserIds(client, event) {
  * This is the fallback that covers gaps while the service was restarting.
  * Returns a reason string if resolved, otherwise null.
  */
-async function apiCheckResolved(client, pending) {
-  const since = parseFloat(pending.message_ts);
+/**
+ * Ask Slack directly whether any internal teammate has responded since the
+ * message. This covers gaps where the process was restarting and missed the
+ * live events. Returns a reason string if resolved, otherwise null.
+ */
+async function apiCheckResolved(client, row, isInternal) {
+  const since = parseFloat(row.message_ts);
+  const authorId = row.author_id;
+
+  const internalReply = async (messages) => {
+    for (const m of messages || []) {
+      if (!m.user || m.user === authorId) continue;
+      if (parseFloat(m.ts) <= since) continue;
+      const u = await lookupUser(client, m.user);
+      if (u.is_bot) continue;
+      if (isInternal(u.email)) return true;
+    }
+    return false;
+  };
 
   try {
-    const replies = await client.conversations.replies({
-      channel: pending.channel_id,
-      ts: pending.thread_root,
-      limit: 200,
-    });
-    const hit = (replies.messages || []).some(
-      (m) => m.user === pending.user_id && parseFloat(m.ts) > since
-    );
-    if (hit) return 'thread reply';
+    const replies = await client.conversations.replies({ channel: row.channel_id, ts: row.thread_root, limit: 200 });
+    if (await internalReply(replies.messages)) return 'thread reply';
   } catch (err) {
     console.warn(`[slack] conversations.replies failed: ${err.message}`);
   }
 
   try {
     const history = await client.conversations.history({
-      channel: pending.channel_id,
-      oldest: pending.message_ts,
-      inclusive: false,
-      limit: 200,
+      channel: row.channel_id, oldest: row.message_ts, inclusive: false, limit: 200,
     });
-    const hit = (history.messages || []).some(
-      (m) => m.user === pending.user_id && parseFloat(m.ts) > since
-    );
-    if (hit) return 'channel message';
+    if (await internalReply(history.messages)) return 'channel message';
   } catch (err) {
     console.warn(`[slack] conversations.history failed: ${err.message}`);
   }
 
   try {
-    const reactions = await client.reactions.get({
-      channel: pending.channel_id,
-      timestamp: pending.message_ts,
-      full: true,
-    });
-    const list = reactions.message?.reactions || [];
-    const hit = list.some((r) => (r.users || []).includes(pending.user_id));
-    if (hit) return 'emoji reaction';
+    const reactions = await client.reactions.get({ channel: row.channel_id, timestamp: row.message_ts, full: true });
+    for (const r of reactions.message?.reactions || []) {
+      for (const uid of r.users || []) {
+        if (uid === authorId) continue;
+        const u = await lookupUser(client, uid);
+        if (!u.is_bot && isInternal(u.email)) return 'emoji reaction';
+      }
+    }
   } catch (err) {
     if (!String(err.message).includes('message_not_found')) {
       console.warn(`[slack] reactions.get failed: ${err.message}`);
@@ -197,21 +201,18 @@ async function apiCheckResolved(client, pending) {
  */
 async function prettifyText(client, text = '') {
   let out = String(text);
-
   const ids = [...new Set([...out.matchAll(USER_MENTION)].map((m) => m[1]))];
   for (const id of ids) {
     const user = await lookupUser(client, id);
     out = out.replace(new RegExp(`<@${id}(?:\\|[^>]*)?>`, 'g'), `@${user.name}`);
   }
-
-  out = out.replace(/<#[A-Z0-9]+\|([^>]*)>/g, (_, name) => `#${name}`);
+  out = out.replace(/<#[A-Z0-9]+\|([^>]*)>/g, (_, n) => `#${n}`);
   out = out.replace(/<#([A-Z0-9]+)>/g, (_, id) => `#${id}`);
-  out = out.replace(/<!subteam\^[A-Z0-9]+\|([^>]*)>/g, (_, name) => name);
+  out = out.replace(/<!subteam\^[A-Z0-9]+\|([^>]*)>/g, (_, n) => n);
   out = out.replace(/<!(channel|here|everyone)>/g, (_, w) => `@${w}`);
-  out = out.replace(/<((?:https?|mailto):[^>|]+)\|([^>]*)>/g, (_, url, label) => label);
-  out = out.replace(/<((?:https?|mailto):[^>|]+)>/g, (_, url) => url);
+  out = out.replace(/<((?:https?|mailto):[^>|]+)\|([^>]*)>/g, (_, u, label) => label);
+  out = out.replace(/<((?:https?|mailto):[^>|]+)>/g, (_, u) => u);
   out = out.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
-
   return out;
 }
 

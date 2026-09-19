@@ -16,8 +16,8 @@ const sample = {
   permalink: 'https://aydus.slack.com/archives/C09REKX0ERK/p1726480000000100',
 };
 
-const first = templates.firstEmail(sample);
-const nudge = templates.nudgeEmail(sample);
+const first = templates.escalationEmail({channel_name:sample.channel_name,author_name:sample.author_name,text:sample.text,permalink:sample.permalink,created_at:Date.now()-16*60000},1,'https://x/stop?t=a');
+const nudge = templates.escalationEmail({channel_name:sample.channel_name,author_name:sample.author_name,text:sample.text,permalink:sample.permalink,created_at:Date.now()-6*3600000},4,'https://x/stop?t=a');
 
 const out = `<!doctype html><html><head><meta charset="utf-8"><title>Mention Relay email preview</title>
 <style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:#e4e4e7}

@@ -1,29 +1,63 @@
 # Slack Mention Relay
 
-Watches every Slack channel the bot is invited to and makes sure internal
-mentions get answered.
+Watches every Slack channel the bot is invited to and escalates anything the team
+has not answered.
 
-## Rules
+## The ladder
 
-1. Someone is @mentioned and does not respond within **15 minutes** -> reminder email.
-2. Still no response -> another reminder **every hour**, indefinitely, until they respond.
-3. Every email carries a **Stop reminders** button that ends the chain for that one message.
-4. A message with **nobody tagged** goes to the default owners, but only when both are
-   true: the message reads like a request, and that owner is actually a member of the
-   channel. Plain "ok" and "thanks" are ignored, and nobody is chased about a
-   conversation they cannot open.
-5. **Internal addresses only.** Nobody outside `aydus.co` is ever emailed. Clients and
-   external guests in shared channels are skipped, by design.
-6. **Replying anywhere counts.** A thread reply, any message from them in the channel, or
-   an emoji reaction all stop the reminders. It does not have to be in the thread.
+A message that needs a reply starts a clock. Each rung adds one more person, and
+everyone already on it is copied again:
 
-7. **Several messages are one message.** Consecutive messages from the same person in the
-   same channel within 5 minutes are folded into a single reminder, and the 15 minute clock
-   restarts each time they add a line. Someone typing "hi", then "we noticed xyz", then
-   "how can we make it better" produces one reminder, not three.
+| When | Who gets emailed |
+| --- | --- |
+| 15 min | The channel's strategist, plus anyone tagged in the message |
+| 1 hour | Everyone above, plus the stage 2 contact |
+| 3 hours | Everyone above, plus the stage 3 contact |
+| 6 hours | Everyone above, plus the stage 4 contact |
+| Every 3 hours after | All four, until someone replies |
 
-Reminders also pause outside `NUDGE_WINDOW` (09:00 to 23:00 by default) so nobody is
-woken at 3am, and resume in the morning.
+**Any reply in Slack from an internal teammate closes the whole thing.** A thread
+reply, any message in the channel, or an emoji reaction all count. One person
+answering means nobody further up the ladder is ever emailed.
+
+Every email carries a **Stop reminders** button that ends that one message's ladder.
+
+## Settings page
+
+Live at `PUBLIC_URL`, password protected with `ADMIN_PASSWORD`. Every channel the
+bot is in appears automatically with four email boxes. Stage 1 is the strategist
+for that channel and has no default, so a channel with nothing set escalates
+straight to stage 2. Stages 2 to 4 fall back to the defaults in the environment.
+
+### JSON API
+
+The same settings are available to other internal software, so the UI can live
+somewhere else (the internal tool, for instance) while this service stays the
+source of truth for the data.
+
+Set `API_TOKEN` to switch it on. Requests carry `Authorization: Bearer <token>`.
+
+```
+GET  /api/channels   -> { channels: [...], stages: [...], repeat_minutes, allowed_domains }
+POST /api/channels   <- { channels: [{ channel_id, stage1_email, ...stage4_email }] }
+```
+
+A stage field left out of a POST keeps its current value, so partial updates are
+safe. Addresses outside `ALLOWED_EMAIL_DOMAINS` are stored as blank and reported
+back in `rejected` — the API is not a way around the internal-only rule.
+
+Set `API_ALLOWED_ORIGINS` only if a browser calls these endpoints directly;
+calling from the internal tool's own backend is safer and needs no CORS.
+
+## Rules that always hold
+
+- **Internal only.** Nobody outside `ALLOWED_EMAIL_DOMAINS` is ever emailed. The
+  settings page silently refuses external addresses.
+- **A message that needs no answer starts nothing.** Internal chatter, and client
+  messages that are not requests, are ignored.
+- **Several messages are one message.** Consecutive messages from the same person
+  in the same channel within 5 minutes are one item, and the clock restarts on
+  each new line.
 
 ## What you need
 

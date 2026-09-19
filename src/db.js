@@ -15,36 +15,40 @@ CREATE TABLE IF NOT EXISTS pending (
   channel_name  TEXT,
   message_ts    TEXT NOT NULL,
   thread_root   TEXT NOT NULL,
-  user_id       TEXT NOT NULL,
-  user_email    TEXT NOT NULL,
-  user_name     TEXT,
   author_id     TEXT,
   author_name   TEXT,
   text          TEXT,
   permalink     TEXT,
+  tagged_json   TEXT NOT NULL DEFAULT '[]',
+  notified_json TEXT NOT NULL DEFAULT '[]',
+  stage         INTEGER NOT NULL DEFAULT 0,
   created_at    INTEGER NOT NULL,
   due_at        INTEGER NOT NULL,
   status        TEXT NOT NULL DEFAULT 'pending',
   resolved_by   TEXT,
-  reminder_count INTEGER NOT NULL DEFAULT 0,
   stop_token    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_pending_due ON pending(status, due_at);
 
-CREATE TABLE IF NOT EXISTS activity (
-  user_id    TEXT NOT NULL,
-  channel_id TEXT NOT NULL,
-  ts         REAL NOT NULL
+CREATE TABLE IF NOT EXISTS channels (
+  channel_id    TEXT PRIMARY KEY,
+  channel_name  TEXT,
+  stage1_email  TEXT,
+  stage2_email  TEXT,
+  stage3_email  TEXT,
+  stage4_email  TEXT,
+  is_member     INTEGER NOT NULL DEFAULT 1,
+  seen_at       INTEGER NOT NULL,
+  updated_at    INTEGER
 );
-CREATE INDEX IF NOT EXISTS idx_activity ON activity(user_id, channel_id, ts);
 
-CREATE TABLE IF NOT EXISTS acks (
-  user_id    TEXT NOT NULL,
-  channel_id TEXT NOT NULL,
-  message_ts TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  PRIMARY KEY (user_id, channel_id, message_ts)
+CREATE TABLE IF NOT EXISTS activity (
+  user_id     TEXT NOT NULL,
+  channel_id  TEXT NOT NULL,
+  ts          REAL NOT NULL,
+  is_internal INTEGER NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS idx_activity ON activity(channel_id, ts);
 
 CREATE TABLE IF NOT EXISTS user_cache (
   user_id    TEXT PRIMARY KEY,
@@ -63,140 +67,89 @@ CREATE TABLE IF NOT EXISTS channel_cache (
 
 require('./migrate')(db);
 
-const statements = {
+const S = {
   insertPending: db.prepare(`
     INSERT OR IGNORE INTO pending
-      (id, channel_id, channel_name, message_ts, thread_root, user_id, user_email, user_name,
-       author_id, author_name, text, permalink, created_at, due_at, status, reminder_count, stop_token)
+      (id, channel_id, channel_name, message_ts, thread_root, author_id, author_name, text,
+       permalink, tagged_json, notified_json, stage, created_at, due_at, status, stop_token)
     VALUES
-      (@id, @channel_id, @channel_name, @message_ts, @thread_root, @user_id, @user_email, @user_name,
-       @author_id, @author_name, @text, @permalink, @created_at, @due_at, 'pending', 0, @stop_token)
-  `),
-  duePendings: db.prepare(`
-    SELECT * FROM pending WHERE status = 'pending' AND due_at <= ? ORDER BY due_at ASC LIMIT 100
-  `),
-  setStatus: db.prepare(`UPDATE pending SET status = ?, resolved_by = ? WHERE id = ?`),
-  postpone: db.prepare(`UPDATE pending SET due_at = ? WHERE id = ?`),
-  recordReminder: db.prepare(
-    `UPDATE pending SET reminder_count = reminder_count + 1, due_at = ? WHERE id = ?`
-  ),
-  byToken: db.prepare(`SELECT * FROM pending WHERE stop_token = ?`),
-  extendBurst: db.prepare(
-    `UPDATE pending SET text = ?, message_ts = ?, due_at = ? WHERE id = ? AND status = 'pending'`
-  ),
-  stopByToken: db.prepare(
-    `UPDATE pending SET status = 'stopped', resolved_by = 'stopped by recipient' WHERE stop_token = ? AND status = 'pending'`
-  ),
+      (@id, @channel_id, @channel_name, @message_ts, @thread_root, @author_id, @author_name, @text,
+       @permalink, @tagged_json, '[]', 0, @created_at, @due_at, 'pending', @stop_token)`),
+  duePendings: db.prepare(`SELECT * FROM pending WHERE status='pending' AND due_at<=? ORDER BY due_at ASC LIMIT 100`),
+  setStatus: db.prepare(`UPDATE pending SET status=?, resolved_by=? WHERE id=?`),
+  advanceStage: db.prepare(`UPDATE pending SET stage=?, notified_json=?, due_at=? WHERE id=?`),
+  postpone: db.prepare(`UPDATE pending SET due_at=? WHERE id=?`),
+  extendBurst: db.prepare(`UPDATE pending SET text=?, message_ts=?, tagged_json=?, due_at=? WHERE id=? AND status='pending'`),
+  byToken: db.prepare(`SELECT * FROM pending WHERE stop_token=?`),
+  stopByToken: db.prepare(`UPDATE pending SET status='stopped', resolved_by='stopped by recipient' WHERE stop_token=? AND status='pending'`),
+  openForChannel: db.prepare(`SELECT * FROM pending WHERE channel_id=? AND status='pending'`),
 
-  insertActivity: db.prepare(`INSERT INTO activity (user_id, channel_id, ts) VALUES (?, ?, ?)`),
-  hasActivityAfter: db.prepare(`
-    SELECT 1 FROM activity WHERE user_id = ? AND channel_id = ? AND ts > ? LIMIT 1
-  `),
+  upsertChannel: db.prepare(`
+    INSERT INTO channels (channel_id, channel_name, is_member, seen_at)
+    VALUES (@channel_id, @channel_name, 1, @seen_at)
+    ON CONFLICT(channel_id) DO UPDATE SET channel_name=excluded.channel_name, is_member=1, seen_at=excluded.seen_at`),
+  setChannelMembership: db.prepare(`UPDATE channels SET is_member=? WHERE channel_id=?`),
+  getChannel: db.prepare(`SELECT * FROM channels WHERE channel_id=?`),
+  allChannels: db.prepare(`SELECT * FROM channels ORDER BY is_member DESC, channel_name ASC`),
+  saveChannelStages: db.prepare(`
+    UPDATE channels SET stage1_email=?, stage2_email=?, stage3_email=?, stage4_email=?, updated_at=? WHERE channel_id=?`),
+
+  insertActivity: db.prepare(`INSERT INTO activity (user_id, channel_id, ts, is_internal) VALUES (?,?,?,?)`),
+  internalActivityAfter: db.prepare(`
+    SELECT user_id FROM activity WHERE channel_id=? AND ts>? AND is_internal=1 AND user_id<>? LIMIT 1`),
   pruneActivity: db.prepare(`DELETE FROM activity WHERE ts < ?`),
+  prunePending: db.prepare(`DELETE FROM pending WHERE status<>'pending' AND created_at < ?`),
 
-  insertAck: db.prepare(`
-    INSERT OR IGNORE INTO acks (user_id, channel_id, message_ts, created_at) VALUES (?, ?, ?, ?)
-  `),
-  hasAck: db.prepare(`
-    SELECT 1 FROM acks WHERE user_id = ? AND channel_id = ? AND message_ts = ? LIMIT 1
-  `),
-  pruneAcks: db.prepare(`DELETE FROM acks WHERE created_at < ?`),
-  prunePending: db.prepare(`DELETE FROM pending WHERE status != 'pending' AND created_at < ?`),
-
-  getUser: db.prepare(`SELECT * FROM user_cache WHERE user_id = ?`),
+  getUser: db.prepare(`SELECT * FROM user_cache WHERE user_id=?`),
   putUser: db.prepare(`
-    INSERT INTO user_cache (user_id, email, name, is_bot, fetched_at)
-    VALUES (@user_id, @email, @name, @is_bot, @fetched_at)
-    ON CONFLICT(user_id) DO UPDATE SET
-      email = excluded.email, name = excluded.name,
-      is_bot = excluded.is_bot, fetched_at = excluded.fetched_at
-  `),
-
-  getChannel: db.prepare(`SELECT * FROM channel_cache WHERE channel_id = ?`),
-  putChannel: db.prepare(`
-    INSERT INTO channel_cache (channel_id, name, fetched_at)
-    VALUES (@channel_id, @name, @fetched_at)
-    ON CONFLICT(channel_id) DO UPDATE SET name = excluded.name, fetched_at = excluded.fetched_at
-  `),
-
+    INSERT INTO user_cache (user_id,email,name,is_bot,fetched_at) VALUES (@user_id,@email,@name,@is_bot,@fetched_at)
+    ON CONFLICT(user_id) DO UPDATE SET email=excluded.email, name=excluded.name, is_bot=excluded.is_bot, fetched_at=excluded.fetched_at`),
+  getChannelCache: db.prepare(`SELECT * FROM channel_cache WHERE channel_id=?`),
+  putChannelCache: db.prepare(`
+    INSERT INTO channel_cache (channel_id,name,fetched_at) VALUES (@channel_id,@name,@fetched_at)
+    ON CONFLICT(channel_id) DO UPDATE SET name=excluded.name, fetched_at=excluded.fetched_at`),
   counts: db.prepare(`SELECT status, COUNT(*) AS n FROM pending GROUP BY status`),
 };
 
 module.exports = {
   db,
+  addPending: (row) => S.insertPending.run(row).changes > 0,
+  duePendings: (now) => S.duePendings.all(now),
+  setStatus: (id, status, by = null) => S.setStatus.run(status, by, id),
+  postponeTo: (id, dueAt) => S.postpone.run(dueAt, id),
+  advanceStage: (id, stage, notified, dueAt) => S.advanceStage.run(stage, JSON.stringify(notified), dueAt, id),
+  extendBurst: (id, text, ts, tagged, dueAt) =>
+    S.extendBurst.run(text, ts, JSON.stringify(tagged), dueAt, id).changes > 0,
+  findByToken: (t) => (t ? S.byToken.get(t) : undefined),
+  stopByToken: (t) => S.stopByToken.run(t).changes > 0,
+  openForChannel: (c) => S.openForChannel.all(c),
 
-  addPending(row) {
-    const info = statements.insertPending.run(row);
-    return info.changes > 0;
-  },
-  duePendings(nowMs) {
-    return statements.duePendings.all(nowMs);
-  },
-  setStatus(id, status, resolvedBy = null) {
-    statements.setStatus.run(status, resolvedBy, id);
-  },
-  postpone(id, dueAt) {
-    statements.postpone.run(dueAt, id);
-  },
-  /** Counts a reminder as sent and schedules the next one. */
-  recordReminder(id, nextDueAt) {
-    statements.recordReminder.run(nextDueAt, id);
-  },
-  /** Folds a follow-up message into the reminder already waiting, and restarts its clock. */
-  extendBurst(id, text, messageTs, dueAt) {
-    return statements.extendBurst.run(text, messageTs, dueAt, id).changes > 0;
-  },
-  findByToken(token) {
-    return token ? statements.byToken.get(token) : undefined;
-  },
-  /** Returns true when this click actually stopped a live reminder. */
-  stopByToken(token) {
-    return statements.stopByToken.run(token).changes > 0;
-  },
+  seeChannel: (channelId, name) =>
+    S.upsertChannel.run({ channel_id: channelId, channel_name: name, seen_at: Date.now() }),
+  setChannelMembership: (channelId, isMember) => S.setChannelMembership.run(isMember ? 1 : 0, channelId),
+  getChannelConfig: (c) => S.getChannel.get(c),
+  allChannels: () => S.allChannels.all(),
+  saveChannelStages: (c, s1, s2, s3, s4) =>
+    S.saveChannelStages.run(s1 || null, s2 || null, s3 || null, s4 || null, Date.now(), c),
 
-  recordActivity(userId, channelId, ts) {
-    statements.insertActivity.run(userId, channelId, ts);
-  },
-  hasActivityAfter(userId, channelId, ts) {
-    return !!statements.hasActivityAfter.get(userId, channelId, ts);
-  },
+  recordActivity: (u, c, ts, internal) => S.insertActivity.run(u, c, ts, internal ? 1 : 0),
+  internalReplyAfter: (channelId, ts, excludeUserId) =>
+    S.internalActivityAfter.get(channelId, ts, excludeUserId || '') || null,
 
-  recordAck(userId, channelId, messageTs) {
-    statements.insertAck.run(userId, channelId, messageTs, Date.now());
+  getCachedUser(userId, maxAge = 12 * 3600 * 1000) {
+    const r = S.getUser.get(userId);
+    return r && Date.now() - r.fetched_at <= maxAge ? r : null;
   },
-  hasAck(userId, channelId, messageTs) {
-    return !!statements.hasAck.get(userId, channelId, messageTs);
+  cacheUser: (u) => S.putUser.run({ ...u, fetched_at: Date.now() }),
+  getCachedChannel(channelId, maxAge = 12 * 3600 * 1000) {
+    const r = S.getChannelCache.get(channelId);
+    return r && Date.now() - r.fetched_at <= maxAge ? r : null;
   },
-
-  getCachedUser(userId, maxAgeMs = 12 * 60 * 60 * 1000) {
-    const row = statements.getUser.get(userId);
-    if (!row) return null;
-    if (Date.now() - row.fetched_at > maxAgeMs) return null;
-    return row;
-  },
-  cacheUser(user) {
-    statements.putUser.run({ ...user, fetched_at: Date.now() });
-  },
-
-  getCachedChannel(channelId, maxAgeMs = 12 * 60 * 60 * 1000) {
-    const row = statements.getChannel.get(channelId);
-    if (!row) return null;
-    if (Date.now() - row.fetched_at > maxAgeMs) return null;
-    return row;
-  },
-  cacheChannel(channelId, name) {
-    statements.putChannel.run({ channel_id: channelId, name, fetched_at: Date.now() });
-  },
+  cacheChannel: (channelId, name) => S.putChannelCache.run({ channel_id: channelId, name, fetched_at: Date.now() }),
 
   prune() {
-    const activityCutoffTs = (Date.now() - 48 * 60 * 60 * 1000) / 1000;
-    const msCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    statements.pruneActivity.run(activityCutoffTs);
-    statements.pruneAcks.run(msCutoff);
-    statements.prunePending.run(msCutoff);
+    S.pruneActivity.run((Date.now() - 7 * 24 * 3600 * 1000) / 1000);
+    S.prunePending.run(Date.now() - 14 * 24 * 3600 * 1000);
   },
-
-  stats() {
-    return statements.counts.all();
-  },
+  stats: () => S.counts.all(),
 };
