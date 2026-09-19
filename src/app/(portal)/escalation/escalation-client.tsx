@@ -159,15 +159,11 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
   return (
     <div>
       <div style={{ margin: "0 0 8px", maxWidth: "68ch" }}>
-        <p className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
-          Anyone directly @mentioned in the Slack message is emailed right away, on top of whoever&rsquo;s
-          set below.
-        </p>
         {stages.map((st, i) => (
           <p key={st.stage} className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
             <strong>Escalation {i + 1}</strong> — after {formatMinutes(st.after_minutes)}:{" "}
             {i === 0
-              ? "the channel's strategist."
+              ? "the channel's strategist, plus anyone directly @mentioned in the message. Nobody is emailed before this first escalation, even someone tagged."
               : `adds one more person, and re-emails everyone from Escalation ${i} too.`}
           </p>
         ))}
