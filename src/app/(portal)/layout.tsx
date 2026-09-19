@@ -48,6 +48,10 @@ export default async function PortalLayout({ children }: { children: React.React
               // staff — its board is left out here as it is from every other
               // people list. External logins stay hidden from everyone but it.
               role: { name: { not: "SUPER_ADMIN" } },
+              // People who have left drop out of the menu. The board and its
+              // tasks stay in the database — this hides a row, it doesn't
+              // delete anyone's work, and it comes back if they're set active.
+              status: "ACTIVE",
               ...(isSuper ? {} : { userType: "EMPLOYEE" }),
             },
           },
