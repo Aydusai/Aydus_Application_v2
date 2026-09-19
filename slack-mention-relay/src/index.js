@@ -121,15 +121,18 @@ app.event('message', async ({ event, client }) => {
 
     const channelName = await slack.lookupChannelName(client, event.channel);
     store.seeChannel(event.channel, channelName);
+    console.log(`[relay] checkpoint: channel name resolved (#${channelName})`);
 
     const now = Date.now();
     const burst = currentBurst(event, now);
     const pretty = await slack.prettifyText(client, event.text || '');
     if (pretty.trim()) burst.texts.push(pretty.trim());
     const combined = burst.texts.join('\n');
+    console.log(`[relay] checkpoint: text prettified`);
 
     // Who was explicitly tagged, internal only.
     const mentionedIds = await slack.extractMentionedUserIds(client, event);
+    console.log(`[relay] checkpoint: mentions extracted (${mentionedIds.length})`);
     for (const userId of mentionedIds) {
       if (userId === event.user) continue;
       const u = await slack.lookupUser(client, userId);
@@ -154,6 +157,7 @@ app.event('message', async ({ event, client }) => {
       return console.log(`[relay] skip: untagged escalation is disabled and nobody was tagged`);
     }
 
+    console.log(`[relay] checkpoint: wants an answer, proceeding to schedule`);
     const dueAt = now + config.escalation[0] * 60 * 1000;
 
     if (burst.pendingId && store.extendBurst(burst.pendingId, combined, burst.lastTs, burst.tagged, dueAt)) {
@@ -162,6 +166,7 @@ app.event('message', async ({ event, client }) => {
     }
 
     if (!burst.permalink) burst.permalink = await slack.getPermalink(client, event.channel, burst.firstTs);
+    console.log(`[relay] checkpoint: permalink resolved`);
 
     const id = `${event.channel}:${burst.firstTs}`;
     const created = store.addPending({
@@ -183,6 +188,12 @@ app.event('message', async ({ event, client }) => {
     if (created) {
       console.log(`[relay] watching #${channelName}, first reminder in ${config.escalation[0]}m` +
         (burst.tagged.length ? ` (tagged: ${burst.tagged.map((t) => t.name).join(', ')})` : ' (untagged)'));
+    } else {
+      // INSERT OR IGNORE silently no-ops when the id already exists — usually
+      // Slack redelivering the same event because our handler didn't ack fast
+      // enough the first time. Worth knowing rather than looking like nothing
+      // happened at all.
+      console.log(`[relay] checkpoint: addPending() was a no-op — id "${id}" already existed`);
     }
   } catch (err) {
     console.error(`[relay] message handler error: ${err.stack || err.message}`);
