@@ -132,7 +132,7 @@ app.event('message', async ({ event, client }) => {
 
     // Who was explicitly tagged, internal only.
     const mentionedIds = await slack.extractMentionedUserIds(client, event);
-    console.log(`[relay] checkpoint: mentions extracted (${mentionedIds.length})`);
+    console.log(`[relay] checkpoint: mentions extracted (${mentionedIds.size})`);
     for (const userId of mentionedIds) {
       if (userId === event.user) continue;
       const u = await slack.lookupUser(client, userId);
@@ -140,8 +140,8 @@ app.event('message', async ({ event, client }) => {
       if (!isInternal(u.email)) { console.log(`[relay] mention ${userId} skipped: email "${u.email || '(none)'}" isn't internal`); continue; }
       if (!burst.tagged.some((t) => t.email === u.email)) burst.tagged.push({ email: u.email, name: u.name });
     }
-    if (mentionedIds.length) {
-      console.log(`[relay] ${mentionedIds.length} raw mention(s) found, ${burst.tagged.length} counted as internal`);
+    if (mentionedIds.size) {
+      console.log(`[relay] ${mentionedIds.size} raw mention(s) found, ${burst.tagged.length} counted as internal`);
     }
 
     // An internal teammate posting is not something to chase, unless they
@@ -376,9 +376,28 @@ async function refreshChannels() {
   setInterval(refreshChannels, 10 * 60 * 1000);
   setInterval(pruneBursts, 5 * 60 * 1000);
   setInterval(() => store.prune(), 60 * 60 * 1000);
-  setTimeout(() => {
-    console.log('[relay] scheduled recycle after 6h, restarting to refresh the Slack connection');
-    process.exit(0);
+  // Refresh the Slack connection every 6h, in place. This used to exit(0) and
+  // rely on the platform to start it again, but Railway only restarts on a
+  // non-zero exit, so the bot stopped for good after its first 6 hours.
+  // Reconnecting inside the process needs no restart at all. If the reconnect
+  // fails or hangs, exit(1) so the platform does restart it.
+  setInterval(async () => {
+    console.log('[relay] scheduled refresh after 6h, reconnecting the Slack socket in place');
+    const guard = setTimeout(() => {
+      console.error('[relay] scheduled refresh hung, exiting with an error so the platform restarts it');
+      process.exit(1);
+    }, 60 * 1000);
+    try {
+      const client = app.receiver.client;
+      await client.disconnect();
+      await client.start();
+      console.log('[relay] scheduled refresh done, socket reconnected');
+    } catch (err) {
+      console.error(`[relay] scheduled refresh failed (${err && err.message}), exiting so the platform restarts it`);
+      process.exit(1);
+    } finally {
+      clearTimeout(guard);
+    }
   }, MAX_UPTIME_MS);
   sweep();
 })();

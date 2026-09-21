@@ -68,13 +68,17 @@ CREATE TABLE IF NOT EXISTS channel_cache (
 require('./migrate')(db);
 
 const S = {
+  // ON CONFLICT(id) rather than OR IGNORE: a duplicate Slack delivery is still
+  // skipped quietly, but any other constraint failure now throws and is logged
+  // instead of vanishing.
   insertPending: db.prepare(`
-    INSERT OR IGNORE INTO pending
+    INSERT INTO pending
       (id, channel_id, channel_name, message_ts, thread_root, author_id, author_name, text,
        permalink, tagged_json, notified_json, stage, created_at, due_at, status, stop_token)
     VALUES
       (@id, @channel_id, @channel_name, @message_ts, @thread_root, @author_id, @author_name, @text,
-       @permalink, @tagged_json, '[]', 0, @created_at, @due_at, 'pending', @stop_token)`),
+       @permalink, @tagged_json, '[]', 0, @created_at, @due_at, 'pending', @stop_token)
+    ON CONFLICT(id) DO NOTHING`),
   duePendings: db.prepare(`SELECT * FROM pending WHERE status='pending' AND due_at<=? ORDER BY due_at ASC LIMIT 100`),
   setStatus: db.prepare(`UPDATE pending SET status=?, resolved_by=? WHERE id=?`),
   advanceStage: db.prepare(`UPDATE pending SET stage=?, notified_json=?, due_at=? WHERE id=?`),
