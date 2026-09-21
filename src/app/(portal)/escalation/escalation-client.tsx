@@ -260,6 +260,14 @@ function ChannelCard({
           const field = FIELDS[i];
           if (!field) return null;
           const value = row[field];
+          // Nothing saved yet for stages 2-4 doesn't mean nobody's getting the
+          // email — it means the default is. Showing that as faint placeholder
+          // text read as "unassigned," so an untouched box now displays the
+          // default as a real value. It only becomes an actual saved override
+          // the moment it's edited; left alone, the channel still just inherits
+          // whatever the default is at send time, exactly as before.
+          const showingDefault = !value && st.stage !== 1 && !!st.default_email;
+          const displayValue = showingDefault ? st.default_email! : value;
           const bad = invalidEmails(value, domains);
           const flagged = rejectedFields?.has(field);
           return (
@@ -270,13 +278,15 @@ function ChannelCard({
               <input
                 type="email"
                 multiple
-                value={value}
+                value={displayValue}
                 onChange={(e) => onChange(field, e.target.value)}
-                placeholder={st.stage === 1 ? "Required — no default" : st.default_email ?? ""}
+                placeholder={st.stage === 1 ? "Required — no default" : ""}
+                title={showingDefault ? "The default for this stage — edit to set a different address" : undefined}
                 style={{
                   width: "100%", fontSize: 14, padding: "8px 10px", borderRadius: 8,
                   border: `1px solid ${bad.length || flagged ? "var(--err-ln)" : "var(--line)"}`,
-                  background: bad.length || flagged ? "var(--err-bg)" : "var(--sheet)", color: "var(--ink)", outline: "none",
+                  background: bad.length || flagged ? "var(--err-bg)" : "var(--sheet)",
+                  color: "var(--ink)", outline: "none",
                 }}
               />
               {bad.length > 0 && (
