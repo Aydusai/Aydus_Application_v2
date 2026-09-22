@@ -41,6 +41,10 @@ const config = {
   defaultStage3: (process.env.DEFAULT_STAGE3 || 'ak@aydus.co').trim(),
   defaultStage4: (process.env.DEFAULT_STAGE4 || 'eashan@aydus.co').trim(),
 
+  // Also DM each recipient in Slack, alongside the email. Needs the chat:write
+  // scope; if it's missing the DM fails quietly and email carries on.
+  dmReminders: bool(process.env.DM_REMINDERS, true),
+
   sweepIntervalSeconds: num(process.env.SWEEP_INTERVAL_SECONDS, 30),
   // Blank means reminders run around the clock. Set e.g. 09:00-23:00 to pause overnight.
   nudgeWindow: (process.env.NUDGE_WINDOW || '').trim(),

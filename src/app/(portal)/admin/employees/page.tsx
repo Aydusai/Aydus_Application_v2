@@ -2,7 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AdminNav, AddPersonButton, ResetPasswordButton, BankDetailsButton } from "../admin-client";
+import { AdminNav, AddPersonButton, InvitePersonButton, PendingInvites, ResetPasswordButton } from "../admin-client";
+
+const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
+  FULL_TIME: "Full time",
+  INTERNSHIP: "Internship",
+  FREELANCE: "Freelance",
+};
 
 /**
  * Where KYC paperwork lives. The portal only links to it — Google decides who
@@ -15,7 +21,7 @@ const KYC_FOLDER_URL =
 type Person = {
   id: string; name: string | null; email: string; status: string; userType: string;
   joinDate: Date | null; exitDate: Date | null; personalEmail: string | null;
-  bankName: string | null; accountNumber: string | null; ifsc: string | null; pan: string | null;
+  employmentType: string | null;
 };
 
 export default async function EmployeesPage() {
@@ -27,7 +33,7 @@ export default async function EmployeesPage() {
   const isSuper = user.role === "SUPER_ADMIN";
   if (!canView) redirect("/?denied=1");
 
-  const [users, roles] = await Promise.all([
+  const [users, roles, invites] = await Promise.all([
     // The Super Admin is the portal's own account, not a member of staff — it
     // has no real join date, no exit date and no meaningful Active/Exited
     // status, so listing it among people just invited confusion.
@@ -36,7 +42,18 @@ export default async function EmployeesPage() {
       orderBy: [{ status: "asc" }, { name: "asc" }],
     }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
+    canManage
+      ? prisma.employeeInvite.findMany({
+          where: { usedAt: null, revokedAt: null },
+          orderBy: { createdAt: "desc" },
+        })
+      : Promise.resolve([]),
   ]);
+  const now = new Date();
+  const pendingInvites = invites.map((i) => ({
+    id: i.id, email: i.email, employmentType: i.employmentType, sentTo: i.sentTo,
+    createdAt: fmtDate(i.createdAt), expiresAt: fmtDate(i.expiresAt), expired: i.expiresAt < now,
+  }));
   // Super Admin is the portal's own account, not a role to hand out. Offering it
   // here was a dead end: assigning it dropped that person out of this list, with
   // no way left to edit or demote them.
@@ -64,9 +81,16 @@ export default async function EmployeesPage() {
             View KYC documents
           </a>
         </div>
-        {canManage && <AddPersonButton roles={roleOptions} />}
+        {canManage && (
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <InvitePersonButton />
+            <AddPersonButton roles={roleOptions} />
+          </div>
+        )}
       </div>
       <PeopleTable people={employees} canManage={canManage} canReset={isSuper} leave />
+
+      {canManage && <PendingInvites invites={pendingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}
 
       {externals.length > 0 && (
         <div style={{ marginTop: 40 }}>
@@ -79,8 +103,8 @@ export default async function EmployeesPage() {
 }
 
 /**
- * `leave` distinguishes the two tables: staff carry dates, personal email and
- * bank details, while an external login is just an account with a status.
+ * `leave` distinguishes the two tables: staff carry employment type, dates and
+ * personal email, while an external login is just an account with a status.
  */
 function PeopleTable({ people, canManage, canReset, leave }: { people: Person[]; canManage: boolean; canReset: boolean; leave?: boolean }) {
   return (
@@ -89,10 +113,10 @@ function PeopleTable({ people, canManage, canReset, leave }: { people: Person[];
         <thead>
           <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
             <Th>Name</Th>
+            {leave && <Th>Employment type</Th>}
             {leave && <Th>Personal email</Th>}
             {leave && <Th>DOJ</Th>}
             {leave && <Th>DOE</Th>}
-            {leave && <Th>Bank details</Th>}
             <Th>Status</Th><Th />
           </tr>
         </thead>
@@ -105,19 +129,16 @@ function PeopleTable({ people, canManage, canReset, leave }: { people: Person[];
               </td>
               {leave && (
                 <td style={td}>
+                  {u.employmentType ? EMPLOYMENT_TYPE_LABEL[u.employmentType] ?? u.employmentType : <span className="faint">—</span>}
+                </td>
+              )}
+              {leave && (
+                <td style={td}>
                   {u.personalEmail || <span className="faint">—</span>}
                 </td>
               )}
               {leave && <td style={td}>{u.joinDate ? fmtDate(u.joinDate) : "—"}</td>}
               {leave && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>}
-              {leave && (
-                <td style={td}>
-                  <BankDetailsButton
-                    personName={u.name || u.email}
-                    details={{ bankName: u.bankName, accountNumber: u.accountNumber, ifsc: u.ifsc, pan: u.pan }}
-                  />
-                </td>
-              )}
               <td style={td}>
                 <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
                   {u.status === "ACTIVE" ? "Active" : "Exited"}

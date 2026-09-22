@@ -213,6 +213,39 @@ app.event('reaction_added', async ({ event, client }) => {
 });
 
 /* ------------------------------------------------------------------ *
+ * Buttons in the reminder DMs
+ * ------------------------------------------------------------------ */
+
+// A link button still sends an action; acknowledge it so Slack doesn't show
+// a warning next to it.
+app.action('open_message', async ({ ack }) => { await ack(); });
+
+app.action('stop_reminders', async ({ ack, body, action, client }) => {
+  await ack();
+  try {
+    const token = action.value || '';
+    const row = store.findByToken(token);
+    const stopped = store.stopByToken(token);
+    const who = body.user?.id ? `<@${body.user.id}>` : 'someone';
+    const note = !row
+      ? 'This reminder is no longer active.'
+      : stopped
+        ? `:white_check_mark: Reminders stopped by ${who} for this message in #${row.channel_name}.`
+        : `Nothing left to stop, this one was already closed (${row.status}).`;
+    if (row && stopped) console.log(`[relay] reminders stopped from Slack DM for #${row.channel_name}`);
+
+    // Replace the buttons with the outcome so the DM can't be pressed twice.
+    const blocks = (body.message?.blocks || []).filter((b) => b.type !== 'actions');
+    blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: note }] });
+    if (body.channel?.id && body.message?.ts) {
+      await client.chat.update({ channel: body.channel.id, ts: body.message.ts, text: note, blocks });
+    }
+  } catch (err) {
+    console.error(`[relay] stop button error: ${err.message}`);
+  }
+});
+
+/* ------------------------------------------------------------------ *
  * Who to email at each rung of the ladder
  * ------------------------------------------------------------------ */
 function recipientsForStage(row, stage) {
@@ -294,8 +327,16 @@ async function sweep() {
           console.error(`[relay] send failed for ${label} in #${row.channel_name}: ${err.message}`);
         }
       }
+      let dms = 0;
+      if (config.dmReminders) {
+        const dm = templates.escalationDm(row, stage);
+        for (const address of to) {
+          if (await slack.sendDm(app.client, address, dm)) dms += 1;
+        }
+      }
       store.advanceStage(row.id, stage, to, nextDueAt(row, stage + 1));
-      console.log(`[relay] ${label} sent for #${row.channel_name} to ${sent} recipient(s)`);
+      console.log(`[relay] ${label} sent for #${row.channel_name} to ${sent} recipient(s)` +
+        (config.dmReminders ? `, ${dms} Slack DM(s)` : ''));
     }
   } catch (err) {
     console.error(`[relay] sweep error: ${err.stack || err.message}`);

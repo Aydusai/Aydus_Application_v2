@@ -19,6 +19,7 @@ export const authConfig = {
       const isPublic =
         pathname === "/login" ||
         pathname === "/reset-password" ||
+        pathname === "/invite" ||
         pathname.startsWith("/api/auth") ||
         pathname.startsWith("/api/timeoff/decision") ||
         pathname.startsWith("/_next") ||

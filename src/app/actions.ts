@@ -29,6 +29,7 @@ import {
   sendTicketClosedEmail,
   sendTicketReopenedEmail,
   sendPasswordResetEmail,
+  sendInviteEmail,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
   type SubmitResult,
@@ -36,6 +37,7 @@ import {
   type PermissionKey,
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
+import { findUsableInvite, hashInviteToken } from "@/lib/invites";
 import {
   fetchEscalationChannels,
   saveEscalationChannels,
@@ -327,51 +329,58 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
 // 2. Employee Actions
 // ==========================================
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 const employeeSchema = z.object({
   name: z.string().trim().min(1, "Name is required."),
   email: z.string().trim().email("A valid email is required."),
-  joinDate: z.string().optional(), // optional "YYYY-MM-DD"
+  joinDate: z.string().trim().regex(ISO_DATE, "Join date is required."),
+  // Required when adding someone; optional on edit so people added before DOB
+  // existed can still be saved without it.
+  dateOfBirth: z.string().trim().optional(),
   annualEntitlement: z.coerce.number().int().min(0).max(365),
   roleId: z.string().min(1, "Pick a role."),
-  status: z.enum(["ACTIVE", "EXITED"]),
+  // Not asked when adding a person — everyone starts Active, and status is
+  // changed later from Edit.
+  status: z.enum(["ACTIVE", "EXITED"]).default("ACTIVE"),
   exitDate: z.string().optional(), // "YYYY-MM-DD" — only meaningful when status is EXITED
+  // New people are always employees. Kept so editing an existing external
+  // login doesn't silently convert it.
   userType: z.enum(["EMPLOYEE", "EXTERNAL"]).default("EMPLOYEE"),
 
-  // Optional HR record. Every one of these may be blank — a person is complete
-  // without any of them, so "" is accepted everywhere and stored as null.
   employmentType: z.enum(["", "FULL_TIME", "INTERNSHIP", "FREELANCE"]).optional(),
   personalEmail: z.union([z.string().trim().email("Enter a valid personal email."), z.literal("")]).optional(),
-  bankName: z.string().trim().max(120).optional(),
-  accountNumber: z.string().trim().max(40).optional(),
-  ifsc: z.string().trim().max(20).optional(),
-  pan: z.string().trim().max(20).optional(),
 }).superRefine((d, ctx) => {
-  // Employment type is required for staff but meaningless for an external
-  // login, which is a client or contractor account rather than a person on
-  // the team.
   if (d.userType === "EMPLOYEE" && !d.employmentType) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["employmentType"], message: "Choose an employment type." });
+  }
+  if (d.dateOfBirth && !validDob(d.dateOfBirth)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dateOfBirth"], message: "Enter a valid date of birth." });
   }
 });
 
 /** Blank optional input means "not recorded", which is null in the database. */
 const orNull = (s: string | undefined | null) => (s ?? "").trim() || null;
 
+/** A real calendar date, in the past, for someone of working age. */
+function validDob(iso: string): boolean {
+  const d = parseISODate(iso);
+  if (!d || toISODate(d) !== iso) return false; // rejects 31 Feb and friends
+  const years = (Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000);
+  return years >= 14 && years <= 100;
+}
+
 /**
- * The staff-only part of a person's record. An external login is a client or
- * contractor account, so none of it applies — and the form doesn't show these
- * fields for one. Clearing rather than trusting the payload means switching
- * someone to External can't leave stale bank details behind.
+ * The staff-only part of a person's record. Bank details and PAN are
+ * deliberately absent: they're no longer shown or edited anywhere in the
+ * portal, and leaving them out of every write is what keeps the values already
+ * stored intact.
  */
 function hrFields(d: EmployeeInput) {
   const keep = (v: string | undefined) => (d.userType === "EMPLOYEE" ? orNull(v) : null);
   return {
     employmentType: keep(d.employmentType),
     personalEmail: keep(d.personalEmail)?.toLowerCase() ?? null,
-    bankName: keep(d.bankName),
-    accountNumber: keep(d.accountNumber),
-    ifsc: keep(d.ifsc)?.toUpperCase() ?? null,
-    pan: keep(d.pan)?.toUpperCase() ?? null,
   };
 }
 
@@ -382,10 +391,13 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   const actor = await requireUser();
   if (!can(actor, "users.manage")) return { ok: false, message: "You can't manage employees." };
 
-  const parsed = employeeSchema.safeParse(input);
+  // Everyone added here is an employee starting Active; the form no longer
+  // offers either choice, and the action doesn't take the payload's word for it.
+  const parsed = employeeSchema.safeParse({ ...input, userType: "EMPLOYEE", status: "ACTIVE", exitDate: "" });
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
   const d = parsed.data;
   const email = d.email.toLowerCase();
+  if (!d.dateOfBirth) return { ok: false, message: "Date of birth is required." };
 
   if (await prisma.user.findUnique({ where: { email } })) {
     return { ok: false, message: "A user with that email already exists." };
@@ -400,7 +412,8 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
     return { ok: false, message: "The Super Admin role can’t be assigned." };
   }
 
-  const jd = d.joinDate ? parseISODate(d.joinDate) : null;
+  const jd = parseISODate(d.joinDate);
+  if (!jd) return { ok: false, message: "Join date is required." };
 
   // A unique random temporary password per account (never a shared company-wide
   // default). The person is forced to replace it on first sign-in.
@@ -414,6 +427,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       email,
       userType: d.userType,
       joinDate: jd,
+      dateOfBirth: parseISODate(d.dateOfBirth),
       exitDate,
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
@@ -604,7 +618,8 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
     const clash = await prisma.user.findUnique({ where: { email } });
     if (clash) return { ok: false, message: "Another user already has that email." };
   }
-  const jd = d.joinDate ? parseISODate(d.joinDate) : null;
+  const jd = parseISODate(d.joinDate);
+  if (!jd) return { ok: false, message: "Join date is required." };
 
   // Record an exit date only while Exited; clear it if they're set back to Active.
   const exitDate = d.status === "EXITED" && d.exitDate ? parseISODate(d.exitDate) : null;
@@ -616,6 +631,8 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
       email,
       userType: d.userType,
       joinDate: jd,
+      // Blank on edit leaves an unrecorded DOB unrecorded rather than failing.
+      dateOfBirth: d.dateOfBirth ? parseISODate(d.dateOfBirth) : current.dateOfBirth,
       exitDate,
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
@@ -652,6 +669,165 @@ export async function deleteEmployeeAction(id: string): Promise<Result> {
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.delete", target: target.email });
   revalidatePath("/admin/employees");
   return { ok: true };
+}
+
+// ==========================================
+// 2b. Invite links
+// ==========================================
+
+const INVITE_DAYS = 7;
+
+const inviteSchema = z.object({
+  email: z.string().trim().email("Enter the person's work email."),
+  employmentType: z.enum(["FULL_TIME", "INTERNSHIP", "FREELANCE"], { message: "Choose an employment type." }),
+  // Where to email the link. Blank means "just give me the link to copy".
+  sendTo: z.union([z.string().trim().email("Enter a valid email to send the invite to."), z.literal("")]).optional(),
+});
+
+export type InviteInput = z.infer<typeof inviteSchema>;
+export type InviteResult = { ok: boolean; message?: string; url?: string; emailed?: boolean };
+
+/**
+ * Admin creates a one-time invite for a specific work email. Returns the link
+ * so it can be copied; also emails it when `sendTo` is given. Any earlier
+ * unused invite for the same email is revoked, so only the newest link works.
+ */
+export async function createInviteAction(input: InviteInput): Promise<InviteResult> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage")) return { ok: false, message: "You can't manage employees." };
+
+  const parsed = inviteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  const email = d.email.toLowerCase();
+
+  if (await prisma.user.findUnique({ where: { email } })) {
+    return { ok: false, message: "Someone with that work email already has an account." };
+  }
+
+  await prisma.employeeInvite.updateMany({
+    where: { email, usedAt: null, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+
+  const rawToken = randomBytes(32).toString("base64url");
+  const sendTo = (d.sendTo || "").toLowerCase() || null;
+  await prisma.employeeInvite.create({
+    data: {
+      tokenHash: hashInviteToken(rawToken),
+      email,
+      employmentType: d.employmentType,
+      sentTo: sendTo,
+      createdById: actor.id,
+      createdByEmail: actor.email,
+      expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 3600 * 1000),
+    },
+  });
+
+  const base = process.env.AUTH_URL || "http://localhost:3000";
+  const url = `${base}/invite?token=${encodeURIComponent(rawToken)}`;
+  if (sendTo) await sendInviteEmail(sendTo, url, actor.name || actor.email || "Aydus", INVITE_DAYS);
+
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.invite", target: email, meta: { sentTo: sendTo } });
+  revalidatePath("/admin/employees");
+  return {
+    ok: true,
+    url,
+    emailed: !!sendTo,
+    message: sendTo ? `Invite emailed to ${sendTo}.` : "Invite link created.",
+  };
+}
+
+export async function revokeInviteAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage")) return { ok: false, message: "You can't manage employees." };
+  const res = await prisma.employeeInvite.updateMany({
+    where: { id, usedAt: null, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  if (res.count === 0) return { ok: false, message: "That invite was already used or revoked." };
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.invite_revoke", target: id });
+  revalidatePath("/admin/employees");
+  return { ok: true };
+}
+
+const acceptSchema = z.object({
+  name: z.string().trim().min(1, "Enter your full name.").max(120),
+  personalEmail: z.string().trim().email("Enter a valid personal email."),
+  dateOfBirth: z.string().trim().regex(ISO_DATE, "Enter your date of birth."),
+  joinDate: z.string().trim().regex(ISO_DATE, "Enter your joining date."),
+  password: z.string().min(8, "Password must be at least 8 characters.").max(200),
+});
+
+export type AcceptInviteInput = z.infer<typeof acceptSchema>;
+
+/**
+ * Public: the invited person submits their details and chooses a password.
+ * Creates an active employee they can sign in as straight away.
+ */
+export async function acceptInviteAction(rawToken: string, input: AcceptInviteInput): Promise<Result> {
+  const parsed = acceptSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  if (!validDob(d.dateOfBirth)) return { ok: false, message: "Enter a valid date of birth." };
+  const joinDate = parseISODate(d.joinDate);
+  if (!joinDate) return { ok: false, message: "Enter your joining date." };
+
+  const invite = await findUsableInvite(rawToken);
+  if (!invite) return { ok: false, message: "This invite link is invalid, expired or already used. Ask for a new one." };
+
+  const role = await prisma.role.findUnique({ where: { name: "EMPLOYEE" } });
+  if (!role) return { ok: false, message: "The portal isn't set up to add employees yet. Contact the admin." };
+
+  const defaultPerms = await prisma.permission.findMany({
+    where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
+    select: { id: true },
+  });
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Claim the invite first. If two submissions race, only one sees count 1.
+      const claim = await tx.employeeInvite.updateMany({
+        where: { id: invite.id, usedAt: null, revokedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (claim.count !== 1) throw new Error("INVITE_USED");
+
+      const user = await tx.user.create({
+        data: {
+          name: d.name,
+          email: invite.email,
+          userType: "EMPLOYEE",
+          status: "ACTIVE",
+          joinDate,
+          dateOfBirth: parseISODate(d.dateOfBirth),
+          annualEntitlement: 18,
+          roleId: role.id,
+          employmentType: invite.employmentType,
+          personalEmail: d.personalEmail.toLowerCase(),
+          passwordHash: hashPassword(d.password),
+          mustChangePassword: false,
+        },
+      });
+      if (defaultPerms.length > 0) {
+        await tx.userPermission.createMany({
+          data: defaultPerms.map((p) => ({ userId: user.id, permissionId: p.id })),
+          skipDuplicates: true,
+        });
+      }
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "INVITE_USED") {
+      return { ok: false, message: "This invite link has already been used." };
+    }
+    console.error("[invite] accept failed:", e);
+    return { ok: false, message: "Couldn't create your account. Try again, or ask for a new link." };
+  }
+
+  await audit({ actorId: null, actorEmail: invite.email, action: "user.invite_accept", target: invite.email,
+    meta: { invitedBy: invite.createdByEmail } });
+  revalidatePath("/admin/employees");
+  return { ok: true, message: "Your account is ready. Sign in with your work email and the password you just chose." };
 }
 
 // ==========================================
