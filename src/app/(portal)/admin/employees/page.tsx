@@ -21,7 +21,7 @@ const KYC_FOLDER_URL =
 type Person = {
   id: string; name: string | null; email: string; status: string; userType: string;
   joinDate: Date | null; exitDate: Date | null; personalEmail: string | null;
-  employmentType: string | null;
+  employmentType: string | null; dateOfBirth: Date | null;
 };
 
 export default async function EmployeesPage() {
@@ -107,16 +107,20 @@ export default async function EmployeesPage() {
  * personal email, while an external login is just an account with a status.
  */
 function PeopleTable({ people, canManage, canReset, leave }: { people: Person[]; canManage: boolean; canReset: boolean; leave?: boolean }) {
+  // The exit-date column is dead weight on a list that's all active people —
+  // every cell reads "—". Shown only once there's an exited person to explain.
+  const showDOE = people.some((u) => u.status === "EXITED");
   return (
     <div style={{ overflowX: "auto" }}>
-      <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 860 : 460 }}>
+      <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 940 : 460 }}>
         <thead>
           <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
             <Th>Name</Th>
             {leave && <Th>Employment type</Th>}
             {leave && <Th>Personal email</Th>}
+            {leave && <Th>DOB</Th>}
             {leave && <Th>DOJ</Th>}
-            {leave && <Th>DOE</Th>}
+            {leave && showDOE && <Th>DOE</Th>}
             <Th>Status</Th><Th />
           </tr>
         </thead>
@@ -137,8 +141,9 @@ function PeopleTable({ people, canManage, canReset, leave }: { people: Person[];
                   {u.personalEmail || <span className="faint">—</span>}
                 </td>
               )}
+              {leave && <td style={td}>{u.dateOfBirth ? fmtDate(u.dateOfBirth) : "—"}</td>}
               {leave && <td style={td}>{u.joinDate ? fmtDate(u.joinDate) : "—"}</td>}
-              {leave && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>}
+              {leave && showDOE && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>}
               <td style={td}>
                 <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
                   {u.status === "ACTIVE" ? "Active" : "Exited"}
