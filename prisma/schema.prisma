@@ -42,6 +42,7 @@ model User {
   // permission is effectively access to the team's payroll information.
   employmentType    String?    // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
   personalEmail     String?
+  dateOfBirth       DateTime?  // stored as UTC midnight, like joinDate
   bankName          String?
   accountNumber     String?
   ifsc              String?
@@ -187,6 +188,27 @@ model Sheet {
   updatedAt   DateTime  @updatedAt
 
   @@index([campaignId])
+}
+
+// A one-time link an admin sends to someone joining. The admin fixes who it is
+// for (work email) and how they're employed; the person fills in the rest and
+// sets their password. Only a hash of the token is stored; the raw token lives
+// only in the link. `usedAt` is set in the same statement that checks it's
+// null, so a link can create at most one account even if submitted twice.
+model EmployeeInvite {
+  id             String    @id @default(cuid())
+  tokenHash      String    @unique
+  email          String    // the work email the account will be created with
+  employmentType String    // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
+  sentTo         String?   // where the link was emailed, if it was
+  createdById    String?
+  createdByEmail String?
+  expiresAt      DateTime
+  usedAt         DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([email])
 }
 
 // Password reset — only a HASH of the token is stored, so a DB leak can't be
