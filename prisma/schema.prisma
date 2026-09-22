@@ -31,6 +31,14 @@ model User {
   // (client/contractor login — no personal board, no permissions until granted).
   userType          String     @default("EMPLOYEE")
 
+  // The order this person has dragged the sidebar's Time Off / Raise ticket /
+  // Slack escalation / Knowledge Base links into — comma-separated keys, e.g.
+  // "tickets,timeoff,docs,escalation". Null means nobody's touched it yet, so
+  // the sidebar falls back to its built-in default order. Per-user and
+  // server-saved on purpose: a reading-order preference someone set on their
+  // laptop should still be there on their phone.
+  sidebarLinkOrder  String?
+
   // Time-off policy fields (per person). joinDate is optional.
   joinDate          DateTime?
   exitDate          DateTime?

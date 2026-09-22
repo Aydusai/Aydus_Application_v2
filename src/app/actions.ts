@@ -1008,6 +1008,29 @@ export async function reorderCampaignsAction(orderedIds: string[]): Promise<Resu
   return { ok: true };
 }
 
+const SIDEBAR_LINK_KEYS = ["timeoff", "tickets", "escalation", "docs"] as const;
+
+/**
+ * Save the drag order of the sidebar's standalone links (Time Off, Raise
+ * ticket, Slack escalation, Knowledge Base). Per-user and server-saved, not
+ * per-browser — this is who you are, not which laptop you're on. No
+ * permission check beyond being signed in: everyone can rearrange their own
+ * sidebar, whether or not they see all four links.
+ */
+export async function setSidebarOrderAction(order: string[]): Promise<Result> {
+  const actor = await requireUser();
+  const valid = new Set<string>(SIDEBAR_LINK_KEYS);
+  // Must be exactly the four known keys, each once — anything else and the
+  // sidebar would rather fall back to its default than render a badly-shaped
+  // list, so a malformed request is simply refused rather than half-applied.
+  const clean = order.filter((k) => valid.has(k));
+  if (clean.length !== SIDEBAR_LINK_KEYS.length || new Set(clean).size !== SIDEBAR_LINK_KEYS.length) {
+    return { ok: false, message: "Couldn’t save that order." };
+  }
+  await prisma.user.update({ where: { id: actor.id }, data: { sidebarLinkOrder: clean.join(",") } });
+  return { ok: true };
+}
+
 // -- Campaign members --
 
 export async function listCampaignPeopleAction(

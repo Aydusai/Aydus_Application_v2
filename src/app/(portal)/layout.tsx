@@ -21,7 +21,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
-      select: { mustChangePassword: true, status: true },
+      select: { mustChangePassword: true, status: true, sidebarLinkOrder: true },
     }),
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
@@ -98,7 +98,13 @@ export default async function PortalLayout({ children }: { children: React.React
 
   return (
     <div className="portal-wrapper">
-      <SidebarNav user={user} campaigns={campaigns} canCreateCampaign={canCreateCampaign} kanban={kanban} />
+      <SidebarNav
+        user={user}
+        campaigns={campaigns}
+        canCreateCampaign={canCreateCampaign}
+        kanban={kanban}
+        sidebarLinkOrder={account?.sidebarLinkOrder ?? null}
+      />
       <div className="portal-content">
         {/* Top-right on every page. On mobile this bar goes fixed and overlays
             the sidebar's own header rather than stacking a second bar. */}

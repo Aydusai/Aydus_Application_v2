@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { SessionUser } from "@/lib/core";
-import { createCampaignAction, createBoardAction, reorderCampaignsAction } from "@/app/actions";
+import { createCampaignAction, createBoardAction, reorderCampaignsAction, setSidebarOrderAction } from "@/app/actions";
 import { CampaignMembersModal } from "./campaign-members";
 import { BoardMembersModal } from "./board-members";
 
@@ -167,11 +167,14 @@ export function SidebarNav({
   campaigns = [],
   canCreateCampaign = false,
   kanban,
+  sidebarLinkOrder = null,
 }: {
   user: SessionUser;
   campaigns?: { id: string; name: string }[];
   canCreateCampaign?: boolean;
   kanban: KanbanData;
+  /** "tickets,timeoff,docs,escalation" from User.sidebarLinkOrder, or null for nobody's touched it. */
+  sidebarLinkOrder?: string | null;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -258,26 +261,28 @@ export function SidebarNav({
   // ticket, Slack escalation, Knowledge Base). Administration is deliberately
   // left out of this set — it's always last and never draggable, so it stays
   // where an admin expects to find it regardless of what anyone's rearranged.
-  // No server round trip: this is a personal reading-order preference, not
-  // shared data, so it lives in this browser only, same as the Kanban column
-  // widths already do.
+  // Server-saved and per-user (User.sidebarLinkOrder) rather than per-browser:
+  // a reading-order preference set on one device should still be there on the
+  // next one, the same way a Space's own reorder already is.
   type StandaloneKey = "timeoff" | "tickets" | "escalation" | "docs";
   const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "tickets", "escalation", "docs"];
-  const STANDALONE_STORAGE_KEY = "aydus.sidebar.standalone";
-  const [standaloneOrder, setStandaloneOrder] = useState<StandaloneKey[]>(STANDALONE_DEFAULT);
+
+  function parseStandaloneOrder(raw: string | null): StandaloneKey[] {
+    const saved = (raw || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const isValid =
+      saved.length === STANDALONE_DEFAULT.length &&
+      STANDALONE_DEFAULT.every((k) => saved.includes(k));
+    return isValid ? (saved as StandaloneKey[]) : STANDALONE_DEFAULT;
+  }
+
+  const [standaloneOrder, setStandaloneOrder] = useState<StandaloneKey[]>(() => parseStandaloneOrder(sidebarLinkOrder));
+  // The server is the source of truth — if it hands back a different saved
+  // order (a fresh sign-in, or the same account open on another tab), follow
+  // it rather than keep whatever this component happened to render first.
+  useEffect(() => { setStandaloneOrder(parseStandaloneOrder(sidebarLinkOrder)); }, [sidebarLinkOrder]); // eslint-disable-line react-hooks/exhaustive-deps
   const [standaloneDragId, setStandaloneDragId] = useState<StandaloneKey | null>(null);
   const [standaloneDragArmed, setStandaloneDragArmed] = useState<StandaloneKey | null>(null);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STANDALONE_STORAGE_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw);
-      if (Array.isArray(saved) && saved.length === STANDALONE_DEFAULT.length && STANDALONE_DEFAULT.every((k) => saved.includes(k))) {
-        setStandaloneOrder(saved as StandaloneKey[]);
-      }
-    } catch { /* a bad or missing value just keeps the default order */ }
-  }, []);
+  const [, startStandaloneSave] = useTransition();
 
   function standaloneDragOver(overKey: StandaloneKey) {
     if (!standaloneDragId || standaloneDragId === overKey) return;
@@ -294,7 +299,11 @@ export function SidebarNav({
   function standaloneDragEnd() {
     if (!standaloneDragId) return;
     setStandaloneDragId(null);
-    try { localStorage.setItem(STANDALONE_STORAGE_KEY, JSON.stringify(standaloneOrder)); } catch { /* not worth failing over */ }
+    const finalOrder = standaloneOrder;
+    startStandaloneSave(async () => {
+      const res = await setSidebarOrderAction(finalOrder);
+      if (!res.ok) alert(res.message || "Couldn’t save that order.");
+    });
   }
 
   function handleCreate(e: React.FormEvent) {
