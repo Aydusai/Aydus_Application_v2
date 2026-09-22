@@ -216,7 +216,25 @@ async function prettifyText(client, text = '') {
   return out;
 }
 
+/**
+ * DMs a teammate by email. Returns true if Slack accepted it. Fails soft: a
+ * missing scope, an address with no Slack account, or a deactivated user just
+ * means that person gets the email only.
+ */
+async function sendDm(client, email, payload) {
+  const user = await lookupUserByEmail(client, email);
+  if (!user) return false;
+  try {
+    await client.chat.postMessage({ channel: user.user_id, ...payload, unfurl_links: false });
+    return true;
+  } catch (err) {
+    console.warn(`[slack] DM failed: ${err.data?.error || err.message}`);
+    return false;
+  }
+}
+
 module.exports = {
+  sendDm,
   lookupUser,
   lookupUserByEmail,
   isChannelMember,
