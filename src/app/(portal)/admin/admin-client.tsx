@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
-import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, type EmployeeInput } from "@/app/actions";
+import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, type EmployeeInput } from "@/app/actions";
 
 // ==========================================
 // 1. AdminNav Component
@@ -73,52 +73,54 @@ export function EmployeeForm({
   const [name, setName] = useState(initial?.name ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [joinDate, setJoinDate] = useState(initial?.joinDate ?? "");
+  const [dateOfBirth, setDateOfBirth] = useState(initial?.dateOfBirth ?? "");
   const [status, setStatus] = useState<"ACTIVE" | "EXITED">((initial?.status as "ACTIVE" | "EXITED") ?? "ACTIVE");
   const [exitDate, setExitDate] = useState(initial?.exitDate ?? "");
-  const [userType, setUserType] = useState<"EMPLOYEE" | "EXTERNAL">((initial?.userType as "EMPLOYEE" | "EXTERNAL") ?? "EMPLOYEE");
-  // Optional HR record — every one of these may be left blank.
+  // Not editable any more: new people are always employees. An existing
+  // external login keeps its type when edited rather than being converted.
+  const userType: "EMPLOYEE" | "EXTERNAL" = (initial?.userType as "EMPLOYEE" | "EXTERNAL") ?? "EMPLOYEE";
   const [employmentType, setEmploymentType] = useState(initial?.employmentType ?? "");
   const [personalEmail, setPersonalEmail] = useState(initial?.personalEmail ?? "");
-  const [bankName, setBankName] = useState(initial?.bankName ?? "");
-  const [accountNumber, setAccountNumber] = useState(initial?.accountNumber ?? "");
-  const [ifsc, setIfsc] = useState(initial?.ifsc ?? "");
-  const [pan, setPan] = useState(initial?.pan ?? "");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
   const [pending, startT] = useTransition();
+  // Remounts the DOB picker after a successful add so its selects clear too.
+  const [formKey, setFormKey] = useState(0);
 
   const isEmployee = userType === "EMPLOYEE";
+  const isCreate = mode === "create";
 
   // Find Employee role ID default
   const defaultRoleId = initial?.roleId ?? roles.find((r) => r.label === "Employee")?.id ?? roles[0]?.id ?? "";
 
   function submit() {
     setError(""); setOkMsg("");
+    if (isEmployee && !employmentType) { setError("Choose an employment type."); return; }
+    if (isCreate && !dateOfBirth) { setError("Enter a date of birth."); return; }
+    if (!joinDate) { setError("Choose a join date."); return; }
+
     const payload: EmployeeInput = {
       name,
       email,
       joinDate,
+      dateOfBirth,
       annualEntitlement: 18, // Fixed default 18 annual leaves for everyone
       roleId: defaultRoleId, // Fixed default Employee role
-      status,
-      exitDate: status === "EXITED" ? exitDate : "",
+      status: isCreate ? "ACTIVE" : status,
+      exitDate: !isCreate && status === "EXITED" ? exitDate : "",
       userType,
       employmentType: employmentType as EmployeeInput["employmentType"],
       personalEmail,
-      bankName,
-      accountNumber,
-      ifsc,
-      pan,
     };
 
     startT(async () => {
-      const res = mode === "create"
+      const res = isCreate
         ? await createEmployee(payload)
         : await updateEmployee(userId!, payload);
       if (!res.ok) { setError(res.message || "Couldn't save."); return; }
-      if (mode === "create") {
-        setName(""); setEmail(""); setJoinDate(""); setStatus("ACTIVE"); setExitDate(""); setUserType("EMPLOYEE");
-        setEmploymentType(""); setPersonalEmail(""); setBankName(""); setAccountNumber(""); setIfsc(""); setPan("");
+      if (isCreate) {
+        setName(""); setEmail(""); setJoinDate(""); setDateOfBirth("");
+        setEmploymentType(""); setPersonalEmail(""); setFormKey((k) => k + 1);
         // Includes the one-time temporary password — share it with the employee.
         setOkMsg(res.message || "Employee added.");
         router.refresh();
@@ -134,28 +136,10 @@ export function EmployeeForm({
       {error && <Banner kind="err">{error}</Banner>}
       {okMsg && <Banner kind="ok">{okMsg}</Banner>}
 
-      {/* An external login is a client or contractor account, not a member of
-          staff — employment type, personal email and bank details don't apply,
-          so it gets the short form. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
-        <Field label="Type">
-          <select style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }} value={userType} onChange={(e) => setUserType(e.target.value as "EMPLOYEE" | "EXTERNAL")}>
-            <option value="EMPLOYEE">Employee</option>
-            <option value="EXTERNAL">External login</option>
-          </select>
-        </Field>
+      <div key={formKey} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
         {isEmployee && (
           <Field label="Employment type">
-            <select
-              style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }}
-              value={employmentType}
-              onChange={(e) => setEmploymentType(e.target.value as NonNullable<EmployeeInput["employmentType"]>)}
-            >
-              <option value="">— Select —</option>
-              <option value="FULL_TIME">Full time</option>
-              <option value="INTERNSHIP">Internship</option>
-              <option value="FREELANCE">Freelance</option>
-            </select>
+            <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
           </Field>
         )}
         <Field label="Full name">
@@ -169,50 +153,92 @@ export function EmployeeForm({
             <input style={inputStyle} value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" />
           </Field>
         )}
-        <Field label="Join date (optional)">
+        {isEmployee && (
+          <Field label={isCreate ? "Date of birth" : "Date of birth (optional)"}>
+            <DobInput value={dateOfBirth} onChange={setDateOfBirth} />
+          </Field>
+        )}
+        <Field label="Join date">
           <DatePicker value={joinDate} onChange={setJoinDate} />
         </Field>
-        <Field label="Status">
-          <select style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 }} value={status} onChange={(e) => setStatus(e.target.value as "ACTIVE" | "EXITED")}>
-            <option value="ACTIVE">Active</option>
-            <option value="EXITED">Exited</option>
-          </select>
-        </Field>
-        {status === "EXITED" && (
+        {/* Everyone starts Active. Status is only changed later, from Edit. */}
+        {!isCreate && (
+          <Field label="Status">
+            <select style={selectStyle} value={status} onChange={(e) => setStatus(e.target.value as "ACTIVE" | "EXITED")}>
+              <option value="ACTIVE">Active</option>
+              <option value="EXITED">Exited</option>
+            </select>
+          </Field>
+        )}
+        {!isCreate && status === "EXITED" && (
           <Field label="Exit date">
             <DatePicker value={exitDate} onChange={setExitDate} />
           </Field>
         )}
       </div>
 
-      {isEmployee && (
-        <>
-          <div style={{ height: 1, background: "var(--line)", margin: "24px 0 20px" }} />
-          <div style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 16 }}>
-            Bank details <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 400 }}>— optional</span>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
-            <Field label="Bank name">
-              <input style={inputStyle} value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="HDFC Bank" />
-            </Field>
-            <Field label="Account number">
-              <input style={inputStyle} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} placeholder="00000000000000" />
-            </Field>
-            <Field label="IFSC">
-              <input style={inputStyle} value={ifsc} onChange={(e) => setIfsc(e.target.value)} placeholder="HDFC0000000" />
-            </Field>
-            <Field label="PAN">
-              <input style={inputStyle} value={pan} onChange={(e) => setPan(e.target.value)} placeholder="ABCDE1234F" />
-            </Field>
-          </div>
-        </>
-      )}
-
       <div style={{ marginTop: 24 }}>
         <button className="btn" onClick={submit} disabled={pending}>
-          {pending ? "Saving…" : mode === "create" ? (userType === "EXTERNAL" ? "Add external login" : "Add employee") : "Save changes"}
+          {pending ? "Saving…" : isCreate ? "Add employee" : "Save changes"}
         </button>
       </div>
+    </div>
+  );
+}
+
+function EmploymentTypeSelect({ value, onChange }: { value: string; onChange: (v: EmployeeInput["employmentType"] & string) => void }) {
+  return (
+    <select style={selectStyle} value={value} onChange={(e) => onChange(e.target.value as EmployeeInput["employmentType"] & string)}>
+      <option value="">— Select —</option>
+      <option value="FULL_TIME">Full time</option>
+      <option value="INTERNSHIP">Internship</option>
+      <option value="FREELANCE">Freelance</option>
+    </select>
+  );
+}
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Day / Month / Year selects rather than the calendar picker: paging a
+ * month-at-a-time calendar back thirty years to someone's birthday is miserable.
+ * Emits "YYYY-MM-DD" once all three are chosen and form a real date, else "".
+ */
+export function DobInput({ value, onChange, selectStyle: styleOverride }: { value: string; onChange: (v: string) => void; selectStyle?: React.CSSProperties }) {
+  const [y0, m0, d0] = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split("-") : ["", "", ""];
+  const [y, setY] = useState(y0);
+  const [m, setM] = useState(m0);
+  const [d, setD] = useState(d0);
+
+  const thisYear = new Date().getUTCFullYear();
+  const years = useMemo(() => Array.from({ length: 70 }, (_, i) => String(thisYear - 14 - i)), [thisYear]);
+
+  function emit(ny: string, nm: string, nd: string) {
+    if (!ny || !nm || !nd) { onChange(""); return; }
+    const dt = new Date(Date.UTC(Number(ny), Number(nm) - 1, Number(nd)));
+    const real = dt.getUTCMonth() === Number(nm) - 1; // rejects 31 Feb etc.
+    onChange(real ? `${ny}-${nm}-${nd}` : "");
+  }
+
+  const small: React.CSSProperties = { ...(styleOverride ?? selectStyle), width: "auto", flex: 1, minWidth: 0 };
+  return (
+    <div style={{ display: "flex", gap: 10 }}>
+      <select aria-label="Day" style={small} value={d} onChange={(e) => { setD(e.target.value); emit(y, m, e.target.value); }}>
+        <option value="">Day</option>
+        {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((v) => (
+          <option key={v} value={v}>{Number(v)}</option>
+        ))}
+      </select>
+      <select aria-label="Month" style={small} value={m} onChange={(e) => { setM(e.target.value); emit(y, e.target.value, d); }}>
+        <option value="">Month</option>
+        {MONTH_NAMES.map((label, i) => (
+          <option key={label} value={String(i + 1).padStart(2, "0")}>{label}</option>
+        ))}
+      </select>
+      <select aria-label="Year" style={small} value={y} onChange={(e) => { setY(e.target.value); emit(e.target.value, m, d); }}>
+        <option value="">Year</option>
+        {years.map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
     </div>
   );
 }
@@ -254,64 +280,122 @@ export function AddPersonButton({ roles }: { roles: RoleOption[] }) {
   );
 }
 
-const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 60,
-  display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-};
-const modal: React.CSSProperties = {
-  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
-  padding: "24px 24px", width: "100%", maxWidth: 720, maxHeight: "88vh", overflowY: "auto",
-};
-
-export type BankDetails = {
-  bankName: string | null;
-  accountNumber: string | null;
-  ifsc: string | null;
-  pan: string | null;
-};
-
 /**
- * Bank details behind a click rather than sat in the table. They're personal
- * financial data, and a row of account numbers on screen is easy to read over
- * someone's shoulder or catch in a screen share.
+ * "Invite a person": the admin fixes who the link is for (work email) and how
+ * they're employed; the person fills in the rest themselves and picks their
+ * own password. The link is shown to copy, and emailed when an address is given.
  */
-export function BankDetailsButton({ personName, details }: { personName: string; details: BankDetails }) {
+export function InvitePersonButton() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const has = details.bankName || details.accountNumber || details.ifsc || details.pan;
+  const [email, setEmail] = useState("");
+  const [employmentType, setEmploymentType] = useState("");
+  const [sendTo, setSendTo] = useState("");
+  const [sendToTouched, setSendToTouched] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{ url: string; message: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [pending, startT] = useTransition();
 
-  if (!has) return <span className="faint" style={{ fontSize: 13 }}>—</span>;
+  function reset() {
+    setEmail(""); setEmploymentType(""); setSendTo(""); setSendToTouched(false);
+    setError(""); setResult(null); setCopied(false);
+  }
+  function close() { setOpen(false); reset(); }
+
+  function submit() {
+    setError("");
+    if (!email.trim()) { setError("Enter the person's work email."); return; }
+    if (!employmentType) { setError("Choose an employment type."); return; }
+    startT(async () => {
+      const res = await createInviteAction({
+        email,
+        employmentType: employmentType as "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
+        sendTo: sendTo.trim(),
+      });
+      if (!res.ok || !res.url) { setError(res.message || "Couldn't create the invite."); return; }
+      setResult({ url: res.url, message: res.message || "Invite created." });
+      router.refresh();
+    });
+  }
+
+  async function copy() {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result.url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   return (
     <>
-      <button
-        type="button"
-        className="btn btn-ghost"
-        style={{ padding: "4px 12px", fontSize: 12 }}
-        onClick={() => setOpen(true)}
-      >
-        View
+      <button type="button" className="btn btn-ghost" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
+        Invite a person
       </button>
 
       {open && (
-        <div onClick={() => setOpen(false)} style={overlay}>
-          <div onClick={(e) => e.stopPropagation()} style={{ ...modal, maxWidth: 420 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-              <h3 style={{ fontSize: 19, margin: 0 }}>Bank details</h3>
-              <button
-                onClick={() => setOpen(false)}
-                style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }}
-                aria-label="Close"
-              >
-                ✕
-              </button>
+        <div onClick={close} style={overlay}>
+          <div onClick={(e) => e.stopPropagation()} style={{ ...modal, maxWidth: 560 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <h3 style={{ fontSize: 19, margin: 0 }}>Invite a person</h3>
+              <button onClick={close} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
             </div>
-            <p className="faint" style={{ fontSize: 13, margin: "0 0 18px" }}>{personName}</p>
+            <p className="faint" style={{ fontSize: 13, margin: "0 0 20px" }}>
+              They get a one-time link, valid for 7 days, to fill in their details and choose a password.
+            </p>
 
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <DetailRow label="Bank name" value={details.bankName} />
-              <DetailRow label="Account number" value={details.accountNumber} mono />
-              <DetailRow label="IFSC" value={details.ifsc} mono />
-              <DetailRow label="PAN" value={details.pan} mono />
+            <div className="card" style={{ padding: "24px 24px" }}>
+              {error && <Banner kind="err">{error}</Banner>}
+
+              {result ? (
+                <div>
+                  <Banner kind="ok">{result.message}</Banner>
+                  <label style={{ display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 9px" }}>
+                    Invite link
+                  </label>
+                  <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                    <input readOnly value={result.url} onFocus={(e) => e.target.select()}
+                      style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 13 }} />
+                    <button type="button" className="btn" style={{ padding: "8px 16px", fontSize: 12.5, whiteSpace: "nowrap" }} onClick={copy}>
+                      {copied ? "Copied" : "Copy link"}
+                    </button>
+                  </div>
+                  <p className="faint" style={{ fontSize: 12, margin: "12px 0 0" }}>
+                    This is the only time the link is shown. If it's lost, create a new invite; the old one stops working.
+                  </p>
+                  <div style={{ marginTop: 20 }}>
+                    <button type="button" className="btn btn-ghost" style={{ padding: "8px 16px", fontSize: 12.5 }} onClick={reset}>
+                      Invite someone else
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 22 }}>
+                    <Field label="Work email">
+                      <input style={inputStyle} value={email} placeholder="jane@aydus.co"
+                        onChange={(e) => { setEmail(e.target.value); if (!sendToTouched) setSendTo(e.target.value); }} />
+                    </Field>
+                    <Field label="Employment type">
+                      <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
+                    </Field>
+                    <Field label="Email the invite to (optional)">
+                      <input style={inputStyle} value={sendTo} placeholder="jane@gmail.com"
+                        onChange={(e) => { setSendTo(e.target.value); setSendToTouched(true); }} />
+                    </Field>
+                  </div>
+                  <p className="faint" style={{ fontSize: 12, margin: "14px 0 0" }}>
+                    Leave &ldquo;Email the invite to&rdquo; blank to just copy the link and send it yourself.
+                  </p>
+                  <div style={{ marginTop: 22 }}>
+                    <button className="btn" onClick={submit} disabled={pending}>
+                      {pending ? "Creating…" : sendTo.trim() ? "Create and email invite" : "Create invite link"}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -320,19 +404,74 @@ export function BankDetailsButton({ personName, details }: { personName: string;
   );
 }
 
-function DetailRow({ label, value, mono }: { label: string; value: string | null; mono?: boolean }) {
+export type PendingInvite = {
+  id: string; email: string; employmentType: string; sentTo: string | null;
+  createdAt: string; expiresAt: string; expired: boolean;
+};
+
+/** Invites not yet used or revoked. Links can't be re-shown (only a hash is kept), so the only action is Revoke. */
+export function PendingInvites({ invites, typeLabels }: { invites: PendingInvite[]; typeLabels: Record<string, string> }) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  const [busyId, setBusyId] = useState("");
+  const [err, setErr] = useState("");
+
+  if (invites.length === 0) return null;
+
+  function revoke(id: string, email: string) {
+    if (!confirm(`Revoke the invite for ${email}? The link will stop working.`)) return;
+    setErr(""); setBusyId(id);
+    startT(async () => {
+      const res = await revokeInviteAction(id);
+      setBusyId("");
+      if (!res.ok) { setErr(res.message || "Couldn't revoke."); return; }
+      router.refresh();
+    });
+  }
+
+  const th: React.CSSProperties = { textAlign: "left", padding: "0 12px 12px 0", fontWeight: 600 };
+  const td: React.CSSProperties = { padding: "12px 12px 12px 0", fontSize: 14, verticalAlign: "top" };
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "11px 0", borderTop: "1px solid var(--line)" }}>
-      <span style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, paddingTop: 2 }}>
-        {label}
-      </span>
-      {/* Selectable: the reason to open this is usually to copy a number out. */}
-      <span style={{ fontSize: 14.5, textAlign: "right", userSelect: "all", fontFamily: mono ? "ui-monospace, SFMono-Regular, Menlo, monospace" : undefined }}>
-        {value || <span className="faint">—</span>}
-      </span>
+    <div style={{ marginTop: 40 }}>
+      <h2 style={{ fontSize: 20, marginBottom: 14 }}>Pending invites ({invites.length})</h2>
+      {err && <p style={{ color: "var(--err)", fontSize: 13, margin: "0 0 10px" }}>{err}</p>}
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
+          <thead>
+            <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
+              <th style={th}>Work email</th><th style={th}>Employment type</th><th style={th}>Sent to</th><th style={th}>Expires</th><th style={th} />
+            </tr>
+          </thead>
+          <tbody>
+            {invites.map((i) => (
+              <tr key={i.id} style={{ borderTop: "1px solid var(--line)" }}>
+                <td style={td}>{i.email}</td>
+                <td style={td}>{typeLabels[i.employmentType] ?? i.employmentType}</td>
+                <td style={td}>{i.sentTo || <span className="faint">Link only</span>}</td>
+                <td style={td}>{i.expired ? <span className="badge">Expired</span> : i.expiresAt}</td>
+                <td style={{ ...td, textAlign: "right" }}>
+                  <button type="button" className="btn btn-ghost" style={{ padding: "4px 12px", fontSize: 12 }}
+                    disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.email)}>
+                    {pending && busyId === i.id ? "Revoking…" : "Revoke"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
+
+const overlay: React.CSSProperties = {
+  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 60,
+  display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
+};
+const modal: React.CSSProperties = {
+  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+  padding: "24px 24px", width: "100%", maxWidth: 720, maxHeight: "88vh", overflowY: "auto",
+};
 
 export function ResetPasswordButton({ userId, userEmail }: { userId: string; userEmail: string }) {
   const [msg, setMsg] = useState("");
@@ -434,6 +573,7 @@ const inputStyle: React.CSSProperties = {
   background: "transparent", border: 0, borderBottom: "1px solid var(--line)",
   padding: "6px 2px 11px", outline: "none",
 };
+const selectStyle: React.CSSProperties = { ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 };
 
 
 // ==========================================
