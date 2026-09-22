@@ -77,6 +77,25 @@ function IconEscalation({ className = "" }: { className?: string }) {
   );
 }
 
+function IconSearch({ className = "" }: { className?: string }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M21 21l-4.3-4.3" />
+    </svg>
+  );
+}
+
+function IconGrip({ className = "" }: { className?: string }) {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <circle cx="8" cy="6" r="1.6" /><circle cx="16" cy="6" r="1.6" />
+      <circle cx="8" cy="12" r="1.6" /><circle cx="16" cy="12" r="1.6" />
+      <circle cx="8" cy="18" r="1.6" /><circle cx="16" cy="18" r="1.6" />
+    </svg>
+  );
+}
+
 function IconSheets({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -133,7 +152,7 @@ const sectionTitleBtn: React.CSSProperties = {
   background: "none", border: "none", padding: 0, cursor: "pointer",
   font: "inherit", color: "inherit", letterSpacing: "inherit", textTransform: "inherit",
 };
-const caret: React.CSSProperties = { fontSize: 11, width: 16, display: "inline-flex", justifyContent: "center" };
+const caret: React.CSSProperties = { fontSize: 15, width: 16, display: "inline-flex", justifyContent: "center", color: "var(--ink)" };
 
 type BoardLink = { id: string; name: string };
 type SharedBoardLink = { id: string; name: string; canManage: boolean };
@@ -181,6 +200,18 @@ export function SidebarNav({
   const [kanbanOpen, setKanbanOpen] = useState(true);
   const [teamOpen, setTeamOpen] = useState(false);
 
+  // Per-section search — Spaces and Team boards can both run long, and
+  // scrolling to find one name in a list of twenty isn't navigation.
+  const [spaceSearchOpen, setSpaceSearchOpen] = useState(false);
+  const [spaceSearch, setSpaceSearch] = useState("");
+  const [teamSearchOpen, setTeamSearchOpen] = useState(false);
+  const [teamSearch, setTeamSearch] = useState("");
+
+  // The universal search box under the logo — jumps to anything already
+  // loaded into the sidebar (standalone links, Spaces, Kanban boards).
+  const [globalSearch, setGlobalSearch] = useState("");
+  const [globalSearchFocused, setGlobalSearchFocused] = useState(false);
+
   // Drag-to-reorder spaces (only meaningful for people who can manage them).
   const [campDragId, setCampDragId] = useState<string | null>(null);
   // A row is only draggable while its grip is held. Making the whole row
@@ -193,6 +224,12 @@ export function SidebarNav({
   useEffect(() => { setCampOrder(campaigns.map((c) => c.id)); }, [campSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const campById = new Map(campaigns.map((c) => [c.id, c]));
   const orderedCampaigns = campOrder.map((id) => campById.get(id)).filter(Boolean) as { id: string; name: string }[];
+  const visibleCampaigns = spaceSearch.trim()
+    ? orderedCampaigns.filter((c) => c.name.toLowerCase().includes(spaceSearch.trim().toLowerCase()))
+    : orderedCampaigns;
+  const visibleTeamBoards = teamSearch.trim()
+    ? kanban.teamBoards.filter((b) => b.name.toLowerCase().includes(teamSearch.trim().toLowerCase()))
+    : kanban.teamBoards;
 
   function campDragOver(overId: string) {
     if (!campDragId || campDragId === overId) return;
@@ -215,6 +252,49 @@ export function SidebarNav({
       if (!res.ok) alert(res.message || "Couldn’t reorder.");
       router.refresh();
     });
+  }
+
+  // Drag-to-reorder the standalone links at the bottom (Time Off, Raise
+  // ticket, Slack escalation, Knowledge Base). Administration is deliberately
+  // left out of this set — it's always last and never draggable, so it stays
+  // where an admin expects to find it regardless of what anyone's rearranged.
+  // No server round trip: this is a personal reading-order preference, not
+  // shared data, so it lives in this browser only, same as the Kanban column
+  // widths already do.
+  type StandaloneKey = "timeoff" | "tickets" | "escalation" | "docs";
+  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "tickets", "escalation", "docs"];
+  const STANDALONE_STORAGE_KEY = "aydus.sidebar.standalone";
+  const [standaloneOrder, setStandaloneOrder] = useState<StandaloneKey[]>(STANDALONE_DEFAULT);
+  const [standaloneDragId, setStandaloneDragId] = useState<StandaloneKey | null>(null);
+  const [standaloneDragArmed, setStandaloneDragArmed] = useState<StandaloneKey | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STANDALONE_STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved) && saved.length === STANDALONE_DEFAULT.length && STANDALONE_DEFAULT.every((k) => saved.includes(k))) {
+        setStandaloneOrder(saved as StandaloneKey[]);
+      }
+    } catch { /* a bad or missing value just keeps the default order */ }
+  }, []);
+
+  function standaloneDragOver(overKey: StandaloneKey) {
+    if (!standaloneDragId || standaloneDragId === overKey) return;
+    setStandaloneOrder((prev) => {
+      const from = prev.indexOf(standaloneDragId);
+      const to = prev.indexOf(overKey);
+      if (from === -1 || to === -1 || from === to) return prev;
+      const next = [...prev];
+      next.splice(from, 1);
+      next.splice(to, 0, standaloneDragId);
+      return next;
+    });
+  }
+  function standaloneDragEnd() {
+    if (!standaloneDragId) return;
+    setStandaloneDragId(null);
+    try { localStorage.setItem(STANDALONE_STORAGE_KEY, JSON.stringify(standaloneOrder)); } catch { /* not worth failing over */ }
   }
 
   function handleCreate(e: React.FormEvent) {
@@ -292,6 +372,36 @@ export function SidebarNav({
     return pathname.startsWith(path);
   };
 
+  const STANDALONE_ITEMS: Record<StandaloneKey, { href: string; label: string; icon: React.ReactNode; show: boolean }> = {
+    timeoff: { href: "/timeoff", label: "Time Off", icon: <IconTimeOff />, show: canTimeOff },
+    tickets: { href: "/tickets", label: "Raise ticket", icon: <IconTicket />, show: canTickets },
+    escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
+    docs: { href: "/knowledge", label: "Knowledge Base", icon: <IconDoc />, show: canDocs },
+  };
+  const visibleStandalone = standaloneOrder
+    .map((key) => ({ key, ...STANDALONE_ITEMS[key] }))
+    .filter((item) => item.show);
+
+  // Everything the universal search box can jump to — standalone links,
+  // Spaces, and every Kanban board this person can already see. It searches
+  // what's already loaded into the sidebar, nothing further, so it's instant
+  // and finds nothing you couldn't have found by scrolling.
+  type SearchHit = { key: string; label: string; sub?: string; href: string; icon: React.ReactNode };
+  const searchIndex: SearchHit[] = [
+    ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
+    ...(campaigns.length > 0 ? [{ key: "all-goals", label: "All Goals", sub: "Spaces", href: "/sheets/goals", icon: <IconSheets /> }] : []),
+    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: "Space", href: `/sheets?c=${c.id}`, icon: <IconSheets /> })),
+    ...(kanban.myBoard ? [{ key: "my-board", label: kanban.myBoard.name, sub: "Kanban", href: `/kanban?b=${kanban.myBoard.id}`, icon: <IconBoard /> }] : []),
+    ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: `/kanban?b=${b.id}`, icon: <IconBoard /> })),
+    ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: `/kanban?b=${b.id}`, icon: <IconBoard /> })),
+    ...visibleStandalone.map((i) => ({ key: i.key, label: i.label, href: i.href, icon: i.icon })),
+    ...(canAdmin ? [{ key: "admin", label: "Administration", href: "/admin", icon: <IconAdmin /> }] : []),
+  ];
+  const globalMatches = globalSearch.trim()
+    ? searchIndex.filter((h) => h.label.toLowerCase().includes(globalSearch.trim().toLowerCase())).slice(0, 12)
+    : [];
+  const globalSearchOpen = globalSearchFocused && globalSearch.trim().length > 0;
+
   const navContent = (
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Brand Header — centered logo */}
@@ -321,6 +431,58 @@ export function SidebarNav({
         )}
       </div>
 
+      {/* Universal search — jumps to any space, board or menu item already
+          loaded into this sidebar. Not a server search: it's instant because
+          it only looks at what's already here. */}
+      <div style={{ padding: "0 16px 14px", position: "relative" }}>
+        <div style={{ position: "relative" }}>
+          <span style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--faint)", pointerEvents: "none" }}>
+            <IconSearch />
+          </span>
+          <input
+            value={globalSearch}
+            onChange={(e) => setGlobalSearch(e.target.value)}
+            onFocus={() => setGlobalSearchFocused(true)}
+            onBlur={() => setTimeout(() => setGlobalSearchFocused(false), 150)}
+            placeholder="Search…"
+            style={{
+              width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 10px 9px 32px",
+              borderRadius: 9, border: "1px solid var(--line)", background: "var(--paper)", outline: "none", color: "var(--ink)",
+            }}
+          />
+        </div>
+        {globalSearchOpen && (
+          <div
+            style={{
+              position: "absolute", left: 16, right: 16, top: "calc(100% - 2px)", zIndex: 30,
+              background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
+              boxShadow: "0 18px 44px rgba(23,21,15,.14)", padding: 6, maxHeight: 320, overflowY: "auto",
+            }}
+          >
+            {globalMatches.length === 0 ? (
+              <div className="faint" style={{ fontSize: 13, padding: "10px 12px" }}>Nothing matches &ldquo;{globalSearch.trim()}&rdquo;.</div>
+            ) : (
+              globalMatches.map((hit) => (
+                <Link
+                  key={hit.key}
+                  href={hit.href}
+                  onClick={() => { setGlobalSearch(""); setGlobalSearchFocused(false); }}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 7,
+                    textDecoration: "none", color: "inherit", fontSize: 13.5,
+                  }}
+                  className="sidebar-search-hit"
+                >
+                  <span style={{ display: "inline-flex", flexShrink: 0, color: "var(--soft)" }}>{hit.icon}</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{hit.label}</span>
+                  {hit.sub && <span className="faint" style={{ fontSize: 11, flexShrink: 0 }}>{hit.sub}</span>}
+                </Link>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
       <hr className="rule" style={{ margin: "0 16px 16px" }} />
 
       {/* Main Scrollable Navigation Links */}
@@ -346,19 +508,41 @@ export function SidebarNav({
                 <span style={caret}>{spacesOpen ? "▾" : "▸"}</span>
                 <span>Spaces</span>
               </button>
-              {canCreateCampaign && (
-                <button
-                  onClick={() => { setCreating((v) => !v); setCreateErr(""); setSpacesOpen(true); }}
-                  title="New space"
-                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
-                >
-                  +
-                </button>
-              )}
+              <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {orderedCampaigns.length > 4 && (
+                  <button
+                    onClick={() => { const next = !spaceSearchOpen; setSpaceSearchOpen(next); if (!next) setSpaceSearch(""); setSpacesOpen(true); }}
+                    title="Search spaces"
+                    style={{ background: "none", border: "none", cursor: "pointer", color: spaceSearchOpen ? "var(--ink)" : "var(--soft)", padding: "2px" }}
+                  >
+                    <IconSearch />
+                  </button>
+                )}
+                {canCreateCampaign && (
+                  <button
+                    onClick={() => { setCreating((v) => !v); setCreateErr(""); setSpacesOpen(true); }}
+                    title="New space"
+                    style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
+                  >
+                    +
+                  </button>
+                )}
+              </span>
             </div>
 
             {spacesOpen && (
               <>
+                {spaceSearchOpen && (
+                  <div style={{ padding: "2px 14px 8px" }}>
+                    <input
+                      autoFocus
+                      value={spaceSearch}
+                      onChange={(e) => setSpaceSearch(e.target.value)}
+                      placeholder="Search spaces…"
+                      style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                    />
+                  </div>
+                )}
                 {creating && (
                   <form onSubmit={handleCreate} style={{ padding: "2px 14px 8px" }}>
                     <input
@@ -384,7 +568,10 @@ export function SidebarNav({
                   <span style={{ textTransform: "uppercase" }}>All Goals</span>
                 </Link>
 
-                {orderedCampaigns.map((c) => (
+                {spaceSearchOpen && spaceSearch.trim() && visibleCampaigns.length === 0 && (
+                  <div className="faint" style={{ fontSize: 12.5, padding: "6px 14px" }}>No space matches &ldquo;{spaceSearch.trim()}&rdquo;.</div>
+                )}
+                {visibleCampaigns.map((c) => (
                   <div
                     key={c.id}
                     className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`}
@@ -502,16 +689,41 @@ export function SidebarNav({
             default since it's an oversight view rather than daily navigation. */}
         {kanban.teamBoards.length > 0 && (
           <>
-            <button
-              onClick={() => setTeamOpen((v) => !v)}
-              className="sidebar-link"
-              style={{ width: "100%", background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
-            >
-              <span style={{ fontSize: 11, width: 18, display: "inline-flex", justifyContent: "center" }}>{teamOpen ? "▾" : "▸"}</span>
-              <span>Team boards ({kanban.teamBoards.length})</span>
-            </button>
+            <div style={{ display: "flex", alignItems: "center" }}>
+              <button
+                onClick={() => setTeamOpen((v) => !v)}
+                className="sidebar-link"
+                style={{ flex: 1, background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
+              >
+                <span style={{ fontSize: 15, width: 18, display: "inline-flex", justifyContent: "center", color: "var(--ink)" }}>{teamOpen ? "▾" : "▸"}</span>
+                <span>Team boards ({kanban.teamBoards.length})</span>
+              </button>
+              {kanban.teamBoards.length > 4 && (
+                <button
+                  onClick={() => { const next = !teamSearchOpen; setTeamSearchOpen(next); if (!next) setTeamSearch(""); setTeamOpen(true); }}
+                  title="Search team boards"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: teamSearchOpen ? "var(--ink)" : "var(--soft)", padding: "2px 12px 2px 2px" }}
+                >
+                  <IconSearch />
+                </button>
+              )}
+            </div>
+            {teamOpen && teamSearchOpen && (
+              <div style={{ padding: "2px 14px 8px 30px" }}>
+                <input
+                  autoFocus
+                  value={teamSearch}
+                  onChange={(e) => setTeamSearch(e.target.value)}
+                  placeholder="Search team boards…"
+                  style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                />
+              </div>
+            )}
+            {teamOpen && teamSearch.trim() && visibleTeamBoards.length === 0 && (
+              <div className="faint" style={{ fontSize: 12.5, padding: "6px 14px 6px 30px" }}>No board matches &ldquo;{teamSearch.trim()}&rdquo;.</div>
+            )}
             {teamOpen &&
-              kanban.teamBoards.map((bd) => (
+              visibleTeamBoards.map((bd) => (
                 <Link
                   key={bd.id}
                   href={`/kanban?b=${bd.id}`}
@@ -527,52 +739,43 @@ export function SidebarNav({
         </>)}
         </>)}
 
-        {/* Knowledge Base, Time Off, Slack escalation & Administration —
-            standalone links at the bottom, each its own item */}
-        {(canTimeOff || canAdmin || canDocs || canEscalation) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
-        {canDocs && (
-          <Link
-            href="/knowledge"
-            className={`sidebar-link ${isLinkActive("/knowledge") ? "active" : ""}`}
+        {/* Time Off, Raise ticket, Slack escalation & Knowledge Base —
+            standalone links at the bottom, each its own item, drag to
+            reorder. Administration always comes last and doesn't move — see
+            the note above visibleStandalone. */}
+        {(visibleStandalone.length > 0 || canAdmin) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
+        {visibleStandalone.map((item, i) => (
+          <div
+            key={item.key}
+            className={`sidebar-link ${isLinkActive(item.href) ? "active" : ""}`}
+            style={{ padding: 0, marginTop: i > 0 ? 6 : 0, opacity: standaloneDragId === item.key ? 0.4 : 1 }}
+            draggable={standaloneDragArmed === item.key}
+            onDragStart={(e) => { setStandaloneDragId(item.key); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", item.key); } catch { /* noop */ } }}
+            onDragOver={(e) => { e.preventDefault(); standaloneDragOver(item.key); }}
+            onDrop={(e) => e.preventDefault()}
+            onDragEnd={() => { setStandaloneDragArmed(null); standaloneDragEnd(); }}
           >
-            <IconDoc />
-            <span>Knowledge Base</span>
-          </Link>
-        )}
-        {canTickets && (
-          <Link
-            href="/tickets"
-            className={`sidebar-link ${isLinkActive("/tickets") ? "active" : ""}`}
-          >
-            <IconTicket />
-            <span>Raise ticket</span>
-          </Link>
-        )}
-        {canTimeOff && (
-          <Link
-            href="/timeoff"
-            style={{ marginTop: canTickets ? 6 : 0 }}
-            className={`sidebar-link ${isLinkActive("/timeoff") ? "active" : ""}`}
-          >
-            <IconTimeOff />
-            <span>Time Off</span>
-          </Link>
-        )}
-        {canEscalation && (
-          <Link
-            href="/escalation"
-            className={`sidebar-link ${isLinkActive("/escalation") ? "active" : ""}`}
-            style={{ marginTop: canTimeOff ? 6 : 0 }}
-          >
-            <IconEscalation />
-            <span>Slack escalation</span>
-          </Link>
-        )}
+            {/* Same pattern as the Spaces rows: the icon is the drag grip and
+                still opens the page on a plain click. */}
+            <span
+              onMouseDown={() => setStandaloneDragArmed(item.key)}
+              onMouseUp={() => setStandaloneDragArmed(null)}
+              onClick={() => router.push(item.href)}
+              title="Drag to reorder"
+              style={{ display: "inline-flex", flexShrink: 0, padding: "10px 0 10px 14px", cursor: "grab" }}
+            >
+              {item.icon}
+            </span>
+            <Link href={item.href} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", padding: "10px 14px 10px 12px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
+            </Link>
+          </div>
+        ))}
         {canAdmin && (
           <Link
             href="/admin"
             className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`}
-            style={{ marginTop: canTimeOff || canEscalation ? 6 : 0 }}
+            style={{ marginTop: visibleStandalone.length > 0 ? 6 : 0 }}
           >
             <IconAdmin />
             <span>Administration</span>

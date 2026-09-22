@@ -183,6 +183,9 @@ h1, h2, h3 {
   background: var(--panel);
   color: var(--ink);
 }
+.sidebar-search-hit:hover {
+  background: var(--panel);
+}
 /* Immediate feedback on press, so a slow page still feels like it registered. */
 .sidebar-link:active {
   background: var(--line);
