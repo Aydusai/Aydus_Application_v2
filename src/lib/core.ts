@@ -939,6 +939,18 @@ export async function decideLeaveRequest(args: {
 
 // -- Email composition
 
+/** Invite to join the portal, with a one-time, expiring link. */
+export async function sendInviteEmail(to: string, inviteUrl: string, invitedBy: string, days: number) {
+  const html = emailShell(
+    `You're invited to the ${COMPANY} portal`,
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi,</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(invitedBy)} has invited you to the ${COMPANY} team portal. Click below to fill in your details and choose a password. The link works once and expires in ${days} days.</p>` +
+    `<p style="margin:0 0 8px;"><a href="${inviteUrl}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Set up my account</a></p>` +
+    `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you weren't expecting this, you can ignore it.</p>`
+  );
+  await sendMail({ to, subject: `You're invited to the ${COMPANY} portal`, html });
+}
+
 /** Password-reset email with a one-time, expiring link. */
 export async function sendPasswordResetEmail(to: string, name: string, resetUrl: string) {
   const html = emailShell(
