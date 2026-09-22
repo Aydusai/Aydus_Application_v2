@@ -83,4 +83,50 @@ ${stopBtn}
   return { subject, text, html };
 }
 
-module.exports = { escalationEmail };
+/**
+ * The Slack DM twin of the escalation email. Plain Block Kit: who posted,
+ * where, how long ago, the message itself, and two buttons. The Stop button
+ * carries the same stop token as the email link, so either one ends the ladder.
+ */
+function escalationDm(row, stage) {
+  const tone = TONE[Math.min(stage, TONE.length) - 1];
+  const channel = row.channel_name || 'channel';
+  const author = row.author_name || 'someone';
+  const age = ageLabel(row);
+  const repeating = stage > config.escalation.length;
+  const title = repeating
+    ? `Still open after ${age} in #${channel}`
+    : stage === 1
+      ? `Needs a reply in #${channel}`
+      : `Escalation ${stage}: still no reply in #${channel}`;
+  const quote = truncate(row.text || '(no message text)', 600)
+    .split('\n').map((l) => `>${l}`).join('\n');
+
+  const blocks = [
+    { type: 'section', text: { type: 'mrkdwn', text: `*${title}*\n${author} posted in #${channel} and it ${tone.lead} after ${age}.` } },
+    { type: 'section', text: { type: 'mrkdwn', text: quote } },
+    {
+      type: 'actions',
+      elements: [
+        ...(row.permalink ? [{ type: 'button', text: { type: 'plain_text', text: 'Open in Slack' }, url: row.permalink, action_id: 'open_message' }] : []),
+        {
+          type: 'button',
+          style: 'danger',
+          text: { type: 'plain_text', text: 'Stop reminders' },
+          action_id: 'stop_reminders',
+          value: row.stop_token || '',
+          confirm: {
+            title: { type: 'plain_text', text: 'Stop reminders?' },
+            text: { type: 'mrkdwn', text: `No more emails or DMs about this message in #${channel}, for anyone. Other messages aren't affected.` },
+            confirm: { type: 'plain_text', text: 'Stop' },
+            deny: { type: 'plain_text', text: 'Cancel' },
+          },
+        },
+      ],
+    },
+    { type: 'context', elements: [{ type: 'mrkdwn', text: 'Any reply in the channel from the team closes this, it does not have to be in the thread.' }] },
+  ];
+  return { text: `${title}: ${author} is waiting on a reply`, blocks };
+}
+
+module.exports = { escalationEmail, escalationDm };
