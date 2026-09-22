@@ -45,10 +45,9 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           // them would silently wipe the record on any save.
           employmentType: (employee.employmentType ?? "") as "" | "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
           personalEmail: employee.personalEmail ?? "",
-          bankName: employee.bankName ?? "",
-          accountNumber: employee.accountNumber ?? "",
-          ifsc: employee.ifsc ?? "",
-          pan: employee.pan ?? "",
+          dateOfBirth: employee.dateOfBirth ? toISODate(employee.dateOfBirth) : "",
+          // Bank details and PAN are no longer part of this form, and the save
+          // action never writes them, so the stored values stay as they are.
         }}
       />
 
