@@ -162,6 +162,7 @@ export default async function DashboardPage() {
     description: t.description,
     status: t.status as MyTask["status"],
     deadline: t.deadline ? fmtDate(t.deadline) : null,
+    deadlineISO: t.deadline ? toISODate(t.deadline) : null,
     // Only when someone else put it there — "assigned by yourself" is noise.
     assignedBy: t.createdById && t.createdById !== user.id ? names.get(t.createdById) ?? null : null,
     starred,

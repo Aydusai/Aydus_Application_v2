@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { assignTaskAction } from "@/app/actions";
+import { assignTaskAction, setTaskDeadlineAction, moveTaskAction, deleteTaskAction, toggleTaskStarAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { MultiPicker, GoalGroups, type SpaceGoals } from "../sheets/goals-client";
 import { Toggle, Empty } from "../toggle";
@@ -17,12 +17,45 @@ export type MyTask = ListTask & { description: string | null };
 
 /**
  * Tasks that crossed between people: the ones you put on someone else's board,
- * and the ones somebody put on yours. Both are read-only here — the board is
- * where work changes.
+ * and the ones somebody put on yours. Editable in place — status, deadline,
+ * star, delete — the same as any board's own list view. Full rename or a
+ * description edit still means opening the actual board; this is for the
+ * everyday changes that shouldn't cost a trip there.
  */
 export function AssignedTasks({ byYou, toYou }: { byYou: MyTask[]; toYou: MyTask[] }) {
+  const router = useRouter();
+  const [, startT] = useTransition();
   const [view, setView] = useState<"by" | "to">("by");
   const shown = view === "by" ? byYou : toYou;
+
+  const moveTask = (id: string, status: TaskStatus) => {
+    startT(async () => {
+      const res = await moveTaskAction(id, status);
+      if (!res.ok) alert(res.message || "Couldn’t move that task.");
+      else router.refresh();
+    });
+  };
+  const removeTask = (id: string) => {
+    startT(async () => {
+      const res = await deleteTaskAction(id);
+      if (!res.ok) alert(res.message || "Couldn’t delete that task.");
+      else router.refresh();
+    });
+  };
+  const toggleStar = (id: string) => {
+    startT(async () => {
+      const res = await toggleTaskStarAction(id);
+      if (!res.ok) alert(res.message || "Couldn’t update the star.");
+      else router.refresh();
+    });
+  };
+  const setDeadline = (id: string, date: string) => {
+    startT(async () => {
+      const res = await setTaskDeadlineAction(id, date);
+      if (!res.ok) alert(res.message || "Couldn’t set the deadline.");
+      else router.refresh();
+    });
+  };
 
   return (
     <div>
@@ -42,7 +75,14 @@ export function AssignedTasks({ byYou, toYou }: { byYou: MyTask[]; toYou: MyTask
             : "Nobody has assigned you a task yet."}
         </Empty>
       ) : (
-        <TaskList tasks={shown} />
+        <TaskList
+          tasks={shown}
+          canEdit
+          onMove={moveTask}
+          onRemove={removeTask}
+          onToggleStar={toggleStar}
+          onDeadline={setDeadline}
+        />
       )}
     </div>
   );

@@ -1189,9 +1189,10 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   // needs the create permission (see deleteBoardAction). Personal boards are
   // never "managed" — they have no member list to begin with.
   const canManage = board.type === "CUSTOM" && (isSuper || isMember);
-  // Watching someone else's board doesn't mean editing it — only the Super
-  // Admin and the board's own people can change what's on it.
-  return { board, canView, canEdit: isSuper || own, canManage };
+  // "View team boards" now carries edit too — matches the comment above,
+  // which this line previously didn't: someone trusted to see every board was
+  // still turned away from moving a card on one, which was never the intent.
+  return { board, canView, canEdit: isSuper || own || viewsTeam, canManage };
 }
 
 type BoardResult = { ok: false; message: string } | { ok: true; id: string };
@@ -1351,10 +1352,15 @@ export async function addTaskAction(
 /** Set or clear a task's deadline. "" clears it — a deadline is always optional. */
 export async function setTaskDeadlineAction(taskId: string, deadline: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
   if (!task) return { ok: false, message: "Task not found." };
   const access = await getBoardAccess(actor, task.boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+  // Whoever put the task on this board keeps the right to change it, even on
+  // a board they otherwise can't touch — assigning something from the
+  // Dashboard shouldn't mean losing the ability to fix it a minute later.
+  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
+    return { ok: false, message: "You can’t change this board." };
+  }
 
   const raw = (deadline || "").trim();
   await prisma.task.update({
@@ -1393,10 +1399,12 @@ export async function toggleTaskStarAction(taskId: string): Promise<Result> {
 
 export async function setTaskDescriptionAction(taskId: string, description: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
   if (!task) return { ok: false, message: "Task not found." };
   const access = await getBoardAccess(actor, task.boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
+    return { ok: false, message: "You can’t change this board." };
+  }
   const text = (description || "").slice(0, 2000).trim();
   await prisma.task.update({ where: { id: taskId }, data: { description: text || null } });
   revalidatePath("/kanban");
@@ -1405,10 +1413,12 @@ export async function setTaskDescriptionAction(taskId: string, description: stri
 
 export async function renameTaskAction(taskId: string, title: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
   if (!task) return { ok: false, message: "Task not found." };
   const access = await getBoardAccess(actor, task.boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
+    return { ok: false, message: "You can’t change this board." };
+  }
   const t = (title || "").trim();
   if (!t) return { ok: false, message: "A task needs a name." };
   await prisma.task.update({ where: { id: taskId }, data: { title: t.slice(0, 300) } });
@@ -1418,10 +1428,12 @@ export async function renameTaskAction(taskId: string, title: string): Promise<R
 
 export async function deleteTaskAction(taskId: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
   if (!task) return { ok: false, message: "Task not found." };
   const access = await getBoardAccess(actor, task.boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
+    return { ok: false, message: "You can’t change this board." };
+  }
   await prisma.task.delete({ where: { id: taskId } });
   revalidatePath("/kanban");
   return { ok: true };
@@ -1431,10 +1443,12 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
   const actor = await requireUser();
   const st = normalizeStatus(status);
   if (!st) return { ok: false, message: "Unknown column." };
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
   if (!task) return { ok: false, message: "Task not found." };
   const access = await getBoardAccess(actor, task.boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can’t change this board." };
+  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
+    return { ok: false, message: "You can’t change this board." };
+  }
 
   const last = await prisma.task.findFirst({
     where: { boardId: task.boardId, status: st },
