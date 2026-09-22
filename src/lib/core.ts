@@ -295,14 +295,13 @@ export function weekLabel(start: Date): string {
   return `${d1} – ${d2} ${m1} ${y1}`;
 }
 
-/** Inclusive count of Mon–Fri days between two dates (Sat/Sun excluded). */
+/** Inclusive count of Mon–Sat days between two dates (Sunday is the only day off). */
 export function countWorkingDays(start: Date, end: Date): number {
   if (end < start) return 0;
   let count = 0;
   const d = new Date(start.getTime());
   while (d <= end) {
-    const day = d.getUTCDay();
-    if (day !== 0 && day !== 6) count++;
+    if (d.getUTCDay() !== 0) count++;
     d.setUTCDate(d.getUTCDate() + 1);
   }
   return count;
@@ -372,8 +371,7 @@ export function paidDaysFor(
   let allocated = 0;
   const d = new Date(start.getTime());
   while (d <= end) {
-    const dow = d.getUTCDay();
-    if (dow !== 0 && dow !== 6) {
+    if (d.getUTCDay() !== 0) {
       const earnedByToday = accruedBy(windowStart, d, entitlement);
       const spare = Math.max(0, round1(earnedByToday - alreadyUsed - allocated));
       allocated = round1(allocated + Math.min(1, spare));
@@ -787,7 +785,7 @@ export async function createLeaveRequest(
 
   const workingDays = countWorkingDays(start, end);
   if (workingDays < 1) {
-    return { ok: false, message: "That range has no working days — Saturday & Sunday are excluded." };
+    return { ok: false, message: "That range has no working days — Sunday is excluded." };
   }
 
   // Day by day, so leave that crosses an accrual anniversary picks up the days

@@ -342,6 +342,7 @@ function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; mo
   );
 }
 
+/** Mirrors countWorkingDays() in core.ts — Mon–Sat, Sunday is the only day off. */
 function workingDays(a: string, b: string): number {
   if (!a || !b) return 0;
   const [ay, am, ad] = a.split("-").map(Number);
@@ -352,8 +353,7 @@ function workingDays(a: string, b: string): number {
   let n = 0;
   const d = new Date(start.getTime());
   while (d <= end) {
-    const day = d.getUTCDay();
-    if (day !== 0 && day !== 6) n++;
+    if (d.getUTCDay() !== 0) n++;
     d.setUTCDate(d.getUTCDate() + 1);
   }
   return n;
@@ -434,7 +434,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
   function submit() {
     setError("");
     if (!start || !end) return setError("Please choose both dates.");
-    if (days < 1) return setError("That range has no working days — Saturday & Sunday are excluded.");
+    if (days < 1) return setError("That range has no working days — Sunday is excluded.");
     startTransition(async () => {
       const res = await submitLeaveAction({ startDate: start, endDate: end, reason });
       if (res.ok) {

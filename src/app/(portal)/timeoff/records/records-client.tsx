@@ -332,7 +332,7 @@ function EditRecordModal({ record, onClose }: { record: RecordRow; onClose: () =
           </Field>
 
           <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
-            Working days are counted from the dates, weekends excluded. Paid and unpaid
+            Working days are counted from the dates, Sunday excluded. Paid and unpaid
             together can’t exceed them — half days are why the two are set separately.
           </p>
         </div>
