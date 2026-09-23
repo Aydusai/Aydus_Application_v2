@@ -154,6 +154,15 @@ const sectionTitleBtn: React.CSSProperties = {
 };
 const caret: React.CSSProperties = { fontSize: 15, width: 16, display: "inline-flex", justifyContent: "center", color: "var(--ink)" };
 
+// One shared box for every small header action (search, +) so a stroked SVG
+// and a text "+" glyph — very different natural sizes — line up on the same
+// row instead of drifting to whatever size and baseline each happened to get.
+const sectionIconBtn: React.CSSProperties = {
+  display: "inline-flex", alignItems: "center", justifyContent: "center",
+  width: 22, height: 22, flexShrink: 0,
+  background: "none", border: "none", cursor: "pointer", color: "var(--soft)", padding: 0,
+};
+
 type BoardLink = { id: string; name: string };
 type SharedBoardLink = { id: string; name: string; canManage: boolean };
 type KanbanData = {
@@ -522,7 +531,7 @@ export function SidebarNav({
                   <button
                     onClick={() => { const next = !spaceSearchOpen; setSpaceSearchOpen(next); if (!next) setSpaceSearch(""); setSpacesOpen(true); }}
                     title="Search spaces"
-                    style={{ background: "none", border: "none", cursor: "pointer", color: spaceSearchOpen ? "var(--ink)" : "var(--soft)", padding: "2px" }}
+                    style={{ ...sectionIconBtn, color: spaceSearchOpen ? "var(--ink)" : "var(--soft)" }}
                   >
                     <IconSearch />
                   </button>
@@ -531,7 +540,7 @@ export function SidebarNav({
                   <button
                     onClick={() => { setCreating((v) => !v); setCreateErr(""); setSpacesOpen(true); }}
                     title="New space"
-                    style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
+                    style={{ ...sectionIconBtn, fontSize: 17, lineHeight: 1 }}
                   >
                     +
                   </button>
@@ -639,7 +648,7 @@ export function SidebarNav({
             <button
               onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); }}
               title="New shared board"
-              style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "0 2px" }}
+              style={{ ...sectionIconBtn, fontSize: 17, lineHeight: 1 }}
             >
               +
             </button>
@@ -711,7 +720,7 @@ export function SidebarNav({
                 <button
                   onClick={() => { const next = !teamSearchOpen; setTeamSearchOpen(next); if (!next) setTeamSearch(""); setTeamOpen(true); }}
                   title="Search team boards"
-                  style={{ background: "none", border: "none", cursor: "pointer", color: teamSearchOpen ? "var(--ink)" : "var(--soft)", padding: "2px 12px 2px 2px" }}
+                  style={{ ...sectionIconBtn, color: teamSearchOpen ? "var(--ink)" : "var(--soft)", marginRight: 10 }}
                 >
                   <IconSearch />
                 </button>
