@@ -19,10 +19,13 @@ export type SheetItem = {
 
 type Section = "goals" | "sheets" | "external" | "creators";
 
-// One campaign, with four top-level sections: Goals · Sheets · External · Creators.
+// One campaign, with Goals · Sheets · External always, and a fourth Creators
+// tab only for a CAMPAIGN-kind space — tracking content creators has nothing
+// to do with an internal Division's own work.
 export function CampaignView({
   campaignId,
   campaignName,
+  kind,
   sheets,
   goals,
   people,
@@ -32,6 +35,7 @@ export function CampaignView({
 }: {
   campaignId: string;
   campaignName: string;
+  kind: string;
   sheets: SheetItem[];
   goals: GoalItem[];
   people: string[];
@@ -40,12 +44,13 @@ export function CampaignView({
   creators: CreatorItem[];
 }) {
   const [section, setSection] = useState<Section>("goals");
+  const isCampaign = kind === "CAMPAIGN";
 
   const tabs: { id: Section; label: string; count?: number }[] = [
     { id: "goals", label: "Goals", count: activeGoalCount(goals) || undefined },
     { id: "sheets", label: "Sheets", count: sheets.length || undefined },
     { id: "external", label: "External" },
-    { id: "creators", label: "Creators", count: creators.length || undefined },
+    ...(isCampaign ? [{ id: "creators" as Section, label: "Creators", count: creators.length || undefined }] : []),
   ];
 
   return (
@@ -83,7 +88,7 @@ export function CampaignView({
       )}
       {section === "sheets" && <SheetsPanel campaignId={campaignId} sheets={sheets} />}
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
-      {section === "creators" && <CreatorsPanel campaignId={campaignId} creators={creators} />}
+      {isCampaign && section === "creators" && <CreatorsPanel campaignId={campaignId} creators={creators} />}
     </div>
   );
 }

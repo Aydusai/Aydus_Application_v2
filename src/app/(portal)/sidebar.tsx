@@ -163,6 +163,160 @@ const sectionIconBtn: React.CSSProperties = {
   background: "none", border: "none", cursor: "pointer", color: "var(--soft)", padding: 0,
 };
 
+/**
+ * One collapsible, searchable, drag-reorderable, creatable list of spaces —
+ * used twice, for "Campaigns" and "Divisions", so the two never drift apart
+ * in behavior. Drag state (campDragId/campDragArmed) is owned by the parent
+ * and shared across both instances; campDragOver already refuses to move an
+ * item from one group into the other.
+ */
+function SpacesGroup({
+  title, kind, items, allCount, open, onToggleOpen,
+  searchOpen, onToggleSearch, search, setSearch,
+  canCreate, creating, onToggleCreate, newName, setNewName, createErr, creatingPending, onSubmitCreate,
+  showAllGoalsLink, activeCampaignId,
+  campDragId, campDragArmed, setCampDragArmed, setCampDragId, campDragOver, campDragEnd,
+  onManagePeople, router, pathname,
+}: {
+  title: string;
+  kind: "CAMPAIGN" | "DIVISION";
+  items: { id: string; name: string }[];
+  allCount: number;
+  open: boolean;
+  onToggleOpen: () => void;
+  searchOpen: boolean;
+  onToggleSearch: () => void;
+  search: string;
+  setSearch: (v: string) => void;
+  canCreate: boolean;
+  creating: boolean;
+  onToggleCreate: () => void;
+  newName: string;
+  setNewName: (v: string) => void;
+  createErr: string;
+  creatingPending: boolean;
+  onSubmitCreate: (e: React.FormEvent) => void;
+  showAllGoalsLink: boolean;
+  activeCampaignId: string | null;
+  campDragId: string | null;
+  campDragArmed: string | null;
+  setCampDragArmed: (id: string | null) => void;
+  setCampDragId: (id: string | null) => void;
+  campDragOver: (overId: string) => void;
+  campDragEnd: () => void;
+  onManagePeople: (c: { id: string; name: string }) => void;
+  router: ReturnType<typeof useRouter>;
+  pathname: string;
+}) {
+  return (
+    <>
+      <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
+        <button onClick={onToggleOpen} style={sectionTitleBtn} title={open ? "Collapse" : "Expand"}>
+          <span style={caret}>{open ? "▾" : "▸"}</span>
+          <span>{title}</span>
+        </button>
+        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {allCount > 4 && (
+            <button onClick={onToggleSearch} title={`Search ${title.toLowerCase()}`} style={{ ...sectionIconBtn, color: searchOpen ? "var(--ink)" : "var(--soft)" }}>
+              <IconSearch />
+            </button>
+          )}
+          {canCreate && (
+            <button onClick={onToggleCreate} title={`New ${kind === "CAMPAIGN" ? "campaign" : "division"}`} style={{ ...sectionIconBtn, fontSize: 17, lineHeight: 1 }}>
+              +
+            </button>
+          )}
+        </span>
+      </div>
+
+      {open && (
+        <>
+          {searchOpen && (
+            <div style={{ padding: "2px 14px 8px" }}>
+              <input
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={`Search ${title.toLowerCase()}…`}
+                style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+              />
+            </div>
+          )}
+          {creating && (
+            <form onSubmit={onSubmitCreate} style={{ padding: "2px 14px 8px" }}>
+              <input
+                autoFocus
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder={kind === "CAMPAIGN" ? "Campaign name" : "Division name"}
+                disabled={creatingPending}
+                style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+              />
+              {createErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{createErr}</div>}
+            </form>
+          )}
+
+          {showAllGoalsLink && (
+            // Every space's goals on one screen — above the spaces themselves,
+            // since it's a view across all of them (both groups, in fact).
+            <Link
+              href="/sheets/goals"
+              className={`sidebar-link ${pathname === "/sheets/goals" ? "active" : ""}`}
+              style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit" }}
+            >
+              <IconSheets />
+              <span style={{ textTransform: "uppercase" }}>All Goals</span>
+            </Link>
+          )}
+
+          {searchOpen && search.trim() && items.length === 0 && (
+            <div className="faint" style={{ fontSize: 12.5, padding: "6px 14px" }}>No match for &ldquo;{search.trim()}&rdquo;.</div>
+          )}
+          {items.map((c) => (
+            <div
+              key={c.id}
+              className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`}
+              /* No padding on the row: it belongs to the children, so every
+                 part of the row is inside something clickable. Padding here
+                 left a dead border where the cursor went back to an arrow. */
+              style={{ padding: 0, opacity: campDragId === c.id ? 0.4 : 1 }}
+              draggable={canCreate && campDragArmed === c.id}
+              onDragStart={canCreate ? (e) => { setCampDragId(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* noop */ } } : undefined}
+              onDragOver={canCreate ? (e) => { e.preventDefault(); campDragOver(c.id); } : undefined}
+              onDrop={canCreate ? (e) => e.preventDefault() : undefined}
+              onDragEnd={canCreate ? () => { setCampDragArmed(null); campDragEnd(); } : undefined}
+            >
+              {/* The icon doubles as the drag grip so the name stays a plain
+                  link that opens on the first click. A drag suppresses the
+                  click, so pressing it without moving still opens the space —
+                  the grip isn't a dead spot. */}
+              <span
+                onMouseDown={canCreate ? () => setCampDragArmed(c.id) : undefined}
+                onMouseUp={canCreate ? () => setCampDragArmed(null) : undefined}
+                onClick={() => router.push(`/sheets?c=${c.id}`)}
+                title={canCreate ? "Drag to reorder" : undefined}
+                style={{ display: "inline-flex", flexShrink: 0, padding: "10px 0 10px 14px", cursor: canCreate ? "grab" : "pointer" }}
+              >
+                <IconSheets />
+              </span>
+              <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: "10px 0 10px 12px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
+              </Link>
+              <button
+                onClick={() => onManagePeople(c)}
+                title="Manage people"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "10px 10px 10px 4px", flexShrink: 0 }}
+              >
+                ⋯
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
 type BoardLink = { id: string; name: string };
 type SharedBoardLink = { id: string; name: string; canManage: boolean };
 type KanbanData = {
@@ -179,7 +333,7 @@ export function SidebarNav({
   sidebarLinkOrder = null,
 }: {
   user: SessionUser;
-  campaigns?: { id: string; name: string }[];
+  campaigns?: { id: string; name: string; kind: string }[];
   canCreateCampaign?: boolean;
   kanban: KanbanData;
   /** "tickets,timeoff,docs,escalation" from User.sidebarLinkOrder, or null for nobody's touched it. */
@@ -191,8 +345,9 @@ export function SidebarNav({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
-  // Create-campaign inline form
-  const [creating, setCreating] = useState(false);
+  // Create-campaign inline form — which section's "+" was clicked decides
+  // what gets created, "DIVISION" or "CAMPAIGN"; null means the form is closed.
+  const [creatingKind, setCreatingKind] = useState<"DIVISION" | "CAMPAIGN" | null>(null);
   const [newName, setNewName] = useState("");
   const [createErr, setCreateErr] = useState("");
   const [creatingPending, startCreate] = useTransition();
@@ -208,14 +363,17 @@ export function SidebarNav({
   const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
   // Team-boards dropdown
   // Collapsible section toggles
-  const [spacesOpen, setSpacesOpen] = useState(true);
+  const [divisionsOpen, setDivisionsOpen] = useState(true);
+  const [campaignsOpen, setCampaignsOpen] = useState(true);
   const [kanbanOpen, setKanbanOpen] = useState(true);
   const [teamOpen, setTeamOpen] = useState(false);
 
-  // Per-section search — Spaces and Team boards can both run long, and
-  // scrolling to find one name in a list of twenty isn't navigation.
-  const [spaceSearchOpen, setSpaceSearchOpen] = useState(false);
-  const [spaceSearch, setSpaceSearch] = useState("");
+  // Per-section search — any of these can run long, and scrolling to find
+  // one name in a list of twenty isn't navigation.
+  const [divisionsSearchOpen, setDivisionsSearchOpen] = useState(false);
+  const [divisionsSearch, setDivisionsSearch] = useState("");
+  const [campaignsSearchOpen, setCampaignsSearchOpen] = useState(false);
+  const [campaignsSearch, setCampaignsSearch] = useState("");
   const [teamSearchOpen, setTeamSearchOpen] = useState(false);
   const [teamSearch, setTeamSearch] = useState("");
 
@@ -235,16 +393,30 @@ export function SidebarNav({
   const [campOrder, setCampOrder] = useState<string[]>(campaigns.map((c) => c.id));
   useEffect(() => { setCampOrder(campaigns.map((c) => c.id)); }, [campSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const campById = new Map(campaigns.map((c) => [c.id, c]));
-  const orderedCampaigns = campOrder.map((id) => campById.get(id)).filter(Boolean) as { id: string; name: string }[];
-  const visibleCampaigns = spaceSearch.trim()
-    ? orderedCampaigns.filter((c) => c.name.toLowerCase().includes(spaceSearch.trim().toLowerCase()))
-    : orderedCampaigns;
+  const orderedCampaigns = campOrder.map((id) => campById.get(id)).filter(Boolean) as { id: string; name: string; kind: string }[];
+  // Two sidebar groups, split by kind — "Campaigns" (client/content work) and
+  // "Divisions" (internal teams). Same underlying order array, just filtered
+  // per group for display; campDragOver below keeps a drag from crossing
+  // between them.
+  const divisionSpaces = orderedCampaigns.filter((c) => c.kind !== "CAMPAIGN");
+  const campaignSpaces = orderedCampaigns.filter((c) => c.kind === "CAMPAIGN");
+  const visibleDivisions = divisionsSearch.trim()
+    ? divisionSpaces.filter((c) => c.name.toLowerCase().includes(divisionsSearch.trim().toLowerCase()))
+    : divisionSpaces;
+  const visibleCampaignSpaces = campaignsSearch.trim()
+    ? campaignSpaces.filter((c) => c.name.toLowerCase().includes(campaignsSearch.trim().toLowerCase()))
+    : campaignSpaces;
   const visibleTeamBoards = teamSearch.trim()
     ? kanban.teamBoards.filter((b) => b.name.toLowerCase().includes(teamSearch.trim().toLowerCase()))
     : kanban.teamBoards;
 
   function campDragOver(overId: string) {
     if (!campDragId || campDragId === overId) return;
+    // A Division can only trade places with another Division, a Campaign
+    // only with another Campaign — dragging across the boundary between the
+    // two sections doesn't move an item into the other group, it just does
+    // nothing, rather than silently reordering past a group it can't join.
+    if (campById.get(campDragId)?.kind !== campById.get(overId)?.kind) return;
     setCampOrder((prev) => {
       const from = prev.indexOf(campDragId);
       const to = prev.indexOf(overId);
@@ -319,12 +491,13 @@ export function SidebarNav({
     e.preventDefault();
     setCreateErr("");
     const name = newName.trim();
-    if (!name) return;
+    if (!name || !creatingKind) return;
+    const kind = creatingKind;
     startCreate(async () => {
-      const res = await createCampaignAction(name);
+      const res = await createCampaignAction(name, kind);
       if (res.ok) {
         setNewName("");
-        setCreating(false);
+        setCreatingKind(null);
         router.push(`/sheets?c=${res.id}`);
         router.refresh();
       } else {
@@ -407,8 +580,8 @@ export function SidebarNav({
   type SearchHit = { key: string; label: string; sub?: string; href: string; icon: React.ReactNode };
   const searchIndex: SearchHit[] = [
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
-    ...(campaigns.length > 0 ? [{ key: "all-goals", label: "All Goals", sub: "Spaces", href: "/sheets/goals", icon: <IconSheets /> }] : []),
-    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: "Space", href: `/sheets?c=${c.id}`, icon: <IconSheets /> })),
+    ...(campaigns.length > 0 ? [{ key: "all-goals", label: "All Goals", href: "/sheets/goals", icon: <IconSheets /> }] : []),
+    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: `/sheets?c=${c.id}`, icon: <IconSheets /> })),
     ...(kanban.myBoard ? [{ key: "my-board", label: kanban.myBoard.name, sub: "Kanban", href: `/kanban?b=${kanban.myBoard.id}`, icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: `/kanban?b=${b.id}`, icon: <IconBoard /> })),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: `/kanban?b=${b.id}`, icon: <IconBoard /> })),
@@ -518,120 +691,78 @@ export function SidebarNav({
           </Link>
         )}
 
-        {/* Spaces — collapsible; "+" creates, drag to reorder, "⋯" manages people */}
-        {(campaigns.length > 0 || canCreateCampaign) && (
-          <>
-            <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
-              <button onClick={() => setSpacesOpen((v) => !v)} style={sectionTitleBtn} title={spacesOpen ? "Collapse" : "Expand"}>
-                <span style={caret}>{spacesOpen ? "▾" : "▸"}</span>
-                <span>Spaces</span>
-              </button>
-              <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                {orderedCampaigns.length > 4 && (
-                  <button
-                    onClick={() => { const next = !spaceSearchOpen; setSpaceSearchOpen(next); if (!next) setSpaceSearch(""); setSpacesOpen(true); }}
-                    title="Search spaces"
-                    style={{ ...sectionIconBtn, color: spaceSearchOpen ? "var(--ink)" : "var(--soft)" }}
-                  >
-                    <IconSearch />
-                  </button>
-                )}
-                {canCreateCampaign && (
-                  <button
-                    onClick={() => { setCreating((v) => !v); setCreateErr(""); setSpacesOpen(true); }}
-                    title="New space"
-                    style={{ ...sectionIconBtn, fontSize: 17, lineHeight: 1 }}
-                  >
-                    +
-                  </button>
-                )}
-              </span>
-            </div>
+        {/* Campaigns — client/content spaces (Higgsfield, VEED, ...). Same
+            mechanics as Divisions below: collapsible, "+" creates, drag to
+            reorder, "⋯" manages people. */}
+        {(campaignSpaces.length > 0 || canCreateCampaign) && (
+          <SpacesGroup
+            title="Campaigns"
+            kind="CAMPAIGN"
+            items={visibleCampaignSpaces}
+            allCount={campaignSpaces.length}
+            open={campaignsOpen}
+            onToggleOpen={() => setCampaignsOpen((v) => !v)}
+            searchOpen={campaignsSearchOpen}
+            onToggleSearch={() => { const next = !campaignsSearchOpen; setCampaignsSearchOpen(next); if (!next) setCampaignsSearch(""); setCampaignsOpen(true); }}
+            search={campaignsSearch}
+            setSearch={setCampaignsSearch}
+            canCreate={canCreateCampaign}
+            creating={creatingKind === "CAMPAIGN"}
+            onToggleCreate={() => { if (creatingKind === "CAMPAIGN") setCreatingKind(null); else { setCreatingKind("CAMPAIGN"); setCreateErr(""); setCampaignsOpen(true); } }}
+            newName={newName}
+            setNewName={setNewName}
+            createErr={createErr}
+            creatingPending={creatingPending}
+            onSubmitCreate={handleCreate}
+            showAllGoalsLink={false}
+            activeCampaignId={activeCampaignId}
+            campDragId={campDragId}
+            campDragArmed={campDragArmed}
+            setCampDragArmed={setCampDragArmed}
+            setCampDragId={setCampDragId}
+            campDragOver={campDragOver}
+            campDragEnd={campDragEnd}
+            onManagePeople={(c) => setMembersFor(c)}
+            router={router}
+            pathname={pathname}
+          />
+        )}
 
-            {spacesOpen && (
-              <>
-                {spaceSearchOpen && (
-                  <div style={{ padding: "2px 14px 8px" }}>
-                    <input
-                      autoFocus
-                      value={spaceSearch}
-                      onChange={(e) => setSpaceSearch(e.target.value)}
-                      placeholder="Search spaces…"
-                      style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
-                    />
-                  </div>
-                )}
-                {creating && (
-                  <form onSubmit={handleCreate} style={{ padding: "2px 14px 8px" }}>
-                    <input
-                      autoFocus
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      placeholder="Space name"
-                      disabled={creatingPending}
-                      style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
-                    />
-                    {createErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{createErr}</div>}
-                  </form>
-                )}
-
-                {/* Every space's goals on one screen — above the spaces
-                    themselves, since it's a view across all of them. */}
-                <Link
-                  href="/sheets/goals"
-                  className={`sidebar-link ${pathname === "/sheets/goals" ? "active" : ""}`}
-                  style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit" }}
-                >
-                  <IconSheets />
-                  <span style={{ textTransform: "uppercase" }}>All Goals</span>
-                </Link>
-
-                {spaceSearchOpen && spaceSearch.trim() && visibleCampaigns.length === 0 && (
-                  <div className="faint" style={{ fontSize: 12.5, padding: "6px 14px" }}>No space matches &ldquo;{spaceSearch.trim()}&rdquo;.</div>
-                )}
-                {visibleCampaigns.map((c) => (
-                  <div
-                    key={c.id}
-                    className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`}
-                    /* No padding on the row: it belongs to the children, so
-                       every part of the row is inside something clickable.
-                       Padding here left a dead border where the cursor went
-                       back to an arrow. */
-                    style={{ padding: 0, opacity: campDragId === c.id ? 0.4 : 1 }}
-                    draggable={canCreateCampaign && campDragArmed === c.id}
-                    onDragStart={canCreateCampaign ? (e) => { setCampDragId(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* noop */ } } : undefined}
-                    onDragOver={canCreateCampaign ? (e) => { e.preventDefault(); campDragOver(c.id); } : undefined}
-                    onDrop={canCreateCampaign ? (e) => e.preventDefault() : undefined}
-                    onDragEnd={canCreateCampaign ? () => { setCampDragArmed(null); campDragEnd(); } : undefined}
-                  >
-                    {/* The icon doubles as the drag grip so the name stays a
-                        plain link that opens on the first click. A drag
-                        suppresses the click, so pressing it without moving
-                        still opens the space — the grip isn't a dead spot. */}
-                    <span
-                      onMouseDown={canCreateCampaign ? () => setCampDragArmed(c.id) : undefined}
-                      onMouseUp={canCreateCampaign ? () => setCampDragArmed(null) : undefined}
-                      onClick={() => router.push(`/sheets?c=${c.id}`)}
-                      title={canCreateCampaign ? "Drag to reorder" : undefined}
-                      style={{ display: "inline-flex", flexShrink: 0, padding: "10px 0 10px 14px", cursor: canCreateCampaign ? "grab" : "pointer" }}
-                    >
-                      <IconSheets />
-                    </span>
-                    <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: "10px 0 10px 12px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
-                    </Link>
-                    <button
-                      onClick={() => setMembersFor({ id: c.id, name: c.name })}
-                      title="Manage people"
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "10px 10px 10px 4px", flexShrink: 0 }}
-                    >
-                      ⋯
-                    </button>
-                  </div>
-                ))}
-              </>
-            )}
-          </>
+        {/* Divisions — internal teams (Finance, Operations, Sales, ...). The
+            direct continuation of what this section used to just call
+            "Spaces" before Campaigns split off above it. */}
+        {(divisionSpaces.length > 0 || canCreateCampaign) && (
+          <SpacesGroup
+            title="Divisions"
+            kind="DIVISION"
+            items={visibleDivisions}
+            allCount={divisionSpaces.length}
+            open={divisionsOpen}
+            onToggleOpen={() => setDivisionsOpen((v) => !v)}
+            searchOpen={divisionsSearchOpen}
+            onToggleSearch={() => { const next = !divisionsSearchOpen; setDivisionsSearchOpen(next); if (!next) setDivisionsSearch(""); setDivisionsOpen(true); }}
+            search={divisionsSearch}
+            setSearch={setDivisionsSearch}
+            canCreate={canCreateCampaign}
+            creating={creatingKind === "DIVISION"}
+            onToggleCreate={() => { if (creatingKind === "DIVISION") setCreatingKind(null); else { setCreatingKind("DIVISION"); setCreateErr(""); setDivisionsOpen(true); } }}
+            newName={newName}
+            setNewName={setNewName}
+            createErr={createErr}
+            creatingPending={creatingPending}
+            onSubmitCreate={handleCreate}
+            showAllGoalsLink
+            activeCampaignId={activeCampaignId}
+            campDragId={campDragId}
+            campDragArmed={campDragArmed}
+            setCampDragArmed={setCampDragArmed}
+            setCampDragId={setCampDragId}
+            campDragOver={campDragOver}
+            campDragEnd={campDragEnd}
+            onManagePeople={(c) => setMembersFor(c)}
+            router={router}
+            pathname={pathname}
+          />
         )}
 
         {/* Kanban — employees get a personal board; external logins don't, so the

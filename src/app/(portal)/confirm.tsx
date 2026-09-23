@@ -45,6 +45,11 @@ export function ConfirmDialog({
         style={{
           background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
           padding: "24px 24px 20px", width: "100%", maxWidth: 400,
+          // Explicit rather than inherited — this dialog gets mounted inside
+          // all sorts of ancestors (a right-aligned table cell among them),
+          // and being position:fixed doesn't stop text-align from inheriting
+          // from wherever it physically sits in the DOM.
+          textAlign: "left",
         }}
       >
         <h3 style={{ fontSize: 18, margin: "0 0 10px", lineHeight: 1.3 }}>{title}</h3>

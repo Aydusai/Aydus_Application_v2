@@ -939,19 +939,23 @@ async function isCampaignManager(userId: string, role: string, campaignId: strin
 
 type CampaignResult = { ok: false; message: string } | { ok: true; id: string };
 
-export async function createCampaignAction(name: string): Promise<CampaignResult> {
+export async function createCampaignAction(
+  name: string,
+  kind: "DIVISION" | "CAMPAIGN" = "DIVISION"
+): Promise<CampaignResult> {
   const actor = await requireUser();
   if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t create spaces." };
   const n = (name || "").trim();
   if (!n) return { ok: false, message: "Enter a space name." };
   if (n.length > 80) return { ok: false, message: "Space name is too long." };
+  const k: "DIVISION" | "CAMPAIGN" = kind === "CAMPAIGN" ? "CAMPAIGN" : "DIVISION";
 
   const clash = await prisma.campaign.findFirst({ where: { name: { equals: n, mode: "insensitive" } } });
   if (clash) return { ok: false, message: "A space with that name already exists." };
 
   // Creator is auto-added as the first member.
   const campaign = await prisma.campaign.create({
-    data: { name: n, createdById: actor.id, members: { create: { userId: actor.id } } },
+    data: { name: n, kind: k, createdById: actor.id, members: { create: { userId: actor.id } } },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "campaign.create", target: n });
   revalidatePath("/sheets");

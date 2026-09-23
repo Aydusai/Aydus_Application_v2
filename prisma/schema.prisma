@@ -88,6 +88,12 @@ model User {
 model Campaign {
   id          String           @id @default(cuid())
   name        String
+  // Which of the sidebar's two groups this space sits under. "DIVISION" is
+  // the default — an internal team/function (Finance, Operations, Sales...);
+  // "CAMPAIGN" is a client/content campaign (Higgsfield, VEED...), which is
+  // also the only kind that gets a Creators tab — tracking content creators
+  // makes no sense on an internal division's space.
+  kind        String           @default("DIVISION")
   order       Int              @default(0)
   createdById String?
   createdAt   DateTime         @default(now())

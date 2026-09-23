@@ -74,6 +74,7 @@ export default async function SheetsPage({
         <CampaignView
           campaignId={campaign.id}
           campaignName={campaign.name}
+          kind={campaign.kind}
           sheets={sheets}
           goals={goals}
           people={people}

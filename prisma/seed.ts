@@ -186,6 +186,18 @@ async function main() {
   });
   if (renamed.count > 0) console.log(`✓ Moved ${renamed.count} goal(s) from Normal to Committed`);
 
+  // 6b) One-time nudge: Higgsfield and VEED move into the "Campaigns" sidebar
+  // group. Every other space defaults to "DIVISION" and needs nothing done —
+  // this only ever touches these two, and only while they're not already
+  // marked CAMPAIGN, so it's a no-op on every deploy after the first.
+  const movedToCampaigns = await prisma.campaign.updateMany({
+    where: { name: { in: ["Higgsfield", "VEED"], mode: "insensitive" }, kind: { not: "CAMPAIGN" } },
+    data: { kind: "CAMPAIGN" },
+  });
+  if (movedToCampaigns.count > 0) {
+    console.log(`✓ Moved ${movedToCampaigns.count} space(s) into the Campaigns group`);
+  }
+
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
   // was folded into "timeoff.request" — seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades
