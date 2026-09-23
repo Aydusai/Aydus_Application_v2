@@ -59,6 +59,16 @@ function isInactiveStatus(status: string): boolean {
   return status === "DROPPED_OUT" || status === "TERMINATED";
 }
 
+// The order each toggle's rows sort into automatically. Anything not listed
+// (there's nothing else on either side today) falls after the named ranks
+// rather than disappearing, so an unrecognized status is never hidden.
+const ACTIVE_RANK: Record<string, number> = { POSTING: 0, WARMUP: 1, TO_START: 2, MIA: 3 };
+const INACTIVE_RANK: Record<string, number> = { TERMINATED: 0, DROPPED_OUT: 1 };
+function byStatusRank(rank: Record<string, number>) {
+  return (a: CreatorItem, b: CreatorItem) =>
+    (rank[a.contentStatus] ?? 99) - (rank[b.contentStatus] ?? 99);
+}
+
 /**
  * The Creators tab on a space — styled like the Employees list (plain rows,
  * a hairline between them, uppercase column labels) rather than the Goals
@@ -84,8 +94,10 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
   // Dropped Out / Terminated fall out of the main "Active creators" view
   // entirely rather than just sinking toward the bottom of one long table —
   // the two toggles are that grouping, made explicit and switchable.
-  const activeCreators = creators.filter((c) => !isInactiveStatus(c.contentStatus));
-  const inactiveCreators = creators.filter((c) => isInactiveStatus(c.contentStatus));
+  // Sort is stable, so two creators sharing a status keep whatever order
+  // they were already in relative to each other.
+  const activeCreators = creators.filter((c) => !isInactiveStatus(c.contentStatus)).sort(byStatusRank(ACTIVE_RANK));
+  const inactiveCreators = creators.filter((c) => isInactiveStatus(c.contentStatus)).sort(byStatusRank(INACTIVE_RANK));
   const shown = view === "active" ? activeCreators : inactiveCreators;
 
   return (
