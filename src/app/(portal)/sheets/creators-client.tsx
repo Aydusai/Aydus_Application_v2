@@ -509,7 +509,7 @@ function SelectCell({
           appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
           fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
           color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
-          padding: "3px 24px 3px 10px", outline: "none", cursor: "pointer",
+          padding: "5px 26px 5px 10px", outline: "none", cursor: "pointer",
         }}
       >
         {options.map((o) => (
@@ -517,7 +517,7 @@ function SelectCell({
         ))}
       </select>
       <span style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
-        <Chevron size={12} color={tone.fg} />
+        <Chevron color={tone.fg} />
       </span>
     </span>
   );
