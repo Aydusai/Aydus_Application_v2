@@ -265,7 +265,7 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
         <TextCell value={creator.payoutStructure} placeholder="—" multiline onSave={(v) => save("payoutStructure", v)} />
       </td>
       <td style={{ ...td, minWidth: 160 }}>
-        <TextCell value={creator.credentials} placeholder="—" multiline onSave={(v) => save("credentials", v)} />
+        <CredentialsCell value={creator.credentials} onSave={(v) => save("credentials", v)} />
       </td>
       <td style={{ ...td, paddingRight: 0, textAlign: "right" }}>
         <button
@@ -370,6 +370,19 @@ function ensureUrl(link: string): string {
   return /^https?:\/\//i.test(link) ? link : `https://${link}`;
 }
 
+/** A full profile URL reads as a short platform label instead — IG, TT, YT,
+ *  FB — so a creator with several links stays a one-line row rather than
+ *  stacking a URL per link. Anything that isn't one of the four known
+ *  platforms still shows, as "Link", so nothing typed in ever just vanishes. */
+function detectPlatform(link: string): string {
+  const l = link.toLowerCase();
+  if (l.includes("instagram.com")) return "IG";
+  if (l.includes("tiktok.com")) return "TT";
+  if (l.includes("youtube.com") || l.includes("youtu.be")) return "YT";
+  if (l.includes("facebook.com") || l.includes("fb.watch")) return "FB";
+  return "Link";
+}
+
 /**
  * IG / TikTok / YouTube — one link per line. Reads as a stack of clickable
  * links; an "Edit" line underneath opens the same box a plain text cell
@@ -418,12 +431,13 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
   }
 
   return (
-    // Clicking the stack (not a link itself) opens the editor — same
-    // click-to-edit convention as every other cell, just without a visible
-    // "Edit" label taking up its own line underneath.
+    // Clicking the row (not a link itself) opens the editor — same
+    // click-to-edit convention as every other cell. Links sit side by side
+    // as short platform labels rather than stacked full URLs, so a creator
+    // with three or four links doesn't stretch the whole row taller.
     <span
       onClick={() => setEditing(true)}
-      style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, cursor: "text" }}
+      style={{ display: "flex", flexWrap: "wrap", gap: 10, minWidth: 0, cursor: "text" }}
       title="Click to edit links"
     >
       {lines.map((l, i) => (
@@ -433,9 +447,10 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          style={{ fontSize: 13, color: "var(--link, #4b3fd6)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          title={l}
+          style={{ fontSize: 13, fontWeight: 600, color: "var(--link, #4b3fd6)", whiteSpace: "nowrap" }}
         >
-          {l}
+          {detectPlatform(l)}
         </a>
       ))}
     </span>
@@ -475,5 +490,155 @@ function SelectCell({
         <Chevron size={13} color={tone.fg} />
       </span>
     </span>
+  );
+}
+
+// -- Credentials: a small structured record, not free text --
+
+const CREDENTIAL_PLATFORMS = ["Email", "IG", "TT", "YT", "FB"] as const;
+type CredentialPlatform = (typeof CREDENTIAL_PLATFORMS)[number];
+type CredentialsMap = Partial<Record<CredentialPlatform, { id: string; password: string }>>;
+
+/** Stored as JSON in the same free-text column every other cell here uses —
+ *  no schema change needed. Anything that isn't valid JSON (there's no
+ *  legacy data in this column yet) is just treated as empty. */
+function parseCredentials(raw: string): CredentialsMap {
+  if (!raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+const credInputStyle: React.CSSProperties = {
+  width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
+  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8,
+  padding: "8px 10px", outline: "none",
+};
+
+/**
+ * The Credentials cell — reads as a plain list of which platforms have
+ * something saved (just the names, one per line, same convention as Handle
+ * links), and opens a small form on click: one row per platform, an ID box
+ * and a Password box beside it.
+ */
+function CredentialsCell({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const map = parseCredentials(value);
+  const filled = CREDENTIAL_PLATFORMS.filter((p) => (map[p]?.id || "").trim() || (map[p]?.password || "").trim());
+
+  function handleSave(next: CredentialsMap) {
+    // Only platforms with something actually in them get stored — keeps the
+    // saved JSON (and so the "which platforms are filled" list) honest.
+    const cleaned: CredentialsMap = {};
+    for (const p of CREDENTIAL_PLATFORMS) {
+      const id = (next[p]?.id || "").trim();
+      const password = (next[p]?.password || "").trim();
+      if (id || password) cleaned[p] = { id, password };
+    }
+    setOpen(false);
+    onSave(JSON.stringify(cleaned));
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        style={{ all: "unset", cursor: "pointer", width: "100%", textAlign: "left" }}
+        title="Click to edit credentials"
+      >
+        {filled.length === 0 ? (
+          <span style={{ fontSize: 13.5, color: "var(--faint)" }}>—</span>
+        ) : (
+          <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            {filled.map((p) => (
+              <span key={p} style={{ fontSize: 13, color: "var(--ink)" }}>{p}</span>
+            ))}
+          </span>
+        )}
+      </button>
+      {open && <CredentialsModal initial={map} onClose={() => setOpen(false)} onSave={handleSave} />}
+    </>
+  );
+}
+
+function CredentialsModal({
+  initial, onClose, onSave,
+}: {
+  initial: CredentialsMap; onClose: () => void; onSave: (m: CredentialsMap) => void;
+}) {
+  const [draft, setDraft] = useState<CredentialsMap>(() => {
+    const d: CredentialsMap = {};
+    for (const p of CREDENTIAL_PLATFORMS) d[p] = { id: initial[p]?.id ?? "", password: initial[p]?.password ?? "" };
+    return d;
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  function setField(p: CredentialPlatform, field: "id" | "password", v: string) {
+    setDraft((prev) => ({ ...prev, [p]: { id: prev[p]?.id ?? "", password: prev[p]?.password ?? "", [field]: v } }));
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 80,
+        display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        style={{
+          background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+          padding: "24px 24px 20px", width: "100%", maxWidth: 460, textAlign: "left",
+        }}
+      >
+        <h3 style={{ fontSize: 18, margin: "0 0 16px", lineHeight: 1.3 }}>Credentials</h3>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "52px 1fr 1fr", gap: 8, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--soft)", fontWeight: 700 }}>
+            <span />
+            <span>ID</span>
+            <span>Password</span>
+          </div>
+          {CREDENTIAL_PLATFORMS.map((p) => (
+            <div key={p} style={{ display: "grid", gridTemplateColumns: "52px 1fr 1fr", gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600 }}>{p}</span>
+              <input
+                value={draft[p]?.id ?? ""}
+                onChange={(e) => setField(p, "id", e.target.value)}
+                placeholder="ID"
+                style={credInputStyle}
+              />
+              <input
+                value={draft[p]?.password ?? ""}
+                onChange={(e) => setField(p, "password", e.target.value)}
+                placeholder="Password"
+                style={credInputStyle}
+              />
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
+          <button type="button" className="btn btn-ghost" style={{ padding: "9px 16px", fontSize: 13 }} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn" style={{ padding: "9px 18px", fontSize: 13 }} onClick={() => onSave(draft)}>
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
