@@ -217,7 +217,7 @@ function ToggleTab({
 
 function Th({ children }: { children?: React.ReactNode }) {
   return (
-    <th style={{ textAlign: "center", padding: "0 8px 12px", fontWeight: 600, whiteSpace: "nowrap" }}>
+    <th style={{ textAlign: "left", padding: "0 16px 12px 0", fontWeight: 600, whiteSpace: "nowrap" }}>
       {children}
     </th>
   );
@@ -253,39 +253,38 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
   // Fixed column widths (the colgroup on the table) mean a cell's own
   // min/max-width no longer does anything — only overflow:hidden is still
   // needed here, to actually clip the text now that the column genuinely
-  // can't grow past it. Every column centers its data except Remarks, which
-  // stays left-aligned — notes read more naturally that way than centered.
+  // can't grow past it.
   return (
     <tr style={{ borderTop: "1px solid var(--line)" }}>
-      <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap", textAlign: "center" }}>{creator.updatedAtLabel}</td>
+      <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap" }}>{creator.updatedAtLabel}</td>
       <td style={{ ...td, overflow: "hidden" }}>
         <TextCell value={creator.remarks} placeholder="—" multiline onSave={(v) => save("remarks", v)} />
       </td>
-      <td style={{ ...td, overflow: "hidden", textAlign: "center" }}>
-        <TextCell value={creator.name} placeholder="Name" bold center onSave={(v) => save("name", v)} />
+      <td style={{ ...td, overflow: "hidden" }}>
+        <TextCell value={creator.name} placeholder="Name" bold onSave={(v) => save("name", v)} />
       </td>
-      <td style={{ ...td, textAlign: "center" }}>
+      <td style={td}>
         <HandleLinksCell value={creator.handleLinks} onSave={(v) => save("handleLinks", v)} />
       </td>
-      <td style={{ ...td, textAlign: "center" }}>
+      <td style={td}>
         <SelectCell value={creator.contentStatus} options={CONTENT_STATUS_OPTIONS} onSave={(v) => save("contentStatus", v)} />
       </td>
-      <td style={{ ...td, textAlign: "center" }}>
+      <td style={td}>
         <SelectCell value={creator.contract} options={CONTRACT_OPTIONS} onSave={(v) => save("contract", v)} />
       </td>
-      <td style={{ ...td, textAlign: "center" }}>
+      <td style={td}>
         <SelectCell value={creator.trackerTool} options={TRACKER_OPTIONS} onSave={(v) => save("trackerTool", v)} />
       </td>
-      <td style={{ ...td, textAlign: "center" }}>
+      <td style={td}>
         <SelectCell value={creator.autoDm} options={AUTODM_OPTIONS} onSave={(v) => save("autoDm", v)} />
       </td>
-      <td style={{ ...td, overflow: "hidden", textAlign: "center" }}>
-        <TextCell value={creator.payoutStructure} placeholder="—" multiline center onSave={(v) => save("payoutStructure", v)} />
+      <td style={{ ...td, overflow: "hidden" }}>
+        <TextCell value={creator.payoutStructure} placeholder="—" multiline onSave={(v) => save("payoutStructure", v)} />
       </td>
-      <td style={{ ...td, overflow: "hidden", textAlign: "center" }}>
+      <td style={{ ...td, overflow: "hidden" }}>
         <CredentialsCell value={creator.credentials} onSave={(v) => save("credentials", v)} />
       </td>
-      <td style={{ ...td, textAlign: "center" }}>
+      <td style={td}>
         <button
           type="button"
           onClick={() => setDeleting(true)}
