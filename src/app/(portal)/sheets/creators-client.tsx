@@ -42,88 +42,18 @@ const AUTODM_OPTIONS: { value: string; label: string }[] = [
   { value: "NOT_ENABLED", label: "Not enabled" },
 ];
 
-// column key -> default pixel width, in table order.
-const COLUMNS: { key: keyof CreatorItem | "menu"; label: string; width: number }[] = [
-  { key: "updatedAtLabel", label: "Last updated", width: 126 },
-  { key: "remarks", label: "Remarks", width: 200 },
-  { key: "name", label: "Name", width: 170 },
-  { key: "handleLinks", label: "Handle links", width: 220 },
-  { key: "contentStatus", label: "Content Status", width: 132 },
-  { key: "contract", label: "Contract", width: 118 },
-  { key: "trackerTool", label: "Tracker tool", width: 120 },
-  { key: "autoDm", label: "AutoDM", width: 118 },
-  { key: "payoutStructure", label: "Payout structure", width: 180 },
-  { key: "credentials", label: "Credentials", width: 180 },
-  { key: "menu", label: "", width: 30 },
-];
-const WIDTHS_KEY = "aydus.creators.columns";
-const MIN_WIDTH = 70;
-const GAP = 10;
-
-function useColumnWidths() {
-  const defaults = COLUMNS.map((c) => c.width);
-  const [widths, setWidths] = useState<number[]>(defaults);
-
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(WIDTHS_KEY) || "null");
-      if (Array.isArray(saved) && saved.length === defaults.length && saved.every((n) => typeof n === "number")) {
-        setWidths(saved);
-      }
-    } catch { /* private browsing, or nothing saved yet */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function startResize(index: number, startX: number) {
-    const startWidth = widths[index];
-    const move = (e: MouseEvent) => {
-      const next = [...widths];
-      next[index] = Math.max(MIN_WIDTH, Math.round(startWidth + (e.clientX - startX)));
-      setWidths(next);
-    };
-    const up = () => {
-      document.removeEventListener("mousemove", move);
-      document.removeEventListener("mouseup", up);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      setWidths((w) => {
-        try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(w)); } catch { /* private browsing */ }
-        return w;
-      });
-    };
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", up);
-  }
-
-  return {
-    widths,
-    template: widths.map((w) => `${w}px`).join(" "),
-    total: widths.reduce((a, b) => a + b, 0) + GAP * (widths.length - 1),
-    startResize,
-  };
-}
-
-const cellInputStyle: React.CSSProperties = {
-  width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)",
-  background: "var(--sheet)", border: "1px solid var(--ink)", borderRadius: 6,
-  padding: "5px 7px", outline: "none", minWidth: 0, resize: "vertical",
-};
-
 /**
- * The Creators tab on a space — every cell edits in place. Text reads as
- * plain text and becomes a box the moment it's clicked, the same convention
- * the Goals and Tasks tables already use; the four dropdown columns are
- * always a live control since there's nothing plainer than a select to click
- * into. "Last updated" is the one cell nobody can touch directly — it's
- * Prisma's own @updatedAt, so it moves the instant any other cell here is
- * edited, with no extra code required to keep it honest.
+ * The Creators tab on a space — styled like the Employees list (plain rows,
+ * a hairline between them, uppercase column labels) rather than the Goals
+ * table's boxed/resizable look, which read as busier than this data needs.
+ * Every cell still edits in place: plain text becomes a box on click, the
+ * four status columns are always a live dropdown. "Last updated" is the one
+ * column nobody can touch directly — it's Prisma's own @updatedAt, bumped on
+ * any other write to the row, so it's always really the last touch.
  */
 export function CreatorsPanel({ campaignId, creators }: { campaignId: string; creators: CreatorItem[] }) {
   const router = useRouter();
   const [adding, startAdd] = useTransition();
-  const { widths, template, startResize } = useColumnWidths();
 
   function addRow() {
     startAdd(async () => {
@@ -135,7 +65,7 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
         <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13 }} onClick={addRow} disabled={adding}>
           {adding ? "Adding…" : "+ Add creator"}
         </button>
@@ -150,40 +80,43 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
         </div>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <div style={{ minWidth: widths.reduce((a, b) => a + b, 0) + GAP * (widths.length - 1) }}>
-            <div
-              className="data-head"
-              style={{ display: "grid", gridTemplateColumns: template, gap: GAP, alignItems: "center" }}
-            >
-              {COLUMNS.map((c, i) => (
-                <span key={c.key} style={{ position: "relative", minWidth: 0, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--soft)", fontWeight: 700 }}>
-                  <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.label}</span>
-                  {i < COLUMNS.length - 1 && (
-                    <span
-                      onMouseDown={(e) => startResize(i, e.clientX)}
-                      title="Drag to resize"
-                      style={{ position: "absolute", top: -8, bottom: -8, right: -9, width: 12, cursor: "col-resize", userSelect: "none" }}
-                    />
-                  )}
-                </span>
+          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1400 }}>
+            <thead>
+              <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
+                <Th>Name</Th>
+                <Th>Handle links</Th>
+                <Th>Content Status</Th>
+                <Th>Contract</Th>
+                <Th>Tracker tool</Th>
+                <Th>AutoDM</Th>
+                <Th>Remarks</Th>
+                <Th>Payout structure</Th>
+                <Th>Credentials</Th>
+                <Th>Last updated</Th>
+                <Th />
+              </tr>
+            </thead>
+            <tbody>
+              {creators.map((c) => (
+                <CreatorRow key={c.id} creator={c} />
               ))}
-            </div>
-
-            {creators.map((c, i) => (
-              <CreatorRow key={c.id} creator={c} template={template} last={i === creators.length - 1} />
-            ))}
-          </div>
+            </tbody>
+          </table>
         </div>
       )}
     </div>
   );
 }
 
-function CreatorRow({ creator, template, last }: { creator: CreatorItem; template: string; last: boolean }) {
+function Th({ children }: { children?: React.ReactNode }) {
+  return <th style={{ textAlign: "left", padding: "0 16px 12px 0", fontWeight: 600, whiteSpace: "nowrap" }}>{children}</th>;
+}
+const td: React.CSSProperties = { padding: "14px 16px 14px 0", fontSize: 14, verticalAlign: "top" };
+
+function CreatorRow({ creator }: { creator: CreatorItem }) {
   const router = useRouter();
   const [, startSave] = useTransition();
   const [deleting, setDeleting] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [pending, startDelete] = useTransition();
 
   function save(field: string, value: string) {
@@ -204,74 +137,74 @@ function CreatorRow({ creator, template, last }: { creator: CreatorItem; templat
   }
 
   return (
-    <div
-      className="data-row"
-      style={{
-        display: "grid", gridTemplateColumns: template, gap: GAP, alignItems: "start",
-        padding: "10px 0", borderBottom: last ? "none" : "1px solid var(--line)",
-      }}
-    >
-      <span style={{ fontSize: 12.5, color: "var(--faint)", paddingTop: 6, minWidth: 0 }}>{creator.updatedAtLabel}</span>
-      <TextCell value={creator.remarks} placeholder="Notes…" multiline onSave={(v) => save("remarks", v)} />
-      <TextCell value={creator.name} placeholder="Name" onSave={(v) => save("name", v)} />
-      <HandleLinksCell value={creator.handleLinks} onSave={(v) => save("handleLinks", v)} />
-      <SelectCell value={creator.contentStatus} options={CONTENT_STATUS_OPTIONS} onSave={(v) => save("contentStatus", v)} />
-      <SelectCell value={creator.contract} options={CONTRACT_OPTIONS} onSave={(v) => save("contract", v)} />
-      <SelectCell value={creator.trackerTool} options={TRACKER_OPTIONS} onSave={(v) => save("trackerTool", v)} />
-      <SelectCell value={creator.autoDm} options={AUTODM_OPTIONS} onSave={(v) => save("autoDm", v)} />
-      <TextCell value={creator.payoutStructure} placeholder="—" multiline onSave={(v) => save("payoutStructure", v)} />
-      <TextCell value={creator.credentials} placeholder="—" multiline onSave={(v) => save("credentials", v)} />
-
-      <span style={{ position: "relative", paddingTop: 4 }}>
+    <tr style={{ borderTop: "1px solid var(--line)" }}>
+      <td style={{ ...td, minWidth: 160 }}>
+        <TextCell value={creator.name} placeholder="Name" bold onSave={(v) => save("name", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 200 }}>
+        <HandleLinksCell value={creator.handleLinks} onSave={(v) => save("handleLinks", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 130 }}>
+        <SelectCell value={creator.contentStatus} options={CONTENT_STATUS_OPTIONS} onSave={(v) => save("contentStatus", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 118 }}>
+        <SelectCell value={creator.contract} options={CONTRACT_OPTIONS} onSave={(v) => save("contract", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 118 }}>
+        <SelectCell value={creator.trackerTool} options={TRACKER_OPTIONS} onSave={(v) => save("trackerTool", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 110 }}>
+        <SelectCell value={creator.autoDm} options={AUTODM_OPTIONS} onSave={(v) => save("autoDm", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 180 }}>
+        <TextCell value={creator.remarks} placeholder="—" multiline onSave={(v) => save("remarks", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 160 }}>
+        <TextCell value={creator.payoutStructure} placeholder="—" multiline onSave={(v) => save("payoutStructure", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 160 }}>
+        <TextCell value={creator.credentials} placeholder="—" multiline onSave={(v) => save("credentials", v)} />
+      </td>
+      <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap" }}>{creator.updatedAtLabel}</td>
+      <td style={{ ...td, paddingRight: 0, textAlign: "right" }}>
         <button
           type="button"
-          onClick={() => setMenu((m) => !m)}
-          title="Creator options"
-          style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}
+          onClick={() => setDeleting(true)}
+          className="link"
+          style={{ fontSize: 13, color: "var(--err)", background: "none", border: 0, cursor: "pointer", padding: 0 }}
         >
-          ⋯
+          Delete
         </button>
-        {menu && (
-          <>
-            <span onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 39 }} />
-            <span
-              style={{
-                position: "absolute", top: "100%", right: 0, marginTop: 6, minWidth: 150, zIndex: 40,
-                background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-                boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden", display: "block",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => { setMenu(false); setDeleting(true); }}
-                style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: 0, cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--err)" }}
-              >
-                Delete creator
-              </button>
-            </span>
-          </>
+        {/* Nested inside this <td> rather than as a <tr> sibling — a real
+            <table> only accepts <td>/<th> as row children, and this renders
+            as a fixed full-screen overlay regardless of where in the DOM it
+            sits. */}
+        {deleting && (
+          <ConfirmDialog
+            title="Delete this creator?"
+            body={<>&ldquo;{creator.name || "This row"}&rdquo; and everything on it will be removed. This can&rsquo;t be undone.</>}
+            confirmLabel="Delete"
+            pending={pending}
+            onCancel={() => setDeleting(false)}
+            onConfirm={remove}
+          />
         )}
-      </span>
-
-      {deleting && (
-        <ConfirmDialog
-          title="Delete this creator?"
-          body={<>&ldquo;{creator.name || "This row"}&rdquo; and everything on it will be removed. This can&rsquo;t be undone.</>}
-          confirmLabel="Delete"
-          pending={pending}
-          onCancel={() => setDeleting(false)}
-          onConfirm={remove}
-        />
-      )}
-    </div>
+      </td>
+    </tr>
   );
 }
 
+const cellInputStyle: React.CSSProperties = {
+  width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
+  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 7,
+  padding: "6px 8px", outline: "none", minWidth: 0, resize: "vertical",
+};
+
 /** Plain text until clicked, then a box; saves on blur, Escape cancels. */
 function TextCell({
-  value, placeholder, multiline = false, onSave,
+  value, placeholder, multiline = false, bold = false, onSave,
 }: {
-  value: string; placeholder: string; multiline?: boolean; onSave: (v: string) => void;
+  value: string; placeholder: string; multiline?: boolean; bold?: boolean; onSave: (v: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -291,11 +224,13 @@ function TextCell({
         type="button"
         onClick={() => setEditing(true)}
         style={{
-          all: "unset", cursor: "text", fontSize: 13, minWidth: 0, width: "100%", textAlign: "left",
+          all: "unset", cursor: "text", fontSize: bold ? 14.5 : 13.5, fontWeight: bold ? 500 : 400,
+          minWidth: 0, width: "100%", textAlign: "left",
           color: value ? "var(--ink)" : "var(--faint)", whiteSpace: multiline ? "pre-wrap" : "nowrap",
-          overflow: "hidden", textOverflow: "ellipsis", display: multiline ? "-webkit-box" : "block",
+          overflow: "hidden", textOverflow: "ellipsis",
+          display: multiline ? "-webkit-box" : "block",
           WebkitLineClamp: multiline ? 3 : undefined, WebkitBoxOrient: multiline ? "vertical" : undefined,
-          paddingTop: 6, lineHeight: 1.4,
+          lineHeight: 1.4,
         }}
         title="Click to edit"
       >
@@ -336,7 +271,7 @@ function ensureUrl(link: string): string {
 
 /**
  * IG / TikTok / YouTube — one link per line. Reads as a stack of clickable
- * links; clicking anywhere but a link opens the same box a plain text cell
+ * links; an "Edit" line underneath opens the same box a plain text cell
  * would, pre-filled one line per link.
  */
 function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string) => void }) {
@@ -373,7 +308,7 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
       <button
         type="button"
         onClick={() => setEditing(true)}
-        style={{ all: "unset", cursor: "text", fontSize: 13, color: "var(--faint)", paddingTop: 6, width: "100%", textAlign: "left" }}
+        style={{ all: "unset", cursor: "text", fontSize: 13.5, color: "var(--faint)", width: "100%", textAlign: "left" }}
         title="Click to add links"
       >
         Add links…
@@ -382,15 +317,14 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
   }
 
   return (
-    <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, paddingTop: 6 }}>
+    <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
       {lines.map((l, i) => (
         <a
           key={i}
           href={ensureUrl(l)}
           target="_blank"
           rel="noopener noreferrer"
-          style={{ fontSize: 12.5, color: "var(--link, #4b3fd6)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-          onClick={(e) => e.stopPropagation()}
+          style={{ fontSize: 13, color: "var(--link, #4b3fd6)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
         >
           {l}
         </a>
@@ -398,7 +332,7 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
       <button
         type="button"
         onClick={() => setEditing(true)}
-        style={{ all: "unset", cursor: "text", fontSize: 11, color: "var(--faint)", marginTop: 1 }}
+        style={{ all: "unset", cursor: "text", fontSize: 11.5, color: "var(--faint)", marginTop: 1 }}
         title="Click to edit links"
       >
         Edit
@@ -416,7 +350,7 @@ function SelectCell({
     <select
       value={value}
       onChange={(e) => onSave(e.target.value)}
-      style={{ ...cellInputStyle, cursor: "pointer", marginTop: 3 }}
+      style={{ ...cellInputStyle, cursor: "pointer" }}
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>{o.label}</option>
