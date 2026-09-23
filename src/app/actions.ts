@@ -1170,6 +1170,72 @@ export async function deleteSheetAction(id: string): Promise<Result> {
   return { ok: true };
 }
 
+// -- Creators (a space's "Creators" tab) --
+
+const CREATOR_CONTENT_STATUS = ["TO_START", "WARMUP", "POSTING", "MIA", "DROPPED_OUT", "TERMINATED"] as const;
+const CREATOR_CONTRACT = ["TO_SEND", "SIGNED", "NOT_SIGNED"] as const;
+const CREATOR_TRACKER = ["ADDED", "NOT_ADDED"] as const;
+const CREATOR_AUTODM = ["ENABLED", "NOT_ENABLED"] as const;
+
+// Free text vs. one of a fixed set — every column on the table maps to
+// exactly one of these two shapes, so one action can cover all nine rather
+// than a near-duplicate per column.
+const CREATOR_TEXT_FIELDS = ["name", "handleLinks", "remarks", "payoutStructure", "credentials"] as const;
+const CREATOR_ENUM_FIELDS: Record<string, readonly string[]> = {
+  contentStatus: CREATOR_CONTENT_STATUS,
+  contract: CREATOR_CONTRACT,
+  trackerTool: CREATOR_TRACKER,
+  autoDm: CREATOR_AUTODM,
+};
+type CreatorTextField = (typeof CREATOR_TEXT_FIELDS)[number];
+
+/** A blank row on the Creators table — filled in place, like a new goal or sheet. */
+export async function createCreatorAction(campaignId: string): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  const last = await prisma.creator.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+  const c = await prisma.creator.create({ data: { campaignId, order: (last?.order ?? 0) + 1 } });
+  revalidatePath("/sheets");
+  return { ok: true, id: c.id };
+}
+
+/** One cell, of either shape — the client sends the field name, this checks it's really one of ours. */
+export async function updateCreatorFieldAction(id: string, field: string, value: string): Promise<Result> {
+  const actor = await requireUser();
+  const creator = await prisma.creator.findUnique({ where: { id }, select: { campaignId: true } });
+  if (!creator) return { ok: false, message: "Creator not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, creator.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+
+  if ((CREATOR_TEXT_FIELDS as readonly string[]).includes(field)) {
+    const text = (value ?? "").slice(0, 4000);
+    await prisma.creator.update({ where: { id }, data: { [field as CreatorTextField]: text } });
+  } else if (field in CREATOR_ENUM_FIELDS) {
+    if (!CREATOR_ENUM_FIELDS[field].includes(value)) return { ok: false, message: "Unknown value." };
+    await prisma.creator.update({ where: { id }, data: { [field]: value } });
+  } else {
+    return { ok: false, message: "Unknown field." };
+  }
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+export async function deleteCreatorAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  const creator = await prisma.creator.findUnique({ where: { id }, select: { campaignId: true, name: true } });
+  if (!creator) return { ok: false, message: "Creator not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, creator.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  await prisma.creator.delete({ where: { id } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "creator.delete", target: creator.name || id });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
 // ==========================================
 // 5. Kanban boards & tasks
 // ==========================================

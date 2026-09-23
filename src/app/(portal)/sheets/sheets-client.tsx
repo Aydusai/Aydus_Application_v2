@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { addSheetAction, updateSheetAction, deleteSheetAction, reorderSheetsAction } from "@/app/actions";
 import { SpaceGoalsTable, activeGoalCount, type GoalItem } from "./goals-client";
 import { ExternalPanel, type ExternalMeta } from "./external-client";
+import { CreatorsPanel, type CreatorItem } from "./creators-client";
 
 export type SheetItem = {
   id: string;
@@ -16,9 +17,9 @@ export type SheetItem = {
   editUrl: string;
 };
 
-type Section = "goals" | "sheets" | "external";
+type Section = "goals" | "sheets" | "external" | "creators";
 
-// One campaign, with three top-level sections: Goals · Sheets · External.
+// One campaign, with four top-level sections: Goals · Sheets · External · Creators.
 export function CampaignView({
   campaignId,
   campaignName,
@@ -27,6 +28,7 @@ export function CampaignView({
   people,
   externalNotes,
   externalMeta,
+  creators,
 }: {
   campaignId: string;
   campaignName: string;
@@ -35,6 +37,7 @@ export function CampaignView({
   people: string[];
   externalNotes: string;
   externalMeta: ExternalMeta | null;
+  creators: CreatorItem[];
 }) {
   const [section, setSection] = useState<Section>("goals");
 
@@ -42,6 +45,7 @@ export function CampaignView({
     { id: "goals", label: "Goals", count: activeGoalCount(goals) || undefined },
     { id: "sheets", label: "Sheets", count: sheets.length || undefined },
     { id: "external", label: "External" },
+    { id: "creators", label: "Creators", count: creators.length || undefined },
   ];
 
   return (
@@ -79,6 +83,7 @@ export function CampaignView({
       )}
       {section === "sheets" && <SheetsPanel campaignId={campaignId} sheets={sheets} />}
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
+      {section === "creators" && <CreatorsPanel campaignId={campaignId} creators={creators} />}
     </div>
   );
 }

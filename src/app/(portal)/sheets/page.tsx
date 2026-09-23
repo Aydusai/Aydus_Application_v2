@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, can, parseSheetUrl, namesByIds } from "@/lib/core";
+import { requireUser, can, parseSheetUrl, namesByIds, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { CampaignView, type SheetItem } from "./sheets-client";
 import type { GoalItem } from "./goals-client";
 import { toGoalItem } from "./goal-item";
+import type { CreatorItem } from "./creators-client";
 
 export default async function SheetsPage({
   searchParams,
@@ -29,6 +30,7 @@ export default async function SheetsPage({
             updates: { orderBy: { createdAt: "desc" }, take: 1 },
           },
         },
+        creators: { orderBy: { order: "asc" } },
       },
     });
     if (!campaign) redirect("/sheets");
@@ -53,6 +55,20 @@ export default async function SheetsPage({
     const raiserNames = await namesByIds(campaign.goals.map((g) => g.createdById));
     const goals: GoalItem[] = campaign.goals.map((g) => toGoalItem(g, raiserNames));
 
+    const creators: CreatorItem[] = campaign.creators.map((c) => ({
+      id: c.id,
+      name: c.name,
+      handleLinks: c.handleLinks,
+      remarks: c.remarks,
+      contentStatus: c.contentStatus,
+      contract: c.contract,
+      trackerTool: c.trackerTool,
+      autoDm: c.autoDm,
+      payoutStructure: c.payoutStructure,
+      credentials: c.credentials,
+      updatedAtLabel: fmtDate(c.updatedAt),
+    }));
+
     return (
       <div style={{ maxWidth: 980 }}>
         <CampaignView
@@ -67,6 +83,7 @@ export default async function SheetsPage({
               ? { by: campaign.externalNotesByName, at: campaign.externalNotesUpdatedAt.toISOString() }
               : null
           }
+          creators={creators}
         />
       </div>
     );

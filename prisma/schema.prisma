@@ -95,6 +95,7 @@ model Campaign {
   sheets      Sheet[]
   members     CampaignMember[]
   goals       Goal[]
+  creators    Creator[]
 
   // "External" tab — a freeform notes page per campaign (links, notes, etc.).
   externalNotes          String?   @db.Text
@@ -177,6 +178,39 @@ model CampaignMember {
 
   @@id([campaignId, userId])
   @@index([userId])
+}
+
+// One row on a space's "Creators" tab — a content creator being tracked
+// through onboarding and posting. Every enum-shaped column is a plain string
+// (workaround for sqlite, matching the rest of this schema) rather than a
+// real Prisma enum, so a new status can be added without a migration.
+model Creator {
+  id         String   @id @default(cuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  name        String  @default("")
+  // One link per line — Instagram, TikTok, YouTube, whatever's relevant.
+  handleLinks String  @default("") @db.Text
+  remarks     String  @default("") @db.Text
+
+  contentStatus String @default("TO_START")  // TO_START | WARMUP | POSTING | MIA | DROPPED_OUT | TERMINATED
+  contract      String @default("TO_SEND")   // TO_SEND | SIGNED | NOT_SIGNED
+  trackerTool   String @default("NOT_ADDED") // ADDED | NOT_ADDED
+  autoDm        String @default("NOT_ENABLED") // ENABLED | NOT_ENABLED
+
+  // Deliberately blank for now — the user asked for the columns to exist
+  // ahead of deciding what belongs in them.
+  payoutStructure String @default("") @db.Text
+  credentials     String @default("") @db.Text
+
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  // Bumped by Prisma on ANY field write to this row — exactly "last touch
+  // anywhere in this row", with no extra code needed to keep it honest.
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId, order])
 }
 
 // A registered Google Sheet (embedded view + open-to-edit). We only store the
