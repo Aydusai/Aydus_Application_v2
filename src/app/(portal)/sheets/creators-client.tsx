@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createCreatorAction, updateCreatorFieldAction, deleteCreatorAction } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
+import { Chevron } from "../chevron";
 
 export type CreatorItem = {
   id: string;
@@ -192,7 +194,7 @@ function ToggleTab({
         color: active ? t.fg : "var(--soft)",
       }}
     >
-      <span style={{ fontSize: 9 }}>{active ? "▾" : "▸"}</span>
+      <Chevron color={active ? t.fg : "var(--soft)"} rotate={active ? 0 : -90} />
       {label}
       <span style={{ opacity: 0.75, fontWeight: 600 }}>{count}</span>
     </button>
@@ -206,7 +208,10 @@ function Th({ children, center = false }: { children?: React.ReactNode; center?:
     </th>
   );
 }
-const td: React.CSSProperties = { padding: "14px 16px 14px 0", fontSize: 14, verticalAlign: "top" };
+// Every cell now renders single-line (long text previews on hover instead of
+// growing the row), so the row can afford to sit noticeably thinner than it
+// did when a 3-line Remarks entry decided how tall the whole row was.
+const td: React.CSSProperties = { padding: "7px 16px 7px 0", fontSize: 14, verticalAlign: "middle" };
 
 function CreatorRow({ creator }: { creator: CreatorItem }) {
   const router = useRouter();
@@ -303,6 +308,9 @@ function TextCell({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
+  const [hover, setHover] = useState(false);
+  const [previewPos, setPreviewPos] = useState<{ top: number; left: number } | null>(null);
+  const anchorRef = useRef<HTMLButtonElement>(null);
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
 
   useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
@@ -315,22 +323,48 @@ function TextCell({
 
   if (!editing) {
     return (
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        style={{
-          all: "unset", cursor: "text", fontSize: bold ? 14.5 : 13.5, fontWeight: bold ? 500 : 400,
-          minWidth: 0, width: "100%", textAlign: "left",
-          color: value ? "var(--ink)" : "var(--faint)", whiteSpace: multiline ? "pre-wrap" : "nowrap",
-          overflow: "hidden", textOverflow: "ellipsis",
-          display: multiline ? "-webkit-box" : "block",
-          WebkitLineClamp: multiline ? 3 : undefined, WebkitBoxOrient: multiline ? "vertical" : undefined,
-          lineHeight: 1.4,
-        }}
-        title="Click to edit"
-      >
-        {value || placeholder}
-      </button>
+      <>
+        <button
+          ref={anchorRef}
+          type="button"
+          onClick={() => setEditing(true)}
+          onMouseEnter={() => {
+            if (!multiline || !value) return;
+            const r = anchorRef.current?.getBoundingClientRect();
+            if (r) setPreviewPos({ top: r.bottom + 6, left: r.left });
+            setHover(true);
+          }}
+          onMouseLeave={() => setHover(false)}
+          style={{
+            all: "unset", cursor: "text", fontSize: bold ? 14.5 : 13.5, fontWeight: bold ? 500 : 400,
+            minWidth: 0, width: "100%", display: "block", textAlign: "left",
+            color: value ? "var(--ink)" : "var(--faint)", whiteSpace: "nowrap",
+            overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.4,
+          }}
+          title={multiline ? undefined : "Click to edit"}
+        >
+          {value || placeholder}
+        </button>
+        {/* A fixed row height means a long Remarks/Payout entry can't just
+            grow the cell — the full text shows on hover instead, the same
+            way a goal's description does, and via a portal so it isn't
+            clipped by this table's own horizontal scrollbar. */}
+        {multiline && hover && value && previewPos && typeof document !== "undefined" && createPortal(
+          <div
+            style={{
+              position: "fixed", top: previewPos.top, left: previewPos.left, zIndex: 90,
+              width: 260, maxWidth: "70vw", background: "var(--sheet)", color: "var(--ink)",
+              border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px",
+              fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word",
+              maxHeight: 220, overflowY: "auto", boxShadow: "0 14px 34px rgba(23,21,15,.14)",
+              pointerEvents: "none",
+            }}
+          >
+            {value}
+          </div>,
+          document.body
+        )}
+      </>
     );
   }
 
@@ -475,15 +509,15 @@ function SelectCell({
           appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
           fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
           color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
-          padding: "5px 22px 5px 10px", outline: "none", cursor: "pointer",
+          padding: "5px 26px 5px 10px", outline: "none", cursor: "pointer",
         }}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value} style={{ color: "#000", background: "#fff" }}>{o.label}</option>
         ))}
       </select>
-      <span style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", fontSize: 9, color: tone.fg }}>
-        ▾
+      <span style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
+        <Chevron color={tone.fg} />
       </span>
     </span>
   );
@@ -549,9 +583,11 @@ function CredentialsCell({ value, onSave }: { value: string; onSave: (v: string)
         {filled.length === 0 ? (
           <span style={{ fontSize: 13.5, color: "var(--faint)" }}>—</span>
         ) : (
-          <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          // Side by side, same as Handle links — a row stays one line no
+          // matter how many platforms are filled in for this creator.
+          <span style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
             {filled.map((p) => (
-              <span key={p} style={{ fontSize: 13, color: "var(--ink)" }}>{p}</span>
+              <span key={p} style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{p}</span>
             ))}
           </span>
         )}
