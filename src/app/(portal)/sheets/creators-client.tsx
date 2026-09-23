@@ -56,6 +56,11 @@ const AUTODM_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[
   { value: "NOT_ENABLED", label: "Not enabled", tone: "red" },
 ];
 
+// One width per column, in table order — the source of truth for the
+// <colgroup>. Last updated, Remarks, Name, Handle links, Content Status,
+// Contract, Tracker tool, AutoDM, Payout structure, Credentials, menu.
+const COLUMN_WIDTHS = [120, 220, 170, 190, 144, 122, 114, 128, 180, 180, 70];
+
 /** Dropped Out and Terminated are the two "no longer active" content statuses. */
 function isInactiveStatus(status: string): boolean {
   return status === "DROPPED_OUT" || status === "TERMINATED";
@@ -139,7 +144,16 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
         </div>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1400 }}>
+          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: COLUMN_WIDTHS.reduce((a, b) => a + b, 0), tableLayout: "fixed" }}>
+            {/* table-layout: fixed makes these the real, final column widths —
+                a cell's own min/max-width isn't reliably honored under the
+                browser's default "auto" layout, which is free to widen a
+                column to fit whatever the longest cell in it turns out to be.
+                A colgroup is the one way to guarantee a column truly can't
+                grow past this, no matter how long a Remarks entry gets. */}
+            <colgroup>
+              {COLUMN_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}
+            </colgroup>
             <thead>
               <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
                 <Th>Last updated</Th>
@@ -236,37 +250,42 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
     });
   }
 
+  // Fixed column widths (the colgroup on the table) mean a cell's own
+  // min/max-width no longer does anything — only overflow:hidden is still
+  // needed here, to actually clip the text now that the column genuinely
+  // can't grow past it. Every column centers its data except Remarks, which
+  // stays left-aligned — notes read more naturally that way than centered.
   return (
     <tr style={{ borderTop: "1px solid var(--line)" }}>
-      <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap" }}>{creator.updatedAtLabel}</td>
-      <td style={{ ...td, minWidth: 180 }}>
+      <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap", textAlign: "center" }}>{creator.updatedAtLabel}</td>
+      <td style={{ ...td, overflow: "hidden" }}>
         <TextCell value={creator.remarks} placeholder="—" multiline onSave={(v) => save("remarks", v)} />
       </td>
-      <td style={{ ...td, minWidth: 160 }}>
-        <TextCell value={creator.name} placeholder="Name" bold onSave={(v) => save("name", v)} />
+      <td style={{ ...td, overflow: "hidden", textAlign: "center" }}>
+        <TextCell value={creator.name} placeholder="Name" bold center onSave={(v) => save("name", v)} />
       </td>
-      <td style={{ ...td, minWidth: 200 }}>
+      <td style={{ ...td, textAlign: "center" }}>
         <HandleLinksCell value={creator.handleLinks} onSave={(v) => save("handleLinks", v)} />
       </td>
-      <td style={{ ...td, minWidth: 144, textAlign: "center" }}>
+      <td style={{ ...td, textAlign: "center" }}>
         <SelectCell value={creator.contentStatus} options={CONTENT_STATUS_OPTIONS} onSave={(v) => save("contentStatus", v)} />
       </td>
-      <td style={{ ...td, minWidth: 122, textAlign: "center" }}>
+      <td style={{ ...td, textAlign: "center" }}>
         <SelectCell value={creator.contract} options={CONTRACT_OPTIONS} onSave={(v) => save("contract", v)} />
       </td>
-      <td style={{ ...td, minWidth: 114, textAlign: "center" }}>
+      <td style={{ ...td, textAlign: "center" }}>
         <SelectCell value={creator.trackerTool} options={TRACKER_OPTIONS} onSave={(v) => save("trackerTool", v)} />
       </td>
-      <td style={{ ...td, minWidth: 128, textAlign: "center" }}>
+      <td style={{ ...td, textAlign: "center" }}>
         <SelectCell value={creator.autoDm} options={AUTODM_OPTIONS} onSave={(v) => save("autoDm", v)} />
       </td>
-      <td style={{ ...td, minWidth: 160 }}>
-        <TextCell value={creator.payoutStructure} placeholder="—" multiline onSave={(v) => save("payoutStructure", v)} />
+      <td style={{ ...td, overflow: "hidden", textAlign: "center" }}>
+        <TextCell value={creator.payoutStructure} placeholder="—" multiline center onSave={(v) => save("payoutStructure", v)} />
       </td>
-      <td style={{ ...td, minWidth: 160 }}>
+      <td style={{ ...td, overflow: "hidden", textAlign: "center" }}>
         <CredentialsCell value={creator.credentials} onSave={(v) => save("credentials", v)} />
       </td>
-      <td style={{ ...td, paddingRight: 0, textAlign: "right" }}>
+      <td style={{ ...td, textAlign: "center" }}>
         <button
           type="button"
           onClick={() => setDeleting(true)}
@@ -302,9 +321,9 @@ const cellInputStyle: React.CSSProperties = {
 
 /** Plain text until clicked, then a box; saves on blur, Escape cancels. */
 function TextCell({
-  value, placeholder, multiline = false, bold = false, onSave,
+  value, placeholder, multiline = false, bold = false, center = false, onSave,
 }: {
-  value: string; placeholder: string; multiline?: boolean; bold?: boolean; onSave: (v: string) => void;
+  value: string; placeholder: string; multiline?: boolean; bold?: boolean; center?: boolean; onSave: (v: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -337,7 +356,12 @@ function TextCell({
           onMouseLeave={() => setHover(false)}
           style={{
             all: "unset", cursor: "text", fontSize: bold ? 14.5 : 13.5, fontWeight: bold ? 500 : 400,
-            minWidth: 0, width: "100%", display: "block", textAlign: "left",
+            minWidth: 0, maxWidth: "100%",
+            // Centering a full-width, left-aligned block just moves where the
+            // text starts, not the text itself — an inline-block that shrinks
+            // to its own content is what a parent <td>'s text-align:center
+            // actually centers.
+            display: center ? "inline-block" : "block", width: center ? "auto" : "100%", textAlign: "left",
             color: value ? "var(--ink)" : "var(--faint)", whiteSpace: "nowrap",
             overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.4,
           }}
@@ -450,7 +474,7 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
       <button
         type="button"
         onClick={() => setEditing(true)}
-        style={{ all: "unset", cursor: "text", fontSize: 13.5, color: "var(--faint)", width: "100%", textAlign: "left" }}
+        style={{ all: "unset", cursor: "text", fontSize: 13.5, color: "var(--faint)" }}
         title="Click to add links"
       >
         Add links…
@@ -463,9 +487,12 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
     // click-to-edit convention as every other cell. Links sit side by side
     // as short platform labels rather than stacked full URLs, so a creator
     // with three or four links doesn't stretch the whole row taller.
+    // inline-flex (not flex) so the parent <td>'s text-align:center can
+    // actually center this as a block, rather than it always filling the
+    // full column width regardless of how many links there are.
     <span
       onClick={() => setEditing(true)}
-      style={{ display: "flex", flexWrap: "wrap", gap: 10, minWidth: 0, cursor: "text" }}
+      style={{ display: "inline-flex", flexWrap: "wrap", gap: 10, maxWidth: "100%", cursor: "text" }}
       title="Click to edit links"
     >
       {lines.map((l, i) => (
@@ -577,7 +604,10 @@ function CredentialsCell({ value, onSave }: { value: string; onSave: (v: string)
       <button
         type="button"
         onClick={() => setOpen(true)}
-        style={{ all: "unset", cursor: "pointer", width: "100%", textAlign: "left" }}
+        // inline-block, not a full-width block — the parent <td>'s
+        // text-align:center only has something to center once this shrinks
+        // to its own content instead of always filling the column.
+        style={{ all: "unset", cursor: "pointer", display: "inline-block", maxWidth: "100%" }}
         title="Click to edit credentials"
       >
         {filled.length === 0 ? (
