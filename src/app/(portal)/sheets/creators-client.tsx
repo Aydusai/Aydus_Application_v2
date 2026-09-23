@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createCreatorAction, updateCreatorFieldAction, deleteCreatorAction } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
+import { Chevron } from "../chevron";
 
 export type CreatorItem = {
   id: string;
@@ -19,16 +20,6 @@ export type CreatorItem = {
   /** Pre-formatted server-side — "23 Sep 2026" — from Creator.updatedAt. */
   updatedAtLabel: string;
 };
-
-/** A clean, bold dropdown chevron — Google Sheets' own arrow, not a tiny
- *  glyph that reads differently across fonts and sizes. */
-function Chevron({ size = 11, color = "currentColor", rotate = 0 }: { size?: number; color?: string; rotate?: number }) {
-  return (
-    <svg width={size} height={size * 0.6} viewBox="0 0 10 6" fill="none" style={{ transform: `rotate(${rotate}deg)`, flexShrink: 0 }}>
-      <path d="M1 1L5 5L9 1" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 // Every dropdown reads as a colored pill rather than a plain box — green and
 // red are the two anchors given (#d4edbc / #ffcfc9); everything in between
@@ -202,7 +193,7 @@ function ToggleTab({
         color: active ? t.fg : "var(--soft)",
       }}
     >
-      <Chevron size={12} color={active ? t.fg : "var(--soft)"} rotate={active ? 0 : -90} />
+      <Chevron color={active ? t.fg : "var(--soft)"} rotate={active ? 0 : -90} />
       {label}
       <span style={{ opacity: 0.75, fontWeight: 600 }}>{count}</span>
     </button>
@@ -487,7 +478,7 @@ function SelectCell({
         ))}
       </select>
       <span style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
-        <Chevron size={13} color={tone.fg} />
+        <Chevron color={tone.fg} />
       </span>
     </span>
   );

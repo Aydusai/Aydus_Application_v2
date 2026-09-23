@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "./confirm";
 import { DatePicker } from "./timeoff/timeoff-client";
+import { Chevron } from "./chevron";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -130,7 +131,9 @@ export function TaskList({
                   title={open ? `Collapse ${col.label}` : `Expand ${col.label}`}
                   style={{ display: "flex", alignItems: "center", gap: 9, background: "none", border: 0, cursor: "pointer", fontFamily: "var(--font-sans)", padding: 0 }}
                 >
-                  <span style={{ color: "var(--ink)", fontSize: 11, width: 12 }}>{open ? "▾" : "▸"}</span>
+                  <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 12 }}>
+                    <Chevron color="var(--ink)" rotate={open ? 0 : -90} />
+                  </span>
                   <span style={{ width: 8, height: 8, borderRadius: "50%", background: col.dot }} />
                   <span style={{ fontSize: 11.5, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 800, color: "var(--ink)" }}>
                     {col.label}

@@ -8,6 +8,7 @@ import type { SessionUser } from "@/lib/core";
 import { createCampaignAction, createBoardAction, reorderCampaignsAction, setSidebarOrderAction } from "@/app/actions";
 import { CampaignMembersModal } from "./campaign-members";
 import { BoardMembersModal } from "./board-members";
+import { Chevron } from "./chevron";
 
 function can(user: SessionUser | null, key: string): boolean {
   return !!user?.permissions?.includes(key);
@@ -152,7 +153,7 @@ const sectionTitleBtn: React.CSSProperties = {
   background: "none", border: "none", padding: 0, cursor: "pointer",
   font: "inherit", color: "inherit", letterSpacing: "inherit", textTransform: "inherit",
 };
-const caret: React.CSSProperties = { fontSize: 15, width: 16, display: "inline-flex", justifyContent: "center", color: "var(--ink)" };
+
 
 // One shared box for every small header action (search, +) so a stroked SVG
 // and a text "+" glyph — very different natural sizes — line up on the same
@@ -212,7 +213,7 @@ function SpacesGroup({
     <>
       <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
         <button onClick={onToggleOpen} style={sectionTitleBtn} title={open ? "Collapse" : "Expand"}>
-          <span style={caret}>{open ? "▾" : "▸"}</span>
+          <Chevron color="var(--ink)" rotate={open ? 0 : -90} />
           <span>{title}</span>
         </button>
         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -772,7 +773,7 @@ export function SidebarNav({
         {(kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
         <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
           <button onClick={() => setKanbanOpen((v) => !v)} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
-            <span style={caret}>{kanbanOpen ? "▾" : "▸"}</span>
+            <Chevron color="var(--ink)" rotate={kanbanOpen ? 0 : -90} />
             <span>Kanban&apos;s</span>
           </button>
           {can(user, "kanban.manage") && (
@@ -844,7 +845,7 @@ export function SidebarNav({
                 className="sidebar-link"
                 style={{ flex: 1, background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
               >
-                <span style={{ fontSize: 15, width: 18, display: "inline-flex", justifyContent: "center", color: "var(--ink)" }}>{teamOpen ? "▾" : "▸"}</span>
+                <Chevron color="var(--ink)" rotate={teamOpen ? 0 : -90} />
                 <span>Team boards ({kanban.teamBoards.length})</span>
               </button>
               {kanban.teamBoards.length > 4 && (

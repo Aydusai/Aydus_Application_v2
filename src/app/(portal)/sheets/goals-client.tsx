@@ -8,6 +8,7 @@ import Link from "next/link";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { Empty } from "../toggle";
 import { ConfirmDialog } from "../confirm";
+import { Chevron } from "../chevron";
 import {
   createGoalAction,
   updateGoalAction,
@@ -161,11 +162,12 @@ export function GoalGroups({ groups, reorderable = true }: { groups: SpaceGoals[
                 aria-expanded={open}
                 title={open ? `Collapse ${g.name}` : `Expand ${g.name}`}
                 style={{
+                  display: "inline-flex", alignItems: "center", justifyContent: "center",
                   background: "none", border: "none", cursor: "pointer", color: "var(--soft)",
-                  fontSize: 11, lineHeight: 1, padding: "2px 3px", width: 18, textAlign: "left",
+                  padding: "2px 3px", width: 18,
                 }}
               >
-                {open ? "▾" : "▸"}
+                <Chevron color="var(--soft)" rotate={open ? 0 : -90} />
               </button>
               <Link href={g.href} style={{ textDecoration: "none" }} title={`Open ${g.name}`}>
                 <span style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, color: "var(--soft)" }}>
@@ -386,7 +388,9 @@ function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionR
         title={open ? `Collapse ${group.name}` : `Expand ${group.name}`}
         className="data-head"
       >
-        <span style={{ color: "var(--ink)", fontSize: 11, width: 12 }}>{open ? "▾" : "▸"}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 12 }}>
+          <Chevron color="var(--ink)" rotate={open ? 0 : -90} />
+        </span>
         <span style={{ fontSize: 11.5, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 800, color: "var(--ink)" }}>
           {group.name}
         </span>
@@ -422,7 +426,9 @@ function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionR
                   padding: "9px 0 9px 2px", cursor: "pointer", fontFamily: "var(--font-sans)",
                 }}
               >
-                <span style={{ color: "var(--faint)", fontSize: 10, width: 12 }}>{showDone ? "▾" : "▸"}</span>
+                <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 12 }}>
+                  <Chevron color="var(--faint)" rotate={showDone ? 0 : -90} />
+                </span>
                 <span style={{ fontSize: 12.5, color: "var(--faint)" }}>
                   Completed goals
                 </span>
