@@ -84,15 +84,15 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
             <thead>
               <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
                 <Th>Name</Th>
+                <Th>Last updated</Th>
+                <Th>Remarks</Th>
                 <Th>Handle links</Th>
                 <Th>Content Status</Th>
                 <Th>Contract</Th>
                 <Th>Tracker tool</Th>
                 <Th>AutoDM</Th>
-                <Th>Remarks</Th>
                 <Th>Payout structure</Th>
                 <Th>Credentials</Th>
-                <Th>Last updated</Th>
                 <Th />
               </tr>
             </thead>
@@ -141,6 +141,10 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
       <td style={{ ...td, minWidth: 160 }}>
         <TextCell value={creator.name} placeholder="Name" bold onSave={(v) => save("name", v)} />
       </td>
+      <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap" }}>{creator.updatedAtLabel}</td>
+      <td style={{ ...td, minWidth: 180 }}>
+        <TextCell value={creator.remarks} placeholder="—" multiline onSave={(v) => save("remarks", v)} />
+      </td>
       <td style={{ ...td, minWidth: 200 }}>
         <HandleLinksCell value={creator.handleLinks} onSave={(v) => save("handleLinks", v)} />
       </td>
@@ -156,16 +160,12 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
       <td style={{ ...td, minWidth: 110 }}>
         <SelectCell value={creator.autoDm} options={AUTODM_OPTIONS} onSave={(v) => save("autoDm", v)} />
       </td>
-      <td style={{ ...td, minWidth: 180 }}>
-        <TextCell value={creator.remarks} placeholder="—" multiline onSave={(v) => save("remarks", v)} />
-      </td>
       <td style={{ ...td, minWidth: 160 }}>
         <TextCell value={creator.payoutStructure} placeholder="—" multiline onSave={(v) => save("payoutStructure", v)} />
       </td>
       <td style={{ ...td, minWidth: 160 }}>
         <TextCell value={creator.credentials} placeholder="—" multiline onSave={(v) => save("credentials", v)} />
       </td>
-      <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap" }}>{creator.updatedAtLabel}</td>
       <td style={{ ...td, paddingRight: 0, textAlign: "right" }}>
         <button
           type="button"
