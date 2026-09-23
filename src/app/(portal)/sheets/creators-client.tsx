@@ -20,27 +20,44 @@ export type CreatorItem = {
   updatedAtLabel: string;
 };
 
-const CONTENT_STATUS_OPTIONS: { value: string; label: string }[] = [
-  { value: "TO_START", label: "To Start" },
-  { value: "WARMUP", label: "Warmup" },
-  { value: "POSTING", label: "Posting" },
-  { value: "MIA", label: "MIA" },
-  { value: "DROPPED_OUT", label: "Dropped Out" },
-  { value: "TERMINATED", label: "Terminated" },
+// Every dropdown reads as a colored pill rather than a plain box — green and
+// red are the two anchors given (#d4edbc / #ffcfc9); everything in between
+// (pending, warming up, a concern short of fully lost) gets a pastel in the
+// same soft family rather than a jarring bright color.
+const TONE = {
+  green:  { bg: "#d4edbc", fg: "#2f6b2a" },
+  red:    { bg: "#ffcfc9", fg: "#9a352a" },
+  amber:  { bg: "#ffe8b8", fg: "#8a6414" },
+  orange: { bg: "#ffdcb8", fg: "#8a4a14" },
+  blue:   { bg: "#d6e4f7", fg: "#2f4f8a" },
+} as const;
+
+const CONTENT_STATUS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[] = [
+  { value: "TO_START", label: "To Start", tone: "blue" },
+  { value: "WARMUP", label: "Warmup", tone: "amber" },
+  { value: "POSTING", label: "Posting", tone: "green" },
+  { value: "MIA", label: "MIA", tone: "orange" },
+  { value: "DROPPED_OUT", label: "Dropped Out", tone: "red" },
+  { value: "TERMINATED", label: "Terminated", tone: "red" },
 ];
-const CONTRACT_OPTIONS: { value: string; label: string }[] = [
-  { value: "TO_SEND", label: "To Send" },
-  { value: "SIGNED", label: "Signed" },
-  { value: "NOT_SIGNED", label: "Not Signed" },
+const CONTRACT_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[] = [
+  { value: "TO_SEND", label: "To Send", tone: "amber" },
+  { value: "SIGNED", label: "Signed", tone: "green" },
+  { value: "NOT_SIGNED", label: "Not Signed", tone: "red" },
 ];
-const TRACKER_OPTIONS: { value: string; label: string }[] = [
-  { value: "ADDED", label: "Added" },
-  { value: "NOT_ADDED", label: "Not Added" },
+const TRACKER_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[] = [
+  { value: "ADDED", label: "Added", tone: "green" },
+  { value: "NOT_ADDED", label: "Not Added", tone: "red" },
 ];
-const AUTODM_OPTIONS: { value: string; label: string }[] = [
-  { value: "ENABLED", label: "Enabled" },
-  { value: "NOT_ENABLED", label: "Not enabled" },
+const AUTODM_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[] = [
+  { value: "ENABLED", label: "Enabled", tone: "green" },
+  { value: "NOT_ENABLED", label: "Not enabled", tone: "red" },
 ];
+
+/** Dropped Out and Terminated are the two "no longer active" content statuses. */
+function isInactiveStatus(status: string): boolean {
+  return status === "DROPPED_OUT" || status === "TERMINATED";
+}
 
 /**
  * The Creators tab on a space — styled like the Employees list (plain rows,
@@ -54,6 +71,7 @@ const AUTODM_OPTIONS: { value: string; label: string }[] = [
 export function CreatorsPanel({ campaignId, creators }: { campaignId: string; creators: CreatorItem[] }) {
   const router = useRouter();
   const [adding, startAdd] = useTransition();
+  const [view, setView] = useState<"active" | "inactive">("active");
 
   function addRow() {
     startAdd(async () => {
@@ -63,19 +81,46 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
     });
   }
 
+  // Dropped Out / Terminated fall out of the main "Active creators" view
+  // entirely rather than just sinking toward the bottom of one long table —
+  // the two toggles are that grouping, made explicit and switchable.
+  const activeCreators = creators.filter((c) => !isInactiveStatus(c.contentStatus));
+  const inactiveCreators = creators.filter((c) => isInactiveStatus(c.contentStatus));
+  const shown = view === "active" ? activeCreators : inactiveCreators;
+
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
+        <div style={{ display: "flex", gap: 10 }}>
+          <ToggleTab
+            label="Active creators"
+            count={activeCreators.length}
+            tone="green"
+            active={view === "active"}
+            onClick={() => setView("active")}
+          />
+          <ToggleTab
+            label="Inactive creators"
+            count={inactiveCreators.length}
+            tone="red"
+            active={view === "inactive"}
+            onClick={() => setView("inactive")}
+          />
+        </div>
         <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13 }} onClick={addRow} disabled={adding}>
           {adding ? "Adding…" : "+ Add creator"}
         </button>
       </div>
 
-      {creators.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="card" style={{ padding: "34px 24px", textAlign: "center" }}>
-          <p className="serif muted" style={{ fontSize: 18, margin: "0 0 4px" }}>No creators yet.</p>
+          <p className="serif muted" style={{ fontSize: 18, margin: "0 0 4px" }}>
+            {creators.length === 0 ? "No creators yet." : view === "active" ? "No active creators." : "No inactive creators."}
+          </p>
           <p className="faint" style={{ fontSize: 14, margin: 0 }}>
-            Add the first one with <strong>+ Add creator</strong>.
+            {creators.length === 0
+              ? <>Add the first one with <strong>+ Add creator</strong>.</>
+              : "Nothing to show in this view yet."}
           </p>
         </div>
       ) : (
@@ -83,9 +128,9 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
           <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1400 }}>
             <thead>
               <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-                <Th>Name</Th>
                 <Th>Last updated</Th>
                 <Th>Remarks</Th>
+                <Th>Name</Th>
                 <Th>Handle links</Th>
                 <Th>Content Status</Th>
                 <Th>Contract</Th>
@@ -97,7 +142,7 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
               </tr>
             </thead>
             <tbody>
-              {creators.map((c) => (
+              {shown.map((c) => (
                 <CreatorRow key={c.id} creator={c} />
               ))}
             </tbody>
@@ -105,6 +150,40 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The Active/Inactive switch — a caret beside a colored badge, matching the
+ * status pills used inside the table (and the ACTIVE/EXITED badge on the
+ * Employees list) rather than the plain dark pill used for other toggles
+ * elsewhere in the portal.
+ */
+function ToggleTab({
+  label, count, tone, active, onClick,
+}: {
+  label: string; count: number; tone: keyof typeof TONE; active: boolean; onClick: () => void;
+}) {
+  const t = TONE[tone];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 8,
+        fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 700,
+        textTransform: "uppercase", letterSpacing: ".04em",
+        padding: "8px 16px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap",
+        border: `1px solid ${active ? "transparent" : "var(--line)"}`,
+        background: active ? t.bg : "var(--sheet)",
+        color: active ? t.fg : "var(--soft)",
+      }}
+    >
+      <span style={{ fontSize: 9 }}>{active ? "▾" : "▸"}</span>
+      {label}
+      <span style={{ opacity: 0.75, fontWeight: 600 }}>{count}</span>
+    </button>
   );
 }
 
@@ -138,12 +217,12 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
 
   return (
     <tr style={{ borderTop: "1px solid var(--line)" }}>
-      <td style={{ ...td, minWidth: 160 }}>
-        <TextCell value={creator.name} placeholder="Name" bold onSave={(v) => save("name", v)} />
-      </td>
       <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap" }}>{creator.updatedAtLabel}</td>
       <td style={{ ...td, minWidth: 180 }}>
         <TextCell value={creator.remarks} placeholder="—" multiline onSave={(v) => save("remarks", v)} />
+      </td>
+      <td style={{ ...td, minWidth: 160 }}>
+        <TextCell value={creator.name} placeholder="Name" bold onSave={(v) => save("name", v)} />
       </td>
       <td style={{ ...td, minWidth: 200 }}>
         <HandleLinksCell value={creator.handleLinks} onSave={(v) => save("handleLinks", v)} />
@@ -317,44 +396,62 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
   }
 
   return (
-    <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+    // Clicking the stack (not a link itself) opens the editor — same
+    // click-to-edit convention as every other cell, just without a visible
+    // "Edit" label taking up its own line underneath.
+    <span
+      onClick={() => setEditing(true)}
+      style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, cursor: "text" }}
+      title="Click to edit links"
+    >
       {lines.map((l, i) => (
         <a
           key={i}
           href={ensureUrl(l)}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
           style={{ fontSize: 13, color: "var(--link, #4b3fd6)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
         >
           {l}
         </a>
       ))}
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        style={{ all: "unset", cursor: "text", fontSize: 11.5, color: "var(--faint)", marginTop: 1 }}
-        title="Click to edit links"
-      >
-        Edit
-      </button>
     </span>
   );
 }
 
+/**
+ * A native <select>, colored as a pill matching its current value — the
+ * browser's own dropdown behavior (keyboard, click-to-open, accessibility)
+ * stays intact; only its paint job changes. The arrow is a separate element
+ * laid over the real one, since a select's native arrow can't be recolored.
+ */
 function SelectCell({
   value, options, onSave,
 }: {
-  value: string; options: { value: string; label: string }[]; onSave: (v: string) => void;
+  value: string; options: { value: string; label: string; tone: keyof typeof TONE }[]; onSave: (v: string) => void;
 }) {
+  const current = options.find((o) => o.value === value);
+  const tone = TONE[current?.tone ?? "blue"];
   return (
-    <select
-      value={value}
-      onChange={(e) => onSave(e.target.value)}
-      style={{ ...cellInputStyle, cursor: "pointer" }}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>{o.label}</option>
-      ))}
-    </select>
+    <span style={{ position: "relative", display: "inline-block", width: "100%" }}>
+      <select
+        value={value}
+        onChange={(e) => onSave(e.target.value)}
+        style={{
+          appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
+          width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600,
+          color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
+          padding: "6px 26px 6px 14px", outline: "none", cursor: "pointer",
+        }}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value} style={{ color: "#000", background: "#fff" }}>{o.label}</option>
+        ))}
+      </select>
+      <span style={{ position: "absolute", right: 11, top: "50%", transform: "translateY(-50%)", fontSize: 9, color: tone.fg, pointerEvents: "none" }}>
+        ▾
+      </span>
+    </span>
   );
 }
