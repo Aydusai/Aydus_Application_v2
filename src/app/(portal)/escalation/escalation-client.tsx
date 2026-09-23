@@ -31,6 +31,13 @@ function formatMinutes(mins: number): string {
   return `${rounded} hr${rounded === 1 ? "" : "s"}`;
 }
 
+/** [1] -> "1", [1,2] -> "1 and 2", [1,2,3] -> "1, 2 and 3" — the earlier
+ *  escalations a later one re-emails, read as a sentence rather than a list. */
+function joinEscalationNumbers(nums: number[]): string {
+  if (nums.length === 1) return `${nums[0]}`;
+  return `${nums.slice(0, -1).join(", ")} and ${nums[nums.length - 1]}`;
+}
+
 /** Split "a@x.com, b@x.com" into ["a@x.com","b@x.com"], trimmed, empties dropped. */
 function splitEmails(value: string): string[] {
   return value.split(",").map((s) => s.trim()).filter(Boolean);
@@ -163,13 +170,15 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
           <p key={st.stage} className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
             <strong>Escalation {i + 1}</strong> — after {formatMinutes(st.after_minutes)}:{" "}
             {i === 0
-              ? "the channel's strategist, plus anyone directly @mentioned in the message. Nobody is emailed before this first escalation, even someone tagged."
-              : `adds one more person, and re-emails everyone from Escalation ${i} too.`}
+              ? "the person tagged in the message, plus whoever's set for Escalation 1 here."
+              : `whoever's set for Escalation ${i + 1} here, plus everyone from Escalation ${joinEscalationNumbers(
+                  Array.from({ length: i }, (_, k) => k + 1)
+                )}.`}
           </p>
         ))}
         <p className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
           After that, the whole group is reminded every {formatMinutes(snapshot.repeat_minutes)} until
-          someone replies in Slack from an @{domains[0] ?? "aydus.co"} teammate — anywhere in the channel,
+          someone reacts or replies in Slack from an @{domains[0] ?? "aydus.co"} teammate — anywhere in the channel,
           it doesn&rsquo;t have to be in the thread.
         </p>
       </div>
