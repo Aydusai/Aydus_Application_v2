@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createCreatorAction, updateCreatorFieldAction, deleteCreatorAction } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
-import { Chevron } from "../chevron";
 
 export type CreatorItem = {
   id: string;
@@ -145,10 +144,10 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
                 <Th>Remarks</Th>
                 <Th>Name</Th>
                 <Th>Handle links</Th>
-                <Th>Content Status</Th>
-                <Th>Contract</Th>
-                <Th>Tracker tool</Th>
-                <Th>AutoDM</Th>
+                <Th center>Content Status</Th>
+                <Th center>Contract</Th>
+                <Th center>Tracker tool</Th>
+                <Th center>AutoDM</Th>
                 <Th>Payout structure</Th>
                 <Th>Credentials</Th>
                 <Th />
@@ -184,24 +183,28 @@ function ToggleTab({
       onClick={onClick}
       aria-pressed={active}
       style={{
-        display: "inline-flex", alignItems: "center", gap: 8,
-        fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 700,
+        display: "inline-flex", alignItems: "center", gap: 6,
+        fontFamily: "var(--font-sans)", fontSize: 11, fontWeight: 700,
         textTransform: "uppercase", letterSpacing: ".04em",
-        padding: "8px 16px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap",
+        padding: "6px 12px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap",
         border: `1px solid ${active ? "transparent" : "var(--line)"}`,
         background: active ? t.bg : "var(--sheet)",
         color: active ? t.fg : "var(--soft)",
       }}
     >
-      <Chevron color={active ? t.fg : "var(--soft)"} rotate={active ? 0 : -90} />
+      <span style={{ fontSize: 9 }}>{active ? "▾" : "▸"}</span>
       {label}
       <span style={{ opacity: 0.75, fontWeight: 600 }}>{count}</span>
     </button>
   );
 }
 
-function Th({ children }: { children?: React.ReactNode }) {
-  return <th style={{ textAlign: "left", padding: "0 16px 12px 0", fontWeight: 600, whiteSpace: "nowrap" }}>{children}</th>;
+function Th({ children, center = false }: { children?: React.ReactNode; center?: boolean }) {
+  return (
+    <th style={{ textAlign: center ? "center" : "left", padding: center ? "0 8px 12px" : "0 16px 12px 0", fontWeight: 600, whiteSpace: "nowrap" }}>
+      {children}
+    </th>
+  );
 }
 const td: React.CSSProperties = { padding: "14px 16px 14px 0", fontSize: 14, verticalAlign: "top" };
 
@@ -240,16 +243,16 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
       <td style={{ ...td, minWidth: 200 }}>
         <HandleLinksCell value={creator.handleLinks} onSave={(v) => save("handleLinks", v)} />
       </td>
-      <td style={{ ...td, minWidth: 130 }}>
+      <td style={{ ...td, minWidth: 144, textAlign: "center" }}>
         <SelectCell value={creator.contentStatus} options={CONTENT_STATUS_OPTIONS} onSave={(v) => save("contentStatus", v)} />
       </td>
-      <td style={{ ...td, minWidth: 118 }}>
+      <td style={{ ...td, minWidth: 122, textAlign: "center" }}>
         <SelectCell value={creator.contract} options={CONTRACT_OPTIONS} onSave={(v) => save("contract", v)} />
       </td>
-      <td style={{ ...td, minWidth: 118 }}>
+      <td style={{ ...td, minWidth: 114, textAlign: "center" }}>
         <SelectCell value={creator.trackerTool} options={TRACKER_OPTIONS} onSave={(v) => save("trackerTool", v)} />
       </td>
-      <td style={{ ...td, minWidth: 110 }}>
+      <td style={{ ...td, minWidth: 128, textAlign: "center" }}>
         <SelectCell value={creator.autoDm} options={AUTODM_OPTIONS} onSave={(v) => save("autoDm", v)} />
       </td>
       <td style={{ ...td, minWidth: 160 }}>
@@ -453,6 +456,8 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
  * browser's own dropdown behavior (keyboard, click-to-open, accessibility)
  * stays intact; only its paint job changes. The arrow is a separate element
  * laid over the real one, since a select's native arrow can't be recolored.
+ * Sized to its own text (fit-content) rather than stretched to fill the
+ * column, so the pill stays small regardless of how wide its column is.
  */
 function SelectCell({
   value, options, onSave,
@@ -462,23 +467,23 @@ function SelectCell({
   const current = options.find((o) => o.value === value);
   const tone = TONE[current?.tone ?? "blue"];
   return (
-    <span style={{ position: "relative", display: "inline-block", width: "100%" }}>
+    <span style={{ position: "relative", display: "inline-block", width: "fit-content" }}>
       <select
         value={value}
         onChange={(e) => onSave(e.target.value)}
         style={{
           appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
-          width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, fontWeight: 600,
+          fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
           color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
-          padding: "7px 30px 7px 14px", outline: "none", cursor: "pointer",
+          padding: "5px 22px 5px 10px", outline: "none", cursor: "pointer",
         }}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value} style={{ color: "#000", background: "#fff" }}>{o.label}</option>
         ))}
       </select>
-      <span style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
-        <Chevron color={tone.fg} />
+      <span style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", fontSize: 9, color: tone.fg }}>
+        ▾
       </span>
     </span>
   );
