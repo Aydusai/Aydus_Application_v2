@@ -146,10 +146,10 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
                 <Th>Remarks</Th>
                 <Th>Name</Th>
                 <Th>Handle links</Th>
-                <Th center>Content Status</Th>
-                <Th center>Contract</Th>
-                <Th center>Tracker tool</Th>
-                <Th center>AutoDM</Th>
+                <Th>Content Status</Th>
+                <Th>Contract</Th>
+                <Th>Tracker tool</Th>
+                <Th>AutoDM</Th>
                 <Th>Payout structure</Th>
                 <Th>Credentials</Th>
                 <Th />
@@ -201,9 +201,9 @@ function ToggleTab({
   );
 }
 
-function Th({ children, center = false }: { children?: React.ReactNode; center?: boolean }) {
+function Th({ children }: { children?: React.ReactNode }) {
   return (
-    <th style={{ textAlign: center ? "center" : "left", padding: center ? "0 8px 12px" : "0 16px 12px 0", fontWeight: 600, whiteSpace: "nowrap" }}>
+    <th style={{ textAlign: "center", padding: "0 8px 12px", fontWeight: 600, whiteSpace: "nowrap" }}>
       {children}
     </th>
   );
@@ -509,7 +509,7 @@ function SelectCell({
           appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
           fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
           color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
-          padding: "5px 26px 5px 10px", outline: "none", cursor: "pointer",
+          padding: "3px 24px 3px 10px", outline: "none", cursor: "pointer",
         }}
       >
         {options.map((o) => (
@@ -517,7 +517,7 @@ function SelectCell({
         ))}
       </select>
       <span style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
-        <Chevron color={tone.fg} />
+        <Chevron size={12} color={tone.fg} />
       </span>
     </span>
   );
