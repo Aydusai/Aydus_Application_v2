@@ -232,12 +232,13 @@ model Interview {
   name         String @default("")
   // One link per line, same convention as Creator.handleLinks.
   profileLinks String @default("") @db.Text
-  status       String @default("CALL_SCHEDULED")
+  status       String    @default("CALL_SCHEDULED")
   // "1".."10" in .5 steps, stored as text like every other simple cell here;
   // blank means not rated yet.
-  rating       String @default("")
-  notes        String @default("") @db.Text
-  contact      String @default("") @db.Text
+  rating       String    @default("")
+  notes        String    @default("") @db.Text
+  contact      String    @default("") @db.Text
+  callOn       DateTime?
 
   order     Int      @default(0)
   createdAt DateTime @default(now())

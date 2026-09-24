@@ -77,6 +77,7 @@ export default async function SheetsPage({
       rating: it.rating,
       notes: it.notes,
       contact: it.contact,
+      callOnISO: it.callOn ? it.callOn.toISOString().slice(0, 10) : null,
       updatedAtLabel: fmtDate(it.updatedAt),
     }));
 

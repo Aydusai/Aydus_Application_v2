@@ -1245,6 +1245,21 @@ export async function updateInterviewFieldAction(id: string, field: string, valu
   return { ok: true };
 }
 
+/** "Call on" — a date, not free text, so it gets its own action rather than
+ *  overloading updateInterviewFieldAction's plain-string cases. */
+export async function updateInterviewCallOnAction(id: string, date: string): Promise<Result> {
+  const actor = await requireUser();
+  const interview = await prisma.interview.findUnique({ where: { id }, select: { campaignId: true } });
+  if (!interview) return { ok: false, message: "Row not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, interview.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  const raw = (date || "").trim();
+  await prisma.interview.update({ where: { id }, data: { callOn: raw ? parseISODate(raw) : null } });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
 export async function deleteInterviewAction(id: string): Promise<Result> {
   const actor = await requireUser();
   const interview = await prisma.interview.findUnique({ where: { id }, select: { campaignId: true, name: true } });

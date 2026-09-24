@@ -2,9 +2,10 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createInterviewAction, updateInterviewFieldAction, deleteInterviewAction } from "@/app/actions";
+import { createInterviewAction, updateInterviewFieldAction, updateInterviewCallOnAction, deleteInterviewAction } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { TONE, PillSelect } from "../pill";
+import { DatePicker } from "../timeoff/timeoff-client";
 import { Th, td, cellInputStyle, TextCell, HandleLinksCell } from "./table-cells";
 
 export type InterviewItem = {
@@ -15,6 +16,8 @@ export type InterviewItem = {
   rating: string;
   notes: string;
   contact: string;
+  /** "YYYY-MM-DD", or null — the picker's own format. */
+  callOnISO: string | null;
   /** Pre-formatted server-side — "23 Sep 2026" — from Interview.updatedAt. */
   updatedAtLabel: string;
 };
@@ -32,9 +35,9 @@ const STATUS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[
   { value: "ONBOARDED", label: "Onboarded", tone: "green" },
 ];
 
-// One width per column, in table order — Last updated, Name, Profile links,
-// Status, Rating, Notes, Contact, menu.
-const COLUMN_WIDTHS = [120, 160, 170, 240, 90, 220, 170, 50];
+// One width per column, in table order — Last updated, Name, Call on,
+// Profile links, Status, Rating, Notes, Contact, menu.
+const COLUMN_WIDTHS = [120, 160, 130, 170, 240, 90, 220, 170, 50];
 
 /**
  * A Campaign-kind space's "Calls" tab — every candidate being interviewed for
@@ -76,6 +79,7 @@ export function CallsPanel({ campaignId, interviews }: { campaignId: string; int
               <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
                 <Th>Last updated</Th>
                 <Th>Name</Th>
+                <Th>Call on</Th>
                 <Th>Profile links</Th>
                 <Th>Status</Th>
                 <Th>Rating</Th>
@@ -119,11 +123,22 @@ function InterviewRow({ interview }: { interview: InterviewItem }) {
     });
   }
 
+  function saveCallOn(date: string) {
+    startSave(async () => {
+      const res = await updateInterviewCallOnAction(interview.id, date);
+      if (!res.ok) { alert(res.message || "Couldn’t save that."); return; }
+      router.refresh();
+    });
+  }
+
   return (
     <tr style={{ borderTop: "1px solid var(--line)" }}>
       <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap" }}>{interview.updatedAtLabel}</td>
       <td style={{ ...td, overflow: "hidden" }}>
         <TextCell value={interview.name} placeholder="Name" bold onSave={(v) => save("name", v)} />
+      </td>
+      <td style={td}>
+        <DatePicker compact value={interview.callOnISO ?? ""} onChange={saveCallOn} />
       </td>
       <td style={td}>
         <HandleLinksCell value={interview.profileLinks} onSave={(v) => save("profileLinks", v)} />
