@@ -81,24 +81,22 @@ export default async function SheetsPage({
     }));
 
     return (
-      <div style={{ maxWidth: 980 }}>
-        <CampaignView
-          campaignId={campaign.id}
-          campaignName={campaign.name}
-          kind={campaign.kind}
-          sheets={links}
-          goals={goals}
-          people={people}
-          externalNotes={campaign.externalNotes ?? ""}
-          externalMeta={
-            campaign.externalNotesUpdatedAt
-              ? { by: campaign.externalNotesByName, at: campaign.externalNotesUpdatedAt.toISOString() }
-              : null
-          }
-          creators={creators}
-          interviews={interviews}
-        />
-      </div>
+      <CampaignView
+        campaignId={campaign.id}
+        campaignName={campaign.name}
+        kind={campaign.kind}
+        sheets={links}
+        goals={goals}
+        people={people}
+        externalNotes={campaign.externalNotes ?? ""}
+        externalMeta={
+          campaign.externalNotesUpdatedAt
+            ? { by: campaign.externalNotesByName, at: campaign.externalNotesUpdatedAt.toISOString() }
+            : null
+        }
+        creators={creators}
+        interviews={interviews}
+      />
     );
   }
 
@@ -110,7 +108,7 @@ export default async function SheetsPage({
   });
 
   return (
-    <div style={{ maxWidth: 980 }}>
+    <div>
       <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Spaces.</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "56ch" }}>
         Each space keeps its goals, links, and notes in one place, private to its members. Pick a space to open it.

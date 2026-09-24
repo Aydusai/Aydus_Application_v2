@@ -157,10 +157,14 @@ h1, h2, h3 {
 
 .portal-main {
   flex: 1;
-  max-width: var(--maxw);
   width: 100%;
   margin: 0 auto;
-  padding: 16px 32px 90px;
+  /* No max-width here — the page runs edge to edge, a fixed ~1cm side
+     margin instead of a capped column that leaves a growing, uneven gulf
+     of empty cream on anything wider than a laptop screen. A page that
+     wants a narrower reading width (Knowledge base, a form) sets its own
+     local max-width, same as it already did. */
+  padding: 16px 40px 90px;
 }
 
 .sidebar-section-title {
@@ -433,8 +437,3 @@ h1, h2, h3 {
   color: var(--accent);
 }
 
-/* A page that wants the whole screen rather than the reading width. The main
-   area caps itself for prose; a board of columns has no reason to. */
-.portal-main:has(> .full-bleed) {
-  max-width: none;
-}
