@@ -94,22 +94,40 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
   const router = useRouter();
   const [adding, startAdd] = useTransition();
   const [view, setView] = useState<"active" | "inactive">("active");
+  // A brand-new row has no Content Status/Contract set yet, so the rank sort
+  // would drop it wherever "To Start" happens to fall rather than right where
+  // you're about to type into it. Pinned here (newest first) until you
+  // actually set one of those two — at which point it's unpinned and the
+  // normal sort takes over, "reordering" it into place.
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
 
   function addRow() {
     startAdd(async () => {
       const res = await createCreatorAction(campaignId);
-      if (!res.ok) alert(res.message || "Couldn’t add that.");
-      else router.refresh();
+      if (!res.ok) { alert(res.message || "Couldn’t add that."); return; }
+      setPinnedIds((prev) => [res.id, ...prev]);
+      router.refresh();
     });
+  }
+
+  function settle(id: string) {
+    setPinnedIds((prev) => prev.filter((p) => p !== id));
   }
 
   // Dropped Out / Terminated fall out of the main "Active creators" view
   // entirely rather than just sinking toward the bottom of one long table —
   // the two toggles are that grouping, made explicit and switchable.
   // Sort is stable, so two creators sharing a status keep whatever order
-  // they were already in relative to each other.
-  const activeCreators = creators.filter((c) => !isInactiveStatus(c.contentStatus)).sort(byStatusRank(ACTIVE_RANK));
-  const inactiveCreators = creators.filter((c) => isInactiveStatus(c.contentStatus)).sort(byStatusRank(INACTIVE_RANK));
+  // they were already in relative to each other. Pinned (unsettled) rows are
+  // pulled out first, newest on top, ahead of everything the rank sort orders.
+  function orderWithPinned(list: CreatorItem[], rank: Record<string, number>) {
+    const pinned = pinnedIds.map((id) => list.find((c) => c.id === id)).filter((c): c is CreatorItem => Boolean(c));
+    const pinnedIdSet = new Set(pinned.map((c) => c.id));
+    const rest = list.filter((c) => !pinnedIdSet.has(c.id)).sort(byStatusRank(rank));
+    return [...pinned, ...rest];
+  }
+  const activeCreators = orderWithPinned(creators.filter((c) => !isInactiveStatus(c.contentStatus)), ACTIVE_RANK);
+  const inactiveCreators = orderWithPinned(creators.filter((c) => isInactiveStatus(c.contentStatus)), INACTIVE_RANK);
   const shown = view === "active" ? activeCreators : inactiveCreators;
 
   return (
@@ -177,7 +195,7 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
             </thead>
             <tbody>
               {shown.map((c) => (
-                <CreatorRow key={c.id} creator={c} />
+                <CreatorRow key={c.id} creator={c} onSettle={settle} />
               ))}
             </tbody>
           </table>
@@ -233,7 +251,7 @@ function Th({ children }: { children?: React.ReactNode }) {
 // did when a 3-line Remarks entry decided how tall the whole row was.
 const td: React.CSSProperties = { padding: "7px 16px 7px 0", fontSize: 14, verticalAlign: "middle" };
 
-function CreatorRow({ creator }: { creator: CreatorItem }) {
+function CreatorRow({ creator, onSettle }: { creator: CreatorItem; onSettle?: (id: string) => void }) {
   const router = useRouter();
   const [, startSave] = useTransition();
   const [deleting, setDeleting] = useState(false);
@@ -242,8 +260,12 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
   function save(field: string, value: string) {
     startSave(async () => {
       const res = await updateCreatorFieldAction(creator.id, field, value);
-      if (!res.ok) alert(res.message || "Couldn’t save that.");
-      else router.refresh();
+      if (!res.ok) { alert(res.message || "Couldn’t save that."); return; }
+      // Content Status and Contract are the two fields the sort actually
+      // reads — setting either means this row is ready to take its real
+      // place in the list instead of staying pinned at the top.
+      if (field === "contentStatus" || field === "contract") onSettle?.(creator.id);
+      router.refresh();
     });
   }
 
