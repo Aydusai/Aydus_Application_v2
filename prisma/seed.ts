@@ -198,6 +198,18 @@ async function main() {
     console.log(`✓ Moved ${movedToCampaigns.count} space(s) into the Campaigns group`);
   }
 
+  // 6c) One-time nudge: Creator.contentStatus "POSTING" is retired, split
+  // into three narrower stages (TEST/TRIAL/CORE). Any creator already marked
+  // POSTING moves to CORE — the closest read of "already posting" — rather
+  // than being left on a value the dropdown no longer offers.
+  const movedPostingCreators = await prisma.creator.updateMany({
+    where: { contentStatus: "POSTING" },
+    data: { contentStatus: "CORE" },
+  });
+  if (movedPostingCreators.count > 0) {
+    console.log(`✓ Moved ${movedPostingCreators.count} creator(s) from Posting to Core`);
+  }
+
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
   // was folded into "timeoff.request" — seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades

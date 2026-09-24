@@ -1176,7 +1176,11 @@ export async function deleteSheetAction(id: string): Promise<Result> {
 
 // -- Creators (a space's "Creators" tab) --
 
-const CREATOR_CONTENT_STATUS = ["TO_START", "WARMUP", "POSTING", "MIA", "DROPPED_OUT", "TERMINATED"] as const;
+// "POSTING" retired — split into three narrower stages (TEST, TRIAL, CORE) so
+// where a creator actually stands in the posting funnel is visible, not just
+// "posting or not." Existing POSTING rows are remapped to CORE once in the
+// seed script; the value itself is deliberately left out of new writes.
+const CREATOR_CONTENT_STATUS = ["TO_START", "WARMUP", "TEST", "TRIAL", "CORE", "MIA", "DROPPED_OUT", "TERMINATED"] as const;
 const CREATOR_CONTRACT = ["TO_SEND", "SIGNED", "NOT_SIGNED"] as const;
 const CREATOR_TRACKER = ["ADDED", "NOT_ADDED"] as const;
 const CREATOR_AUTODM = ["ENABLED", "NOT_ENABLED"] as const;

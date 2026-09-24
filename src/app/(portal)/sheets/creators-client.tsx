@@ -32,12 +32,19 @@ const TONE = {
   amber:  { bg: "#ffe8b8", fg: "#8a6414" },
   orange: { bg: "#ffdcb8", fg: "#8a4a14" },
   blue:   { bg: "#d6e4f7", fg: "#2f4f8a" },
+  teal:   { bg: "#c9ece4", fg: "#1f6b5c" },
+  purple: { bg: "#e3d9f7", fg: "#5b3f96" },
 } as const;
 
+// "Posting" was one status covering three real stages of a creator's own
+// progress — replaced by Test, Trial, Core so the table shows which one
+// they're actually at.
 const CONTENT_STATUS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[] = [
   { value: "TO_START", label: "To Start", tone: "blue" },
   { value: "WARMUP", label: "Warmup", tone: "amber" },
-  { value: "POSTING", label: "Posting", tone: "green" },
+  { value: "TEST", label: "Test", tone: "teal" },
+  { value: "TRIAL", label: "Trial", tone: "purple" },
+  { value: "CORE", label: "Core", tone: "green" },
   { value: "MIA", label: "MIA", tone: "orange" },
   { value: "DROPPED_OUT", label: "Dropped Out", tone: "red" },
   { value: "TERMINATED", label: "Terminated", tone: "red" },
@@ -69,8 +76,8 @@ function isInactiveStatus(status: string): boolean {
 // The order each toggle's rows sort into automatically. Anything not listed
 // (there's nothing else on either side today) falls after the named ranks
 // rather than disappearing, so an unrecognized status is never hidden.
-const ACTIVE_RANK: Record<string, number> = { POSTING: 0, WARMUP: 1, TO_START: 2, MIA: 3 };
-const INACTIVE_RANK: Record<string, number> = { TERMINATED: 0, DROPPED_OUT: 1 };
+const ACTIVE_RANK: Record<string, number> = { CORE: 0, TRIAL: 1, TEST: 2, WARMUP: 3, TO_START: 4, MIA: 5 };
+const INACTIVE_RANK: Record<string, number> = { DROPPED_OUT: 0, TERMINATED: 1 };
 function byStatusRank(rank: Record<string, number>) {
   return (a: CreatorItem, b: CreatorItem) =>
     (rank[a.contentStatus] ?? 99) - (rank[b.contentStatus] ?? 99);
