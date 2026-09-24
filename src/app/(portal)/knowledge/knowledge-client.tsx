@@ -67,6 +67,11 @@ export function DocView({
   const [pending, startT] = useTransition();
   const [sharing, setSharing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Opening a document you can edit used to drop you straight into edit
+  // mode — the title as an input, the full toolbar, a Save button, every
+  // time, even just to read it. Now it opens exactly like a viewer's copy,
+  // and editing is a deliberate step behind its own button.
+  const [editing, setEditing] = useState(false);
 
   function save() {
     setErr("");
@@ -95,7 +100,7 @@ export function DocView({
         </Link>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          {canEdit && (
+          {editing && (
             <span className="faint" style={{ fontSize: 12 }}>
               {pending ? "Saving…" : dirty ? "Unsaved changes" : saved ? "Saved" : ""}
             </span>
@@ -105,10 +110,25 @@ export function DocView({
               Share
             </button>
           )}
-          {canEdit && (
-            <button type="button" className="btn" style={{ padding: "8px 18px", fontSize: 12.5 }} onClick={save} disabled={pending || !dirty}>
-              Save
-            </button>
+          {editing ? (
+            <>
+              <button type="button" className="btn" style={{ padding: "8px 18px", fontSize: 12.5 }} onClick={save} disabled={pending || !dirty}>
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                style={{ background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600, color: "var(--soft)" }}
+              >
+                Done
+              </button>
+            </>
+          ) : (
+            canEdit && (
+              <button type="button" className="btn btn-ghost" style={{ padding: "8px 16px", fontSize: 12.5 }} onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            )
           )}
           {canManage && (
             <button
@@ -128,7 +148,7 @@ export function DocView({
         </div>
       )}
 
-      {canEdit ? (
+      {editing ? (
         <input
           value={title}
           onChange={(e) => { setTitle(e.target.value); setDirty(true); setSaved(false); }}
@@ -145,7 +165,7 @@ export function DocView({
 
       <DocEditor
         content={initialContent}
-        editable={canEdit}
+        editable={editing}
         onChange={(json, plain) => { setContent(json); setText(plain); setDirty(true); setSaved(false); }}
       />
 
