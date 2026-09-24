@@ -8,7 +8,7 @@ import { ExternalPanel, type ExternalMeta } from "./external-client";
 import { CreatorsPanel, type CreatorItem } from "./creators-client";
 import { CallsPanel, type InterviewItem } from "./calls-client";
 import { ConfirmDialog } from "../confirm";
-import { TextCell, cellInputStyle, ensureUrl } from "./table-cells";
+import { Th, td, TextCell, cellInputStyle, ensureUrl } from "./table-cells";
 
 export type SheetItem = {
   id: string;
@@ -96,6 +96,12 @@ export function CampaignView({
   );
 }
 
+// One width per column — Link Name, Link, delete. Fixed and narrow: these
+// are short values, and letting them stretch across the full row width (the
+// old CSS-grid "1fr 2fr" did exactly that) just put a lot of empty space
+// between a short name, "Link", and the × all the way at the far right.
+const LINK_COLUMN_WIDTHS = [220, 90, 40];
+
 // ── Links section: a plain Link Name / Link table, "+ Add" appends a blank row ──
 function LinksPanel({ campaignId, links }: { campaignId: string; links: SheetItem[] }) {
   const router = useRouter();
@@ -112,14 +118,23 @@ function LinksPanel({ campaignId, links }: { campaignId: string; links: SheetIte
   return (
     <div>
       {links.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr auto", gap: "10px 14px", alignItems: "center", marginBottom: 14 }}>
-          <div className="faint" style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase" }}>Link Name</div>
-          <div className="faint" style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase" }}>Link</div>
-          <div />
-          {links.map((l) => (
-            <LinkRow key={l.id} link={l} />
-          ))}
-        </div>
+        <table style={{ borderCollapse: "collapse", width: "auto", tableLayout: "fixed", marginBottom: 14 }}>
+          <colgroup>
+            {LINK_COLUMN_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}
+          </colgroup>
+          <thead>
+            <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
+              <Th>Link Name</Th>
+              <Th>Link</Th>
+              <Th />
+            </tr>
+          </thead>
+          <tbody>
+            {links.map((l) => (
+              <LinkRow key={l.id} link={l} />
+            ))}
+          </tbody>
+        </table>
       )}
       <button type="button" className="btn btn-ghost" style={{ padding: "9px 18px", fontSize: 13 }} onClick={addRow} disabled={adding}>
         {adding ? "Adding…" : "+ Add"}
@@ -152,10 +167,14 @@ function LinkRow({ link }: { link: SheetItem }) {
   }
 
   return (
-    <>
-      <TextCell value={link.title} placeholder="Name" onSave={(v) => save("title", v)} />
-      <LinkCell value={link.url} onSave={(v) => save("url", v)} />
-      <span style={{ position: "relative" }}>
+    <tr style={{ borderTop: "1px solid var(--line)" }}>
+      <td style={{ ...td, overflow: "hidden" }}>
+        <TextCell value={link.title} placeholder="Name" onSave={(v) => save("title", v)} />
+      </td>
+      <td style={td}>
+        <LinkCell value={link.url} onSave={(v) => save("url", v)} />
+      </td>
+      <td style={td}>
         <button
           type="button"
           onClick={() => setDeleting(true)}
@@ -174,8 +193,8 @@ function LinkRow({ link }: { link: SheetItem }) {
             onConfirm={remove}
           />
         )}
-      </span>
-    </>
+      </td>
+    </tr>
   );
 }
 
@@ -226,16 +245,23 @@ function LinkCell({ value, onSave }: { value: string; onSave: (v: string) => voi
   }
 
   return (
-    <span onClick={() => setEditing(true)} style={{ cursor: "text" }} title="Click to edit">
+    <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <a
         href={ensureUrl(value)}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
         style={{ fontSize: 13.5, fontWeight: 600, color: "var(--link, #4b3fd6)" }}
       >
         Link
       </a>
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        title="Click to edit"
+        style={{ all: "unset", cursor: "pointer", color: "var(--faint)", fontSize: 12, lineHeight: 1 }}
+      >
+        ✎
+      </button>
     </span>
   );
 }

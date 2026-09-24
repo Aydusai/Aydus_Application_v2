@@ -192,27 +192,32 @@ export function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: 
   }
 
   return (
-    // inline-flex (not flex) so a parent <td>'s text-align:center can
-    // actually center this as a block, rather than it always filling the
-    // full column width regardless of how many links there are.
-    <span
-      onClick={() => setEditing(true)}
-      style={{ display: "inline-flex", flexWrap: "wrap", gap: 10, maxWidth: "100%", cursor: "text" }}
-      title="Click to edit links"
-    >
+    // Every link itself stops the click from opening the editor (it should
+    // navigate, not edit) — which used to leave nothing else to click, since
+    // an inline-flex span shrinks to exactly its own content with no empty
+    // area beside a short "IG" or "Link" label. A small pencil after the
+    // links is a real, visible target instead of relying on stray cell space.
+    <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, maxWidth: "100%" }}>
       {lines.map((l, i) => (
         <a
           key={i}
           href={ensureUrl(l)}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
           title={l}
           style={{ fontSize: 13, fontWeight: 600, color: "var(--link, #4b3fd6)", whiteSpace: "nowrap" }}
         >
           {detectPlatform(l)}
         </a>
       ))}
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        title="Click to edit links"
+        style={{ all: "unset", cursor: "pointer", color: "var(--faint)", fontSize: 12, lineHeight: 1, flexShrink: 0 }}
+      >
+        ✎
+      </button>
     </span>
   );
 }

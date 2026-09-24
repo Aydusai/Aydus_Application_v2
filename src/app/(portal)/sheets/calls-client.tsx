@@ -34,7 +34,7 @@ const STATUS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[
 
 // One width per column, in table order — Last updated, Name, Profile links,
 // Status, Rating, Notes, Contact, menu.
-const COLUMN_WIDTHS = [120, 160, 170, 200, 90, 220, 160, 50];
+const COLUMN_WIDTHS = [120, 160, 170, 240, 90, 220, 170, 50];
 
 /**
  * A Campaign-kind space's "Calls" tab — every candidate being interviewed for
@@ -128,7 +128,7 @@ function InterviewRow({ interview }: { interview: InterviewItem }) {
       <td style={td}>
         <HandleLinksCell value={interview.profileLinks} onSave={(v) => save("profileLinks", v)} />
       </td>
-      <td style={td}>
+      <td style={{ ...td, overflow: "hidden" }}>
         <PillSelect value={interview.status} options={STATUS_OPTIONS} onChange={(v) => save("status", v)} />
       </td>
       <td style={td}>
@@ -138,7 +138,7 @@ function InterviewRow({ interview }: { interview: InterviewItem }) {
         <TextCell value={interview.notes} placeholder="—" multiline onSave={(v) => save("notes", v)} />
       </td>
       <td style={{ ...td, overflow: "hidden" }}>
-        <TextCell value={interview.contact} placeholder="—" onSave={(v) => save("contact", v)} />
+        <TextCell value={interview.contact} placeholder="—" multiline onSave={(v) => save("contact", v)} />
       </td>
       <td style={td}>
         <button
