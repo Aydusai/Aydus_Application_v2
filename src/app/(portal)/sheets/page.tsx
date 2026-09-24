@@ -66,6 +66,7 @@ export default async function SheetsPage({
       autoDm: c.autoDm,
       payoutStructure: c.payoutStructure,
       credentials: c.credentials,
+      followups: c.followups,
       updatedAtLabel: fmtDate(c.updatedAt),
     }));
 

@@ -210,6 +210,8 @@ model Creator {
   payoutStructure String @default("") @db.Text
   credentials     String @default("") @db.Text
 
+  followups String @default("1") // 1 | 2 | 3 — how many follow-ups it's taken to get a response
+
   order     Int      @default(0)
   createdAt DateTime @default(now())
   // Bumped by Prisma on ANY field write to this row — exactly "last touch

@@ -1184,6 +1184,7 @@ const CREATOR_CONTENT_STATUS = ["TO_START", "WARMUP", "TEST", "TRIAL", "CORE", "
 const CREATOR_CONTRACT = ["TO_SEND", "SIGNED", "NOT_SIGNED"] as const;
 const CREATOR_TRACKER = ["ADDED", "NOT_ADDED"] as const;
 const CREATOR_AUTODM = ["ENABLED", "NOT_ENABLED"] as const;
+const CREATOR_FOLLOWUPS = ["1", "2", "3"] as const;
 
 // Free text vs. one of a fixed set — every column on the table maps to
 // exactly one of these two shapes, so one action can cover all nine rather
@@ -1194,6 +1195,7 @@ const CREATOR_ENUM_FIELDS: Record<string, readonly string[]> = {
   contract: CREATOR_CONTRACT,
   trackerTool: CREATOR_TRACKER,
   autoDm: CREATOR_AUTODM,
+  followups: CREATOR_FOLLOWUPS,
 };
 type CreatorTextField = (typeof CREATOR_TEXT_FIELDS)[number];
 

@@ -19,6 +19,7 @@ export type CreatorItem = {
   autoDm: string;
   payoutStructure: string;
   credentials: string;
+  followups: string;
   /** Pre-formatted server-side — "23 Sep 2026" — from Creator.updatedAt. */
   updatedAtLabel: string;
 };
@@ -49,11 +50,19 @@ const AUTODM_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[
   { value: "ENABLED", label: "Enabled", tone: "green" },
   { value: "NOT_ENABLED", label: "Not enabled", tone: "red" },
 ];
+// How many follow-ups it's taken to get a response — 1 reads as good (green),
+// climbing to 3 reads as a real concern (red), same green→red arc as every
+// other status pill in this table.
+const FOLLOWUPS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[] = [
+  { value: "1", label: "1", tone: "green" },
+  { value: "2", label: "2", tone: "amber" },
+  { value: "3", label: "3", tone: "red" },
+];
 
 // One width per column, in table order — the source of truth for the
 // <colgroup>. Last updated, Remarks, Name, Handle links, Content Status,
-// Contract, Tracker tool, AutoDM, Payout structure, Credentials, menu.
-const COLUMN_WIDTHS = [120, 220, 170, 190, 144, 122, 114, 128, 180, 180, 70];
+// Contract, Tracker tool, AutoDM, Payout structure, Credentials, Followups, menu.
+const COLUMN_WIDTHS = [120, 220, 170, 190, 144, 122, 114, 128, 180, 180, 100, 70];
 
 /** Dropped Out and Terminated are the two "no longer active" content statuses. */
 function isInactiveStatus(status: string): boolean {
@@ -162,6 +171,7 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
                 <Th>AutoDM</Th>
                 <Th>Payout structure</Th>
                 <Th>Credentials</Th>
+                <Th>Followups</Th>
                 <Th />
               </tr>
             </thead>
@@ -279,6 +289,9 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
       </td>
       <td style={{ ...td, overflow: "hidden" }}>
         <CredentialsCell value={creator.credentials} onSave={(v) => save("credentials", v)} />
+      </td>
+      <td style={td}>
+        <PillSelect value={creator.followups} options={FOLLOWUPS_OPTIONS} onChange={(v) => save("followups", v)} />
       </td>
       <td style={td}>
         <button
