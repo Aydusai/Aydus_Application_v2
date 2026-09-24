@@ -30,12 +30,29 @@ export type PillOption = { value: string; label: string; tone: Tone };
  * pill stays the same small size everywhere it's used.
  */
 export function PillSelect({
-  value, options, onChange,
+  value, options, onChange, disabled = false,
 }: {
-  value: string; options: PillOption[]; onChange: (v: string) => void;
+  value: string; options: PillOption[]; onChange: (v: string) => void; disabled?: boolean;
 }) {
   const current = options.find((o) => o.value === value);
   const tone = TONE[current?.tone ?? "blue"];
+
+  // Read-only contexts (a board with no edit rights) get the same colored
+  // badge, just without the arrow or a real control underneath — a disabled
+  // <select> would still look interactive and pick up the browser's own
+  // greyed-out styling, undoing the color it's there to show.
+  if (disabled) {
+    return (
+      <span style={{
+        display: "inline-block", width: "fit-content", fontFamily: "var(--font-sans)",
+        fontSize: 12, fontWeight: 600, color: tone.fg, background: tone.bg,
+        borderRadius: 999, padding: "4px 9px",
+      }}>
+        {current?.label ?? value}
+      </span>
+    );
+  }
+
   return (
     <span style={{ position: "relative", display: "inline-block", width: "fit-content" }}>
       <select
