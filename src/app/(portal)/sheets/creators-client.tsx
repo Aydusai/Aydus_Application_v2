@@ -68,6 +68,7 @@ const INACTIVE_RANK: Record<string, number> = { DROPPED_OUT: 0, TERMINATED: 1 };
 function byStatusRank(rank: Record<string, number>) {
   return (a: CreatorItem, b: CreatorItem) =>
     (rank[a.contentStatus] ?? 99) - (rank[b.contentStatus] ?? 99) ||
+    Number(a.contract === "NOT_SIGNED") - Number(b.contract === "NOT_SIGNED") ||
     a.name.localeCompare(b.name);
 }
 
