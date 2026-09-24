@@ -1,0 +1,1893 @@
+{
+ "applications": [
+  {
+   "dateISO": "2026-08-21",
+   "dateRawLabel": "2026-08-21",
+   "newApplicants": 49,
+   "reviewed": 49,
+   "rejected": 44,
+   "messaged": 5
+  },
+  {
+   "dateISO": "2026-08-22",
+   "dateRawLabel": "2026-08-22",
+   "newApplicants": 240,
+   "reviewed": 240,
+   "rejected": 225,
+   "messaged": 15
+  },
+  {
+   "dateISO": "2026-08-22",
+   "dateRawLabel": "2026-08-22",
+   "newApplicants": 95,
+   "reviewed": 95,
+   "rejected": 85,
+   "messaged": 10
+  },
+  {
+   "dateISO": "2026-08-25",
+   "dateRawLabel": "2026-08-25",
+   "newApplicants": 206,
+   "reviewed": 206,
+   "rejected": 189,
+   "messaged": 17
+  },
+  {
+   "dateISO": "2026-08-28",
+   "dateRawLabel": "2026-08-28",
+   "newApplicants": 62,
+   "reviewed": 62,
+   "rejected": 56,
+   "messaged": 8
+  },
+  {
+   "dateISO": "2026-08-28",
+   "dateRawLabel": "2026-08-28",
+   "newApplicants": 7,
+   "reviewed": 7,
+   "rejected": 6,
+   "messaged": 1
+  },
+  {
+   "dateISO": "2026-09-03",
+   "dateRawLabel": "3 Sept",
+   "newApplicants": 57,
+   "reviewed": 57,
+   "rejected": 53,
+   "messaged": 4
+  },
+  {
+   "dateISO": "2026-09-03",
+   "dateRawLabel": "3 Sept",
+   "newApplicants": 11,
+   "reviewed": 11,
+   "rejected": 9,
+   "messaged": 2
+  },
+  {
+   "dateISO": "2026-09-04",
+   "dateRawLabel": "4 Sept",
+   "newApplicants": 80,
+   "reviewed": 80,
+   "rejected": 70,
+   "messaged": 10
+  },
+  {
+   "dateISO": "2026-09-04",
+   "dateRawLabel": "4 Sept (cold reach)",
+   "newApplicants": 0,
+   "reviewed": 0,
+   "rejected": 0,
+   "messaged": 0
+  },
+  {
+   "dateISO": "2026-09-05",
+   "dateRawLabel": "5 sept",
+   "newApplicants": 122,
+   "reviewed": 122,
+   "rejected": 116,
+   "messaged": 8
+  },
+  {
+   "dateISO": "2026-09-06",
+   "dateRawLabel": "6 sept",
+   "newApplicants": 250,
+   "reviewed": 250,
+   "rejected": 232,
+   "messaged": 18
+  },
+  {
+   "dateISO": "2026-09-08",
+   "dateRawLabel": "8 Sept",
+   "newApplicants": 232,
+   "reviewed": 0,
+   "rejected": 0,
+   "messaged": 0
+  },
+  {
+   "dateISO": "2026-09-08",
+   "dateRawLabel": "8 Sept",
+   "newApplicants": 213,
+   "reviewed": 30,
+   "rejected": 30,
+   "messaged": 0
+  }
+ ],
+ "interviews": [
+  {
+   "name": "Abel",
+   "callOnISO": "2026-08-21",
+   "profileLinks": "https://www.instagram.com/imabelaguilar/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "expressive, well-spoken, hasn't sent deets yet",
+   "contact": "contact@abelaguilarugc.com 1 9294127956"
+  },
+  {
+   "name": "Kawan",
+   "callOnISO": "2026-08-21",
+   "profileLinks": "https://www.instagram.com/kawankerr/\nhttps://drive.google.com/file/d/1qPPSVBhSoI6wv_PI5u4ylYpbTSRPZu3S/view?usp=sharing",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "well-spoken, has experience, adequately expressive, natural",
+   "contact": "1 (407) 274-5865"
+  },
+  {
+   "name": "Katlyn",
+   "callOnISO": "2026-08-21",
+   "profileLinks": "https://www.instagram.com/katlynxgibson/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8",
+   "notes": "well-spoken, has experience, adequately expressive, natural, hasn't sent number yet",
+   "contact": "katgibson.fit@gmail.com"
+  },
+  {
+   "name": "Ashly",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.instagram.com/p/DbJygKRCRKg/\nhttps://canva.link/sq0p49l3j7osb3t",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8",
+   "notes": "V well spoken, keen, v articulate",
+   "contact": "1 (832) 988-5154"
+  },
+  {
+   "name": "Max",
+   "callOnISO": "2026-08-25",
+   "profileLinks": "https://youtube.com/shorts/8zhl1wPc3Bk?is=Hpxrb9sHge-g6yUZ\nhttps://canva.link/55b36i1918kg1dt",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, very expressive",
+   "contact": "max.moreno1234@gmail.com 1 (956) 435-6142"
+  },
+  {
+   "name": "Daniela",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://portfdaniela.my.canva.site/portfolio",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "existing creator",
+   "contact": "40 761 904 687"
+  },
+  {
+   "name": "Elri",
+   "callOnISO": "2026-08-22",
+   "profileLinks": "https://el-showcase-magic.lovable.app/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "existing creator",
+   "contact": "27 72 724 8278"
+  },
+  {
+   "name": "Staci",
+   "callOnISO": "2026-08-22",
+   "profileLinks": "https://www.tiktok.com/@stacirenee8",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8",
+   "notes": "V well spoken, keen, v articulate",
+   "contact": "staciwass.ugc@gmail.com 1 (772) 812-8803"
+  },
+  {
+   "name": "savannah",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.tiktok.com/@coveredclaws\nhttps://www.instagram.com/reel/DbwR6ckC1ol/?igsi=MXRiYmh5bjNsNWJ4aA==\nhttps://www.tiktok.com/t/ZP87aURBS/\nhttps://www.instagram.com/reel/DcR2GtzuQTr/?igsi=MWRvNTJ0ajl1aTRhMw==",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "7.5",
+   "notes": "V well spoken,v articulate, adequately expressive",
+   "contact": "1 (859) 368-1623"
+  },
+  {
+   "name": "Mandi",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://mandimellen.com/media-kit/\nhttps://drive.google.com/drive/folders/1-h0m5HMBPgPagDyqdOn_0PO65J9Id3yN",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8",
+   "notes": "existing creator",
+   "contact": "1 (310) 890-0259"
+  },
+  {
+   "name": "Shelby",
+   "callOnISO": "2026-08-25",
+   "profileLinks": "https://www.tiktok.com/@shelbynsims",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8",
+   "notes": "V well spoken,v articulate, adequately expressive",
+   "contact": "1 (864) 541-3540"
+  },
+  {
+   "name": "Mia",
+   "callOnISO": "2026-08-25",
+   "profileLinks": "https://www.instagram.com/p/DbTf0lfubvg/",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "miareset1@gmail.com"
+  },
+  {
+   "name": "Cedric",
+   "callOnISO": "2026-08-26",
+   "profileLinks": "https://www.tiktok.com/@cedtup\nhttps://cedrictup.my.canva.site/",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, pleasant but a lil slow",
+   "contact": "1 (281) 948-1141"
+  },
+  {
+   "name": "Alisa",
+   "callOnISO": "2026-08-25",
+   "profileLinks": "https://drive.google.com/file/d/1KENm57xwjrmXPHSf1YgEfBaCQM85Rndc/view?usp=sharing",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "",
+   "notes": "existing creator",
+   "contact": "1 (786) 779-1938"
+  },
+  {
+   "name": "Amelia",
+   "callOnISO": "2026-08-26",
+   "profileLinks": "https://www.tiktok.com/@ameliagetshired",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "7",
+   "notes": "meh, very pensive but ok-spoken",
+   "contact": "1 9165143702"
+  },
+  {
+   "name": "Zoe",
+   "callOnISO": "2026-08-26",
+   "profileLinks": "https://www.tiktok.com/@zoslifeontok",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "zoeblankk123@gmail.com"
+  },
+  {
+   "name": "Cody Fremoire",
+   "callOnISO": "2026-08-27",
+   "profileLinks": "https://www.tiktok.com/@code_red_cody\nhttps://canva.link/h1249ehm25hxax1",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "cfremoirehq@gmail.com 1 (702) 338-8805"
+  },
+  {
+   "name": "Gavin",
+   "callOnISO": "2026-08-28",
+   "profileLinks": "https://www.tiktok.com/@gavinwilkinson03\nhttps://heavenly-bottle-70e.notion.site/UGC-Portfolio-2bd3e0daeebf826cb24881364c1df523",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "gavinwilkinsonugc@gmail.com 1 (303) 960-3602"
+  },
+  {
+   "name": "Jordan",
+   "callOnISO": "2026-08-28",
+   "profileLinks": "https://www.tiktok.com/@sharedstoke",
+   "status": "REJECTED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "sharedstoke@gmail.com"
+  },
+  {
+   "name": "Drew",
+   "callOnISO": "2026-08-29",
+   "profileLinks": "https://www.tiktok.com/@fattie420\nhttps://www.tiktok.com/t/ZTDWaGpqf/\nhttps://www.tiktok.com/t/ZTDWaw6Tt/",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, he was late to call so I had to rush, but lovely otherwise",
+   "contact": "drewy.ugc@gmail.com"
+  },
+  {
+   "name": "Tyler",
+   "callOnISO": "2026-08-29",
+   "profileLinks": "https://www.tiktok.com/@deals.by.jakls",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8",
+   "notes": "V well spoken,v articulate, adequately expressive, very minimal facial cues",
+   "contact": "tyerjakl7@gmail.com"
+  },
+  {
+   "name": "Fransisco",
+   "callOnISO": "2026-08-29",
+   "profileLinks": "https://www.tiktok.com/@doyousee.this\nhttps://canva.link/ifys5szdqm90f69",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "itsfrancisco.social@gmail.com"
+  },
+  {
+   "name": "Jack",
+   "callOnISO": "2026-08-29",
+   "profileLinks": "https://www.tiktok.com/@jack__dolan\nhttps://unscriptedstudio.us/",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience, v confident",
+   "contact": "jackdolan96@gmail.com"
+  },
+  {
+   "name": "Madilyn",
+   "callOnISO": "2026-08-21",
+   "profileLinks": "https://www.tiktok.com/@themadivlog",
+   "status": "REJECTED",
+   "rating": "8",
+   "notes": "well-spoken, has experience, adequately expressive",
+   "contact": "1 (913) 224-5214"
+  },
+  {
+   "name": "Tim",
+   "callOnISO": "2026-08-22",
+   "profileLinks": "https://www.tiktok.com/@tim.leshay",
+   "status": "REJECTED",
+   "rating": "",
+   "notes": "well-spoken, has experience, adequately expressive, might be too busy- he's unsure",
+   "contact": "dukeleshay@gmail.com"
+  },
+  {
+   "name": "Emmey",
+   "callOnISO": "2026-08-21",
+   "profileLinks": "https://www.tiktok.com/@kringeykale",
+   "status": "REJECTED",
+   "rating": "8",
+   "notes": "well-spoken, has experience, adequately expressive",
+   "contact": "emmyesmith@gmail.com 1 (801) 875-9971"
+  },
+  {
+   "name": "Sofia",
+   "callOnISO": "2026-08-22",
+   "profileLinks": "https://www.tiktok.com/@sofia.style.ugc\nhttps://drive.google.com/file/d/1ScEIiigkzP8yWSmeYst4x0oNY04hhIM4/view?usp=sharing",
+   "status": "REJECTED",
+   "rating": "8.5",
+   "notes": "V well spoken, keen, v articulate, new to ugc, v pleasant",
+   "contact": "sofiapuritzugc@gmail.com 1 (561) 284-5465"
+  },
+  {
+   "name": "Vitor",
+   "callOnISO": "2026-08-26",
+   "profileLinks": "https://www.tiktok.com/@thensdakid",
+   "status": "REJECTED",
+   "rating": "8",
+   "notes": "seemed too young, looked uncertain, is in college so idk how far they'll commit, but otherwise very lovely and aedquately expressive",
+   "contact": "vitor.moraes1934@gmail.com"
+  },
+  {
+   "name": "Jayden",
+   "callOnISO": "2026-08-22",
+   "profileLinks": "https://www.tiktok.com/@jaydeneshelman",
+   "status": "REJECTED",
+   "rating": "8",
+   "notes": "V well spoken, keen, v articulate",
+   "contact": "jayeshelman11@gmail.com 1 (610) 750-0301"
+  },
+  {
+   "name": "Ede",
+   "callOnISO": "2026-08-22",
+   "profileLinks": "https://www.tiktok.com/@edeugc\nhttps://www.tiktok.com/t/ZTAvgFEH9/\nhttps://www.tiktok.com/t/ZTAvpJ8Nk/",
+   "status": "REJECTED",
+   "rating": "8.5",
+   "notes": "V well spoken, keen, v articulate",
+   "contact": "ede.obas@gmail.com 1 (510) 872-1835"
+  },
+  {
+   "name": "Elizabeth",
+   "callOnISO": "2026-08-22",
+   "profileLinks": "https://www.tiktok.com/@classactionelizabeth",
+   "status": "REJECTED",
+   "rating": "8",
+   "notes": "V well spoken,v articulate, adequately expressive",
+   "contact": "ebaileyugc1@gmail.com 1 (304) 395-5868"
+  },
+  {
+   "name": "Donald",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.instagram.com/donaldjennerr/",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Rikki",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.tiktok.com/@rikkilynndavis",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Andrew",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.tiktok.com/@andrewtouchesgrass\nhttps://andrewtouchesgrass.my.canva.site",
+   "status": "REJECTED",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive",
+   "contact": "1 (954) 381-9349"
+  },
+  {
+   "name": "Wes",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.tiktok.com/@wes.ugc.creator",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "cancelled",
+   "contact": ""
+  },
+  {
+   "name": "Kaylynn",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.tiktok.com/@editwithkaylynn",
+   "status": "REJECTED",
+   "rating": "",
+   "notes": "existing creator",
+   "contact": "1 (215) 380-2904"
+  },
+  {
+   "name": "Blair",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.tiktok.com/@theblairmoreman",
+   "status": "REJECTED",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive",
+   "contact": "1 (334) 734-4813"
+  },
+  {
+   "name": "Dawson Luek",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.instagram.com/dawstradess/",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "issac",
+   "callOnISO": "2026-08-25",
+   "profileLinks": "https://www.tiktok.com/@issacwithai",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "cancelled",
+   "contact": ""
+  },
+  {
+   "name": "tiare",
+   "callOnISO": "2026-08-25",
+   "profileLinks": "https://www.tiktok.com/@tiarerosales",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "johana",
+   "callOnISO": "2026-08-24",
+   "profileLinks": "https://www.tiktok.com/@johanasgems",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Trey",
+   "callOnISO": "2026-08-25",
+   "profileLinks": "https://www.tiktok.com/@treywayyyyyyy",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "brayan",
+   "callOnISO": "2026-08-26",
+   "profileLinks": "https://www.tiktok.com/@shopwitbmart",
+   "status": "CREATOR_NOT_INTERESTED",
+   "rating": "8",
+   "notes": "V well spoken,v articulate, adequately expressive,has lil experience so was slow to understanding",
+   "contact": ""
+  },
+  {
+   "name": "zach crisostomo",
+   "callOnISO": "2026-08-26",
+   "profileLinks": "https://www.instagram.com/tradezachh/",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "ugcforzach@gmail.com"
+  },
+  {
+   "name": "isaac",
+   "callOnISO": "2026-08-27",
+   "profileLinks": "",
+   "status": "REJECTED",
+   "rating": "",
+   "notes": "was a candidate I previously interviewed, was very slow",
+   "contact": ""
+  },
+  {
+   "name": "Merry",
+   "callOnISO": "2026-08-28",
+   "profileLinks": "https://www.tiktok.com/@mirgatroid",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "merrybug7@gmail.com"
+  },
+  {
+   "name": "johana",
+   "callOnISO": "2026-08-31",
+   "profileLinks": "https://www.tiktok.com/@johanasgems",
+   "status": "CREATOR_NOT_INTERESTED",
+   "rating": "",
+   "notes": "",
+   "contact": "mrsjohana.casey@gmail.com"
+  },
+  {
+   "name": "Dawson Luek",
+   "callOnISO": "2026-08-31",
+   "profileLinks": "https://www.instagram.com/dawstradess/",
+   "status": "REJECTED",
+   "rating": "",
+   "notes": "idk, very weird energy, was constantly moving throughout call and didn't seem to care really, personally I would say no",
+   "contact": "xDawson13@outlook.com"
+  },
+  {
+   "name": "Kellen",
+   "callOnISO": "2026-09-01",
+   "profileLinks": "https://www.tiktok.com/@itskellenmitchell",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "kellencontent@gmail.com"
+  },
+  {
+   "name": "Anneliese",
+   "callOnISO": "2026-09-03",
+   "profileLinks": "https://www.tiktok.com/@anniesdailydiary\nhttps://www.tiktok.com/@anniewakesup",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "annaliesegush@gmail.com"
+  },
+  {
+   "name": "ella",
+   "callOnISO": "2026-09-03",
+   "profileLinks": "https://www.tiktok.com/@ellaisaacson\nhttps://ellaugcportfolio.com/",
+   "status": "REJECTED",
+   "rating": "9",
+   "notes": "is a proper music artist, super busy with work, and will only be ok with 25-30 vids a month for $1000",
+   "contact": "ella@ellaisaacson.com"
+  },
+  {
+   "name": "Rebekha",
+   "callOnISO": "2026-09-04",
+   "profileLinks": "https://www.instagram.com/rebekahkugc/\nhttps://rebekahkugc.my.canva.site/rebekahkugc",
+   "status": "REJECTED",
+   "rating": "9.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "rebekahkugc@outlook.com 1 (813) 539-3822"
+  },
+  {
+   "name": "Cathy",
+   "callOnISO": "2026-09-05",
+   "profileLinks": "https://www.tiktok.com/@cathycwugc",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant,new to ugc",
+   "contact": "meixcasimina@gmail.com"
+  },
+  {
+   "name": "Rachel",
+   "callOnISO": "2026-09-04",
+   "profileLinks": "https://www.tiktok.com/@racheldebtfree",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "1 (804) 437-2979"
+  },
+  {
+   "name": "Aless",
+   "callOnISO": "2026-09-04",
+   "profileLinks": "https://www.tiktok.com/@aless_allocates\nhttps://alessbraflat.my.canva.site/portfolio-website-in-grey-black-style",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "alessascension@gmail.com 1 (386) 237-4267"
+  },
+  {
+   "name": "Tarek",
+   "callOnISO": "2026-09-04",
+   "profileLinks": "https://www.tiktok.com/@fragrance_unboxed7?_r=1&_t=ZT-99NGReMznTB",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has a lot of experience",
+   "contact": "1 (201) 637-5215"
+  },
+  {
+   "name": "Kaylynn",
+   "callOnISO": "2026-09-04",
+   "profileLinks": "https://www.instagram.com/editwithkaylynn/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Louise",
+   "callOnISO": "2026-09-05",
+   "profileLinks": "https://www.instagram.com/lou_diariesss/",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "bakhovskalk@gmail.com"
+  },
+  {
+   "name": "Joao",
+   "callOnISO": "2026-09-05",
+   "profileLinks": "https://www.tiktok.com/@joaomarcossbr?_r=1&_t=ZT-99SYzwpWIhh",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "1 (239) 296-0691"
+  },
+  {
+   "name": "colten",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.tiktok.com/@colten763",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "good energy, seemes keen, V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "Coltenugc@gmail.com (812)802-2204"
+  },
+  {
+   "name": "Neveah",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.tiktok.com/@nevaehosawe",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "nevaehosawe@gmail.com"
+  },
+  {
+   "name": "Rikki",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.instagram.com/_littlerik/",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "rikkilynnmercado@gmail.com"
+  },
+  {
+   "name": "Anna W",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.tiktok.com/@chronically.ill.anna",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9.5",
+   "notes": "Loved her as a candidate, so friendly and natural and expressive",
+   "contact": "annawickliffe@outlook.com"
+  },
+  {
+   "name": "olivia",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.tiktok.com/@livsspam2253",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "oney2240@gmail.com"
+  },
+  {
+   "name": "bri",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.tiktok.com/@bybrihendrick",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "bri@sundaycrtv.org 9795992580"
+  },
+  {
+   "name": "keiah/chelsey Kurek",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.instagram.com/kiahakurek/",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "kiaha@kurek.net"
+  },
+  {
+   "name": "Chris Nine",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.tiktok.com/@chris.nine78",
+   "status": "REJECTED",
+   "rating": "8.5",
+   "notes": "",
+   "contact": "chrisninett@gmail.com"
+  },
+  {
+   "name": "Dominick",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.tiktok.com/@secretspam76211",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "dominicksoto22@gmail.com"
+  },
+  {
+   "name": "Jennifer Sabino",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.tiktok.com/@itsjenniferbelle",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "she cancelled",
+   "contact": "jenniferbellecreatives@gmail.com"
+  },
+  {
+   "name": "Michael Carlini",
+   "callOnISO": "2026-09-07",
+   "profileLinks": "https://www.tiktok.com/@mikeysshopdeals",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "mikeycarliniugc@gmail.com 1 (570) 687-4133"
+  },
+  {
+   "name": "Erin",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.tiktok.com/@erincontentco",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "erinmcugc@gmail.com"
+  },
+  {
+   "name": "Brandon",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.instagram.com/brandon.claims/\nhttps://www.instagram.com/reel/Dc31QIfMon6/?stkn=cHQ2YjkzNGoyaW90\nhttps://www.instagram.com/reel/DcCsfzbDxaR/?stkn=enE2NnQ1NXVkN2Z6",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "info@btienofficial.com 1 (702) 541-3110"
+  },
+  {
+   "name": "Angelys",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.tiktok.com/@torres.creative",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "angelys@torrescreative.info 1 (270) 878-7409"
+  },
+  {
+   "name": "Louise",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.tiktok.com/@louises_diaries\nhttps://canva.link/k5fz6dy4hndly76",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "UK-based but has other US campaigns and work EST, v friendly, adequately expressive, well spoken",
+   "contact": "bakhovskalk@gmail.com +447885375262"
+  },
+  {
+   "name": "mimi",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.tiktok.com/@mimibuild\nhttps://mimi-ugc-portfolio.vercel.app/",
+   "status": "REJECTED",
+   "rating": "8",
+   "notes": "V well spoken,v articulate, adequately expressive",
+   "contact": "mimibuild9@gmail.com"
+  },
+  {
+   "name": "Courtney B",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.tiktok.com/@courtney__blake",
+   "status": "REJECTED",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive",
+   "contact": "courtneyblakecollabs@gmail.com"
+  },
+  {
+   "name": "Adam Parker",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.tiktok.com/@nothingnormal8",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "viralviewsmarketing.nn@gmail.com"
+  },
+  {
+   "name": "Mei",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@nocrosswalk",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "",
+   "notes": "",
+   "contact": "meixcasimina@gmail.com"
+  },
+  {
+   "name": "keiah/chelsey Kurek",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.instagram.com/kiahakurek/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "kiaha@kurek.net"
+  },
+  {
+   "name": "Jennifer Sabino",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@itsjenniferbelle\nhttps://jenniferbellecreatives.com/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "jenniferbellecreatives@gmail.com"
+  },
+  {
+   "name": "brittany",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.instagram.com/bldubbs/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "bl.watson92@gmail.com 9128910540"
+  },
+  {
+   "name": "Rachel cox",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.instagram.com/blinginbellelife/",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "she cancelled",
+   "contact": ""
+  },
+  {
+   "name": "Holly Geissel",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.instagram.com/yappingwithholly/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "V well spoken, V well expressive",
+   "contact": "hollygeissel@gmail.com"
+  },
+  {
+   "name": "Rasul",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.instagram.com/malik_tradess",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive",
+   "contact": "contact.iamra@gmail.com"
+  },
+  {
+   "name": "Ariel",
+   "callOnISO": "2026-09-08",
+   "profileLinks": "https://www.tiktok.com/@itsmawza",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "arielmazzaa@icloud.com"
+  },
+  {
+   "name": "Nicoll De Mier",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.instagram.com/nikkiijobs/",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8",
+   "notes": "decent speaker, well expressive",
+   "contact": "eusseconsulting@gmail.com"
+  },
+  {
+   "name": "Samantha",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@itsyagirlsammij",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "samanthashockley917@gmail.com"
+  },
+  {
+   "name": "Aymira",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@aymira.esca",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "aymira.esca1@gmail.com"
+  },
+  {
+   "name": "Adam Parker",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@nothingnormal8",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8.5",
+   "notes": "lol omg it was two guys on call, but they work separate, they seemed aite, but seems like good creators",
+   "contact": "viralviewsmarketing.nn@gmail.com"
+  },
+  {
+   "name": "Logan",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@nothingnormal8",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8.5",
+   "notes": "lol omg it was two guys on call, but they work separate, they seemed aite, but seems like good creators",
+   "contact": "viralviewsmarketing.nn@gmail.com"
+  },
+  {
+   "name": "amya",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@amyaugc",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "amyaquinterougc@gmail.com"
+  },
+  {
+   "name": "Rachel cox",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.instagram.com/blinginbellelife/",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "9",
+   "notes": "haha I think she could be interesting, V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "rwcox06@gmail.com"
+  },
+  {
+   "name": "emily",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@ugcwithemilyanna\nhttps://canva.link/emilykabatugc",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "ugcwithemilyanna@gmail.com"
+  },
+  {
+   "name": "Dominick",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@secretspam76211",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "cancelled",
+   "contact": "dominicksoto22@gmail.com"
+  },
+  {
+   "name": "Kellen",
+   "callOnISO": "2026-09-09",
+   "profileLinks": "https://www.tiktok.com/@itskellenmitchell",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "kellencontent@gmail.com"
+  },
+  {
+   "name": "isiah",
+   "callOnISO": "2026-09-10",
+   "profileLinks": "https://www.tiktok.com/@isiahpaskins",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "zaypaskins@gmail.com"
+  },
+  {
+   "name": "Ava",
+   "callOnISO": "2026-09-10",
+   "profileLinks": "https://www.tiktok.com/@maliciousblonde",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Daniil",
+   "callOnISO": "2026-09-10",
+   "profileLinks": "https://www.tiktok.com/@itsdanielprice",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "",
+   "notes": "bruh, seemed too much, I think he's more interested in wanting to work for HIggs than as part of UGC, he was just pitching his personal style and asking to \"speak with the manager\" and Higgs team, and would only take regular UGC if it's 30 vids for $1000 or $1600 for 60",
+   "contact": "danielpricemailb@gmail.com"
+  },
+  {
+   "name": "Josiah",
+   "callOnISO": "2026-09-10",
+   "profileLinks": "https://www.instagram.com/itsjosiahmyers/reels/",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "great guy, great energy, naturally well spoken",
+   "contact": "jelmyers03@gmail.com"
+  },
+  {
+   "name": "Dajah",
+   "callOnISO": "2026-09-10",
+   "profileLinks": "https://www.tiktok.com/@procterdajah",
+   "status": "REJECTED",
+   "rating": "8.5",
+   "notes": "confident, v pleasant",
+   "contact": "dajahprocter@gmail.com"
+  },
+  {
+   "name": "Landon Wood",
+   "callOnISO": "2026-09-10",
+   "profileLinks": "https://www.tiktok.com/@landontalktoem",
+   "status": "REJECTED",
+   "rating": "8.5",
+   "notes": "confident, decent speaker, well spoken",
+   "contact": "woodlandon019@gmail.com"
+  },
+  {
+   "name": "Dominick",
+   "callOnISO": "2026-09-10",
+   "profileLinks": "https://www.tiktok.com/@secretspam76211",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8.5",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant",
+   "contact": "321-946-6396"
+  },
+  {
+   "name": "Erin",
+   "callOnISO": "2026-09-11",
+   "profileLinks": "https://www.tiktok.com/@erincontentco",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "9",
+   "notes": "",
+   "contact": "erinmcugc@gmail.com 6318060414"
+  },
+  {
+   "name": "isiah",
+   "callOnISO": "2026-09-11",
+   "profileLinks": "https://www.tiktok.com/@isiahpaskins",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "zaypaskins@gmail.com"
+  },
+  {
+   "name": "Kellen V",
+   "callOnISO": "2026-09-11",
+   "profileLinks": "",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "",
+   "notes": "",
+   "contact": "kellen.vandervort7@gmail.com"
+  },
+  {
+   "name": "Daniil",
+   "callOnISO": "2026-09-11",
+   "profileLinks": "https://www.tiktok.com/@itsdanielprice",
+   "status": "CALL_SCHEDULED",
+   "rating": "",
+   "notes": "spoke with Ayushmaan",
+   "contact": "danielpricemailb@gmail.com (929) 402-8775"
+  },
+  {
+   "name": "Madison",
+   "callOnISO": "2026-09-11",
+   "profileLinks": "",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "madisonraque@yahoo.com"
+  },
+  {
+   "name": "emily rivera",
+   "callOnISO": "2026-09-11",
+   "profileLinks": "https://www.tiktok.com/t/ZTUmY8PFo",
+   "status": "AWAITING_CONFIRMATION",
+   "rating": "8",
+   "notes": "V well spoken,v articulate, adequately expressive, v pleasant, has an aggregate of 1M",
+   "contact": "1 (706) 913-6553"
+  },
+  {
+   "name": "Teya",
+   "callOnISO": "2026-09-11",
+   "profileLinks": "https://www.tiktok.com/@itsteyaok",
+   "status": "STRATEGIST_MANAGER_FINALISED",
+   "rating": "8.5",
+   "notes": "",
+   "contact": "3105284715.0"
+  },
+  {
+   "name": "Colton",
+   "callOnISO": "2026-09-12",
+   "profileLinks": "https://www.instagram.com/p/DV4sSQmETFf/",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "lol he only had a bot join",
+   "contact": "info@e2-consultants.com"
+  },
+  {
+   "name": "Isiah",
+   "callOnISO": "2026-09-12",
+   "profileLinks": "https://www.tiktok.com/@isiahpaskins",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": "zaypaskins@gmail.com"
+  },
+  {
+   "name": "Olivia",
+   "callOnISO": "2026-09-19",
+   "profileLinks": "",
+   "status": "CALL_SCHEDULED",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Georgi",
+   "callOnISO": "2026-09-14",
+   "profileLinks": "",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Richie Cox",
+   "callOnISO": "2026-09-15",
+   "profileLinks": "",
+   "status": "REJECTED",
+   "rating": "",
+   "notes": "Bad",
+   "contact": ""
+  },
+  {
+   "name": "Amber",
+   "callOnISO": "2026-09-16",
+   "profileLinks": "",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Trey",
+   "callOnISO": "2026-09-16",
+   "profileLinks": "",
+   "status": "NO_SHOW",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Dannah",
+   "callOnISO": "2026-09-18",
+   "profileLinks": "",
+   "status": "REJECTED",
+   "rating": "",
+   "notes": "Spanish speaking creator",
+   "contact": ""
+  },
+  {
+   "name": "Maddy",
+   "callOnISO": "2026-09-19",
+   "profileLinks": "",
+   "status": "CALL_SCHEDULED",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  },
+  {
+   "name": "Anabel",
+   "callOnISO": "2026-09-19",
+   "profileLinks": "",
+   "status": "CALL_SCHEDULED",
+   "rating": "",
+   "notes": "",
+   "contact": ""
+  }
+ ],
+ "creators": [
+  {
+   "name": "Elri",
+   "handleLinks": "https://www.instagram.com/eldoesai/\nhttps://www.tiktok.com/@eldoesai\nhttps://www.youtube.com/@eldoesai\nhttps://www.facebook.com/profile.php?id=61592121576875",
+   "remarks": "Posting | Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-08-29",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator005@aydus.social\", \"password\": \"password: Aydus@creator005\"}, \"IG\": {\"id\": \"\", \"password\": \"password: =bn<Qm5D2F989nU=\"}, \"TT\": {\"id\": \"\", \"password\": \"password: =bn<Qm5D2F989nU=\"}, \"YT\": {\"id\": \"\", \"password\": \"password: =bn<Qm5D2F989nU=\"}, \"FB\": {\"id\": \"\", \"password\": \"password: =bn<Qm5D2F989nU=\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Cathy",
+   "handleLinks": "https://www.instagram.com/aibuildwithcathy/\nhttps://www.tiktok.com/@aibuildwithcathy\nhttps://www.youtube.com/@aibuildwithcathy\nhttps://www.facebook.com/profile.php?id=61593913389688",
+   "remarks": "Posting | Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-09-08",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator026@aydus.social\", \"password\": \"setalment09!\"}, \"IG\": {\"id\": \"\", \"password\": \"setalment09!\"}, \"TT\": {\"id\": \"\", \"password\": \"setalment09!\"}, \"YT\": {\"id\": \"\", \"password\": \"setalment09!\"}, \"FB\": {\"id\": \"\", \"password\": \"setalment09!\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Aless",
+   "handleLinks": "https://www.instagram.com/buildwithaless/\nhttps://www.tiktok.com/@buildwithaless\nhttps://www.youtube.com/@buildwithaless\nhttps://www.facebook.com/buildwithaless",
+   "remarks": "Posting | Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-09-05",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator022@aydus.social\", \"password\": \"Hi021003Hi\"}, \"IG\": {\"id\": \"\", \"password\": \"Ig021003Ig\"}, \"TT\": {\"id\": \"\", \"password\": \"Hi021003Hi\"}, \"YT\": {\"id\": \"\", \"password\": \"Hi021003Hi\"}, \"FB\": {\"id\": \"\", \"password\": \"Hi021003Hi\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Rachel",
+   "handleLinks": "https://www.instagram.com/productivitywithrachel/\nhttps://www.tiktok.com/@productivitywithrachel\nhttps://www.youtube.com/@productivitywithrachel\nhttps://www.facebook.com/profile.php?id=61593755591791\n\nhttps://www.facebook.com/profile.php?id=61594078747385&sk=reels_tab",
+   "remarks": "Posting | Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-09-08",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator029@aydus.social\", \"password\": \"\"}, \"IG\": {\"id\": \"\", \"password\": \"HIGGSFIELDUGC2026!\"}, \"TT\": {\"id\": \"\", \"password\": \"HIGGSFIELDUGC2026!\"}, \"YT\": {\"id\": \"\", \"password\": \"HIGGSFIELDUGC2026!\"}, \"FB\": {\"id\": \"\", \"password\": \"HIGGSFIELDUGC2026!\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Daniela",
+   "handleLinks": "https://www.instagram.com/buildwithdaniela/\nhttps://www.tiktok.com/@buildwithdanielaaa?_r=1&_t=ZN-99RyK1V9V8Y\nhttps://www.youtube.com/@buildwithdanielaa\nhttps://www.facebook.com/share/1FGkAawB3r/?mibextid=wwXIfr",
+   "remarks": "Posting | Contract: Switched from old to new | Onboarded by: Aparna - SS | Accounts created: 2026-08-29",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"higgsfield.daniela@outlook.com\", \"password\": \"6mnLu*egUZDr9bX=\"}, \"IG\": {\"id\": \"\", \"password\": \"6mnLu*egUZDr9bX=\"}, \"TT\": {\"id\": \"\", \"password\": \"6mnLu*egUZDr9bX=\"}, \"YT\": {\"id\": \"\", \"password\": \"email: xxyyugc.didi@gmail.com password: Danielafacetrading\"}, \"FB\": {\"id\": \"\", \"password\": \"6mnLu*egUZDr9bX=\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Colten",
+   "handleLinks": "https://www.instagram.com/aiwithcolten/\nhttps://www.tiktok.com/@aiwithcolten\nhttps://www.youtube.com/@aiwithcolten",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-10",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Brianna",
+   "handleLinks": "https://www.instagram.com/aibybrihendrick/\nhttps://www.tiktok.com/@aibybrihendrick\nhttps://www.youtube.com/@aibybrihendrick\nhttps://www.facebook.com/profile.php?id=61594400843402",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-08",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator031@aydus.social\", \"password\": \"Briannalisette01\"}, \"IG\": {\"id\": \"\", \"password\": \"Briannalisette01\"}, \"TT\": {\"id\": \"\", \"password\": \"Briannalisette01!\"}, \"YT\": {\"id\": \"\", \"password\": \"Briannalisette01\"}, \"FB\": {\"id\": \"\", \"password\": \"Briannalisette01\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Louise",
+   "handleLinks": "https://www.instagram.com/buildwithlouu/\nhttps://www.tiktok.com/@buildwithlouu\nhttps://www.youtube.com/@buildwithlouu",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-10",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Courtney",
+   "handleLinks": "https://www.instagram.com/courtneyhustles?stkn=MXV5bTJvNnYyZzd5aA%3D%3D&utm_source=qr\nhttps://www.tiktok.com/@courtneyhustles?_r=1&_t=ZN-99cOSVxsERr\nhttps://youtube.com/@courtneyhustless?si=sXMIlYfuhArkhjh5\nhttps://www.facebook.com/share/19W8MnTB2p/?mibextid=wwXIfr",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Akshara",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": null,
+   "credentials": "{\"Email\": {\"id\": \"creator043@aydus.social\", \"password\": \"Letsgoviral123!\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Annamarie",
+   "handleLinks": "https://www.instagram.com/createwithannamarie/\nhttps://www.tiktok.com/@createwithannamar\nhttps://www.youtube.com/@createdwithannamarie",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: New Contract | Onboarded by: Akshara | Accounts created: 2026-09-12",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": null,
+   "credentials": "{\"Email\": {\"id\": \"creator058@aydus.social\", \"password\": \"AydusCreator058!!\"}, \"IG\": {\"id\": \"\", \"password\": \"AydusCreator058!!\"}, \"TT\": {\"id\": \"\", \"password\": \"AydusCreator058!!\"}, \"YT\": {\"id\": \"\", \"password\": \"AydusCreator058!!\"}, \"FB\": {\"id\": \"\", \"password\": \"AydusCreator058!!\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Rachel cox",
+   "handleLinks": "https://www.instagram.com/editwithrachel/\nhttps://www.tiktok.com/@editwithrachel\nhttps://www.youtube.com/@editwithrachel1",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: New Contract | Onboarded by: Aparna - SS",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Jennifer",
+   "handleLinks": "https://www.instagram.com/editwithjennifer/\nhttps://www.tiktok.com/@editwithjenn\nhttps://www.youtube.com/@editwithjenn",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-10",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator045@aydus.social\", \"password\": \"J@$p3r36\"}, \"IG\": {\"id\": \"\", \"password\": \"J@$p3r36\"}, \"TT\": {\"id\": \"\", \"password\": \"J@$p3r36\"}, \"YT\": {\"id\": \"\", \"password\": \"J@$p3r36\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Kayla",
+   "handleLinks": "https://www.instagram.com/editwithmya_?stkn=MWFrc3duM28wMDVhdA%3D%3D&utm_source=qr\nwww.tiktok.com/@editwithmya_\nhttps://youtube.com/@editwithmya?si=vcHrPgmAeCcGNUAw",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: New Contract | Onboarded by: Akshara",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Veronica",
+   "handleLinks": "https://www.instagram.com/aiwithveronica?stkn=MWlrYXAwYmJ4cXdhZQ%3D%3D&utm_source=qr\nhttps://www.tiktok.com/@aiwithveronica1?_r=1&_t=ZP-99oi308SdH4\nhttps://youtube.com/@aiwithveronica?si=fp68OOkVojY0fo9m",
+   "remarks": "Warmup Stage, ask to post test video on 18th Sept | Contract: New Contract | Onboarded by: Eveeka",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "ENABLED",
+   "payoutStructure": null,
+   "credentials": "{\"Email\": {\"id\": \"creator066@aydus.social\", \"password\": \"Aliya2019*\"}, \"IG\": {\"id\": \"\", \"password\": \"Aliya2019*\"}, \"TT\": {\"id\": \"\", \"password\": \"aiwithveronica1\"}, \"YT\": {\"id\": \"\", \"password\": \"aiwithveronica1\"}, \"FB\": {\"id\": \"\", \"password\": \"aiwithveronica1\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Zoe",
+   "handleLinks": "https://www.instagram.com/buildingwithava/\nhttps://www.tiktok.com/@ava290813\nhttps://www.youtube.com/@buildingwithava",
+   "remarks": "Test video stage, ask to post a viral video | Contract: Old Contract & Test method | Onboarded by: Aparna - SS",
+   "contentStatus": "CORE",
+   "contract": "SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Michael",
+   "handleLinks": "https://www.instagram.com/editwithmikee?stkn=cG5kdWprYmU2dTcx&utm_source=qr\nhttps://www.tiktok.com/@editwithmikee?_r=1&_t=ZT-99qOVzECmqL\nhttps://youtube.com/@editwithmikee?si=WXEWxk-GHoE1YaTh",
+   "remarks": "will start posting from 21st sept, Asked to sign new contract | Contract: New Contract | Onboarded by: Aparna - SS | Accounts created: 2026-09-12",
+   "contentStatus": "TO_START",
+   "contract": "SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Aymira",
+   "handleLinks": "https://www.instagram.com/buildwithvaleriee/\nhttps://www.tiktok.com/@buildwithvalerie\nhttps://www.youtube.com/@buildwithvalerie",
+   "remarks": "Ask aparna is she got added to WA | Contract: New Contract | Onboarded by: Aparna - SS",
+   "contentStatus": "TO_START",
+   "contract": "SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": "{\"Email\": {\"id\": \"creator062@aydus.social\", \"password\": \"PlantyPlant313!\"}, \"IG\": {\"id\": \"\", \"password\": \"PlantyPlant313!\"}, \"TT\": {\"id\": \"\", \"password\": \"PlantyPlant313!\"}, \"YT\": {\"id\": \"\", \"password\": \"PlantyPlant313!\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Mona",
+   "handleLinks": "https://www.instagram.com/make.withmo/\nhttps://www.tiktok.com/@makewithmo\nhttps://www.youtube.com/@makewithmo",
+   "remarks": "Followed up | Contract: New Contract | Onboarded by: Eveeka",
+   "contentStatus": "TO_START",
+   "contract": "SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Erin",
+   "handleLinks": "https://www.instagram.com/editwithmya_/\nhttps://www.tiktok.com/@editwithmya_\nhttps://www.facebook.com/profile.php?id=61594219982367#",
+   "remarks": "Send contract & Start | Contract: New Contract | Onboarded by: Anuj",
+   "contentStatus": "TO_START",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Neveah",
+   "handleLinks": "",
+   "remarks": "Not responded | Contract: New Contract | Onboarded by: Aparna - SS",
+   "contentStatus": "TO_START",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Rasul",
+   "handleLinks": "",
+   "remarks": "Followed up | Contract: New Contract | Onboarded by: Aparna - SS",
+   "contentStatus": "TO_START",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Adam Parker",
+   "handleLinks": "",
+   "remarks": "Followed up | Contract: New Contract | Onboarded by: Aparna - SS",
+   "contentStatus": "TO_START",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "amya",
+   "handleLinks": "",
+   "remarks": "Followed up | Contract: New Contract | Onboarded by: Aparna - SS",
+   "contentStatus": "TO_START",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Deandra",
+   "handleLinks": "",
+   "remarks": "Followed up | Contract: New Contract | Onboarded by: Eveeka",
+   "contentStatus": "TO_START",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Josiah",
+   "handleLinks": "",
+   "remarks": "Send contract & Start | Contract: New Contract | Onboarded by: Anuj",
+   "contentStatus": "TO_START",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Teya",
+   "handleLinks": "",
+   "remarks": "Send contract & Start | Contract: New Contract | Onboarded by: Anuj",
+   "contentStatus": "TO_START",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Daniil",
+   "handleLinks": "",
+   "remarks": "Follow up AK for decision | Onboarded by: Aparna - SS",
+   "contentStatus": "TO_START",
+   "contract": "TO_SEND",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Abel",
+   "handleLinks": "https://www.instagram.com/abeljustlistens/\nhttps://www.tiktok.com/@abeljustlistens\nhttps://www.youtube.com/@abeljustlistens\nhttps://www.facebook.com/abeljustlistens",
+   "remarks": "Posting | Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-08-29",
+   "contentStatus": "MIA",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator006@aydus.social\", \"password\": \"aG&7XXegAY4U9yD%\"}, \"IG\": {\"id\": \"\", \"password\": \"Abaguilar1\"}, \"TT\": {\"id\": \"\", \"password\": \"Abaguilar1\"}, \"YT\": {\"id\": \"\", \"password\": \"Abaguilar1\"}, \"FB\": {\"id\": \"\", \"password\": \"Abaguilar1\"}}",
+   "followups": "2",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Christo",
+   "handleLinks": "https://www.instagram.com/chrislu.ai/\nhttps://www.tiktok.com/@chrisluu.ai\nhttps://www.youtube.com/@chrislu_ai\nhttps://www.facebook.com/share/1DZ3RTqemA/",
+   "remarks": "Posting | Contract: Switched from old to new | Onboarded by: Aparna - SS | Accounts created: 2026-08-29",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator008@aydus.social\", \"password\": \"Chris@higsfield1\"}, \"IG\": {\"id\": \"\", \"password\": \"Chris@higsfield1\"}, \"TT\": {\"id\": \"\", \"password\": \"Chris@higsfield1\"}, \"YT\": {\"id\": \"\", \"password\": \"Chris@higsfield1\"}, \"FB\": {\"id\": \"\", \"password\": \"Chris@higsfield1\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Mia",
+   "handleLinks": "https://www.instagram.com/editwithmish/\nhttps://www.tiktok.com/@editwithm1sh\nhttps://www.youtube.com/@editwithmish\nhttps://www.facebook.com/profile.php?id=61593953793303&mibextid=wwXIfr&rdid=7wh8rYMl7EuEE8Ip&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F18TubUJuUL%2F%3Fmibextid%3DwwXIfr#",
+   "remarks": "Posting | Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-09-01",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator014@aydus.social\", \"password\": \"VBAyEn5&qqY<3aK<\"}, \"IG\": {\"id\": \"\", \"password\": \"Mish5821!!\"}, \"TT\": {\"id\": \"\", \"password\": \"Mish5821!!\"}, \"YT\": {\"id\": \"\", \"password\": \"Mish5821!!\"}, \"FB\": {\"id\": \"\", \"password\": \"Mish5821!!\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Kaylynn",
+   "handleLinks": "https://www.instagram.com/aiwithkayy/\nhttps://www.tiktok.com/@aiwithkayy\nhttps://www.youtube.com/@aiwithkayyy\nhttps://www.facebook.com/ai.with.kay/",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-09",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"IG\": {\"id\": \"\", \"password\": \"Babykay#1\"}, \"TT\": {\"id\": \"\", \"password\": \"Babykay#1\"}, \"YT\": {\"id\": \"\", \"password\": \"Babykay#1\"}, \"FB\": {\"id\": \"\", \"password\": \"Babykay#1\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Brittany",
+   "handleLinks": "https://www.instagram.com/editwithbrittany?stkn=bmVlMTVlbWNpaGpw&utm_source=qr\nhttps://www.tiktok.com/@editwithbrittany?_r=1&_t=ZP-99aE1d0RjOI\nhttps://youtube.com/@editwithbritt-m7t?si=qqaAeERbxdXgkwV3",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-09",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"IG\": {\"id\": \"\", \"password\": \"higgsfield.1\"}, \"TT\": {\"id\": \"\", \"password\": \"higgsfield.2\"}, \"YT\": {\"id\": \"\", \"password\": \"higgsfield.3\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Madilynn",
+   "handleLinks": "https://www.instagram.com/madiaiedits/\nhttps://www.tiktok.com/@madiaiedits\nhttps://www.youtube.com/@madiaiedits",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-08",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"IG\": {\"id\": \"\", \"password\": \"Justdick91!\"}, \"TT\": {\"id\": \"\", \"password\": \"Justdick91!\"}, \"YT\": {\"id\": \"\", \"password\": \"Justdick91!\"}, \"FB\": {\"id\": \"\", \"password\": \"Justdick91!\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "victoria ann rizzo",
+   "handleLinks": "",
+   "remarks": "Followed up | Contract: New Contract | Onboarded by: Eveeka",
+   "contentStatus": "MIA",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Kiaha",
+   "handleLinks": "https://www.instagram.com/buildwithkiaha/\nhttps://www.tiktok.com/@buildwithkiaha\nhttps://www.youtube.com/@buildwithkiaha",
+   "remarks": "- Qualified handles are marked green.\n- Unqualified handles are marked red. | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-09",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator046@aydus.social\", \"password\": \"Honolulu1987\"}, \"IG\": {\"id\": \"\", \"password\": \"Honolulu1987\"}, \"TT\": {\"id\": \"\", \"password\": \"Honolulu1987\"}, \"YT\": {\"id\": \"\", \"password\": \"Honolulu1988\"}}",
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Ariel",
+   "handleLinks": "https://www.instagram.com/mawzaknowsbest/\nhttps://www.tiktok.com/@ariel.mazza0",
+   "remarks": "Asked for warmup status and test video date, handles | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-12",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": null,
+   "followups": "2",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Anna W",
+   "handleLinks": "https://www.instagram.com/aiwithallison/\nhttps://www.tiktok.com/@aiwithalli\nhttps://www.youtube.com/@aiwithalli\nhttps://www.facebook.com/profile.php?id=61594143396193",
+   "remarks": "Warmup Stage, asked for test video date | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-10",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "19 Sept 2026"
+  },
+  {
+   "name": "Max",
+   "handleLinks": "https://www.instagram.com/aiwithmax_/\nhttps://www.tiktok.com/@aiwithmax8\nhttps://www.youtube.com/@aiwith_max\nhttps://www.facebook.com/profile.php?id=1293904513806587",
+   "remarks": "Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-08-29",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator007@aydus.social\", \"password\": \"g5ug43aGeFDj4qD<\"}, \"IG\": {\"id\": \"\", \"password\": \"g5ug43aGeFDj4qD<\"}, \"TT\": {\"id\": \"\", \"password\": \"g5ug43aGeFDj4qD<\"}, \"YT\": {\"id\": \"\", \"password\": \"g5ug43aGeFDj4qD<\"}, \"FB\": {\"id\": \"\", \"password\": \"g5ug43aGeFDj4qD<\"}}",
+   "followups": "1",
+   "updatedAtISO": "15 Sept 2026"
+  },
+  {
+   "name": "Kawan",
+   "handleLinks": "https://www.instagram.com/buildwkawan/\nhttps://www.tiktok.com/@buildwkawan\nhttps://www.youtube.com/@buildwkawan\nhttps://www.facebook.com/profile.php?id=61594039500184",
+   "remarks": "Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-08-30",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1500 base + reposting\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator001@aydus.social\", \"password\": \"ZSZLP28eZASU3eF>\"}, \"IG\": {\"id\": \"\", \"password\": \"Ka040507$\"}, \"TT\": {\"id\": \"\", \"password\": \"Ka040507$\"}, \"YT\": {\"id\": \"\", \"password\": \"Ka040507\"}, \"FB\": {\"id\": \"\", \"password\": \"Ka040507$\"}}",
+   "followups": "1",
+   "updatedAtISO": "15 Sept 2026"
+  },
+  {
+   "name": "Gavin",
+   "handleLinks": "https://www.instagram.com/editwithgav/\nhttps://www.tiktok.com/@editwithgav\nyoutube.com/@editswithgav?si=ru2aTP6Y1ZQt8AUM\nhttps://www.facebook.com/profile.php?id=61593953793303",
+   "remarks": "Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-09-02",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator011@aydus.social\", \"password\": \"aydusgav1!\"}, \"IG\": {\"id\": \"\", \"password\": \"aydusgav1!\"}, \"TT\": {\"id\": \"\", \"password\": \"aydusgav1!\"}, \"YT\": {\"id\": \"\", \"password\": \"aydusgav1!\"}, \"FB\": {\"id\": \"\", \"password\": \"aydusgav1!\"}}",
+   "followups": "1",
+   "updatedAtISO": "15 Sept 2026"
+  },
+  {
+   "name": "Francisco",
+   "handleLinks": "https://www.instagram.com/editwithfrank/\nhttps://www.tiktok.com/@editwithfrank\nhttps://www.youtube.com/@editwithfrank\nhttps://www.facebook.com/editwithfrank",
+   "remarks": "Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-09-03",
+   "contentStatus": "TERMINATED",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator012@aydus.social\", \"password\": \"higgsfieldugc8!\"}, \"IG\": {\"id\": \"\", \"password\": \"higgsfieldugc8!\"}, \"TT\": {\"id\": \"\", \"password\": \"higgsfieldugc8!\"}, \"YT\": {\"id\": \"\", \"password\": \"higgsfieldugc8!\"}, \"FB\": {\"id\": \"\", \"password\": \"higgsfieldugc8!\"}}",
+   "followups": "1",
+   "updatedAtISO": "15 Sept 2026"
+  },
+  {
+   "name": "Taylors",
+   "handleLinks": "",
+   "remarks": "Not enough compensation\nshe want 2k | Contract: New Contract | Onboarded by: Akshara",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": "13 Sept 2026"
+  },
+  {
+   "name": "Tarek",
+   "handleLinks": "https://www.instagram.com/aiwithtommy423/\nhttps://www.tiktok.com/@aiwithtommy423\nhttps://www.youtube.com/@aiwithtommy423",
+   "remarks": "- Left WA grp, asked reason\nnot responding\nRemoved from SS | Contract: Old Contract | Onboarded by: Aparna - SS | Accounts created: 2026-09-06",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"IG\": {\"id\": \"\", \"password\": \"Ugccontent423\"}, \"TT\": {\"id\": \"\", \"password\": \"Ugccontent423!\"}}",
+   "followups": "1",
+   "updatedAtISO": "13 Sept 2026"
+  },
+  {
+   "name": "Angelys",
+   "handleLinks": "https://www.instagram.com/buildwithmarii/\nhttps://www.tiktok.com/@buildwithmarii\nhttps://www.youtube.com/@buildwithmarii\nhttps://www.facebook.com/profile.php?id=61594461861402",
+   "remarks": "- Left WA grp, asked reason\nnot responding | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-08",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"IG\": {\"id\": \"\", \"password\": \"teqRik-1myjcy-nywhyx\"}, \"TT\": {\"id\": \"\", \"password\": \"teqRik-1myjcy-nywhyx\"}, \"YT\": {\"id\": \"\", \"password\": \"teqRik-1myjcy-nywhyx\"}, \"FB\": {\"id\": \"\", \"password\": \"teqRik-1myjcy-nywhyx\"}}",
+   "followups": "1",
+   "updatedAtISO": "12 Sept 2026"
+  },
+  {
+   "name": "Emiko",
+   "handleLinks": "",
+   "remarks": "Rejected 2nd time as well | Contract: New Contract | Onboarded by: Eveeka",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "NOT_SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "2",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Annaliese",
+   "handleLinks": "https://www.instagram.com/anniesbeenediting/\nhttps://www.tiktok.com/@anniesbeenediting\nhttps://www.youtube.com/@anniesbeenediting\nhttps://www.facebook.com/anniesbeenediting",
+   "remarks": "Removed from SS | Contract: Old Contract & Test method | Onboarded by: Aparna - SS | Accounts created: 2026-09-06",
+   "contentStatus": "MIA",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"Creator018@aydus.social\", \"password\": \"HiggsfieldCreator101!\"}, \"IG\": {\"id\": \"\", \"password\": \"HiggsfieldCreator101!\"}, \"TT\": {\"id\": \"\", \"password\": \"HiggsfieldCreator101!\"}, \"YT\": {\"id\": \"\", \"password\": \"HiggsfieldCreator101!\"}}",
+   "followups": "1",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Shelby",
+   "handleLinks": "https://www.instagram.com/editwithshelby/\nhttps://www.tiktok.com/@editwithshelby\nhttps://www.youtube.com/@edit.withshelby\nhttps://www.facebook.com/profile.php?id=61593741434781&mibextid=wwXIfr&rdid=oTiGaZ4u6ezpA7Fz&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F1EunpawTvS%2F%3Fmibextid%3DwwXIfr#",
+   "remarks": "Sideshift: removed | Contract: dropped out | Onboarded by: Aparna - SS | Accounts created: 2026-09-03",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "TO_SEND",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator010@aydus.social\", \"password\": \"ZY*qeqhr8a>39jQ=\"}, \"IG\": {\"id\": \"\", \"password\": \"xidfi1-hupxog-dawsAg\"}, \"TT\": {\"id\": \"\", \"password\": \"xidfi1-hupxog-dawsAg\"}, \"YT\": {\"id\": \"\", \"password\": \"ZY*qeqhr8a>39jQ=\"}, \"FB\": {\"id\": \"\", \"password\": \"xidfi1-hupxog-dawsAg\"}}",
+   "followups": "2",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Ashly",
+   "handleLinks": "https://www.instagram.com/aiwithashly/\nhttps://www.tiktok.com/@aiwithashly\nhttps://www.youtube.com/@aiwithashly\nhttps://www.facebook.com/aiwithashly",
+   "remarks": "Onboarded by: Aparna - SS | Accounts created: 2026-08-30",
+   "contentStatus": "MIA",
+   "contract": "SIGNED",
+   "trackerTool": "ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": "{\"basePay\": \"$1150/ 60+180 vids\", \"bonuses\": []}",
+   "credentials": "{\"Email\": {\"id\": \"creator004@aydus.social\", \"password\": \"creator004socia\"}, \"IG\": {\"id\": \"\", \"password\": \"creator004social\"}, \"TT\": {\"id\": \"\", \"password\": \"creator004social\"}, \"YT\": {\"id\": \"\", \"password\": \"creator004social\"}, \"FB\": {\"id\": \"\", \"password\": \"creator004social\"}}",
+   "followups": "1",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Cedric",
+   "handleLinks": "",
+   "remarks": "Sideshift: Fired because unresponsive | Contract: is slow and unresponsive for VEED",
+   "contentStatus": "TERMINATED",
+   "contract": "TO_SEND",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Cody Fremoire",
+   "handleLinks": "",
+   "remarks": "Sideshift: removed | Contract: dropped out cos too much work",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "TO_SEND",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Katlyn",
+   "handleLinks": "",
+   "remarks": "Sideshift: MIA | Contract: SideShift: creator not interested",
+   "contentStatus": "MIA",
+   "contract": "TO_SEND",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Sakura",
+   "handleLinks": "",
+   "remarks": "Sideshift: MIA | Contract: Accidental addition to list, no response",
+   "contentStatus": "MIA",
+   "contract": "TO_SEND",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "2",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Joao",
+   "handleLinks": "",
+   "remarks": "Sideshift: removed | Contract: not interested",
+   "contentStatus": "DROPPED_OUT",
+   "contract": "TO_SEND",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": null
+  },
+  {
+   "name": "Jack",
+   "handleLinks": "",
+   "remarks": "",
+   "contentStatus": "TERMINATED",
+   "contract": "TO_SEND",
+   "trackerTool": "NOT_ADDED",
+   "autoDm": "NOT_ENABLED",
+   "payoutStructure": null,
+   "credentials": null,
+   "followups": "1",
+   "updatedAtISO": null
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 import { PrismaClient } from "@prisma/client";
 import { PERMISSIONS, ROLES, DEFAULT_GRANTS, defaultBoardName } from "../src/lib/core";
 import { hashPassword, generateTempPassword } from "../src/lib/password";
+import higgsfieldImport from "./data/higgsfield-import.json";
 
 const prisma = new PrismaClient();
 
@@ -234,6 +235,109 @@ async function main() {
   }
   if (backfilledApplications > 0) {
     console.log(`✓ Backfilled ${backfilledApplications} Applications row(s) for already-scheduled interviews`);
+  }
+
+  // 6e) One-time import: Higgsfield's existing Google Sheets data (Applications,
+  // Interviews, Creators tabs), copied in at the user's request. Idempotent per
+  // row — a creator/interview already present by name (interview: name + call
+  // date, since the same candidate can legitimately have more than one) is left
+  // alone, and an application row is matched on its full set of numbers so a
+  // genuine same-day duplicate from the source sheet still comes through once.
+  const higgsfieldCampaign = await prisma.campaign.findFirst({
+    where: { name: { equals: "Higgsfield", mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (higgsfieldCampaign) {
+    const campaignId = higgsfieldCampaign.id;
+
+    let creatorsImported = 0;
+    for (const c of higgsfieldImport.creators) {
+      const existing = await prisma.creator.findFirst({
+        where: { campaignId, name: { equals: c.name, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (existing) continue;
+      const last = await prisma.creator.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+      await prisma.creator.create({
+        data: {
+          campaignId,
+          name: c.name,
+          handleLinks: c.handleLinks,
+          remarks: c.remarks,
+          contentStatus: c.contentStatus,
+          contract: c.contract,
+          trackerTool: c.trackerTool,
+          autoDm: c.autoDm,
+          payoutStructure: c.payoutStructure ?? "",
+          credentials: c.credentials ?? "",
+          followups: c.followups,
+          order: (last?.order ?? 0) + 1,
+        },
+      });
+      creatorsImported++;
+    }
+
+    let interviewsImported = 0;
+    for (const iv of higgsfieldImport.interviews) {
+      const callOn = iv.callOnISO ? new Date(iv.callOnISO) : null;
+      const existing = await prisma.interview.findFirst({
+        where: { campaignId, name: { equals: iv.name, mode: "insensitive" }, callOn },
+        select: { id: true },
+      });
+      if (existing) continue;
+      const last = await prisma.interview.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+      await prisma.interview.create({
+        data: {
+          campaignId,
+          name: iv.name,
+          profileLinks: iv.profileLinks,
+          status: iv.status,
+          rating: iv.rating,
+          notes: iv.notes,
+          contact: iv.contact,
+          callOn,
+          order: (last?.order ?? 0) + 1,
+        },
+      });
+      interviewsImported++;
+
+      // Same rule as updateInterviewCallOnAction: a scheduled call gets an
+      // Applications row for its date if one doesn't already exist.
+      if (callOn) {
+        const appExisting = await prisma.application.findFirst({ where: { campaignId, date: callOn }, select: { id: true } });
+        if (!appExisting) {
+          const lastApp = await prisma.application.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+          await prisma.application.create({ data: { campaignId, date: callOn, order: (lastApp?.order ?? 0) + 1 } });
+        }
+      }
+    }
+
+    let applicationsImported = 0;
+    for (const a of higgsfieldImport.applications) {
+      if (!a.dateISO) continue;
+      const date = new Date(a.dateISO);
+      const existing = await prisma.application.findFirst({
+        where: {
+          campaignId, date,
+          newApplicants: a.newApplicants, reviewed: a.reviewed, rejected: a.rejected, messaged: a.messaged,
+        },
+        select: { id: true },
+      });
+      if (existing) continue;
+      const last = await prisma.application.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+      await prisma.application.create({
+        data: {
+          campaignId, date,
+          newApplicants: a.newApplicants, reviewed: a.reviewed, rejected: a.rejected, messaged: a.messaged,
+          order: (last?.order ?? 0) + 1,
+        },
+      });
+      applicationsImported++;
+    }
+
+    if (creatorsImported || interviewsImported || applicationsImported) {
+      console.log(`✓ Imported Higgsfield data from Google Sheets: ${creatorsImported} creator(s), ${interviewsImported} interview(s), ${applicationsImported} application row(s)`);
+    }
   }
 
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
