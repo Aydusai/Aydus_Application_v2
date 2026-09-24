@@ -263,7 +263,7 @@ function SpacesGroup({
             <Link
               href="/sheets/goals"
               className={`sidebar-link ${pathname === "/sheets/goals" ? "active" : ""}`}
-              style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none", color: "inherit" }}
+              style={{ display: "flex", alignItems: "center", gap: 9, textDecoration: "none", color: "inherit" }}
             >
               <IconSheets />
               <span style={{ textTransform: "uppercase" }}>All Goals</span>
@@ -300,7 +300,7 @@ function SpacesGroup({
               >
                 <IconSheets />
               </span>
-              <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: "10px 0 10px 12px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+              <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: "10px 0 10px 9px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
               </Link>
               <button
@@ -819,7 +819,7 @@ export function SidebarNav({
           <div key={bd.id} className={`sidebar-link ${activeBoardId === bd.id ? "active" : ""}`} style={{ padding: 0 }}>
             {/* Without a "⋯" there's no button to supply the right-hand inset,
                 so the link carries it and the text never touches the edge. */}
-            <Link href={`/kanban?b=${bd.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: bd.canManage ? "10px 0 10px 14px" : "10px 14px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+            <Link href={`/kanban?b=${bd.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 9, padding: bd.canManage ? "10px 0 10px 14px" : "10px 14px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
               <IconBoard />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
             </Link>
@@ -916,7 +916,7 @@ export function SidebarNav({
             >
               {item.icon}
             </span>
-            <Link href={item.href} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", padding: "10px 14px 10px 12px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+            <Link href={item.href} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", padding: "10px 14px 10px 9px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
             </Link>
           </div>
