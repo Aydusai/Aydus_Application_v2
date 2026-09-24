@@ -3,11 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveExternalNotesAction } from "@/app/actions";
+import { DocEditor } from "../knowledge/editor";
 
 export type ExternalMeta = { by: string | null; at: string };
 
-// A freeform notes page per campaign: click to edit, blur to save. URLs render
-// as clickable links; line breaks are preserved.
+// A freeform notes page per campaign, the same rich editor the Knowledge base
+// uses (headings, bold/italic, lists, links…) rather than a plain textarea.
+// Saved on blur, same as before — there's no separate Save button.
 export function ExternalPanel({
   campaignId,
   notes,
@@ -18,17 +20,17 @@ export function ExternalPanel({
   meta: ExternalMeta | null;
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(notes);
+  const [content, setContent] = useState(() => toEditorContent(notes));
+  const [saved, setSaved] = useState(notes);
   const [pending, startT] = useTransition();
   const [justSaved, setJustSaved] = useState(false);
 
   function commit() {
-    setEditing(false);
-    if (text === notes) return; // nothing changed
+    if (content === saved) return; // nothing changed
     startT(async () => {
-      const res = await saveExternalNotesAction(campaignId, text);
+      const res = await saveExternalNotesAction(campaignId, content);
       if (!res.ok) { alert(res.message || "Couldn’t save your notes."); return; }
+      setSaved(content);
       setJustSaved(true);
       setTimeout(() => setJustSaved(false), 1800);
       router.refresh();
@@ -37,59 +39,57 @@ export function ExternalPanel({
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, minHeight: 22 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 4, minHeight: 22 }}>
         <span className="faint" style={{ fontSize: 12.5 }}>
           {meta ? `Last edited by ${meta.by || "someone"} · ${when(meta.at)}` : "A blank page for notes, links, and anything else."}
         </span>
         <span className="faint" style={{ fontSize: 12 }}>
-          {pending ? "Saving…" : justSaved ? "Saved ✓" : editing ? "Click outside to save" : ""}
+          {pending ? "Saving…" : justSaved ? "Saved ✓" : ""}
         </span>
       </div>
 
-      {editing ? (
-        <textarea
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={commit}
-          placeholder="Write anything… paste document links, meeting notes, to-dos. Links become clickable when you click out."
-          style={{
-            width: "100%", minHeight: "60vh", resize: "vertical",
-            fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 16.5, lineHeight: 1.6, color: "var(--ink)",
-            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, padding: "20px 22px", outline: "none",
-          }}
-        />
-      ) : (
-        <div
-          onClick={() => setEditing(true)}
-          style={{
-            minHeight: "60vh", cursor: "text",
-            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, padding: "20px 22px",
-            fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 16.5, lineHeight: 1.6,
-            whiteSpace: "pre-wrap", wordBreak: "break-word",
-          }}
-        >
-          {text.trim() ? renderNotes(text) : (
-            <span className="faint" style={{ fontStyle: "italic" }}>Click to write notes, paste document links, anything…</span>
-          )}
-        </div>
-      )}
+      {/* Fires only when focus leaves the whole editor + toolbar, not on every
+          click of a toolbar button (each of which is itself a child here). */}
+      <div onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commit(); }}>
+        <DocEditor content={content} editable onChange={(json) => setContent(json)} />
+      </div>
     </div>
   );
 }
 
-// Split text into plain runs + clickable links (no HTML injection).
-function renderNotes(text: string): React.ReactNode[] {
-  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) => {
-    if (/^https?:\/\//.test(part)) {
-      return (
-        <a key={i} href={part} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent, #4b3fd6)", wordBreak: "break-all" }}>
-          {part}
-        </a>
-      );
-    }
-    return <span key={i}>{part}</span>;
-  });
+/**
+ * Notes saved before this editor existed are plain text, not the rich
+ * editor's JSON — loading one in as-is would collapse every line break into
+ * one paragraph and drop the auto-linked URLs. Converted once, on load: one
+ * paragraph per line, any bare URL kept as a real link.
+ */
+function toEditorContent(raw: string): string {
+  if (!raw.trim()) return "";
+  try {
+    JSON.parse(raw);
+    return raw; // already the rich editor's own document
+  } catch {
+    // legacy plain text — fall through and convert it below
+  }
+
+  const urlRe = /(https?:\/\/[^\s]+)/g;
+  const doc = {
+    type: "doc",
+    content: raw.split("\n").map((line) => {
+      if (!line) return { type: "paragraph" };
+      const nodes: { type: "text"; text: string; marks?: { type: string; attrs: { href: string } }[] }[] = [];
+      let last = 0;
+      for (const m of line.matchAll(urlRe)) {
+        const idx = m.index ?? 0;
+        if (idx > last) nodes.push({ type: "text", text: line.slice(last, idx) });
+        nodes.push({ type: "text", text: m[0], marks: [{ type: "link", attrs: { href: m[0] } }] });
+        last = idx + m[0].length;
+      }
+      if (last < line.length) nodes.push({ type: "text", text: line.slice(last) });
+      return { type: "paragraph", content: nodes };
+    }),
+  };
+  return JSON.stringify(doc);
 }
 
 function when(iso: string): string {

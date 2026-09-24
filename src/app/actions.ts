@@ -1080,83 +1080,38 @@ export async function setCampaignMemberAction(campaignId: string, userId: string
   return { ok: true };
 }
 
-// -- Sheets (within a campaign) --
+// -- Links (within a campaign) — a plain Link Name / Link table, no format
+// checked beyond a length cap: it's whatever URL (or anything else) is
+// useful to keep beside this space, not specifically a Google Sheet anymore.
 
-const sheetSchema = z.object({
-  title: z.string().trim().min(1, "Give the sheet a name."),
-  url: z.string().trim().url("Enter a valid Google Sheets link."),
-  description: z.string().trim().max(500).optional(),
-});
-export type SheetInput = z.infer<typeof sheetSchema>;
-
-function assertGoogleSheet(url: string): boolean {
-  return /\/spreadsheets\/d\/[a-zA-Z0-9_-]+/.test(url);
-}
-
-export async function addSheetAction(campaignId: string, input: SheetInput): Promise<Result> {
+/** A blank row — filled in place, like a new creator. */
+export async function addLinkAction(campaignId: string): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
   }
-  const parsed = sheetSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
-  const d = parsed.data;
-  if (!assertGoogleSheet(d.url)) return { ok: false, message: "That doesn’t look like a Google Sheets link." };
-
-  const last = await prisma.sheet.findFirst({
-    where: { campaignId },
-    orderBy: { order: "desc" },
-    select: { order: true },
+  const last = await prisma.sheet.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+  const link = await prisma.sheet.create({
+    data: { campaignId, title: "", url: "", order: (last?.order ?? 0) + 1, addedById: actor.id },
   });
-  await prisma.sheet.create({
-    data: {
-      title: d.title,
-      url: d.url,
-      description: d.description?.trim() || null,
-      order: (last?.order ?? 0) + 1,
-      campaignId,
-      addedById: actor.id,
-    },
-  });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.create", target: d.title });
   revalidatePath("/sheets");
-  return { ok: true };
+  return { ok: true, id: link.id };
 }
 
-/** Rename a sheet, repoint its link, or change its note. */
-export async function updateSheetAction(id: string, input: SheetInput): Promise<Result> {
+const LINK_TEXT_FIELDS = ["title", "url"] as const;
+type LinkTextField = (typeof LINK_TEXT_FIELDS)[number];
+
+/** One cell — the link's name, or the link itself. */
+export async function updateLinkFieldAction(id: string, field: string, value: string): Promise<Result> {
   const actor = await requireUser();
-  const sheet = await prisma.sheet.findUnique({ where: { id } });
-  if (!sheet) return { ok: false, message: "Sheet not found." };
-  if (!sheet.campaignId || !(await isCampaignManager(actor.id, actor.role, sheet.campaignId))) {
+  const link = await prisma.sheet.findUnique({ where: { id }, select: { campaignId: true } });
+  if (!link) return { ok: false, message: "Link not found." };
+  if (!link.campaignId || !(await isCampaignManager(actor.id, actor.role, link.campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
   }
-  const parsed = sheetSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
-  const d = parsed.data;
-  if (!assertGoogleSheet(d.url)) return { ok: false, message: "That doesn’t look like a Google Sheets link." };
-
-  await prisma.sheet.update({
-    where: { id },
-    data: { title: d.title, url: d.url, description: d.description?.trim() || null },
-  });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.update", target: d.title });
-  revalidatePath("/sheets");
-  return { ok: true };
-}
-
-/** Persist a new tab order for a space's sheets (by id sequence). */
-export async function reorderSheetsAction(campaignId: string, orderedIds: string[]): Promise<Result> {
-  const actor = await requireUser();
-  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
-    return { ok: false, message: "You don’t have access to this space." };
-  }
-  const sheets = await prisma.sheet.findMany({ where: { campaignId }, select: { id: true } });
-  // Only ids from this space — a crafted list can't reach further.
-  const valid = new Set(sheets.map((x) => x.id));
-  const ids = orderedIds.filter((id) => valid.has(id));
-  if (ids.length === 0) return { ok: true };
-  await prisma.$transaction(ids.map((id, i) => prisma.sheet.update({ where: { id }, data: { order: i } })));
+  if (!(LINK_TEXT_FIELDS as readonly string[]).includes(field)) return { ok: false, message: "Unknown field." };
+  const text = (value ?? "").slice(0, 2000);
+  await prisma.sheet.update({ where: { id }, data: { [field as LinkTextField]: text } });
   revalidatePath("/sheets");
   return { ok: true };
 }
@@ -1164,12 +1119,12 @@ export async function reorderSheetsAction(campaignId: string, orderedIds: string
 export async function deleteSheetAction(id: string): Promise<Result> {
   const actor = await requireUser();
   const sheet = await prisma.sheet.findUnique({ where: { id } });
-  if (!sheet) return { ok: false, message: "Sheet not found." };
+  if (!sheet) return { ok: false, message: "Link not found." };
   if (!sheet.campaignId || !(await isCampaignManager(actor.id, actor.role, sheet.campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
   }
   await prisma.sheet.delete({ where: { id } });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.delete", target: sheet.title });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "sheet.delete", target: sheet.title || sheet.url });
   revalidatePath("/sheets");
   return { ok: true };
 }
@@ -2262,7 +2217,10 @@ export async function saveExternalNotesAction(campaignId: string, notes: string)
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
   }
-  const text = (notes || "").slice(0, 20000);
+  // Stored as the rich editor's own JSON now, not plain text — the same
+  // content reads far more characters per word of actual writing than plain
+  // text did, so the cap moves with it (matching the Knowledge doc editor).
+  const text = (notes || "").slice(0, 200_000);
   await prisma.campaign.update({
     where: { id: campaignId },
     data: {

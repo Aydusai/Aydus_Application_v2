@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, can, parseSheetUrl, namesByIds, fmtDate } from "@/lib/core";
+import { requireUser, can, namesByIds, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { CampaignView, type SheetItem } from "./sheets-client";
 import type { GoalItem } from "./goals-client";
@@ -47,10 +47,7 @@ export default async function SheetsPage({
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b));
 
-    const sheets: SheetItem[] = campaign.sheets.map((s) => {
-      const p = parseSheetUrl(s.url);
-      return { id: s.id, title: s.title, description: s.description, url: s.url, embedUrl: p.embedUrl, editUrl: p.editUrl };
-    });
+    const links: SheetItem[] = campaign.sheets.map((s) => ({ id: s.id, title: s.title, url: s.url }));
 
     const raiserNames = await namesByIds(campaign.goals.map((g) => g.createdById));
     const goals: GoalItem[] = campaign.goals.map((g) => toGoalItem(g, raiserNames));
@@ -76,7 +73,7 @@ export default async function SheetsPage({
           campaignId={campaign.id}
           campaignName={campaign.name}
           kind={campaign.kind}
-          sheets={sheets}
+          sheets={links}
           goals={goals}
           people={people}
           externalNotes={campaign.externalNotes ?? ""}
@@ -102,7 +99,7 @@ export default async function SheetsPage({
     <div style={{ maxWidth: 980 }}>
       <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Spaces.</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "56ch" }}>
-        Each space keeps its goals, sheets, and notes in one place, private to its members. Pick a space to open it.
+        Each space keeps its goals, links, and notes in one place, private to its members. Pick a space to open it.
       </p>
 
       {campaigns.length === 0 ? (
@@ -118,7 +115,7 @@ export default async function SheetsPage({
               <div className="card" style={{ padding: "22px 22px", height: "100%" }}>
                 <h2 style={{ fontSize: 19, textTransform: "uppercase", letterSpacing: "0.01em" }}>{c.name}</h2>
                 <p className="faint" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                  {c._count.sheets} sheet{c._count.sheets === 1 ? "" : "s"}
+                  {c._count.sheets} link{c._count.sheets === 1 ? "" : "s"}
                 </p>
               </div>
             </Link>

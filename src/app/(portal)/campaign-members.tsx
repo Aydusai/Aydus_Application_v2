@@ -117,7 +117,7 @@ export function CampaignMembersModal({
             <button
               disabled={deleting}
               onClick={() => {
-                if (!confirm(`Delete the "${campaign.name}" space and all its sheet links? (The Google Sheets themselves are not deleted.)`)) return;
+                if (!confirm(`Delete the "${campaign.name}" space and all its links, goals, and notes? This can't be undone.`)) return;
                 startDelete(async () => {
                   const res = await deleteCampaignAction(campaign.id);
                   if (res.ok) { onClose(); router.push("/sheets"); router.refresh(); }

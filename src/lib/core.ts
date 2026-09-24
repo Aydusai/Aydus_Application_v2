@@ -167,20 +167,6 @@ export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = [
  */
 export const LOCKED_FOR_SUPER_ADMIN: PermissionKey[] = ["permissions.manage"];
 
-/** Parse a Google Sheets URL → { id, editUrl, embedUrl }. */
-export function parseSheetUrl(raw: string): { id: string | null; editUrl: string; embedUrl: string } {
-  const url = (raw || "").trim();
-  const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
-  const id = m ? m[1] : null;
-  if (!id) return { id: null, editUrl: url, embedUrl: url };
-  return {
-    id,
-    editUrl: `https://docs.google.com/spreadsheets/d/${id}/edit`,
-    // /preview renders a clean, frame-friendly view (best-effort for private sheets).
-    embedUrl: `https://docs.google.com/spreadsheets/d/${id}/preview`,
-  };
-}
-
 // -- Kanban board naming & bootstrap --
 
 /** A person's first name for board labels (falls back to a tidy email prefix). */
