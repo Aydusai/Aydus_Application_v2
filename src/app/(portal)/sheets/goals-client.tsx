@@ -9,6 +9,7 @@ import { DatePicker } from "../timeoff/timeoff-client";
 import { Empty } from "../toggle";
 import { ConfirmDialog } from "../confirm";
 import { Chevron } from "../chevron";
+import { Th, td } from "./table-cells";
 import {
   createGoalAction,
   updateGoalAction,
@@ -325,24 +326,38 @@ function useColumnWidths() {
  * Shared rather than reimplemented: two tables of the same thing drift, and
  * anything learned in one place should hold in the other.
  */
+// One width per column, in table order — Goal, Owner, Deadline, Priority,
+// Progress, menu. Fixed, like every other table in the portal now — no
+// per-person drag-to-resize here, since this is the one space you're
+// already looking at, not a combined view worth customizing.
+const SPACE_GOAL_WIDTHS = [320, 150, 140, 130, 220, 50];
+
+/**
+ * A single space's goals — the same fixed-width table pattern as Creators
+ * (plain rows, a colgroup, click-to-edit cells) rather than the CSS-grid,
+ * resizable-column table All Goals uses. There's also no space-name header
+ * above the rows: the page's own title already says which space this is,
+ * so repeating it in a collapsible band directly above the table was purely
+ * redundant chrome on a page that can only ever show one space.
+ */
 export function SpaceGoalsTable({
   campaignId,
-  campaignName,
   goals,
   people,
 }: {
   campaignId: string;
-  campaignName: string;
   goals: GoalItem[];
   people: string[];
 }) {
   const [adding, setAdding] = useState(false);
-  const group: SpaceGoals = { campaignId, name: campaignName, href: `/sheets?c=${campaignId}`, people, goals };
-  const spaces: SpaceOptionRow[] = [{ id: campaignId, name: campaignName, people }];
+  const [showDone, setShowDone] = useState(false);
+
+  const live = goals.filter((g) => fraction(g) < 1).sort((a, b) => (a.starred === b.starred ? 0 : a.starred ? -1 : 1));
+  const finished = goals.filter((g) => fraction(g) >= 1);
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 18 }}>
         <button className="btn" style={{ padding: "10px 20px", fontSize: 13 }} onClick={() => setAdding(true)}>
           + New goal
         </button>
@@ -356,14 +371,399 @@ export function SpaceGoalsTable({
           </p>
         </div>
       ) : (
-        <GoalList
-          groups={[group]}
-          spaces={spaces}
-          adding={adding}
-          onDoneAdding={() => setAdding(false)}
-        />
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: SPACE_GOAL_WIDTHS.reduce((a, b) => a + b, 0), tableLayout: "fixed" }}>
+            <colgroup>
+              {SPACE_GOAL_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}
+            </colgroup>
+            <thead>
+              <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
+                <Th>Goal</Th>
+                <Th>Owner</Th>
+                <Th>Deadline</Th>
+                <Th>Priority</Th>
+                <Th>Progress</Th>
+                <Th />
+              </tr>
+            </thead>
+            <tbody>
+              {adding && <SpaceDraftRow campaignId={campaignId} people={people} onDone={() => setAdding(false)} />}
+
+              {live.map((goal) => (
+                <SpaceGoalRow key={goal.id} goal={goal} campaignId={campaignId} people={people} />
+              ))}
+
+              {finished.length > 0 && (
+                <>
+                  <tr>
+                    <td colSpan={SPACE_GOAL_WIDTHS.length} style={{ padding: "10px 0", borderTop: live.length > 0 || adding ? "1px solid var(--line)" : undefined }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowDone((v) => !v)}
+                        aria-expanded={showDone}
+                        style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: 0, cursor: "pointer", fontFamily: "var(--font-sans)", padding: 0 }}
+                      >
+                        <Chevron color="var(--faint)" rotate={showDone ? 0 : -90} />
+                        <span style={{ fontSize: 12.5, color: "var(--faint)" }}>Completed goals</span>
+                        <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--faint)" }}>{finished.length}</span>
+                      </button>
+                    </td>
+                  </tr>
+                  {showDone && finished.map((goal) => (
+                    <SpaceGoalRow key={goal.id} goal={goal} campaignId={campaignId} people={people} />
+                  ))}
+                </>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
+  );
+}
+
+function SpaceGoalRow({
+  goal,
+  campaignId,
+  people,
+}: {
+  goal: GoalItem;
+  campaignId: string;
+  people: string[];
+}) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  const [editing, setEditing] = useState<null | "owner" | "deadline" | "type" | "value">(null);
+  const [fullEdit, setFullEdit] = useState(false);
+  const [unstarring, setUnstarring] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const menuAnchor = useRef<HTMLSpanElement>(null);
+  const menuAt = useAnchored(menuAnchor, menu, { height: 92, align: "right" });
+  const [deleting, setDeleting] = useState(false);
+
+  function toggleStar() {
+    startT(async () => {
+      const res = await toggleGoalStarAction(goal.id);
+      if (!res.ok) alert(res.message || "Couldn’t change the star.");
+      setUnstarring(false);
+      router.refresh();
+    });
+  }
+
+  function remove() {
+    startT(async () => {
+      const res = await deleteGoalAction(goal.id);
+      if (!res.ok) alert(res.message || "Couldn’t delete.");
+      setDeleting(false);
+      router.refresh();
+    });
+  }
+
+  const f = fraction(goal);
+  const pct = Math.round(f * 100);
+  const done = f >= 1;
+  const di = goal.deadline && !done ? deadlineInfo(goal.deadline) : null;
+  const owners = splitOwnerLabels(goal.owner);
+
+  function save(input: Parameters<typeof updateGoalRowAction>[1]) {
+    setEditing(null);
+    startT(async () => {
+      const res = await updateGoalRowAction(goal.id, input);
+      if (!res.ok) alert(res.message || "Couldn’t save.");
+      router.refresh();
+    });
+  }
+
+  function saveValue(value: number) {
+    setEditing(null);
+    startT(async () => {
+      const res = await setGoalProgressAction(goal.id, value, "");
+      if (!res.ok) alert(res.message || "Couldn’t update.");
+      router.refresh();
+    });
+  }
+
+  const overdue = !!di?.overdue;
+
+  return (
+    <tr className={`data-row${done ? " data-row-done" : overdue ? " data-row-overdue" : ""}`} style={{ borderTop: "1px solid var(--line)" }}>
+      <td style={{ ...td, overflow: "hidden" }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <button
+            type="button"
+            onClick={() => (goal.starred ? setUnstarring(true) : toggleStar())}
+            title={goal.starred ? "Starred — click to remove" : "Add a star"}
+            style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: goal.starred ? "#c99a17" : "var(--faint)" }}
+          >
+            {goal.starred ? "★" : "☆"}
+          </button>
+          {goal.description && <DescPreview text={goal.description} onOpen={() => setNoteOpen(true)} />}
+          <Plain onClick={() => setNoteOpen(true)} title="Click to open">
+            {goal.title}
+          </Plain>
+        </span>
+      </td>
+
+      <td style={td}>
+        {editing === "owner" ? (
+          <OwnerEditor people={people} selected={owners} onDone={(next) => save({ owner: next.join(", ") })} />
+        ) : (
+          <Plain onClick={() => setEditing("owner")} title={owners.length ? owners.join(", ") : "Click to assign"} muted={owners.length === 0}>
+            {ownerLabel(owners)}
+          </Plain>
+        )}
+      </td>
+
+      <td style={td}>
+        {editing === "deadline" ? (
+          <DatePicker compact value={goal.deadline ? goal.deadline.slice(0, 10) : ""} onChange={(v) => save({ deadline: v })} />
+        ) : (
+          <Plain onClick={() => setEditing("deadline")} title="Click to set a deadline" muted={!goal.deadline}>
+            {goal.deadline ? (
+              <>
+                {fmtShort(goal.deadline)}
+                {di && (
+                  <span style={{ marginLeft: 6, fontSize: 11.5, color: di.overdue ? "var(--err)" : di.soon ? "#a8710f" : "var(--faint)" }}>
+                    {di.label}
+                  </span>
+                )}
+              </>
+            ) : "—"}
+          </Plain>
+        )}
+      </td>
+
+      <td style={td}>
+        {editing === "type" ? (
+          <select autoFocus value={goal.commitment} onChange={(e) => save({ commitment: e.target.value })} onBlur={() => setEditing(null)} style={cell}>
+            {COMMITMENTS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+          </select>
+        ) : (
+          <Plain onClick={() => setEditing("type")} title="Click to change">
+            {COMMITMENTS.find((c) => c.key === goal.commitment)?.label ?? goal.commitment}
+          </Plain>
+        )}
+      </td>
+
+      <td style={td}>
+        <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          {goal.format === "CHECK" ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => saveValue(done ? 0 : 1)}
+              title={done ? "Mark as not done" : "Mark done"}
+              style={{ ...plainBtn, ...valueCell, color: done ? OK : "var(--soft)", fontWeight: 600 }}
+            >
+              {done ? "Done" : "Mark done"}
+            </button>
+          ) : editing === "value" ? (
+            <ValueEditor goal={goal} onDone={saveValue} onCancel={() => setEditing(null)} />
+          ) : (
+            <button type="button" disabled={pending} onClick={() => setEditing("value")} title="Click to update" style={{ ...plainBtn, ...valueCell }}>
+              {goal.format === "PERCENT" ? `${compact(goal.current)}%` : `${compact(goal.current)}/${compact(goal.target)}`}
+            </button>
+          )}
+          <span style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--panel)", overflow: "hidden", minWidth: 24 }}>
+            <span style={{ display: "block", height: "100%", width: `${pct}%`, background: done ? OK : "var(--ink)", borderRadius: 999 }} />
+          </span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: pctColour(pct), flexShrink: 0, width: 32, textAlign: "right" }}>
+            {pct}%
+          </span>
+        </span>
+      </td>
+
+      <td style={td}>
+        <span ref={menuAnchor} style={{ position: "relative" }}>
+          <button
+            type="button"
+            onClick={() => setMenu((m) => !m)}
+            title="Goal options"
+            style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}
+          >
+            ⋯
+          </button>
+          {menu && menuAt && createPortal(
+            <>
+              <span onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+              <span
+                style={{
+                  ...menuAt, minWidth: 150,
+                  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
+                  boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden", display: "block",
+                }}
+              >
+                <button type="button" onClick={() => { setMenu(false); setFullEdit(true); }} style={menuItem("var(--ink)")}>
+                  Edit goal
+                </button>
+                <button type="button" onClick={() => { setMenu(false); setDeleting(true); }} style={menuItem("var(--err)")}>
+                  Delete goal
+                </button>
+              </span>
+            </>,
+            document.body
+          )}
+        </span>
+
+        {fullEdit && (
+          <GoalFormModal campaignId={campaignId} goal={goal} people={people} onClose={() => setFullEdit(false)} />
+        )}
+        {noteOpen && (
+          <NoteModal
+            initialTitle={goal.title}
+            initialText={goal.description ?? ""}
+            pending={pending}
+            onClose={() => setNoteOpen(false)}
+            onSave={(title, description) => { setNoteOpen(false); save({ title, description }); }}
+          />
+        )}
+        {unstarring && (
+          <ConfirmDialog
+            title="Remove the star?"
+            body={<>“{goal.title}” will drop out of the Starred list for everyone.</>}
+            confirmLabel="Remove star"
+            pending={pending}
+            onCancel={() => setUnstarring(false)}
+            onConfirm={toggleStar}
+          />
+        )}
+        {deleting && (
+          <ConfirmDialog
+            title="Delete this goal?"
+            body={<>“{goal.title}” and its update history will be removed. This can’t be undone.</>}
+            confirmLabel="Delete goal"
+            pending={pending}
+            onCancel={() => setDeleting(false)}
+            onConfirm={remove}
+          />
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** The "+ New goal" blank row — same fields as DraftRow, just as table cells,
+ *  and with no Space picker: on a space's own page there's only ever one. */
+function SpaceDraftRow({ campaignId, people, onDone }: { campaignId: string; people: string[]; onDone: () => void }) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [owners, setOwners] = useState<string[]>([]);
+  const [deadline, setDeadline] = useState("");
+  const [commitment, setCommitment] = useState<GoalCommitment>("COMMITTED");
+  const [starred, setStarred] = useState(false);
+  const [pickingOwners, setPickingOwners] = useState(false);
+  const [format, setFormat] = useState<GoalFormat>("CHECK");
+  const [target, setTarget] = useState("10");
+
+  function create() {
+    startT(async () => {
+      const res = await createGoalInlineAction({
+        campaignId, title, description, owner: owners.join(", "), deadline, commitment, starred,
+        format, target: Number(target) || 1,
+      });
+      if (!res.ok) { alert(res.message); return; }
+      onDone();
+      router.refresh();
+    });
+  }
+
+  return (
+    <tr style={{ borderTop: "1px solid var(--line)" }}>
+      <td style={{ ...td, verticalAlign: "top" }}>
+        <span style={{ display: "flex", gap: 7, minWidth: 0 }}>
+          <span style={{ width: 16, flexShrink: 0, display: "flex", justifyContent: "center", paddingTop: 8 }}>
+            <button
+              type="button"
+              onClick={() => setStarred((v) => !v)}
+              aria-pressed={starred}
+              title={starred ? "Starred" : "Add a star"}
+              style={{ background: "none", border: 0, cursor: "pointer", padding: 0, fontSize: 15, lineHeight: 1, height: 16, color: starred ? "#c99a17" : "var(--faint)" }}
+            >
+              {starred ? "★" : "☆"}
+            </button>
+          </span>
+          <span style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0, flex: 1 }}>
+            <input
+              autoFocus
+              value={title}
+              disabled={pending}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") create(); if (e.key === "Escape") onDone(); }}
+              placeholder="New goal"
+              style={cell}
+            />
+            <input
+              value={description}
+              disabled={pending}
+              onChange={(e) => setDescription(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") create(); if (e.key === "Escape") onDone(); }}
+              placeholder="Description (optional)"
+              style={cell}
+            />
+          </span>
+        </span>
+      </td>
+
+      <td style={{ ...td, verticalAlign: "top" }}>
+        {pickingOwners ? (
+          <OwnerEditor people={people} selected={owners} onDone={(next) => { setOwners(next); setPickingOwners(false); }} />
+        ) : (
+          <Plain onClick={() => setPickingOwners(true)} title="Click to assign" muted={owners.length === 0}>
+            {owners.length ? owners.join(", ") : "Unassigned"}
+          </Plain>
+        )}
+      </td>
+
+      <td style={{ ...td, verticalAlign: "top" }}>
+        <DatePicker compact disabled={pending} value={deadline} onChange={setDeadline} />
+      </td>
+
+      <td style={{ ...td, verticalAlign: "top" }}>
+        <select value={commitment} disabled={pending} onChange={(e) => setCommitment(e.target.value as GoalCommitment)} style={cell}>
+          {COMMITMENTS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+        </select>
+      </td>
+
+      <td style={{ ...td, verticalAlign: "top" }}>
+        <span style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+          <select value={format} disabled={pending} onChange={(e) => setFormat(e.target.value as GoalFormat)} title="How it's measured" style={cell}>
+            <option value="CHECK">Done / not done</option>
+            <option value="PERCENT">Percentage</option>
+            <option value="NUMBER">Number count</option>
+          </select>
+          {format === "NUMBER" && (
+            <input
+              value={target}
+              disabled={pending}
+              onChange={(e) => setTarget(e.target.value)}
+              type="number"
+              step="any"
+              min="1"
+              placeholder="Target"
+              title="Target"
+              style={cell}
+            />
+          )}
+          <button className="btn" style={{ padding: "6px 14px", fontSize: 12 }} disabled={pending || !title.trim()} onClick={create}>
+            {pending ? "Adding…" : "Add"}
+          </button>
+        </span>
+      </td>
+
+      <td style={{ ...td, verticalAlign: "top" }}>
+        <button
+          type="button"
+          onClick={onDone}
+          title="Discard"
+          style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 14, padding: 0, lineHeight: 1 }}
+        >
+          ✕
+        </button>
+      </td>
+    </tr>
   );
 }
 
