@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { submitLeaveAction, decideLeaveAction, deleteLeaveRecordAction } from "@/app/actions";
@@ -96,6 +97,7 @@ export function DatePicker({
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const initial = parse(value) || parse(min || "") || null;
   const today = new Date();
@@ -106,11 +108,45 @@ export function DatePicker({
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      // The calendar itself is portaled to <body> now, outside wrapRef's own
+      // subtree — without also checking panelRef, clicking inside it (the
+      // month arrows, an empty cell) would read as an "outside" click and
+      // close the picker before the actual selection could register.
+      if (wrapRef.current?.contains(t) || panelRef.current?.contains(t)) return;
+      setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
+
+  // Where the calendar sits, in screen coordinates — recomputed on open and
+  // whenever anything that could move the anchor happens. A table scrolls
+  // sideways (sometimes with overflow-y forced to "auto" as a side effect),
+  // and a calendar positioned relative to a cell inside it gets clipped by
+  // the table's own scroll box; drawn on <body> instead, it can't be.
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const PANEL_WIDTH = 288;
+  useLayoutEffect(() => {
+    if (!open) { setPos(null); return; }
+    const place = () => {
+      const el = wrapRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const left = align === "right" ? r.right - PANEL_WIDTH : r.left;
+      setPos({
+        top: r.bottom + 8,
+        left: Math.max(8, Math.min(left, window.innerWidth - PANEL_WIDTH - 8)),
+      });
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, align]);
 
   const minP = parse(min || "");
   const minKey = minP ? key(minP.y, minP.m, minP.d) : -Infinity;
@@ -159,12 +195,12 @@ export function DatePicker({
         </span>
       </button>
 
-      {open && (
+      {open && pos && typeof document !== "undefined" && createPortal(
         <div
+          ref={panelRef}
           style={{
-            position: "absolute", zIndex: 30, top: "calc(100% + 8px)",
-            ...(align === "right" ? { right: 0 } : { left: 0 }),
-            width: 288, maxWidth: "90vw",
+            position: "fixed", zIndex: 80, top: pos.top, left: pos.left,
+            width: PANEL_WIDTH, maxWidth: "90vw",
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14, padding: 16,
             boxShadow: "0 18px 44px rgba(23,21,15,.12)",
           }}
@@ -206,7 +242,8 @@ export function DatePicker({
               );
             })}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
