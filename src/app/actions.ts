@@ -1255,7 +1255,31 @@ export async function updateInterviewCallOnAction(id: string, date: string): Pro
     return { ok: false, message: "You don’t have access to this space." };
   }
   const raw = (date || "").trim();
-  await prisma.interview.update({ where: { id }, data: { callOn: raw ? parseISODate(raw) : null } });
+  const parsed = raw ? parseISODate(raw) : null;
+  await prisma.interview.update({ where: { id }, data: { callOn: parsed } });
+
+  // The Applications tab's Call Scheduled count is read live off Interview
+  // rows, but it can only show up against a date that has a row to show it
+  // on — so scheduling a call on a date nobody's logged yet creates that
+  // row (zeroed counts, just the date) instead of the call silently having
+  // nowhere to appear until someone remembers to add one by hand.
+  if (parsed) {
+    const existing = await prisma.application.findFirst({
+      where: { campaignId: interview.campaignId, date: parsed },
+      select: { id: true },
+    });
+    if (!existing) {
+      const last = await prisma.application.findFirst({
+        where: { campaignId: interview.campaignId },
+        orderBy: { order: "desc" },
+        select: { order: true },
+      });
+      await prisma.application.create({
+        data: { campaignId: interview.campaignId, date: parsed, order: (last?.order ?? 0) + 1 },
+      });
+    }
+  }
+
   revalidatePath("/sheets");
   return { ok: true };
 }

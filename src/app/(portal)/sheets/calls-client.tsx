@@ -360,16 +360,16 @@ function ApplicationRow({ row, callScheduledCount }: { row: ApplicationItem; cal
         <DatePicker compact value={row.dateISO ?? ""} onChange={saveDate} />
       </td>
       <td style={td}>
-        <CounterCell value={row.newApplicants} onChange={(n) => saveCount("newApplicants", n)} />
+        <CountCell value={row.newApplicants} onSave={(n) => saveCount("newApplicants", n)} />
       </td>
       <td style={td}>
-        <CounterCell value={row.reviewed} onChange={(n) => saveCount("reviewed", n)} />
+        <CountCell value={row.reviewed} onSave={(n) => saveCount("reviewed", n)} />
       </td>
       <td style={td}>
-        <CounterCell value={row.rejected} onChange={(n) => saveCount("rejected", n)} />
+        <CountCell value={row.rejected} onSave={(n) => saveCount("rejected", n)} />
       </td>
       <td style={td}>
-        <CounterCell value={row.messaged} onChange={(n) => saveCount("messaged", n)} />
+        <CountCell value={row.messaged} onSave={(n) => saveCount("messaged", n)} />
       </td>
       <td style={td}>
         <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)" }} title="Counted automatically from the Interviews tab's Call on column">
@@ -400,20 +400,29 @@ function ApplicationRow({ row, callScheduledCount }: { row: ApplicationItem; cal
   );
 }
 
-/** Incremental / decrementable, exactly as asked — explicit +/− buttons
- *  rather than relying on a native number input's own tiny spinner. */
-function CounterCell({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+/** Same box as the Interviews tab's Rating cell — a native number input, so
+ *  the browser's own up/down arrows (and scroll/keyboard stepping) do the
+ *  incrementing/decrementing, clamped at 0. */
+function CountCell({ value, onSave }: { value: number; onSave: (n: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => { setDraft(String(value)); }, [value]);
+
+  function commit() {
+    const n = Math.max(0, Math.round(parseFloat(draft)));
+    if (Number.isNaN(n)) { setDraft(String(value)); return; }
+    setDraft(String(n));
+    if (n !== value) onSave(n);
+  }
+
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-      <button type="button" onClick={() => onChange(Math.max(0, value - 1))} disabled={value <= 0} title="Decrease" style={counterBtnStyle}>−</button>
-      <span style={{ fontSize: 14, fontWeight: 600, minWidth: 16, textAlign: "center" }}>{value}</span>
-      <button type="button" onClick={() => onChange(value + 1)} title="Increase" style={counterBtnStyle}>+</button>
-    </span>
+    <input
+      type="number"
+      min={0}
+      step={1}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      style={{ ...cellInputStyle, width: 68, padding: "6px 6px" }}
+    />
   );
 }
-
-const counterBtnStyle: React.CSSProperties = {
-  width: 22, height: 22, borderRadius: "50%", border: "1px solid var(--line)", background: "var(--paper)",
-  color: "var(--ink)", fontSize: 14, lineHeight: 1, cursor: "pointer", padding: 0,
-  display: "flex", alignItems: "center", justifyContent: "center",
-};

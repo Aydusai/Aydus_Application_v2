@@ -210,6 +210,32 @@ async function main() {
     console.log(`✓ Moved ${movedPostingCreators.count} creator(s) from Posting to Core`);
   }
 
+  // 6d) One-time backfill: an Interview's "Call on" date now auto-creates a
+  // matching Applications row so its Call Scheduled count has somewhere to
+  // show up — but that only runs going forward, on the next save of a call
+  // date. Any interview already scheduled before this shipped needs its row
+  // created here once instead of waiting for someone to re-pick the date.
+  const scheduledInterviews = await prisma.interview.findMany({
+    where: { callOn: { not: null } },
+    select: { campaignId: true, callOn: true },
+  });
+  const missingDates = new Map<string, { campaignId: string; date: Date }>();
+  for (const iv of scheduledInterviews) {
+    const key = `${iv.campaignId}:${iv.callOn!.toISOString()}`;
+    if (!missingDates.has(key)) missingDates.set(key, { campaignId: iv.campaignId, date: iv.callOn! });
+  }
+  let backfilledApplications = 0;
+  for (const { campaignId, date } of missingDates.values()) {
+    const existing = await prisma.application.findFirst({ where: { campaignId, date }, select: { id: true } });
+    if (existing) continue;
+    const last = await prisma.application.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+    await prisma.application.create({ data: { campaignId, date, order: (last?.order ?? 0) + 1 } });
+    backfilledApplications++;
+  }
+  if (backfilledApplications > 0) {
+    console.log(`✓ Backfilled ${backfilledApplications} Applications row(s) for already-scheduled interviews`);
+  }
+
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
   // was folded into "timeoff.request" — seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades

@@ -33,7 +33,10 @@ export default async function SheetsPage({
         },
         creators: { orderBy: { order: "asc" } },
         interviews: { orderBy: { order: "asc" } },
-        applications: { orderBy: { order: "asc" } },
+        // Chronological, not insertion order — rows can now be created
+        // automatically (from a Call on date) out of the order anyone
+        // actually added them by hand.
+        applications: { orderBy: [{ date: "asc" }, { order: "asc" }] },
       },
     });
     if (!campaign) redirect("/sheets");
