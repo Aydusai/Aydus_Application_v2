@@ -1,0 +1,60 @@
+"use client";
+
+import { Chevron } from "./chevron";
+
+/**
+ * The one palette every colored status pill in the app draws from — the
+ * Creators table's dropdowns, and now any other table's status-like column.
+ * Green and red are the two fixed anchors (a clear "good" and "not"); the
+ * rest are pastels in the same soft family for whatever sits in between,
+ * rather than each table inventing its own slightly-different color story.
+ */
+export const TONE = {
+  green:  { bg: "#d4edbc", fg: "#2f6b2a" },
+  red:    { bg: "#ffcfc9", fg: "#9a352a" },
+  amber:  { bg: "#ffe8b8", fg: "#8a6414" },
+  orange: { bg: "#ffdcb8", fg: "#8a4a14" },
+  blue:   { bg: "#d6e4f7", fg: "#2f4f8a" },
+  teal:   { bg: "#c9ece4", fg: "#1f6b5c" },
+  purple: { bg: "#e3d9f7", fg: "#5b3f96" },
+} as const;
+
+export type Tone = keyof typeof TONE;
+export type PillOption = { value: string; label: string; tone: Tone };
+
+/**
+ * A native <select>, painted as a colored pill matching its current value.
+ * The browser's own dropdown behavior (keyboard, click-to-open, screen
+ * readers) stays intact — only the paint job changes. Sizes to its own text
+ * (width: fit-content) rather than stretching to fill its column, so the
+ * pill stays the same small size everywhere it's used.
+ */
+export function PillSelect({
+  value, options, onChange,
+}: {
+  value: string; options: PillOption[]; onChange: (v: string) => void;
+}) {
+  const current = options.find((o) => o.value === value);
+  const tone = TONE[current?.tone ?? "blue"];
+  return (
+    <span style={{ position: "relative", display: "inline-block", width: "fit-content" }}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
+          fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
+          color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
+          padding: "4px 25px 4px 9px", outline: "none", cursor: "pointer",
+        }}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value} style={{ color: "#000", background: "#fff" }}>{o.label}</option>
+        ))}
+      </select>
+      <span style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
+        <Chevron color={tone.fg} />
+      </span>
+    </span>
+  );
+}

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createCreatorAction, updateCreatorFieldAction, deleteCreatorAction } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { Chevron } from "../chevron";
+import { TONE, PillSelect } from "../pill";
 
 export type CreatorItem = {
   id: string;
@@ -21,20 +22,6 @@ export type CreatorItem = {
   /** Pre-formatted server-side — "23 Sep 2026" — from Creator.updatedAt. */
   updatedAtLabel: string;
 };
-
-// Every dropdown reads as a colored pill rather than a plain box — green and
-// red are the two anchors given (#d4edbc / #ffcfc9); everything in between
-// (pending, warming up, a concern short of fully lost) gets a pastel in the
-// same soft family rather than a jarring bright color.
-const TONE = {
-  green:  { bg: "#d4edbc", fg: "#2f6b2a" },
-  red:    { bg: "#ffcfc9", fg: "#9a352a" },
-  amber:  { bg: "#ffe8b8", fg: "#8a6414" },
-  orange: { bg: "#ffdcb8", fg: "#8a4a14" },
-  blue:   { bg: "#d6e4f7", fg: "#2f4f8a" },
-  teal:   { bg: "#c9ece4", fg: "#1f6b5c" },
-  purple: { bg: "#e3d9f7", fg: "#5b3f96" },
-} as const;
 
 // "Posting" was one status covering three real stages of a creator's own
 // progress — replaced by Test, Trial, Core so the table shows which one
@@ -80,7 +67,8 @@ const ACTIVE_RANK: Record<string, number> = { CORE: 0, TRIAL: 1, TEST: 2, WARMUP
 const INACTIVE_RANK: Record<string, number> = { DROPPED_OUT: 0, TERMINATED: 1 };
 function byStatusRank(rank: Record<string, number>) {
   return (a: CreatorItem, b: CreatorItem) =>
-    (rank[a.contentStatus] ?? 99) - (rank[b.contentStatus] ?? 99);
+    (rank[a.contentStatus] ?? 99) - (rank[b.contentStatus] ?? 99) ||
+    a.name.localeCompare(b.name);
 }
 
 /**
@@ -274,19 +262,19 @@ function CreatorRow({ creator }: { creator: CreatorItem }) {
         <HandleLinksCell value={creator.handleLinks} onSave={(v) => save("handleLinks", v)} />
       </td>
       <td style={td}>
-        <SelectCell value={creator.contentStatus} options={CONTENT_STATUS_OPTIONS} onSave={(v) => save("contentStatus", v)} />
+        <PillSelect value={creator.contentStatus} options={CONTENT_STATUS_OPTIONS} onChange={(v) => save("contentStatus", v)} />
       </td>
       <td style={td}>
-        <SelectCell value={creator.contract} options={CONTRACT_OPTIONS} onSave={(v) => save("contract", v)} />
+        <PillSelect value={creator.contract} options={CONTRACT_OPTIONS} onChange={(v) => save("contract", v)} />
       </td>
       <td style={td}>
-        <SelectCell value={creator.trackerTool} options={TRACKER_OPTIONS} onSave={(v) => save("trackerTool", v)} />
+        <PillSelect value={creator.trackerTool} options={TRACKER_OPTIONS} onChange={(v) => save("trackerTool", v)} />
       </td>
       <td style={td}>
-        <SelectCell value={creator.autoDm} options={AUTODM_OPTIONS} onSave={(v) => save("autoDm", v)} />
+        <PillSelect value={creator.autoDm} options={AUTODM_OPTIONS} onChange={(v) => save("autoDm", v)} />
       </td>
       <td style={{ ...td, overflow: "hidden" }}>
-        <TextCell value={creator.payoutStructure} placeholder="—" multiline onSave={(v) => save("payoutStructure", v)} />
+        <PayoutCell value={creator.payoutStructure} onSave={(v) => save("payoutStructure", v)} />
       </td>
       <td style={{ ...td, overflow: "hidden" }}>
         <CredentialsCell value={creator.credentials} onSave={(v) => save("credentials", v)} />
@@ -518,44 +506,6 @@ function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: string)
   );
 }
 
-/**
- * A native <select>, colored as a pill matching its current value — the
- * browser's own dropdown behavior (keyboard, click-to-open, accessibility)
- * stays intact; only its paint job changes. The arrow is a separate element
- * laid over the real one, since a select's native arrow can't be recolored.
- * Sized to its own text (fit-content) rather than stretched to fill the
- * column, so the pill stays small regardless of how wide its column is.
- */
-function SelectCell({
-  value, options, onSave,
-}: {
-  value: string; options: { value: string; label: string; tone: keyof typeof TONE }[]; onSave: (v: string) => void;
-}) {
-  const current = options.find((o) => o.value === value);
-  const tone = TONE[current?.tone ?? "blue"];
-  return (
-    <span style={{ position: "relative", display: "inline-block", width: "fit-content" }}>
-      <select
-        value={value}
-        onChange={(e) => onSave(e.target.value)}
-        style={{
-          appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
-          fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
-          color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
-          padding: "4px 25px 4px 9px", outline: "none", cursor: "pointer",
-        }}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value} style={{ color: "#000", background: "#fff" }}>{o.label}</option>
-        ))}
-      </select>
-      <span style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
-        <Chevron color={tone.fg} />
-      </span>
-    </span>
-  );
-}
-
 // -- Credentials: a small structured record, not free text --
 
 const CREDENTIAL_PLATFORMS = ["Email", "IG", "TT", "YT", "FB"] as const;
@@ -703,6 +653,191 @@ function CredentialsModal({
             Cancel
           </button>
           <button type="button" className="btn" style={{ padding: "9px 18px", fontSize: 13 }} onClick={() => onSave(draft)}>
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// -- Payout structure: a base pay plus a table of view-count bonus tiers --
+
+type PayoutBonus = { views: string; bonus: string };
+type PayoutData = { basePay: string; bonuses: PayoutBonus[] };
+
+// What a creator's payout looks like before anyone has actually set one —
+// shown pre-filled in the popup so most creators need zero typing, not
+// written to the cell until Save is actually pressed.
+const DEFAULT_PAYOUT: PayoutData = {
+  basePay: "$1000",
+  bonuses: [
+    { views: "100K", bonus: "$100" },
+    { views: "500K", bonus: "$200" },
+    { views: "1M", bonus: "$500" },
+  ],
+};
+
+/** Same convention as Credentials: JSON in the free-text column, nothing
+ *  parseable treated as never-set (so the cell shows "—", not a stray "0"). */
+function parsePayout(raw: string): PayoutData | null {
+  if (!raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && typeof parsed.basePay === "string" && Array.isArray(parsed.bonuses)) {
+      return parsed as PayoutData;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Payout structure cell — reads as just the base pay ("$1000 Base"),
+ * since that's the one number that matters at a glance; the bonus tiers only
+ * show inside the popup, same click-to-edit pattern as Credentials.
+ */
+function PayoutCell({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const saved = parsePayout(value);
+
+  function handleSave(next: PayoutData) {
+    const cleaned: PayoutData = {
+      basePay: next.basePay.trim(),
+      bonuses: next.bonuses
+        .map((b) => ({ views: b.views.trim(), bonus: b.bonus.trim() }))
+        .filter((b) => b.views || b.bonus),
+    };
+    setOpen(false);
+    onSave(JSON.stringify(cleaned));
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        style={{ all: "unset", cursor: "pointer", display: "inline-block", maxWidth: "100%" }}
+        title="Click to edit payout structure"
+      >
+        {saved?.basePay ? (
+          <span style={{ fontSize: 13.5, color: "var(--ink)" }}>{saved.basePay} Base</span>
+        ) : (
+          <span style={{ fontSize: 13.5, color: "var(--faint)" }}>—</span>
+        )}
+      </button>
+      {open && (
+        <PayoutModal
+          initial={saved ?? DEFAULT_PAYOUT}
+          onClose={() => setOpen(false)}
+          onSave={handleSave}
+        />
+      )}
+    </>
+  );
+}
+
+function PayoutModal({
+  initial, onClose, onSave,
+}: {
+  initial: PayoutData; onClose: () => void; onSave: (v: PayoutData) => void;
+}) {
+  const [basePay, setBasePay] = useState(initial.basePay);
+  const [bonuses, setBonuses] = useState<PayoutBonus[]>(initial.bonuses.length > 0 ? initial.bonuses : [{ views: "", bonus: "" }]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  function setBonusField(i: number, field: "views" | "bonus", v: string) {
+    setBonuses((prev) => prev.map((b, idx) => (idx === i ? { ...b, [field]: v } : b)));
+  }
+  function addTier() {
+    setBonuses((prev) => [...prev, { views: "", bonus: "" }]);
+  }
+  function removeTier(i: number) {
+    setBonuses((prev) => prev.filter((_, idx) => idx !== i));
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 80,
+        display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        style={{
+          background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+          padding: "24px 24px 20px", width: "100%", maxWidth: 460, textAlign: "left",
+        }}
+      >
+        <h3 style={{ fontSize: 18, margin: "0 0 16px", lineHeight: 1.3 }}>Payout structure</h3>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 18 }}>
+          <label style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--soft)", fontWeight: 700 }}>
+            Base pay
+          </label>
+          <input
+            value={basePay}
+            onChange={(e) => setBasePay(e.target.value)}
+            placeholder="$1000"
+            style={credInputStyle}
+          />
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 28px", gap: 8, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--soft)", fontWeight: 700 }}>
+            <span>Views</span>
+            <span>Bonus</span>
+            <span />
+          </div>
+          {bonuses.map((b, i) => (
+            <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 28px", gap: 8, alignItems: "center" }}>
+              <input
+                value={b.views}
+                onChange={(e) => setBonusField(i, "views", e.target.value)}
+                placeholder="100K"
+                style={credInputStyle}
+              />
+              <input
+                value={b.bonus}
+                onChange={(e) => setBonusField(i, "bonus", e.target.value)}
+                placeholder="$100"
+                style={credInputStyle}
+              />
+              <button
+                type="button"
+                onClick={() => removeTier(i)}
+                title="Remove tier"
+                style={{ all: "unset", cursor: "pointer", color: "var(--soft)", fontSize: 16, textAlign: "center" }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={addTier}
+            className="link"
+            style={{ fontSize: 13, background: "none", border: 0, cursor: "pointer", padding: 0, textAlign: "left", width: "fit-content" }}
+          >
+            + Add tier
+          </button>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
+          <button type="button" className="btn btn-ghost" style={{ padding: "9px 16px", fontSize: 13 }} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn" style={{ padding: "9px 18px", fontSize: 13 }} onClick={() => onSave({ basePay, bonuses })}>
             Save
           </button>
         </div>
