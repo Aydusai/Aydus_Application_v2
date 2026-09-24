@@ -102,6 +102,7 @@ model Campaign {
   members     CampaignMember[]
   goals       Goal[]
   creators    Creator[]
+  interviews  Interview[]
 
   // "External" tab — a freeform notes page per campaign (links, notes, etc.).
   externalNotes          String?   @db.Text
@@ -216,6 +217,30 @@ model Creator {
   createdAt DateTime @default(now())
   // Bumped by Prisma on ANY field write to this row — exactly "last touch
   // anywhere in this row", with no extra code needed to keep it honest.
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId, order])
+}
+
+// A campaign's Interviews tab — one row per candidate being interviewed for
+// a creator role. Campaign-kind spaces only, same as Creators.
+model Interview {
+  id         String   @id @default(cuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  name         String @default("")
+  // One link per line, same convention as Creator.handleLinks.
+  profileLinks String @default("") @db.Text
+  status       String @default("CALL_SCHEDULED")
+  // "1".."10" in .5 steps, stored as text like every other simple cell here;
+  // blank means not rated yet.
+  rating       String @default("")
+  notes        String @default("") @db.Text
+  contact      String @default("") @db.Text
+
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([campaignId, order])

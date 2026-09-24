@@ -1201,6 +1201,63 @@ export async function deleteCreatorAction(id: string): Promise<Result> {
   return { ok: true };
 }
 
+// -- Interviews (a Campaign-kind space's "Calls" tab) --
+
+const INTERVIEW_STATUS = [
+  "CALL_SCHEDULED", "NO_SHOW", "INTERVIEWER_SHORTLISTED", "STRATEGIST_MANAGER_FINALISED",
+  "AWAITING_CONFIRMATION", "FOLLOWUP_CALL", "CREATOR_NOT_INTERESTED", "REJECTED", "MIA", "ONBOARDED",
+] as const;
+
+const INTERVIEW_TEXT_FIELDS = ["name", "profileLinks", "rating", "notes", "contact"] as const;
+type InterviewTextField = (typeof INTERVIEW_TEXT_FIELDS)[number];
+
+/** A blank row — filled in place, like a new creator. */
+export async function createInterviewAction(campaignId: string): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  const last = await prisma.interview.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+  const row = await prisma.interview.create({ data: { campaignId, order: (last?.order ?? 0) + 1 } });
+  revalidatePath("/sheets");
+  return { ok: true, id: row.id };
+}
+
+/** One cell, of either shape — the client sends the field name, this checks it's really one of ours. */
+export async function updateInterviewFieldAction(id: string, field: string, value: string): Promise<Result> {
+  const actor = await requireUser();
+  const interview = await prisma.interview.findUnique({ where: { id }, select: { campaignId: true } });
+  if (!interview) return { ok: false, message: "Row not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, interview.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+
+  if ((INTERVIEW_TEXT_FIELDS as readonly string[]).includes(field)) {
+    const text = (value ?? "").slice(0, 4000);
+    await prisma.interview.update({ where: { id }, data: { [field as InterviewTextField]: text } });
+  } else if (field === "status") {
+    if (!(INTERVIEW_STATUS as readonly string[]).includes(value)) return { ok: false, message: "Unknown value." };
+    await prisma.interview.update({ where: { id }, data: { status: value } });
+  } else {
+    return { ok: false, message: "Unknown field." };
+  }
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+export async function deleteInterviewAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  const interview = await prisma.interview.findUnique({ where: { id }, select: { campaignId: true, name: true } });
+  if (!interview) return { ok: false, message: "Row not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, interview.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  await prisma.interview.delete({ where: { id } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "interview.delete", target: interview.name || id });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
 // ==========================================
 // 5. Kanban boards & tasks
 // ==========================================
