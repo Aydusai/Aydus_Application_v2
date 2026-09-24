@@ -6,7 +6,7 @@ import { CampaignView, type SheetItem } from "./sheets-client";
 import type { GoalItem } from "./goals-client";
 import { toGoalItem } from "./goal-item";
 import type { CreatorItem } from "./creators-client";
-import type { InterviewItem } from "./calls-client";
+import type { InterviewItem, ApplicationItem } from "./calls-client";
 
 export default async function SheetsPage({
   searchParams,
@@ -33,6 +33,7 @@ export default async function SheetsPage({
         },
         creators: { orderBy: { order: "asc" } },
         interviews: { orderBy: { order: "asc" } },
+        applications: { orderBy: { order: "asc" } },
       },
     });
     if (!campaign) redirect("/sheets");
@@ -81,6 +82,15 @@ export default async function SheetsPage({
       updatedAtLabel: fmtDate(it.updatedAt),
     }));
 
+    const applications: ApplicationItem[] = campaign.applications.map((a) => ({
+      id: a.id,
+      dateISO: a.date ? a.date.toISOString().slice(0, 10) : null,
+      newApplicants: a.newApplicants,
+      reviewed: a.reviewed,
+      rejected: a.rejected,
+      messaged: a.messaged,
+    }));
+
     return (
       <CampaignView
         campaignId={campaign.id}
@@ -97,6 +107,7 @@ export default async function SheetsPage({
         }
         creators={creators}
         interviews={interviews}
+        applications={applications}
       />
     );
   }

@@ -9,7 +9,7 @@ generator client {
 
 datasource db {
   provider  = "postgresql"
-  url       = env("DATABASE_URL")          // pooled connection — app queries
+  url       = env("DATABASE_URL") // pooled connection — app queries
   directUrl = env("DATABASE_URL_UNPOOLED") // direct connection — migrations / db push
   // Neon (via Vercel) sets BOTH of these automatically. If your provider gives
   // only one connection string, set both env vars to that same string.
@@ -18,18 +18,18 @@ datasource db {
 // ─── Identity & access ───────────────────────────────────────────────
 
 model User {
-  id                String     @id @default(cuid())
-  email             String     @unique
-  name              String?
-  image             String?
-  passwordHash      String?
+  id                 String  @id @default(cuid())
+  email              String  @unique
+  name               String?
+  image              String?
+  passwordHash       String?
   // Forces the user to set their own password before using the portal.
   // True for new accounts and after an admin resets a password.
-  mustChangePassword Boolean   @default(true)
-  status            String     @default("ACTIVE") // UserStatus enum workaround for sqlite
+  mustChangePassword Boolean @default(true)
+  status             String  @default("ACTIVE") // UserStatus enum workaround for sqlite
   // "EMPLOYEE" (staff, gets a personal board + default perms) or "EXTERNAL"
   // (client/contractor login — no personal board, no permissions until granted).
-  userType          String     @default("EMPLOYEE")
+  userType           String  @default("EMPLOYEE")
 
   // The order this person has dragged the sidebar's Time Off / Raise ticket /
   // Slack escalation / Knowledge Base links into — comma-separated keys, e.g.
@@ -37,46 +37,46 @@ model User {
   // the sidebar falls back to its built-in default order. Per-user and
   // server-saved on purpose: a reading-order preference someone set on their
   // laptop should still be there on their phone.
-  sidebarLinkOrder  String?
+  sidebarLinkOrder String?
 
   // Time-off policy fields (per person). joinDate is optional.
   joinDate          DateTime?
   exitDate          DateTime?
-  annualEntitlement Int        @default(18)
+  annualEntitlement Int       @default(18)
 
   // Optional HR record. All nullable — a person is complete without any of it.
   // NOTE: bank details and PAN are personal financial data. They're stored in
   // plain text and readable by anyone holding "Manage employees", so that
   // permission is effectively access to the team's payroll information.
-  employmentType    String?    // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
-  personalEmail     String?
-  dateOfBirth       DateTime?  // stored as UTC midnight, like joinDate
-  bankName          String?
-  accountNumber     String?
-  ifsc              String?
-  pan               String?
+  employmentType String? // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
+  personalEmail  String?
+  dateOfBirth    DateTime? // stored as UTC midnight, like joinDate
+  bankName       String?
+  accountNumber  String?
+  ifsc           String?
+  pan            String?
 
-  roleId            String
-  role              Role       @relation(fields: [roleId], references: [id])
+  roleId String
+  role   Role   @relation(fields: [roleId], references: [id])
 
-  userPermissions UserPermission[]
-  leaveRequests   LeaveRequest[] @relation("requester")
-  decisions       LeaveRequest[] @relation("decider")
+  userPermissions     UserPermission[]
+  leaveRequests       LeaveRequest[]       @relation("requester")
+  decisions           LeaveRequest[]       @relation("decider")
   passwordResetTokens PasswordResetToken[]
   campaignMemberships CampaignMember[]
-  ownedBoard          Board?           @relation("BoardOwner")
+  ownedBoard          Board?               @relation("BoardOwner")
   boardMemberships    BoardMember[]
-  ticketsRaised       Ticket[]         @relation("ticketRaiser")
-  ticketsAssigned     Ticket[]         @relation("ticketAssignee") // deprecated, see Ticket
+  ticketsRaised       Ticket[]             @relation("ticketRaiser")
+  ticketsAssigned     Ticket[]             @relation("ticketAssignee") // deprecated, see Ticket
   ticketAssignments   TicketAssignee[]
-  notifications       Notification[]   @relation("notified")
+  notifications       Notification[]       @relation("notified")
   goalStars           GoalStar[]
   taskStars           TaskStar[]
   docMemberships      DocMember[]
-  reimbursements      Reimbursement[]  @relation("reimbursementClaimant")
+  reimbursements      Reimbursement[]      @relation("reimbursementClaimant")
 
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([roleId])
   @@index([status])
@@ -86,23 +86,24 @@ model User {
 // Super Admin sees all). Every member has full access (view + manage sheets +
 // manage members).
 model Campaign {
-  id          String           @id @default(cuid())
-  name        String
+  id           String           @id @default(cuid())
+  name         String
   // Which of the sidebar's two groups this space sits under. "DIVISION" is
   // the default — an internal team/function (Finance, Operations, Sales...);
   // "CAMPAIGN" is a client/content campaign (Higgsfield, VEED...), which is
   // also the only kind that gets a Creators tab — tracking content creators
   // makes no sense on an internal division's space.
-  kind        String           @default("DIVISION")
-  order       Int              @default(0)
-  createdById String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  sheets      Sheet[]
-  members     CampaignMember[]
-  goals       Goal[]
-  creators    Creator[]
-  interviews  Interview[]
+  kind         String           @default("DIVISION")
+  order        Int              @default(0)
+  createdById  String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  sheets       Sheet[]
+  members      CampaignMember[]
+  goals        Goal[]
+  creators     Creator[]
+  interviews   Interview[]
+  applications Application[]
 
   // "External" tab — a freeform notes page per campaign (links, notes, etc.).
   externalNotes          String?   @db.Text
@@ -121,13 +122,13 @@ model Goal {
   campaign    Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   title       String
   description String?      @db.Text
-  owner       String?      // free-text owner label (e.g. "Matthew")
+  owner       String? // free-text owner label (e.g. "Matthew")
   format      String       @default("NUMBER") // "NUMBER" | "PERCENT" | "CHECK"
   // How binding the goal is, separate from how it's measured:
   // "COMMITTED" | "NON_NEGOTIABLE". A goal worth writing down is one somebody
   // has committed to, so that's the default.
   commitment  String       @default("COMMITTED")
-  unit        String?      // optional label for NUMBER goals: views, videos, hires…
+  unit        String? // optional label for NUMBER goals: views, videos, hires…
   current     Float        @default(0)
   target      Float        @default(1)
   deadline    DateTime?
@@ -143,7 +144,7 @@ model Goal {
   // DEPRECATED — superseded by `starred`. Kept for one release so the seed can
   // carry existing stars across: db push runs before the seed, so removing it
   // now would drop them first.
-  stars       GoalStar[]
+  stars GoalStar[]
 
   @@index([campaignId])
 }
@@ -196,13 +197,13 @@ model Creator {
   campaignId String
   campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
-  name        String  @default("")
+  name        String @default("")
   // One link per line — Instagram, TikTok, YouTube, whatever's relevant.
-  handleLinks String  @default("") @db.Text
-  remarks     String  @default("") @db.Text
+  handleLinks String @default("") @db.Text
+  remarks     String @default("") @db.Text
 
-  contentStatus String @default("TO_START")  // TO_START | WARMUP | POSTING | MIA | DROPPED_OUT | TERMINATED
-  contract      String @default("TO_SEND")   // TO_SEND | SIGNED | NOT_SIGNED
+  contentStatus String @default("TO_START") // TO_START | WARMUP | POSTING | MIA | DROPPED_OUT | TERMINATED
+  contract      String @default("TO_SEND") // TO_SEND | SIGNED | NOT_SIGNED
   trackerTool   String @default("NOT_ADDED") // ADDED | NOT_ADDED
   autoDm        String @default("NOT_ENABLED") // ENABLED | NOT_ENABLED
 
@@ -229,9 +230,9 @@ model Interview {
   campaignId String
   campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
-  name         String @default("")
+  name         String    @default("")
   // One link per line, same convention as Creator.handleLinks.
-  profileLinks String @default("") @db.Text
+  profileLinks String    @default("") @db.Text
   status       String    @default("CALL_SCHEDULED")
   // "1".."10" in .5 steps, stored as text like every other simple cell here;
   // blank means not rated yet.
@@ -239,6 +240,27 @@ model Interview {
   notes        String    @default("") @db.Text
   contact      String    @default("") @db.Text
   callOn       DateTime?
+
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId, order])
+}
+
+// The "Applicants" tab's other view — a daily funnel log, one row per date.
+// Call Scheduled isn't stored here: it's counted live from Interview rows
+// whose callOn matches the row's date, so it can never drift out of sync.
+model Application {
+  id         String   @id @default(cuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  date          DateTime?
+  newApplicants Int       @default(0)
+  reviewed      Int       @default(0)
+  rejected      Int       @default(0)
+  messaged      Int       @default(0)
 
   order     Int      @default(0)
   createdAt DateTime @default(now())
@@ -274,9 +296,9 @@ model Sheet {
 model EmployeeInvite {
   id             String    @id @default(cuid())
   tokenHash      String    @unique
-  email          String    // the work email the account will be created with
-  employmentType String    // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
-  sentTo         String?   // where the link was emailed, if it was
+  email          String // the work email the account will be created with
+  employmentType String // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
+  sentTo         String? // where the link was emailed, if it was
   createdById    String?
   createdByEmail String?
   expiresAt      DateTime
@@ -304,8 +326,8 @@ model PasswordResetToken {
 model Role {
   id          String           @id @default(cuid())
   name        String           @unique // machine key: SUPER_ADMIN, EMPLOYEE
-  label       String                   // human label: "Super Admin"
-  description String?          
+  label       String // human label: "Super Admin"
+  description String?
   isSystem    Boolean          @default(false) // protects built-in roles from deletion
   users       User[]
   permissions RolePermission[]
@@ -316,9 +338,9 @@ model Role {
 model Permission {
   id              String           @id @default(cuid())
   key             String           @unique // e.g. "timeoff.approve"
-  label           String                   // "Approve / deny leave"
-  description     String?          
-  category        String                   // grouping in the admin UI, e.g. "Time Off"
+  label           String // "Approve / deny leave"
+  description     String?
+  category        String // grouping in the admin UI, e.g. "Time Off"
   roles           RolePermission[]
   userPermissions UserPermission[]
 }
@@ -357,7 +379,7 @@ model Board {
   id          String        @id @default(cuid())
   name        String
   type        String        @default("CUSTOM") // "DEFAULT" | "CUSTOM"
-  ownerId     String?       @unique             // set for DEFAULT boards (one per user)
+  ownerId     String?       @unique // set for DEFAULT boards (one per user)
   owner       User?         @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   createdById String?
   members     BoardMember[]
@@ -380,18 +402,18 @@ model BoardMember {
 }
 
 model Task {
-  id          String   @id @default(cuid())
+  id          String     @id @default(cuid())
   boardId     String
-  board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  title       String   @db.Text
-  description String?  @db.Text
-  status      String   @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETE
-  order       Int      @default(0)
+  board       Board      @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  title       String     @db.Text
+  description String?    @db.Text
+  status      String     @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETE
+  order       Int        @default(0)
   // Set when a task is raised from the Dashboard, which asks for one. Tasks
   // added directly on a board don't have deadlines.
   deadline    DateTime?
   createdById String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime   @default(now())
   stars       TaskStar[]
 
   @@index([boardId])
@@ -426,21 +448,21 @@ model Ticket {
 
   // Who raised it. Cascades on account deletion, matching how a person's other
   // records are removed with them.
-  raisedById  String
-  raisedBy    User      @relation("ticketRaiser", fields: [raisedById], references: [id], onDelete: Cascade)
+  raisedById String
+  raisedBy   User   @relation("ticketRaiser", fields: [raisedById], references: [id], onDelete: Cascade)
 
   // Who it's for. A ticket can be raised before anyone is picked to handle it,
   // and can land on several people at once.
-  assignees   TicketAssignee[]
+  assignees TicketAssignee[]
 
   // DEPRECATED — superseded by TicketAssignee, which allows more than one.
   // Kept for one release so the seed can copy existing values across: db push
   // runs before the seed, so removing it now would drop the data first.
   assignedToId String?
-  assignedTo   User?    @relation("ticketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedTo   User?   @relation("ticketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
 
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([raisedById])
   @@index([assignedToId])
@@ -466,29 +488,29 @@ model TicketAssignee {
 // arrive together, and asking for one approval covering all of them is fewer
 // decisions for the approver and fewer emails for everybody.
 model Reimbursement {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation("reimbursementClaimant", fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation("reimbursementClaimant", fields: [userId], references: [id], onDelete: Cascade)
 
-  status      String   @default("PENDING") // "PENDING" | "APPROVED" | "DENIED"
-  note        String?  @db.Text
+  status String  @default("PENDING") // "PENDING" | "APPROVED" | "DENIED"
+  note   String? @db.Text
 
   // The month the spending belongs to, chosen on the form and stored as that
   // month's first day. Budgets are counted against this rather than the
   // submission date — a July bill handed in during August is July's.
-  forMonth    DateTime
+  forMonth DateTime
 
   // Set when decided, so a record shows who signed it off and how.
-  decidedById String?
-  decidedAt   DateTime?
+  decidedById      String?
+  decidedAt        DateTime?
   // True when an approver changed a line before approving — the claimant is
   // told a different thing in that case, so it can't be inferred later.
-  editedByApprover Boolean @default(false)
+  editedByApprover Boolean   @default(false)
 
-  items       ReimbursementItem[]
+  items ReimbursementItem[]
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([status])
@@ -499,20 +521,20 @@ model Reimbursement {
 // it depends on the budget left at the time, so recomputing it later would
 // quietly change what somebody was told they'd be paid.
 model ReimbursementItem {
-  id          String   @id @default(cuid())
-  claimId     String
-  claim       Reimbursement @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  id      String        @id @default(cuid())
+  claimId String
+  claim   Reimbursement @relation(fields: [claimId], references: [id], onDelete: Cascade)
 
-  category    String   // "WELLNESS" | "READING" | "AI_TOOLING" | "OTHER"
-  spend       Float    // the invoice total
-  claimable   Float    // what the policy allows, after the rate and the budget
+  category  String // "WELLNESS" | "READING" | "AI_TOOLING" | "OTHER"
+  spend     Float // the invoice total
+  claimable Float // what the policy allows, after the rate and the budget
 
   // Where the receipt lives in object storage, plus the name it was given.
   // Files are never held in the database.
   receiptKey  String?
   receiptName String?
 
-  createdAt   DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@index([claimId])
   @@index([category])
@@ -523,27 +545,27 @@ model ReimbursementItem {
 // A written page: notes, a process, a how-to. Standalone rather than living in
 // a Space, so its readers are set per document rather than inherited.
 model Doc {
-  id          String   @id @default(cuid())
-  title       String
+  id      String  @id @default(cuid())
+  title   String
   // The editor's document, stored as structured JSON rather than HTML — it
   // stays searchable and re-editable, and nothing user-written is ever treated
   // as markup.
-  content     String   @db.Text
+  content String  @db.Text
   // A plain-text copy of the body, kept only so listings can show a preview
   // without every screen having to understand the editor's format.
-  excerpt     String?  @db.Text
+  excerpt String? @db.Text
 
   // What everyone on the team gets without being named: "NONE" | "VIEW" |
   // "EDIT". Nothing is open by default — a document has to be shared on
   // purpose, not by forgetting to close it.
-  orgAccess   String   @default("NONE")
+  orgAccess String @default("NONE")
 
   createdById String?
   updatedById String?
   members     DocMember[]
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([createdById])
   @@index([updatedAt])
@@ -574,7 +596,7 @@ model Notification {
   userId    String
   user      User      @relation("notified", fields: [userId], references: [id], onDelete: Cascade)
   message   String    @db.Text
-  href      String?   // where the thing lives, when there's somewhere to go
+  href      String? // where the thing lives, when there's somewhere to go
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
@@ -585,9 +607,9 @@ model Notification {
 // ─── Time-off module ─────────────────────────────────────────────────
 
 model LeaveRequest {
-  id          String      @id @default(cuid())
-  userId      String
-  user        User        @relation("requester", fields: [userId], references: [id])
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation("requester", fields: [userId], references: [id])
 
   startDate   DateTime
   endDate     DateTime
@@ -596,21 +618,21 @@ model LeaveRequest {
   // moment of request. Fractional because leave accrues at entitlement/12 per
   // calendar month (18/year → 1.5/month). Only paidDays draws down the
   // allowance; unpaid days don't cost the employee anything from their balance.
-  paidDays    Float       @default(0)
-  unpaidDays  Float       @default(0)
+  paidDays    Float    @default(0)
+  unpaidDays  Float    @default(0)
   reason      String?
 
-  status      String      @default("PENDING") // LeaveStatus enum workaround for sqlite
+  status      String    @default("PENDING") // LeaveStatus enum workaround for sqlite
   decidedById String?
-  decidedBy   User?       @relation("decider", fields: [decidedById], references: [id])
+  decidedBy   User?     @relation("decider", fields: [decidedById], references: [id])
   decidedAt   DateTime?
-  decidedVia  String?     // "In-app" | "Email link"
+  decidedVia  String? // "In-app" | "Email link"
 
   // Unique unguessable token for one-click email approve/deny links.
-  token       String      @unique
+  token String @unique
 
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([status])
@@ -623,9 +645,9 @@ model AuditLog {
   id         String   @id @default(cuid())
   actorId    String?
   actorEmail String?
-  action     String   // "permission.toggle", "leave.approve", "user.create", ...
-  target     String?  // affected entity id/label
-  meta       String?  // Json not supported in sqlite by default without parsing, fallback to String
+  action     String // "permission.toggle", "leave.approve", "user.create", ...
+  target     String? // affected entity id/label
+  meta       String? // Json not supported in sqlite by default without parsing, fallback to String
   createdAt  DateTime @default(now())
 
   @@index([action])

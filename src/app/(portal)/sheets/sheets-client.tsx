@@ -6,7 +6,7 @@ import { addLinkAction, updateLinkFieldAction, deleteSheetAction } from "@/app/a
 import { SpaceGoalsTable, activeGoalCount, type GoalItem } from "./goals-client";
 import { ExternalPanel, type ExternalMeta } from "./external-client";
 import { CreatorsPanel, type CreatorItem } from "./creators-client";
-import { CallsPanel, type InterviewItem } from "./calls-client";
+import { CallsPanel, type InterviewItem, type ApplicationItem } from "./calls-client";
 import { ConfirmDialog } from "../confirm";
 import { Th, td, TextCell, cellInputStyle, ensureUrl } from "./table-cells";
 
@@ -32,6 +32,7 @@ export function CampaignView({
   externalMeta,
   creators,
   interviews,
+  applications,
 }: {
   campaignId: string;
   campaignName: string;
@@ -43,6 +44,7 @@ export function CampaignView({
   externalMeta: ExternalMeta | null;
   creators: CreatorItem[];
   interviews: InterviewItem[];
+  applications: ApplicationItem[];
 }) {
   const [section, setSection] = useState<Section>("goals");
   const isCampaign = kind === "CAMPAIGN";
@@ -50,7 +52,9 @@ export function CampaignView({
   const tabs: { id: Section; label: string; count?: number }[] = [
     { id: "goals", label: "Goals", count: activeGoalCount(goals) || undefined },
     ...(isCampaign ? [{ id: "creators" as Section, label: "Creators", count: creators.length || undefined }] : []),
-    ...(isCampaign ? [{ id: "calls" as Section, label: "Calls", count: interviews.length || undefined }] : []),
+    // No count here — the tab now covers two separate lists (Applications
+    // and Interviews), each with its own count on its own toggle below.
+    ...(isCampaign ? [{ id: "calls" as Section, label: "Applicants" }] : []),
     { id: "sheets", label: "Links", count: sheets.length || undefined },
     { id: "external", label: "Notes" },
   ];
@@ -91,7 +95,7 @@ export function CampaignView({
       {section === "sheets" && <LinksPanel campaignId={campaignId} links={sheets} />}
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
       {isCampaign && section === "creators" && <CreatorsPanel campaignId={campaignId} creators={creators} />}
-      {isCampaign && section === "calls" && <CallsPanel campaignId={campaignId} interviews={interviews} />}
+      {isCampaign && section === "calls" && <CallsPanel campaignId={campaignId} interviews={interviews} applications={applications} />}
     </div>
   );
 }

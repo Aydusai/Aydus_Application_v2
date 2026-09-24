@@ -1273,6 +1273,66 @@ export async function deleteInterviewAction(id: string): Promise<Result> {
   return { ok: true };
 }
 
+// -- Applications (the Applicants tab's "Applications" view — a daily funnel log) --
+
+/** A blank row — filled in place, like a new interview. */
+export async function createApplicationRowAction(campaignId: string): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  const last = await prisma.application.findFirst({ where: { campaignId }, orderBy: { order: "desc" }, select: { order: true } });
+  const row = await prisma.application.create({ data: { campaignId, order: (last?.order ?? 0) + 1 } });
+  revalidatePath("/sheets");
+  return { ok: true, id: row.id };
+}
+
+export async function updateApplicationDateAction(id: string, date: string): Promise<Result> {
+  const actor = await requireUser();
+  const row = await prisma.application.findUnique({ where: { id }, select: { campaignId: true } });
+  if (!row) return { ok: false, message: "Row not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, row.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  const raw = (date || "").trim();
+  await prisma.application.update({ where: { id }, data: { date: raw ? parseISODate(raw) : null } });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+const APPLICATION_COUNT_FIELDS = ["newApplicants", "reviewed", "rejected", "messaged"] as const;
+type ApplicationCountField = (typeof APPLICATION_COUNT_FIELDS)[number];
+
+/** New Applicants / Reviewed / Rejected / Messaged — the client computes the
+ *  next number (already clamped at 0) and sends the absolute value, same as
+ *  every other counter in the app; Call Scheduled isn't here at all, since
+ *  it's never stored — always counted live from the Interviews tab. */
+export async function updateApplicationCountAction(id: string, field: string, value: number): Promise<Result> {
+  const actor = await requireUser();
+  const row = await prisma.application.findUnique({ where: { id }, select: { campaignId: true } });
+  if (!row) return { ok: false, message: "Row not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, row.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  if (!(APPLICATION_COUNT_FIELDS as readonly string[]).includes(field)) return { ok: false, message: "Unknown field." };
+  const n = Math.max(0, Math.round(value));
+  await prisma.application.update({ where: { id }, data: { [field as ApplicationCountField]: n } });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+export async function deleteApplicationRowAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  const row = await prisma.application.findUnique({ where: { id }, select: { campaignId: true } });
+  if (!row) return { ok: false, message: "Row not found." };
+  if (!(await isCampaignManager(actor.id, actor.role, row.campaignId))) {
+    return { ok: false, message: "You don’t have access to this space." };
+  }
+  await prisma.application.delete({ where: { id } });
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
 // ==========================================
 // 5. Kanban boards & tasks
 // ==========================================
