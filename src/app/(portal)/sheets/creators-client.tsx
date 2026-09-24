@@ -535,7 +535,7 @@ function SelectCell({
           appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
           fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
           color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
-          padding: "5px 26px 5px 10px", outline: "none", cursor: "pointer",
+          padding: "4px 25px 4px 9px", outline: "none", cursor: "pointer",
         }}
       >
         {options.map((o) => (
