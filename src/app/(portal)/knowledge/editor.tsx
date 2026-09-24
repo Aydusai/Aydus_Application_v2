@@ -18,10 +18,14 @@ export function DocEditor({
   content,
   editable,
   onChange,
+  toolbarExtra,
 }: {
   content: string;
   editable: boolean;
   onChange?: (json: string, text: string) => void;
+  /** Rendered at the right-hand end of the toolbar's own row — a status
+   *  line that belongs with the controls rather than as a row of its own. */
+  toolbarExtra?: React.ReactNode;
 }) {
   const editor = useEditor({
     editable,
@@ -52,7 +56,7 @@ export function DocEditor({
 
   return (
     <div>
-      {editable && <Toolbar editor={editor} />}
+      {editable && <Toolbar editor={editor} extra={toolbarExtra} />}
       <EditorContent editor={editor} />
     </div>
   );
@@ -69,14 +73,15 @@ function parse(content: string) {
   }
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, extra }: { editor: Editor; extra?: React.ReactNode }) {
   return (
     <div
       style={{
-        display: "flex", flexWrap: "wrap", gap: 4, padding: "8px 0 12px",
-        borderBottom: "1px solid var(--line)", marginBottom: 18,
+        display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10,
+        padding: "8px 0 12px", borderBottom: "1px solid var(--line)", marginBottom: 18,
       }}
     >
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
       <Group>
         <Btn on={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} label="Heading" title="Heading">H1</Btn>
         <Btn on={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} label="Subheading" title="Subheading">H2</Btn>
@@ -115,6 +120,9 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Group>
         <Btn on={editor.isActive("link")} onClick={() => setLink(editor)} label="Link" title="Link">🔗</Btn>
       </Group>
+      </div>
+
+      {extra}
     </div>
   );
 }

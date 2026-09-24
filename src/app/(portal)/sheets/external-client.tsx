@@ -46,16 +46,22 @@ export function ExternalPanel({
       {/* Fires only when focus leaves the whole editor + toolbar, not on every
           click of a toolbar button (each of which is itself a child here). */}
       <div onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commit(); }}>
-        <DocEditor content={content} editable onChange={(json) => setContent(json)} />
-      </div>
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 14 }}>
-        <span className="faint" style={{ fontSize: 12.5 }}>
-          {meta ? `Last edited by ${meta.by || "someone"} · ${when(meta.at)}` : "A blank page for notes, links, and anything else."}
-        </span>
-        <span className="faint" style={{ fontSize: 12 }}>
-          {pending ? "Saving…" : justSaved ? "Saved ✓" : ""}
-        </span>
+        <DocEditor
+          content={content}
+          editable
+          onChange={(json) => setContent(json)}
+          toolbarExtra={
+            <span className="faint" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+              {pending
+                ? "Saving…"
+                : justSaved
+                  ? "Saved ✓"
+                  : meta
+                    ? `Last edited by ${meta.by || "someone"} · ${when(meta.at)}`
+                    : "A blank page for notes, links, and anything else."}
+            </span>
+          }
+        />
       </div>
     </div>
   );
