@@ -20,8 +20,12 @@ export function ExternalPanel({
   meta: ExternalMeta | null;
 }) {
   const router = useRouter();
+  // Both start from the same converted value — comparing against the raw,
+  // pre-conversion `notes` here would make legacy plain text look "changed"
+  // before anyone touched it, so just opening and clicking away could save
+  // a "last edited by" that was really nobody editing anything.
   const [content, setContent] = useState(() => toEditorContent(notes));
-  const [saved, setSaved] = useState(notes);
+  const [saved, setSaved] = useState(content);
   const [pending, startT] = useTransition();
   const [justSaved, setJustSaved] = useState(false);
 
@@ -39,19 +43,19 @@ export function ExternalPanel({
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 4, minHeight: 22 }}>
+      {/* Fires only when focus leaves the whole editor + toolbar, not on every
+          click of a toolbar button (each of which is itself a child here). */}
+      <div onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commit(); }}>
+        <DocEditor content={content} editable onChange={(json) => setContent(json)} />
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 14 }}>
         <span className="faint" style={{ fontSize: 12.5 }}>
           {meta ? `Last edited by ${meta.by || "someone"} · ${when(meta.at)}` : "A blank page for notes, links, and anything else."}
         </span>
         <span className="faint" style={{ fontSize: 12 }}>
           {pending ? "Saving…" : justSaved ? "Saved ✓" : ""}
         </span>
-      </div>
-
-      {/* Fires only when focus leaves the whole editor + toolbar, not on every
-          click of a toolbar button (each of which is itself a child here). */}
-      <div onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commit(); }}>
-        <DocEditor content={content} editable onChange={(json) => setContent(json)} />
       </div>
     </div>
   );
