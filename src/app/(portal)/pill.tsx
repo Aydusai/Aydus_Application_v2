@@ -43,18 +43,22 @@ export function PillSelect({
   // greyed-out styling, undoing the color it's there to show.
   if (disabled) {
     return (
-      <span style={{
-        display: "inline-block", width: "fit-content", fontFamily: "var(--font-sans)",
-        fontSize: 12, fontWeight: 600, color: tone.fg, background: tone.bg,
-        borderRadius: 999, padding: "4px 9px",
-      }}>
+      <span
+        title={current?.label ?? value}
+        style={{
+          display: "inline-block", width: "fit-content", maxWidth: 220, fontFamily: "var(--font-sans)",
+          fontSize: 12, fontWeight: 600, color: tone.fg, background: tone.bg,
+          borderRadius: 999, padding: "4px 9px",
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        }}
+      >
         {current?.label ?? value}
       </span>
     );
   }
 
   return (
-    <span style={{ position: "relative", display: "inline-block", width: "fit-content" }}>
+    <span style={{ position: "relative", display: "inline-block", width: "fit-content", maxWidth: "100%" }} title={current?.label ?? value}>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -63,6 +67,10 @@ export function PillSelect({
           fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
           color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
           padding: "4px 25px 4px 9px", outline: "none", cursor: "pointer",
+          // A long option label (e.g. "Strategist/Manager Finalised") would
+          // otherwise widen the pill past its column and bleed into the next
+          // one — capped and ellipsised instead, full text still on hover.
+          maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
         }}
       >
         {options.map((o) => (
