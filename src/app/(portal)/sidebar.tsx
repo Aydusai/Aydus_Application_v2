@@ -239,7 +239,7 @@ function SpacesGroup({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Search ${title.toLowerCase()}…`}
-                style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
               />
             </div>
           )}
@@ -251,7 +251,7 @@ function SpacesGroup({
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={kind === "CAMPAIGN" ? "Campaign name" : "Division name"}
                 disabled={creatingPending}
-                style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
               />
               {createErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{createErr}</div>}
             </form>
@@ -639,7 +639,7 @@ export function SidebarNav({
             placeholder="Search…"
             style={{
               width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 10px 9px 32px",
-              borderRadius: 9, border: "1px solid var(--line)", background: "var(--paper)", outline: "none", color: "var(--ink)",
+              borderRadius: 9, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none", color: "var(--ink)",
             }}
           />
         </div>
@@ -796,7 +796,7 @@ export function SidebarNav({
               onChange={(e) => setNewBoardName(e.target.value)}
               placeholder="Board name"
               disabled={boardPending}
-              style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+              style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
             />
             {boardErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{boardErr}</div>}
           </form>
@@ -865,7 +865,7 @@ export function SidebarNav({
                   value={teamSearch}
                   onChange={(e) => setTeamSearch(e.target.value)}
                   placeholder="Search team boards…"
-                  style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" }}
+                  style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
                 />
               </div>
             )}
