@@ -4,17 +4,15 @@ import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "./confirm";
 import { DatePicker } from "./timeoff/timeoff-client";
-import { Chevron } from "./chevron";
 import { PillSelect, type PillOption } from "./pill";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
-/** The three fixed columns, in the order work moves through them. */
+/** The three status values, in the order work moves through them. */
 export const TASK_COLUMNS: {
   id: TaskStatus;
   label: string;
   dot: string;
-  /** Filled pill for the finished group, outlined for the rest. */
   filled: boolean;
 }[] = [
   { id: "NOT_STARTED", label: "Not started", dot: "var(--soft)", filled: false },
@@ -22,9 +20,8 @@ export const TASK_COLUMNS: {
   { id: "COMPLETE", label: "Complete", dot: "var(--ok, #2f9e6b)", filled: true },
 ];
 
-// The Status column reads as a colored pill, same family as every other
-// status column in the app — a cool neutral for not started, a warm
-// in-between for in progress, green once it's actually done.
+const STATUS_ORDER: Record<TaskStatus, number> = { NOT_STARTED: 0, IN_PROGRESS: 1, COMPLETE: 2 };
+
 const STATUS_OPTIONS: PillOption[] = [
   { value: "NOT_STARTED", label: "Not started", tone: "blue" },
   { value: "IN_PROGRESS", label: "In Progress", tone: "amber" },
@@ -35,30 +32,16 @@ export type ListTask = {
   id: string;
   title: string;
   status: TaskStatus;
-  /** "1 Nov 2025", or null — what the row reads. */
   deadline: string | null;
-  /** The same date as "YYYY-MM-DD", for the picker. */
   deadlineISO?: string | null;
   assignedBy: string | null;
-  /** Whose board it's on. Set when the point of the list is where it went. */
   assignedTo?: string | null;
-  /** Whether the person looking at it has starred it. Stars are personal. */
   starred: boolean;
 };
 
 const HEADINGS = ["Task", "Assigned", "Deadline", "Status", ""];
-// One width per column, in table order — the source of truth for the
-// <colgroup>, same fixed-column pattern as the Creators table.
-const COLUMN_WIDTHS = [360, 160, 150, 150, 40];
+const COLUMN_WIDTHS = [360, 160, 150, 150, 60];
 
-/**
- * Tasks as a table, grouped by status — the same shape as the goals table, so
- * what you learn on one screen holds on the other.
- *
- * Cells read as plain text and become controls when clicked. Every interactive
- * prop is optional: the Dashboard shows the same table read-only, since the
- * board is one click away and is where work is changed.
- */
 export function TaskList({
   tasks,
   canEdit = false,
@@ -68,8 +51,8 @@ export function TaskList({
   onToggleStar,
   onDeadline,
   onStartAdd,
+  onReorder,
   renderComposer,
-  emptyGroups = false,
 }: {
   tasks: ListTask[];
   canEdit?: boolean;
@@ -79,26 +62,19 @@ export function TaskList({
   onToggleStar?: (id: string) => void;
   onDeadline?: (id: string, date: string) => void;
   onStartAdd?: (status: TaskStatus) => void;
+  onReorder?: (status: TaskStatus, orderedIds: string[]) => void;
   renderComposer?: (status: TaskStatus, row?: boolean) => React.ReactNode;
-  /** Show a group even with nothing in it — right when you can add to it. */
-  emptyGroups?: boolean;
 }) {
-  const [collapsed, setCollapsed] = useState<Set<TaskStatus>>(new Set());
   const [confirming, setConfirming] = useState<ListTask | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overRowId, setOverRowId] = useState<string | null>(null);
+  const [overBelow, setOverBelow] = useState(false);
 
-  const toggle = (id: TaskStatus) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const sorted = [...tasks].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 
   const showAdd = Boolean(canEdit && onStartAdd && renderComposer);
 
-  // Empty groups are hidden, and a read-only board has no "+" to bring them
-  // back — so with nothing to show the list would render as a blank page.
-  if (tasks.length === 0 && !showAdd) {
+  if (sorted.length === 0 && !showAdd) {
     return (
       <div className="card" style={{ padding: "38px 26px", textAlign: "center" }}>
         <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>Nothing on this board yet.</p>
@@ -106,8 +82,34 @@ export function TaskList({
     );
   }
 
+  function handleDrop(overTaskId: string) {
+    const dragged = tasks.find((t) => t.id === dragId);
+    const over = tasks.find((t) => t.id === overTaskId);
+    if (!dragged || !over || dragged.id === over.id || dragged.status !== over.status) return;
+
+    // Reorder within the same status group.
+    const group = sorted.filter((t) => t.status === dragged.status).map((t) => t.id);
+    const fromIdx = group.indexOf(dragged.id);
+    const toIdx = group.indexOf(over.id);
+    if (fromIdx === -1 || toIdx === -1) return;
+    group.splice(fromIdx, 1);
+    group.splice(overBelow ? toIdx + 1 : toIdx, 0, dragged.id);
+    onReorder?.(dragged.status, group);
+  }
+
+  function handleDropEnd() {
+    setDragId(null);
+    setOverRowId(null);
+  }
+
+  // Find the first task ID of each new status group for divider styling.
+  const statusFirstId = new Set<string>();
+  let lastStatus: TaskStatus | null = null;
+  for (const t of sorted) {
+    if (t.status !== lastStatus) { statusFirstId.add(t.id); lastStatus = t.status; }
+  }
+
   return (
-    // Narrow screens scroll this table, never the page itself.
     <div style={{ overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 700 }}>
         <colgroup>
@@ -115,74 +117,59 @@ export function TaskList({
         </colgroup>
         <thead>
           <tr>
-            {HEADINGS.map((label, i) => <Th key={label || i}>{label}</Th>)}
+            {HEADINGS.map((label, i) =>
+              i === HEADINGS.length - 1 && showAdd ? (
+                <th key="add" style={{ ...thStyle, textAlign: "right", paddingRight: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => onStartAdd!("NOT_STARTED")}
+                    title="Add a task"
+                    style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 19, lineHeight: 1, padding: "0 4px" }}
+                  >
+                    +
+                  </button>
+                </th>
+              ) : (
+                <th key={label || i} style={thStyle}>{label}</th>
+              )
+            )}
           </tr>
         </thead>
         <tbody>
-          {TASK_COLUMNS.map((col) => {
-            const rows = tasks.filter((t) => t.status === col.id);
-            if (rows.length === 0 && !(emptyGroups && showAdd)) return null;
-            const open = !collapsed.has(col.id);
-            const composer = showAdd ? renderComposer!(col.id, true) : null;
+          {/* Composer row for new NOT_STARTED tasks */}
+          {showAdd && renderComposer?.("NOT_STARTED", true) && (
+            <tr>
+              <td colSpan={HEADINGS.length} style={{ padding: "6px 0 6px", borderBottom: "1px solid var(--line)" }}>
+                {renderComposer!("NOT_STARTED", true)}
+              </td>
+            </tr>
+          )}
 
+          {sorted.map((t, i) => {
+            const isFirst = statusFirstId.has(t.id) && i > 0;
+            const isOver = overRowId === t.id;
+            const sameDrag = dragId ? (tasks.find((x) => x.id === dragId)?.status === t.status) : false;
             return (
-              <React.Fragment key={col.id}>
-                <tr>
-                  <td colSpan={HEADINGS.length} style={{ padding: "14px 0 0" }}>
-                    <div className="data-head" style={{ justifyContent: "space-between" }}>
-                      <button
-                        type="button"
-                        onClick={() => toggle(col.id)}
-                        aria-expanded={open}
-                        title={open ? `Collapse ${col.label}` : `Expand ${col.label}`}
-                        style={{ display: "flex", alignItems: "center", gap: 9, background: "none", border: 0, cursor: "pointer", fontFamily: "var(--font-sans)", padding: 0 }}
-                      >
-                        <Chevron color="var(--ink)" rotate={open ? 0 : -90} />
-                        <span style={{ width: 8, height: 8, borderRadius: "50%", background: col.dot }} />
-                        <span style={{ fontSize: 11.5, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 800, color: "var(--ink)" }}>
-                          {col.label}
-                        </span>
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--soft)", background: "var(--sheet)", borderRadius: 999, padding: "1px 8px" }}>
-                          {rows.length}
-                        </span>
-                      </button>
-
-                      {showAdd && (
-                        <button
-                          type="button"
-                          onClick={() => onStartAdd!(col.id)}
-                          title={`Add a task to ${col.label}`}
-                          style={{ background: "none", border: 0, cursor: "pointer", color: "var(--soft)", fontSize: 17, lineHeight: 1, padding: "0 2px" }}
-                        >
-                          +
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-
-                {open && composer && (
-                  <tr>
-                    <td colSpan={HEADINGS.length} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
-                      {composer}
-                    </td>
-                  </tr>
-                )}
-
-                {open && rows.map((t, i) => (
-                  <TaskRow
-                    key={t.id}
-                    task={t}
-                    canEdit={canEdit}
-                    last={i === rows.length - 1}
-                    onOpen={onOpen}
-                    onMove={onMove}
-                    onToggleStar={onToggleStar}
-                    onDeadline={onDeadline}
-                    onDelete={onRemove ? () => setConfirming(t) : undefined}
-                  />
-                ))}
-              </React.Fragment>
+              <TaskRow
+                key={t.id}
+                task={t}
+                canEdit={canEdit}
+                last={i === sorted.length - 1}
+                statusDivider={isFirst}
+                dragId={dragId}
+                isOver={isOver && sameDrag}
+                overBelow={overBelow}
+                canReorder={Boolean(onReorder && canEdit)}
+                onOpen={onOpen}
+                onMove={onMove}
+                onToggleStar={onToggleStar}
+                onDeadline={onDeadline}
+                onDelete={onRemove ? () => setConfirming(t) : undefined}
+                onDragStart={() => setDragId(t.id)}
+                onDragOver={(below) => { setOverRowId(t.id); setOverBelow(below); }}
+                onDrop={() => { handleDrop(t.id); handleDropEnd(); }}
+                onDragEnd={handleDropEnd}
+              />
             );
           })}
         </tbody>
@@ -191,7 +178,7 @@ export function TaskList({
       {confirming && (
         <ConfirmDialog
           title="Delete this task?"
-          body={<>“{confirming.title}” will be removed from the board. This can’t be undone.</>}
+          body={<>"{confirming.title}" will be removed from the board. This can't be undone.</>}
           confirmLabel="Delete task"
           onCancel={() => setConfirming(null)}
           onConfirm={() => { onRemove?.(confirming.id); setConfirming(null); }}
@@ -201,40 +188,42 @@ export function TaskList({
   );
 }
 
-function Th({ children }: { children: React.ReactNode }) {
-  return (
-    <th style={{ textAlign: "left", padding: "0 16px 12px 0", fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, whiteSpace: "nowrap" }}>
-      {children}
-    </th>
-  );
-}
+const thStyle: React.CSSProperties = {
+  textAlign: "left", padding: "0 16px 12px 0", fontSize: 10.5,
+  letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, whiteSpace: "nowrap",
+};
 
 const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verticalAlign: "middle" };
 
 function TaskRow({
-  task,
-  canEdit,
-  last,
-  onOpen,
-  onMove,
-  onToggleStar,
-  onDeadline,
-  onDelete,
+  task, canEdit, last, statusDivider, dragId, isOver, overBelow, canReorder,
+  onOpen, onMove, onToggleStar, onDeadline, onDelete,
+  onDragStart, onDragOver, onDrop, onDragEnd,
 }: {
   task: ListTask;
   canEdit: boolean;
   last: boolean;
+  statusDivider: boolean;
+  dragId: string | null;
+  isOver: boolean;
+  overBelow: boolean;
+  canReorder: boolean;
   onOpen?: (id: string) => void;
   onMove?: (id: string, status: TaskStatus) => void;
   onToggleStar?: (id: string) => void;
   onDeadline?: (id: string, date: string) => void;
   onDelete?: () => void;
+  onDragStart: () => void;
+  onDragOver: (below: boolean) => void;
+  onDrop: () => void;
+  onDragEnd: () => void;
 }) {
   const [editingDeadline, setEditingDeadline] = useState(false);
   const [menu, setMenu] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const done = task.status === "COMPLETE";
+  const faded = dragId === task.id;
 
   function openMenu() {
     const r = menuBtnRef.current?.getBoundingClientRect();
@@ -242,10 +231,34 @@ function TaskRow({
     setMenu(true);
   }
 
+  const topBorder = statusDivider ? "2px solid var(--line)" : (last ? "none" : "1px solid var(--line)");
+  const dropLine = isOver
+    ? (overBelow
+      ? { boxShadow: "0 2px 0 0 var(--accent)" }
+      : { boxShadow: "0 -2px 0 0 var(--accent)" })
+    : {};
+
   return (
-    <tr className={`data-row${done ? " data-row-done" : ""}`} style={{ borderBottom: last ? "none" : "1px solid var(--line)" }}>
+    <tr
+      draggable={canReorder}
+      className={`data-row${done ? " data-row-done" : ""}`}
+      style={{ borderBottom: last ? "none" : "1px solid var(--line)", borderTop: topBorder, opacity: faded ? 0.35 : 1, ...dropLine }}
+      onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
+      onDragOver={(e) => {
+        if (!dragId) return;
+        e.preventDefault();
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        onDragOver(e.clientY > r.top + r.height / 2);
+      }}
+      onDrop={(e) => { e.preventDefault(); onDrop(); }}
+      onDragEnd={onDragEnd}
+    >
+      {/* Grip handle — only shown when reordering is possible */}
       <td style={{ ...td, overflow: "hidden" }}>
         <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+          {canReorder && (
+            <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
+          )}
           {canEdit && onToggleStar && (
             <button
               type="button"
@@ -257,7 +270,6 @@ function TaskRow({
             </button>
           )}
           {!canEdit && task.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
-
           <button
             type="button"
             onClick={() => onOpen?.(task.id)}
@@ -269,7 +281,6 @@ function TaskRow({
         </span>
       </td>
 
-      {/* Who it came from, or where it went — whichever the list is about. */}
       <td style={{ ...td, overflow: "hidden" }}>
         <span className="faint" style={{ fontSize: 13, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {task.assignedTo ?? task.assignedBy ?? "—"}
@@ -278,64 +289,32 @@ function TaskRow({
 
       <td style={td}>
         {editingDeadline && canEdit && onDeadline ? (
-          <DatePicker
-            compact
-            value={task.deadlineISO ?? ""}
-            onChange={(v) => { setEditingDeadline(false); onDeadline(task.id, v); }}
-          />
+          <DatePicker compact value={task.deadlineISO ?? ""} onChange={(v) => { setEditingDeadline(false); onDeadline(task.id, v); }} />
         ) : (
-          <button
-            type="button"
-            disabled={!canEdit || !onDeadline}
-            onClick={() => setEditingDeadline(true)}
-            title={canEdit ? "Click to set a deadline" : undefined}
-            style={{ ...plain, width: "100%", textAlign: "left", color: task.deadline ? "var(--ink)" : "var(--faint)" }}
-          >
+          <button type="button" disabled={!canEdit || !onDeadline} onClick={() => setEditingDeadline(true)}
+            style={{ ...plain, width: "100%", textAlign: "left", color: task.deadline ? "var(--ink)" : "var(--faint)" }}>
             {task.deadline ?? "—"}
           </button>
         )}
       </td>
 
       <td style={td}>
-        <PillSelect
-          value={task.status}
-          options={STATUS_OPTIONS}
-          disabled={!canEdit || !onMove}
-          onChange={(v) => onMove?.(task.id, v as TaskStatus)}
-        />
+        <PillSelect value={task.status} options={STATUS_OPTIONS} disabled={!canEdit || !onMove} onChange={(v) => onMove?.(task.id, v as TaskStatus)} />
       </td>
 
       <td style={td}>
         {canEdit && onDelete && (
           <>
-            <button
-              ref={menuBtnRef}
-              type="button"
-              onClick={openMenu}
-              title="Task options"
-              style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}
-            >
+            <button ref={menuBtnRef} type="button" onClick={openMenu} title="Task options"
+              style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}>
               ⋯
             </button>
-            {/* Portaled to <body> — inside the table's own scroll container,
-                an absolutely-positioned popup this far right would get clipped
-                by the table's horizontal scrollbar. */}
             {menu && menuPos && createPortal(
               <>
                 <div onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-                <div
-                  style={{
-                    position: "fixed", top: menuPos.top, left: menuPos.left, zIndex: 80, minWidth: 150,
-                    background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-                    boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden",
-                  }}
-                >
-                  <button type="button" onClick={() => { setMenu(false); onOpen?.(task.id); }} style={menuItem("var(--ink)")}>
-                    Open task
-                  </button>
-                  <button type="button" onClick={() => { setMenu(false); onDelete(); }} style={menuItem("var(--err)")}>
-                    Delete task
-                  </button>
+                <div style={{ position: "fixed", top: menuPos.top, left: menuPos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
+                  <button type="button" onClick={() => { setMenu(false); onOpen?.(task.id); }} style={menuItem("var(--ink)")}>Open task</button>
+                  <button type="button" onClick={() => { setMenu(false); onDelete(); }} style={menuItem("var(--err)")}>Delete task</button>
                 </div>
               </>,
               document.body

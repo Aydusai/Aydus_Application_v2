@@ -77,6 +77,7 @@ export default async function KanbanPage({
     // gone — the task was still assigned, so the filter must not lose it.
     isAssigned: !!t.createdById && t.createdById !== selfId,
     starred: t.stars.length > 0,
+    probability: t.probability,
   }));
 
   return (

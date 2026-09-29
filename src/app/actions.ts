@@ -1679,6 +1679,35 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
 }
 
 // ==========================================
+// 5a-extra. Reorder tasks within a status group
+// ==========================================
+
+export async function reorderTasksAction(boardId: string, orderedIds: string[]): Promise<Result> {
+  const actor = await requireUser();
+  const access = await getBoardAccess(actor, boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can't edit this board." };
+
+  await prisma.$transaction(
+    orderedIds.map((id, i) => prisma.task.update({ where: { id }, data: { order: i } }))
+  );
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+export async function setTaskProbabilityAction(taskId: string, probability: number): Promise<Result> {
+  const actor = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  if (!task) return { ok: false, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can't edit this board." };
+
+  const p = Math.min(10, Math.max(0, Math.round(probability)));
+  await prisma.task.update({ where: { id: taskId }, data: { probability: p } });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+// ==========================================
 // 5b. Dashboard — assign a task to people's boards
 // ==========================================
 

@@ -410,6 +410,7 @@ model Task {
   description String?    @db.Text
   status      String     @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETE
   order       Int        @default(0)
+  probability Int        @default(0) // 0–10, used in the Weekly Goals view
   // Set when a task is raised from the Dashboard, which asks for one. Tasks
   // added directly on a board don't have deadlines.
   deadline    DateTime?

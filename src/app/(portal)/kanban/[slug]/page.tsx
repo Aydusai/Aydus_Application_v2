@@ -52,6 +52,7 @@ export default async function KanbanSlugPage({
     assignedBy: t.createdById && t.createdById !== selfId ? raisers.get(t.createdById) ?? null : null,
     isAssigned: !!t.createdById && t.createdById !== selfId,
     starred: t.stars.length > 0,
+    probability: t.probability,
   }));
 
   return (

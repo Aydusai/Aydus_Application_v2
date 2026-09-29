@@ -586,7 +586,7 @@ export function SidebarNav({
   type SearchHit = { key: string; label: string; sub?: string; href: string; icon: React.ReactNode };
   const searchIndex: SearchHit[] = [
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
-    ...(campaigns.length > 0 ? [{ key: "all-goals", label: "All Goals / Tasks", href: "/sheets/goals", icon: <IconSheets /> }] : []),
+
     ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: `/sheets?c=${c.id}`, icon: <IconSheets /> })),
     ...(kanban.myBoard ? [{ key: "my-board", label: kanban.myBoard.name, sub: "Kanban", href: boardHref(kanban.myBoard), icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
@@ -694,14 +694,6 @@ export function SidebarNav({
           >
             <IconDashboard />
             <span>Dashboard</span>
-          </Link>
-        )}
-
-        {/* All Goals / Tasks */}
-        {user.userType !== "EXTERNAL" && campaigns.length > 0 && (
-          <Link href="/sheets/goals" className={`sidebar-link ${isLinkActive("/sheets/goals") ? "active" : ""}`}>
-            <IconSheets />
-            <span>All Goals / Tasks</span>
           </Link>
         )}
 
