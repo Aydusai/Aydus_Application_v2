@@ -586,7 +586,7 @@ export function SidebarNav({
   type SearchHit = { key: string; label: string; sub?: string; href: string; icon: React.ReactNode };
   const searchIndex: SearchHit[] = [
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
-    ...(campaigns.length > 0 ? [{ key: "all-goals", label: "All Goals", href: "/sheets/goals", icon: <IconSheets /> }] : []),
+    ...(campaigns.length > 0 ? [{ key: "all-goals", label: "All Goals / Tasks", href: "/sheets/goals", icon: <IconSheets /> }] : []),
     ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: `/sheets?c=${c.id}`, icon: <IconSheets /> })),
     ...(kanban.myBoard ? [{ key: "my-board", label: kanban.myBoard.name, sub: "Kanban", href: boardHref(kanban.myBoard), icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
@@ -697,6 +697,130 @@ export function SidebarNav({
           </Link>
         )}
 
+        {/* All Goals / Tasks */}
+        {user.userType !== "EXTERNAL" && campaigns.length > 0 && (
+          <Link href="/sheets/goals" className={`sidebar-link ${isLinkActive("/sheets/goals") ? "active" : ""}`}>
+            <IconSheets />
+            <span>All Goals / Tasks</span>
+          </Link>
+        )}
+
+        {/* Kanban */}
+        {(kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
+        <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
+          <button onClick={() => setKanbanOpen((v) => !v)} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
+            <Chevron color="var(--ink)" rotate={kanbanOpen ? 0 : -90} />
+            <span>Kanban&apos;s</span>
+          </button>
+          {can(user, "kanban.manage") && (
+            <button
+              onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); }}
+              title="New shared board"
+              style={{ ...sectionIconBtn, fontSize: 17, lineHeight: 1 }}
+            >
+              +
+            </button>
+          )}
+        </div>
+
+        {kanbanOpen && (<>
+        {creatingBoard && (
+          <form onSubmit={handleCreateBoard} style={{ padding: "2px 14px 8px" }}>
+            <input
+              autoFocus
+              value={newBoardName}
+              onChange={(e) => setNewBoardName(e.target.value)}
+              placeholder="Board name"
+              disabled={boardPending}
+              style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
+            />
+            {boardErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{boardErr}</div>}
+          </form>
+        )}
+
+        {/* The user's own personal board (employees only) */}
+        {kanban.myBoard && (
+          <Link
+            href={boardHref(kanban.myBoard)}
+            className={`sidebar-link ${isBoardActive(kanban.myBoard) ? "active" : ""}`}
+          >
+            <IconBoard />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{kanban.myBoard.name}</span>
+          </Link>
+        )}
+
+        {/* Shared boards the user can see */}
+        {kanban.sharedBoards.map((bd) => (
+          <div key={bd.id} className={`sidebar-link ${isBoardActive(bd) ? "active" : ""}`} style={{ padding: 0 }}>
+            <Link href={boardHref(bd)} style={{ flex: 1, display: "flex", alignItems: "center", gap: 9, padding: bd.canManage ? "10px 0 10px 14px" : "10px 14px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+              <IconBoard />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
+            </Link>
+            {bd.canManage && (
+              <button
+                onClick={() => setBoardMembersFor({ id: bd.id, name: bd.name })}
+                title="Manage people"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "10px 10px 10px 4px", flexShrink: 0 }}
+              >
+                ⋯
+              </button>
+            )}
+          </div>
+        ))}
+
+        {/* Team boards */}
+        {kanban.teamBoards.length > 0 && (
+          <>
+            <div style={{ display: "flex", alignItems: "center" }}>
+              <button
+                onClick={() => setTeamOpen((v) => !v)}
+                className="sidebar-link"
+                style={{ flex: 1, background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
+              >
+                <Chevron color="var(--ink)" rotate={teamOpen ? 0 : -90} />
+                <span>Team boards ({kanban.teamBoards.length})</span>
+              </button>
+              {kanban.teamBoards.length > 4 && (
+                <button
+                  onClick={() => { const next = !teamSearchOpen; setTeamSearchOpen(next); if (!next) setTeamSearch(""); setTeamOpen(true); }}
+                  title="Search team boards"
+                  style={{ ...sectionIconBtn, color: teamSearchOpen ? "var(--ink)" : "var(--soft)", marginRight: 10 }}
+                >
+                  <IconSearch />
+                </button>
+              )}
+            </div>
+            {teamOpen && teamSearchOpen && (
+              <div style={{ padding: "2px 14px 8px 30px" }}>
+                <input
+                  autoFocus
+                  value={teamSearch}
+                  onChange={(e) => setTeamSearch(e.target.value)}
+                  placeholder="Search team boards…"
+                  style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
+                />
+              </div>
+            )}
+            {teamOpen && teamSearch.trim() && visibleTeamBoards.length === 0 && (
+              <div className="faint" style={{ fontSize: 12.5, padding: "6px 14px 6px 30px" }}>No board matches &ldquo;{teamSearch.trim()}&rdquo;.</div>
+            )}
+            {teamOpen &&
+              visibleTeamBoards.map((bd) => (
+                <Link
+                  key={bd.id}
+                  href={boardHref(bd)}
+                  className={`sidebar-link ${isBoardActive(bd) ? "active" : ""}`}
+                  style={{ paddingLeft: 30 }}
+                >
+                  <IconBoard />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
+                </Link>
+              ))}
+          </>
+        )}
+        </>)}
+        </>)}
+
         {/* Campaigns — client/content spaces (Higgsfield, VEED, ...). Same
             mechanics as Divisions below: collapsible, "+" creates, drag to
             reorder, "⋯" manages people. */}
@@ -757,7 +881,7 @@ export function SidebarNav({
             createErr={createErr}
             creatingPending={creatingPending}
             onSubmitCreate={handleCreate}
-            showAllGoalsLink
+            showAllGoalsLink={false}
             activeCampaignId={activeCampaignId}
             campDragId={campDragId}
             campDragArmed={campDragArmed}
@@ -770,129 +894,6 @@ export function SidebarNav({
             pathname={pathname}
           />
         )}
-
-        {/* Kanban — employees get a personal board; external logins don't, so the
-            whole section is hidden for them. "+" creates SHARED boards and needs
-            the "Manage boards" permission — a personal board isn't licence to
-            make team-wide ones. */}
-        {(kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
-        <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
-          <button onClick={() => setKanbanOpen((v) => !v)} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
-            <Chevron color="var(--ink)" rotate={kanbanOpen ? 0 : -90} />
-            <span>Kanban&apos;s</span>
-          </button>
-          {can(user, "kanban.manage") && (
-            <button
-              onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); }}
-              title="New shared board"
-              style={{ ...sectionIconBtn, fontSize: 17, lineHeight: 1 }}
-            >
-              +
-            </button>
-          )}
-        </div>
-
-        {kanbanOpen && (<>
-        {creatingBoard && (
-          <form onSubmit={handleCreateBoard} style={{ padding: "2px 14px 8px" }}>
-            <input
-              autoFocus
-              value={newBoardName}
-              onChange={(e) => setNewBoardName(e.target.value)}
-              placeholder="Board name"
-              disabled={boardPending}
-              style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
-            />
-            {boardErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{boardErr}</div>}
-          </form>
-        )}
-
-        {/* The user's own personal board (employees only) */}
-        {kanban.myBoard && (
-          <Link
-            href={boardHref(kanban.myBoard)}
-            className={`sidebar-link ${isBoardActive(kanban.myBoard) ? "active" : ""}`}
-          >
-            <IconBoard />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{kanban.myBoard.name}</span>
-          </Link>
-        )}
-
-        {/* Shared boards the user can see */}
-        {/* Padding on the children, not the row — see the space rows above. */}
-        {kanban.sharedBoards.map((bd) => (
-          <div key={bd.id} className={`sidebar-link ${isBoardActive(bd) ? "active" : ""}`} style={{ padding: 0 }}>
-            {/* Without a "⋯" there's no button to supply the right-hand inset,
-                so the link carries it and the text never touches the edge. */}
-            <Link href={boardHref(bd)} style={{ flex: 1, display: "flex", alignItems: "center", gap: 9, padding: bd.canManage ? "10px 0 10px 14px" : "10px 14px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
-              <IconBoard />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
-            </Link>
-            {bd.canManage && (
-              <button
-                onClick={() => setBoardMembersFor({ id: bd.id, name: bd.name })}
-                title="Manage people"
-                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 16, padding: "10px 10px 10px 4px", flexShrink: 0 }}
-              >
-                ⋯
-              </button>
-            )}
-          </div>
-        ))}
-
-        {/* Everyone else's personal boards — Super Admin only, and collapsed by
-            default since it's an oversight view rather than daily navigation. */}
-        {kanban.teamBoards.length > 0 && (
-          <>
-            <div style={{ display: "flex", alignItems: "center" }}>
-              <button
-                onClick={() => setTeamOpen((v) => !v)}
-                className="sidebar-link"
-                style={{ flex: 1, background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
-              >
-                <Chevron color="var(--ink)" rotate={teamOpen ? 0 : -90} />
-                <span>Team boards ({kanban.teamBoards.length})</span>
-              </button>
-              {kanban.teamBoards.length > 4 && (
-                <button
-                  onClick={() => { const next = !teamSearchOpen; setTeamSearchOpen(next); if (!next) setTeamSearch(""); setTeamOpen(true); }}
-                  title="Search team boards"
-                  style={{ ...sectionIconBtn, color: teamSearchOpen ? "var(--ink)" : "var(--soft)", marginRight: 10 }}
-                >
-                  <IconSearch />
-                </button>
-              )}
-            </div>
-            {teamOpen && teamSearchOpen && (
-              <div style={{ padding: "2px 14px 8px 30px" }}>
-                <input
-                  autoFocus
-                  value={teamSearch}
-                  onChange={(e) => setTeamSearch(e.target.value)}
-                  placeholder="Search team boards…"
-                  style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
-                />
-              </div>
-            )}
-            {teamOpen && teamSearch.trim() && visibleTeamBoards.length === 0 && (
-              <div className="faint" style={{ fontSize: 12.5, padding: "6px 14px 6px 30px" }}>No board matches &ldquo;{teamSearch.trim()}&rdquo;.</div>
-            )}
-            {teamOpen &&
-              visibleTeamBoards.map((bd) => (
-                <Link
-                  key={bd.id}
-                  href={boardHref(bd)}
-                  className={`sidebar-link ${isBoardActive(bd) ? "active" : ""}`}
-                  style={{ paddingLeft: 30 }}
-                >
-                  <IconBoard />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
-                </Link>
-              ))}
-          </>
-        )}
-        </>)}
-        </>)}
 
         {/* Time Off, Raise ticket, Slack escalation & Knowledge Base —
             standalone links at the bottom, each its own item, drag to
