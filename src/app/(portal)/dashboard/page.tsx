@@ -1,104 +1,75 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, namesByIds, fmtDate, splitOwners, weekStart, weekLabel, toISODate, today } from "@/lib/core";
+import { requireUser, namesByIds, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AssignTaskButton, MyWork, OnLeaveToday, AssignedTasks, type MyTask, type Bucket, type TaskBuckets, type GoalBuckets } from "./dashboard-client";
-import { AddGoalButton, type SpaceGoals } from "../sheets/goals-client";
+import { AssignTaskButton, OnLeaveToday, AssignedTasks, type MyTask } from "./dashboard-client";
+import { AddGoalButton, SpaceGoalsTable } from "../sheets/goals-client";
 import { toGoalItem } from "../sheets/goal-item";
-
 /**
- * What's on your plate: the goals across your spaces that name you as owner,
- * and the tasks sitting on your personal Kanban board.
- *
- * Everyone's goals — not just yours — live on Spaces → All Goals.
- * External logins are client/contractor accounts and don't get a Dashboard.
+ * Dashboard: leave overview, assigned tasks, and all goals across Campaign spaces.
+ * Division goals are intentionally excluded — Campaigns is where goal tracking lives.
+ * External logins don't get a Dashboard.
  */
 export default async function DashboardPage() {
   const user = await requireUser();
   if (user.userType === "EXTERNAL") redirect("/kanban");
 
   const isSuper = user.role === "SUPER_ADMIN";
-  // Goal.owner is a free-text label holding the same string the pickers offer.
-  // Always a string: an account with neither a name nor an email owns nothing,
-  // and the exact match below rejects "" anyway.
-  const myLabel: string = user.name?.trim() || user.email || "";
-
-  const todayDate = today();
+  const todayDate = new Date();
+  todayDate.setUTCHours(0, 0, 0, 0);
 
   const [campaigns, people, myBoard, onLeaveToday, upcomingLeave, assignedByMeRows] = await Promise.all([
-    // Spaces you can file into, with the goals that name you as owner.
+    // All spaces the user can see — full goals list, no owner filter.
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
       orderBy: [{ order: "asc" }, { name: "asc" }],
       select: {
         id: true,
         name: true,
+        kind: true,
         members: {
           select: {
             user: { select: { name: true, email: true, userType: true, role: { select: { name: true } } } },
           },
         },
         goals: {
-          // A goal can name several owners, stored as "Ann, Ben" — narrow in
-          // the database, then match exactly in JS so "Sam" can't pick up
-          // "Samantha".
-          where: myLabel ? { owner: { contains: myLabel } } : undefined,
           orderBy: { order: "asc" },
-          include: {
-            updates: { orderBy: { createdAt: "desc" }, take: 1 },
-          },
+          include: { updates: { orderBy: { createdAt: "desc" }, take: 1 } },
         },
       },
     }),
-    // Anyone with a personal board to receive a task. The Super Admin is the
-    // portal's own account rather than a member of staff, so it's left out of
-    // assignee lists here as it is everywhere else.
     prisma.user.findMany({
       where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, email: true },
     }),
+    // Tasks on the user's own board that someone else assigned — "assigned to you".
     prisma.board.findUnique({
       where: { ownerId: user.id },
       select: {
         tasks: {
-          orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
+          where: { createdById: { not: user.id } },
+          orderBy: [{ status: "asc" }, { createdAt: "desc" }],
           select: {
             id: true, title: true, description: true, status: true, deadline: true, createdById: true,
-            // Task stars are still per-person; only goal stars are shared.
             stars: { where: { userId: user.id }, select: { userId: true } },
           },
         },
       },
     }),
-    // Who's off today. Approved only — a pending request isn't leave yet — and
-    // whole-team, since knowing who to expect isn't private.
     prisma.leaveRequest.findMany({
-      where: {
-        status: "APPROVED",
-        startDate: { lte: todayDate },
-        endDate: { gte: todayDate },
-      },
+      where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
       orderBy: { startDate: "asc" },
     }),
-    // Leave that hasn't started yet. Approved only, soonest first — the point is
-    // to see who's about to be away, not to read the whole calendar.
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { gt: todayDate } },
-      select: {
-        id: true, startDate: true, endDate: true,
-        user: { select: { name: true, email: true } },
-      },
+      select: { id: true, startDate: true, endDate: true, user: { select: { name: true, email: true } } },
       orderBy: { startDate: "asc" },
       take: 20,
     }),
-    // Tasks you put on someone else's personal board. The other direction —
-    // tasks on yours raised by someone else — is already in boardTasks.
     prisma.task.findMany({
-      where: {
-        createdById: user.id,
-        board: { type: "DEFAULT", ownerId: { not: user.id } },
-      },
+      where: { createdById: user.id, board: { type: "DEFAULT", ownerId: { not: user.id } } },
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       select: {
         id: true, title: true, description: true, status: true, deadline: true, createdById: true,
@@ -109,13 +80,12 @@ export default async function DashboardPage() {
   ]);
 
   const boardTasks = myBoard?.tasks ?? [];
-  const names = await namesByIds([
+  const raiserNames = await namesByIds([
     ...campaigns.flatMap((c) => c.goals.map((g) => g.createdById)),
     ...boardTasks.map((t) => t.createdById),
+    ...assignedByMeRows.map((t) => t.createdById),
   ]);
 
-  // Owner options match the space page: a space's own members, minus the Super
-  // Admin, minus external logins unless you're the Super Admin.
   const membersOf = (c: (typeof campaigns)[number]) =>
     c.members
       .filter((m) => m.user.role.name !== "SUPER_ADMIN" && (isSuper || m.user.userType !== "EXTERNAL"))
@@ -123,82 +93,33 @@ export default async function DashboardPage() {
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b));
 
-  const isMine = (owner: string | null) => splitOwners(owner).includes(myLabel);
+  // Only Campaign-kind spaces appear in the All Goals/Tasks table.
+  const campaignSpaces = campaigns.filter((c) => c.kind === "CAMPAIGN");
 
-  // The same four bands All Goals uses, so the two screens read the same way.
-  const thisKey = toISODate(weekStart(todayDate));
-  const bandOf = (deadline: Date | null): Bucket => {
-    if (!deadline) return "none";
-    const key = toISODate(weekStart(deadline));
-    return key === thisKey ? "this" : key < thisKey ? "past" : "upcoming";
-  };
-
-  const goals: GoalBuckets = { this: [], past: [], upcoming: [], none: [] };
-  for (const c of campaigns) {
-    const mine = c.goals.filter((g) => isMine(g.owner));
-    if (mine.length === 0) continue;
-    const split = new Map<Bucket, typeof mine>();
-    for (const g of mine) {
-      const band = bandOf(g.deadline);
-      const list = split.get(band);
-      if (list) list.push(g);
-      else split.set(band, [g]);
-    }
-    for (const [band, list] of split) {
-      goals[band].push({
-        campaignId: c.id,
-        name: c.name,
-        href: `/sheets?c=${c.id}`,
-        people: membersOf(c),
-        goals: list.map((g) => toGoalItem(g, names)),
-      });
-    }
-  }
-
-  type TaskRow = { id: string; title: string; description: string | null; status: string; deadline: Date | null; createdById: string | null };
-  const toTask = (t: TaskRow, starred: boolean): MyTask => ({
+  const assignedByMe: (MyTask & { assignedTo: string | null })[] = assignedByMeRows.map((t) => ({
     id: t.id,
     title: t.title,
     description: t.description,
     status: t.status as MyTask["status"],
     deadline: t.deadline ? fmtDate(t.deadline) : null,
-    deadlineISO: t.deadline ? toISODate(t.deadline) : null,
-    // Only when someone else put it there — "assigned by yourself" is noise.
-    assignedBy: t.createdById && t.createdById !== user.id ? names.get(t.createdById) ?? null : null,
-    starred,
-  });
-
-  const tasks: TaskBuckets = { this: [], past: [], upcoming: [], none: [] };
-  for (const t of boardTasks) {
-    tasks[bandOf(t.deadline)].push(toTask(t, t.stars.length > 0));
-  }
-
-  // Starred means starred *and* yours: tasks on your own board, goals that name
-  // you. Both are already loaded above, so nothing extra is fetched.
-  const starredTasks = boardTasks.filter((t) => t.stars.length > 0).map((t) => toTask(t, true));
-
-  // Assigned in either direction. "To you" means somebody else put it on your
-  // board — a task you raised for yourself isn't an assignment.
-  const assignedToMe = boardTasks
-    .filter((t) => t.createdById && t.createdById !== user.id)
-    .map((t) => toTask(t, t.stars.length > 0));
-
-  const assignedByMe = assignedByMeRows.map((t) => ({
-    ...toTask(t, false),
+    deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
+    assignedBy: null,
+    starred: false,
+    isAssigned: true,
     assignedTo: t.board.owner ? t.board.owner.name?.trim() || t.board.owner.email : null,
   }));
 
-  const starredGoals: SpaceGoals[] = campaigns
-    .map((c) => ({
-      campaignId: c.id,
-      name: c.name,
-      href: `/sheets?c=${c.id}`,
-      people: membersOf(c),
-      goals: c.goals
-        .filter((g) => isMine(g.owner) && g.starred)
-        .map((g) => toGoalItem(g, names)),
-    }))
-    .filter((g) => g.goals.length > 0);
+  const assignedToMe: MyTask[] = boardTasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    description: t.description,
+    status: t.status as MyTask["status"],
+    deadline: t.deadline ? fmtDate(t.deadline) : null,
+    deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
+    assignedBy: t.createdById ? raiserNames.get(t.createdById) ?? null : null,
+    starred: t.stars.length > 0,
+    isAssigned: true,
+  }));
 
   return (
     <div>
@@ -210,25 +131,8 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {/* Two columns on a wide screen, stacked once there isn't room for both. */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-          gap: 20,
-          alignItems: "start",
-        }}
-      >
-        <div className="card" style={{ padding: "22px 22px 26px" }}>
-          <MyWork
-            tasks={tasks}
-            goals={goals}
-            starredTasks={starredTasks}
-            starredGoals={starredGoals}
-            thisWeekLabel={weekLabel(new Date(`${thisKey}T00:00:00Z`))}
-          />
-        </div>
-
+      {/* Two cards side by side: leave overview + assigned tasks. */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20, alignItems: "start" }}>
         <div className="card" style={{ padding: "22px 22px 26px" }}>
           <OnLeaveToday
             today={onLeaveToday.map((l) => ({
@@ -243,12 +147,47 @@ export default async function DashboardPage() {
             }))}
           />
         </div>
+
+        <div className="card" style={{ padding: "22px 22px 26px" }}>
+          <AssignedTasks byYou={assignedByMe} toYou={assignedToMe} />
+        </div>
       </div>
 
-      {/* Full width below the pair: these tables need the room the two halves
-          can't give them. */}
-      <div className="card" style={{ padding: "22px 22px 26px", marginTop: 20 }}>
-        <AssignedTasks byYou={assignedByMe} toYou={assignedToMe} />
+      {/* All Goals / Tasks — every goal across Campaign spaces. */}
+      <div style={{ marginTop: 48 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+          <h2 style={{ fontSize: 24, margin: 0, letterSpacing: "-0.01em" }}>All Goals / Tasks</h2>
+          <Link href="/sheets/goals" style={{ fontSize: 13, color: "var(--soft)", textDecoration: "none" }}>
+            See full view →
+          </Link>
+        </div>
+
+        {campaignSpaces.length === 0 ? (
+          <p className="muted serif" style={{ fontSize: 16 }}>
+            No campaigns yet — create one with the &ldquo;+&rdquo; next to Campaigns in the sidebar.
+          </p>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 48 }}>
+            {campaignSpaces.map((c) => (
+              <div key={c.id}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 16 }}>
+                  <Link
+                    href={`/sheets?c=${c.id}`}
+                    style={{ fontSize: 17, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", textDecoration: "none", color: "var(--ink)" }}
+                  >
+                    {c.name}
+                  </Link>
+                  <span className="faint" style={{ fontSize: 12 }}>{c.goals.length} goal{c.goals.length !== 1 ? "s" : ""}</span>
+                </div>
+                <SpaceGoalsTable
+                  campaignId={c.id}
+                  goals={c.goals.map((g) => toGoalItem(g, raiserNames))}
+                  people={membersOf(c)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
