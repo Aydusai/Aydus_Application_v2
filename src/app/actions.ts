@@ -19,6 +19,8 @@ import {
   createLeaveRequest,
   decideLeaveRequest,
   ensureDefaultBoard,
+  uniqueBoardSlug,
+  toSlug,
   notify,
   usersByLabels,
   splitOwners,
@@ -1405,12 +1407,12 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   return { board, canView, canEdit: isSuper || own || viewsTeam, canManage };
 }
 
-type BoardResult = { ok: false; message: string } | { ok: true; id: string };
+type BoardResult = { ok: false; message: string } | { ok: true; id: string; slug: string | null };
 
 export async function createBoardAction(name: string): Promise<BoardResult> {
   // Shared boards are team-wide, so creating one takes the "Manage boards"
   // permission. Everyone still gets their own personal board automatically —
-  // having one isn't licence to create boards for everybody else.
+  // having one isn’t licence to create boards for everybody else.
   const actor = await requireUser();
   if (actor.userType === "EXTERNAL") return { ok: false, message: "External logins can’t create boards." };
   if (!can(actor, "kanban.manage")) {
@@ -1425,13 +1427,16 @@ export async function createBoardAction(name: string): Promise<BoardResult> {
   });
   if (clash) return { ok: false, message: "A board with that name already exists." };
 
+  const slug = await uniqueBoardSlug(toSlug(n));
+
   // Creator is auto-added as the first member.
   const board = await prisma.board.create({
-    data: { name: n, type: "CUSTOM", createdById: actor.id, members: { create: { userId: actor.id } } },
+    data: { name: n, slug, type: "CUSTOM", createdById: actor.id, members: { create: { userId: actor.id } } },
+    select: { id: true, slug: true },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "board.create", target: n });
   revalidatePath("/kanban");
-  return { ok: true, id: board.id };
+  return { ok: true, id: board.id, slug: board.slug };
 }
 
 export async function deleteBoardAction(boardId: string): Promise<Result> {

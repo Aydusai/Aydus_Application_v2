@@ -340,6 +340,37 @@ async function main() {
     }
   }
 
+  // 7a) Assign URL slugs to boards that don't have one yet.
+  // DEFAULT boards: slug = owner's first name in lowercase (e.g. "akshara").
+  // CUSTOM boards: slug = kebab-cased board name.
+  {
+    function toSlugLocal(text: string): string {
+      return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "board";
+    }
+    const boardsWithoutSlug = await prisma.board.findMany({
+      where: { slug: null },
+      select: { id: true, name: true, type: true, owner: { select: { name: true, email: true } } },
+    });
+    const takenSlugs = new Set(
+      (await prisma.board.findMany({ where: { slug: { not: null } }, select: { slug: true } }))
+        .map((b) => b.slug as string)
+    );
+    for (const b of boardsWithoutSlug) {
+      const base =
+        b.type === "DEFAULT" && b.owner
+          ? toSlugLocal((b.owner.name || b.owner.email).split(/\s+/)[0])
+          : toSlugLocal(b.name);
+      let slug = base;
+      let i = 2;
+      while (takenSlugs.has(slug)) { slug = `${base}-${i++}`; }
+      takenSlugs.add(slug);
+      await prisma.board.update({ where: { id: b.id }, data: { slug } });
+    }
+    if (boardsWithoutSlug.length > 0) {
+      console.log(`✓ Assigned slugs to ${boardsWithoutSlug.length} board(s)`);
+    }
+  }
+
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
   // was folded into "timeoff.request" — seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades

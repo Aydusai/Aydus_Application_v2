@@ -84,27 +84,27 @@ export const PERMISSIONS = [
   // Seeing your own history and balance isn't a separate decision from being
   // able to request leave — it's part of it. There was a "timeoff.view_own"
   // toggle; it only ever created the chance to grant one without the other.
-  { key: "timeoff.request",   label: "Request leave",        category: "Time Off",       description: "Submit leave requests, and see their own history and balance." },
+  { key: "timeoff.request", label: "Request leave", category: "Time Off", description: "Submit leave requests, and see their own history and balance." },
   // Approving inherently means seeing everyone's pending requests, so there's no
   // separate "view all" — it was a toggle you could switch off without taking
   // anything away.
-  { key: "timeoff.approve",      label: "Approve / deny leave", category: "Time Off",    description: "See every pending request and decide on it." },
-  { key: "timeoff.view_records", label: "View leave records",   category: "Time Off",    description: "Open the Leave records tab — the history of decided leave for everyone." },
+  { key: "timeoff.approve", label: "Approve / deny leave", category: "Time Off", description: "See every pending request and decide on it." },
+  { key: "timeoff.view_records", label: "View leave records", category: "Time Off", description: "Open the Leave records tab — the history of decided leave for everyone." },
 
   // Kanban — boards are private by default: a personal board belongs to its
   // owner alone, and a shared board is visible only to the people added to it.
   // Nothing grants a view across other people's boards, so creating them is the
   // only thing left worth gating.
-  { key: "kanban.manage",     label: "Create kanban boards", category: "Kanban",         description: "Create and delete shared Kanban boards, and add or remove their members." },
+  { key: "kanban.manage", label: "Create kanban boards", category: "Kanban", description: "Create and delete shared Kanban boards, and add or remove their members." },
   // Was read-only; changed by product decision — someone trusted to see every
   // board is trusted to keep it moving too, the same as a shared board's
   // members. Deleting the board itself is still out of reach: only its owner
   // and the Super Admin can do that.
-  { key: "kanban.view_team",  label: "View team boards",     category: "Kanban",         description: "See and manage everyone's personal boards — add, move and delete tasks on them. Without it, a personal board is its owner's alone." },
+  { key: "kanban.view_team", label: "View team boards", category: "Kanban", description: "See and manage everyone's personal boards — add, move and delete tasks on them. Without it, a personal board is its owner's alone." },
 
   // Tickets — one gate. Everyone sees the tickets they raised and the ones
   // assigned to them; there's nothing else to grant separately.
-  { key: "tickets.create",    label: "Raise ticket",         category: "Tickets",        description: "Raise tickets, and see the ones they raised or were assigned." },
+  { key: "tickets.create", label: "Raise ticket", category: "Tickets", description: "Raise tickets, and see the ones they raised or were assigned." },
 
   // Reimbursements — everyone may claim, so only deciding is gated. Approvers
   // also see everyone's claims; there's nothing else to grant separately.
@@ -112,18 +112,18 @@ export const PERMISSIONS = [
 
   // Knowledge Base — creating a doc is the gate. Reading one is decided per
   // document by its own reader list, so there's nothing else to grant here.
-  { key: "docs.manage",       label: "Create documents",     category: "Knowledge Base", description: "Create documents, and choose who can read or edit each one." },
+  { key: "docs.manage", label: "Create documents", category: "Knowledge Base", description: "Create documents, and choose who can read or edit each one." },
 
   // Sheets
-  { key: "sheets.manage",     label: "Create spaces",        category: "Spaces",         description: "Create new spaces. Access to each space's sheets is then managed per-space (member list)." },
+  { key: "sheets.manage", label: "Create spaces", category: "Spaces", description: "Create new spaces. Access to each space's sheets is then managed per-space (member list)." },
 
   // Administration
   // "Assign roles" and "View audit log" were dropped: Employee is the only
   // assignable role now that Super Admin is off the table, and the audit trail
   // has no screen to read it from — both toggles governed nothing.
-  { key: "users.view",        label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone." },
-  { key: "users.manage",      label: "Manage employees",     category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
-  { key: "permissions.manage",label: "Toggle permissions",   category: "Administration", description: "Control what each person can do (this screen)." },
+  { key: "users.view", label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone." },
+  { key: "users.manage", label: "Manage employees", category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
+  { key: "permissions.manage", label: "Toggle permissions", category: "Administration", description: "Control what each person can do (this screen)." },
 
   // Integrations — the escalation ladder lists internal email addresses and
   // decides who hears about client messages, so it's gated like the rest of
@@ -134,8 +134,8 @@ export const PERMISSIONS = [
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
 
 export const ROLES = [
-  { name: "SUPER_ADMIN", label: "Super Admin", isSystem: true,  description: "Admin account with full control." },
-  { name: "EMPLOYEE",    label: "Employee",    isSystem: true,  description: "Standard employee. Features enabled via Admin panel." },
+  { name: "SUPER_ADMIN", label: "Super Admin", isSystem: true, description: "Admin account with full control." },
+  { name: "EMPLOYEE", label: "Employee", isSystem: true, description: "Standard employee. Features enabled via Admin panel." },
 ] as const;
 
 export type RoleName = (typeof ROLES)[number]["name"];
@@ -146,7 +146,7 @@ export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
   // Employees hold ZERO role-level permissions — everything is a per-user grant,
   // so an admin can toggle ANY permission on/off per person (grant AND revoke).
   // New employees start with EMPLOYEE_DEFAULT_PERMISSIONS applied as user grants.
-  EMPLOYEE:    [],
+  EMPLOYEE: [],
 };
 
 /**
@@ -182,27 +182,53 @@ export function defaultBoardName(u: { name?: string | null; email: string }): st
   return `${firstNameOf(u)}’s Kanban`;
 }
 
+/** Convert any text to a URL-safe slug (lowercase, hyphens, no special chars). */
+export function toSlug(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "board";
+}
+
+/**
+ * Find a unique board slug. Tries `base`, then `base-2`, `base-3`, …
+ * Queries only boards that already start with `base` to keep it fast.
+ */
+export async function uniqueBoardSlug(base: string): Promise<string> {
+  const existing = await prisma.board.findMany({
+    where: { slug: { startsWith: base } },
+    select: { slug: true },
+  });
+  const taken = new Set(existing.map((b) => b.slug));
+  if (!taken.has(base)) return base;
+  for (let i = 2; i < 1000; i++) {
+    const candidate = `${base}-${i}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${base}-${Date.now()}`;
+}
+
 /**
  * Ensure a user has their personal (DEFAULT) board, creating it on first need.
  * There's a unique constraint on ownerId, so a race just re-fetches the winner.
  */
 export async function ensureDefaultBoard(
   u: { id: string; name?: string | null; email: string }
-): Promise<{ id: string }> {
+): Promise<{ id: string; slug: string | null }> {
   const existing = await prisma.board.findFirst({
     where: { type: "DEFAULT", ownerId: u.id },
-    select: { id: true },
+    select: { id: true, slug: true },
   });
   if (existing) return existing;
+  // Slug is the owner's first name, e.g. "Akshara Sharma" → "akshara".
+  const firstName = (u.name || u.email).split(/\s+/)[0];
+  const slug = await uniqueBoardSlug(toSlug(firstName));
   try {
     return await prisma.board.create({
-      data: { name: defaultBoardName(u), type: "DEFAULT", ownerId: u.id, createdById: u.id },
-      select: { id: true },
+      data: { name: defaultBoardName(u), type: "DEFAULT", ownerId: u.id, createdById: u.id, slug },
+      select: { id: true, slug: true },
     });
   } catch {
     const again = await prisma.board.findFirst({
       where: { type: "DEFAULT", ownerId: u.id },
-      select: { id: true },
+      select: { id: true, slug: true },
     });
     if (again) return again;
     throw new Error("Could not create the personal board.");
@@ -800,8 +826,10 @@ export async function createLeaveRequest(
     },
   });
 
-  await audit({ actorId: user.id, actorEmail: user.email, action: "leave.request", target: req.id,
-    meta: { startDate: input.startDate, endDate: input.endDate, workingDays, paidDays, unpaidDays } });
+  await audit({
+    actorId: user.id, actorEmail: user.email, action: "leave.request", target: req.id,
+    meta: { startDate: input.startDate, endDate: input.endDate, workingDays, paidDays, unpaidDays }
+  });
 
   // Confirmation to the employee that their request was received.
   await notifyEmployeeSubmitted({
@@ -890,8 +918,10 @@ export async function decideLeaveRequest(args: {
     },
   });
 
-  await audit({ actorId: args.deciderId ?? null, actorEmail: args.deciderEmail ?? null,
-    action: `leave.${args.action}`, target: req.id, meta: { via: args.via } });
+  await audit({
+    actorId: args.deciderId ?? null, actorEmail: args.deciderEmail ?? null,
+    action: `leave.${args.action}`, target: req.id, meta: { via: args.via }
+  });
 
   // The split settled just above is what the employee is told, and what the
   // record now holds — the two can't disagree.
@@ -981,9 +1011,9 @@ export async function sendTaskAssignedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} assigned a task to you`,
     greetingFor(opts.recipientName, opts.to) +
-      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">It's on your personal Kanban board.</p>` +
-      detailTable(rows) +
-      ctaButton(`${BASE_URL}/kanban`, "Open your board"),
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">It's on your personal Kanban board.</p>` +
+    detailTable(rows) +
+    ctaButton(`${BASE_URL}/kanban`, "Open your board"),
     "Kanban"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a task to you — ${opts.title}`, html });
@@ -1009,9 +1039,9 @@ export async function sendGoalAssignedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} added a goal to you in ${opts.spaceName}`,
     greetingFor(opts.recipientName, opts.to) +
-      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You're named as its owner.</p>` +
-      detailTable(rows) +
-      ctaButton(`${BASE_URL}/sheets?c=${encodeURIComponent(opts.campaignId)}`, "Open the space"),
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You're named as its owner.</p>` +
+    detailTable(rows) +
+    ctaButton(`${BASE_URL}/sheets?c=${encodeURIComponent(opts.campaignId)}`, "Open the space"),
     "Spaces"
   );
   await sendMail({
@@ -1040,9 +1070,9 @@ export async function sendTicketAssignedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} assigned a ticket to you`,
     greetingFor(opts.recipientName, opts.to) +
-      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been opened.</p>` +
-      detailTable(rows) +
-      ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been opened.</p>` +
+    detailTable(rows) +
+    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a ticket to you — ${opts.title}`, html });
@@ -1068,9 +1098,9 @@ export async function sendTicketClosedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} closed a ticket`,
     greetingFor(opts.recipientName, opts.to) +
-      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been closed.</p>` +
-      detailTable(rows) +
-      ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been closed.</p>` +
+    detailTable(rows) +
+    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} closed a ticket — ${opts.title}`, html });
@@ -1094,9 +1124,9 @@ export async function sendTicketReopenedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} reopened a ticket`,
     greetingFor(opts.recipientName, opts.to) +
-      `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been reopened.</p>` +
-      detailTable(rows) +
-      ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been reopened.</p>` +
+    detailTable(rows) +
+    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} reopened a ticket — ${opts.title}`, html });

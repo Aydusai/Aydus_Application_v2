@@ -378,6 +378,7 @@ model RolePermission {
 model Board {
   id          String        @id @default(cuid())
   name        String
+  slug        String?       @unique // URL-safe identifier, e.g. "akshara", "marketing-board"
   type        String        @default("CUSTOM") // "DEFAULT" | "CUSTOM"
   ownerId     String?       @unique // set for DEFAULT boards (one per user)
   owner       User?         @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: Cascade)

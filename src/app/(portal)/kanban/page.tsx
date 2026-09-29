@@ -47,13 +47,16 @@ export default async function KanbanPage({
   const viewsTeam = board.type === "DEFAULT" && viewableOwner && can(user, "kanban.view_team");
   if (!isSuper && !own && !viewsTeam) redirect("/?denied=1");
 
+  // If the board has a slug and was opened by raw ?b= id, redirect to the clean URL.
+  if (board.slug) redirect(`/kanban/${board.slug}`);
+
   // Personal board names always reflect the owner's current name.
   const displayName =
     board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
 
-  // Whoever the board belongs to can edit its tasks. Someone here only through
-  // "View team boards" is watching, not working — read-only.
-  const canEdit = isSuper || own;
+  // Everyone who can access a board can edit its tasks — including people viewing
+  // a team member's board via "View team boards".
+  const canEdit = isSuper || own || viewsTeam;
   const isMyOwnBoard = board.type === "DEFAULT" && isOwner;
 
   // "Assigned by" is only worth saying when someone else put the task here — on

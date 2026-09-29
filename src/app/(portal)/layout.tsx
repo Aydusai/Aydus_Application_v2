@@ -34,7 +34,7 @@ export default async function PortalLayout({ children }: { children: React.React
     prisma.board.findMany({
       where: { type: "CUSTOM", ...(isSuper ? {} : { members: { some: { userId: user.id } } }) },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, slug: true },
     }),
     // Personal boards belong to their owner alone — only the Super Admin and
     // anyone holding "View team boards" sees the rest.
@@ -55,9 +55,9 @@ export default async function PortalLayout({ children }: { children: React.React
               ...(isSuper ? {} : { userType: "EMPLOYEE" }),
             },
           },
-          select: { id: true, owner: { select: { name: true, email: true } } },
+          select: { id: true, slug: true, owner: { select: { name: true, email: true } } },
         })
-      : Promise.resolve([] as { id: string; owner: { name: string | null; email: string } | null }[]),
+      : Promise.resolve([] as { id: string; slug: string | null; owner: { name: string | null; email: string } | null }[]),
     // The bell: recent items, newest first, plus the unread count for the badge.
     prisma.notification.findMany({
       where: { userId: user.id },
@@ -74,16 +74,16 @@ export default async function PortalLayout({ children }: { children: React.React
   if (account.mustChangePassword) redirect("/change-password");
 
   const myBoard = myBoardRow
-    ? { id: myBoardRow.id, name: defaultBoardName({ name: user.name, email: user.email ?? "" }) }
+    ? { id: myBoardRow.id, slug: myBoardRow.slug ?? null, name: defaultBoardName({ name: user.name, email: user.email ?? "" }) }
     : null;
   // Every member of a shared board has full access to it, Spaces-style — and
   // this query only returns boards the person is a member of (or all of them,
   // for the Super Admin), so the "⋯" people menu applies to every row here.
-  const sharedBoards = sharedRows.map((r) => ({ id: r.id, name: r.name, canManage: true }));
+  const sharedBoards = sharedRows.map((r) => ({ id: r.id, slug: r.slug ?? null, name: r.name, canManage: true }));
 
   const teamBoards = teamRows
     .filter((r) => r.owner)
-    .map((r) => ({ id: r.id, name: defaultBoardName(r.owner!) }))
+    .map((r) => ({ id: r.id, slug: r.slug ?? null, name: defaultBoardName(r.owner!) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const kanban = { myBoard, sharedBoards, teamBoards };

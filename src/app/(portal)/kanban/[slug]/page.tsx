@@ -1,0 +1,67 @@
+import { redirect } from "next/navigation";
+import { requireUser, can, defaultBoardName, fmtDate, namesByIds } from "@/lib/core";
+import { prisma } from "@/lib/prisma";
+import { BoardView, type BoardTask } from "../kanban-client";
+
+export default async function KanbanSlugPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const user = await requireUser();
+  const { slug } = await params;
+
+  const board = await prisma.board.findUnique({
+    where: { slug },
+    include: {
+      members: { select: { userId: true } },
+      owner: { select: { id: true, name: true, email: true, userType: true, role: { select: { name: true } } } },
+      tasks: {
+        orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
+        include: { stars: { where: { userId: user.id }, select: { userId: true } } },
+      },
+    },
+  });
+  if (!board) redirect("/kanban");
+
+  const isSuper = user.role === "SUPER_ADMIN";
+  const isOwner = board.ownerId === user.id;
+  const isMember = board.members.some((m) => m.userId === user.id);
+  const own = board.type === "DEFAULT" ? isOwner : isMember;
+  const viewableOwner =
+    !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
+  const viewsTeam = board.type === "DEFAULT" && viewableOwner && can(user, "kanban.view_team");
+  if (!isSuper && !own && !viewsTeam) redirect("/?denied=1");
+
+  const displayName =
+    board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
+
+  const canEdit = isSuper || own || viewsTeam;
+  const isMyOwnBoard = board.type === "DEFAULT" && isOwner;
+
+  const raisers = await namesByIds(board.tasks.map((t) => t.createdById));
+  const selfId = board.type === "DEFAULT" ? board.ownerId : user.id;
+
+  const tasks: BoardTask[] = board.tasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    status: t.status as BoardTask["status"],
+    description: t.description,
+    deadline: t.deadline ? fmtDate(t.deadline) : null,
+    deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
+    assignedBy: t.createdById && t.createdById !== selfId ? raisers.get(t.createdById) ?? null : null,
+    isAssigned: !!t.createdById && t.createdById !== selfId,
+    starred: t.stars.length > 0,
+  }));
+
+  return (
+    <BoardView
+      boardId={board.id}
+      boardName={displayName}
+      isPersonal={board.type === "DEFAULT"}
+      isMyOwnBoard={isMyOwnBoard}
+      canEdit={canEdit}
+      tasks={tasks}
+    />
+  );
+}

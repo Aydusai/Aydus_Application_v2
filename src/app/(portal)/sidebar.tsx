@@ -318,8 +318,8 @@ function SpacesGroup({
   );
 }
 
-type BoardLink = { id: string; name: string };
-type SharedBoardLink = { id: string; name: string; canManage: boolean };
+type BoardLink = { id: string; slug: string | null; name: string };
+type SharedBoardLink = { id: string; slug: string | null; name: string; canManage: boolean };
 type KanbanData = {
   myBoard: BoardLink | null; // null for external logins (no personal board)
   sharedBoards: SharedBoardLink[];
@@ -517,7 +517,7 @@ export function SidebarNav({
       if (res.ok) {
         setNewBoardName("");
         setCreatingBoard(false);
-        router.push(`/kanban?b=${res.id}`);
+        router.push(res.slug ? `/kanban/${res.slug}` : `/kanban?b=${res.id}`);
         router.refresh();
       } else {
         setBoardErr(res.message);
@@ -526,6 +526,11 @@ export function SidebarNav({
   }
 
   const activeBoardId = pathname.startsWith("/kanban") ? searchParams.get("b") : null;
+  const activeSlug = pathname.startsWith("/kanban/") ? pathname.split("/")[2] || null : null;
+  const isBoardActive = (b: { id: string; slug: string | null }) =>
+    activeBoardId === b.id || (!!activeSlug && activeSlug === b.slug);
+  const boardHref = (b: { id: string; slug: string | null }) =>
+    b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`;
   const activeCampaignId = pathname.startsWith("/sheets") ? searchParams.get("c") : null;
 
   // Close the mobile drawer on any navigation — including between spaces and
@@ -583,9 +588,9 @@ export function SidebarNav({
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
     ...(campaigns.length > 0 ? [{ key: "all-goals", label: "All Goals", href: "/sheets/goals", icon: <IconSheets /> }] : []),
     ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: `/sheets?c=${c.id}`, icon: <IconSheets /> })),
-    ...(kanban.myBoard ? [{ key: "my-board", label: kanban.myBoard.name, sub: "Kanban", href: `/kanban?b=${kanban.myBoard.id}`, icon: <IconBoard /> }] : []),
-    ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: `/kanban?b=${b.id}`, icon: <IconBoard /> })),
-    ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: `/kanban?b=${b.id}`, icon: <IconBoard /> })),
+    ...(kanban.myBoard ? [{ key: "my-board", label: kanban.myBoard.name, sub: "Kanban", href: boardHref(kanban.myBoard), icon: <IconBoard /> }] : []),
+    ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
+    ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: boardHref(b), icon: <IconBoard /> })),
     ...visibleStandalone.map((i) => ({ key: i.key, label: i.label, href: i.href, icon: i.icon })),
     ...(canAdmin ? [{ key: "admin", label: "Administration", href: "/admin", icon: <IconAdmin /> }] : []),
   ];
@@ -805,8 +810,8 @@ export function SidebarNav({
         {/* The user's own personal board (employees only) */}
         {kanban.myBoard && (
           <Link
-            href={`/kanban?b=${kanban.myBoard.id}`}
-            className={`sidebar-link ${activeBoardId === kanban.myBoard.id ? "active" : ""}`}
+            href={boardHref(kanban.myBoard)}
+            className={`sidebar-link ${isBoardActive(kanban.myBoard) ? "active" : ""}`}
           >
             <IconBoard />
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{kanban.myBoard.name}</span>
@@ -816,10 +821,10 @@ export function SidebarNav({
         {/* Shared boards the user can see */}
         {/* Padding on the children, not the row — see the space rows above. */}
         {kanban.sharedBoards.map((bd) => (
-          <div key={bd.id} className={`sidebar-link ${activeBoardId === bd.id ? "active" : ""}`} style={{ padding: 0 }}>
+          <div key={bd.id} className={`sidebar-link ${isBoardActive(bd) ? "active" : ""}`} style={{ padding: 0 }}>
             {/* Without a "⋯" there's no button to supply the right-hand inset,
                 so the link carries it and the text never touches the edge. */}
-            <Link href={`/kanban?b=${bd.id}`} style={{ flex: 1, display: "flex", alignItems: "center", gap: 9, padding: bd.canManage ? "10px 0 10px 14px" : "10px 14px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+            <Link href={boardHref(bd)} style={{ flex: 1, display: "flex", alignItems: "center", gap: 9, padding: bd.canManage ? "10px 0 10px 14px" : "10px 14px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
               <IconBoard />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
             </Link>
@@ -876,8 +881,8 @@ export function SidebarNav({
               visibleTeamBoards.map((bd) => (
                 <Link
                   key={bd.id}
-                  href={`/kanban?b=${bd.id}`}
-                  className={`sidebar-link ${activeBoardId === bd.id ? "active" : ""}`}
+                  href={boardHref(bd)}
+                  className={`sidebar-link ${isBoardActive(bd) ? "active" : ""}`}
                   style={{ paddingLeft: 30 }}
                 >
                   <IconBoard />
