@@ -159,6 +159,8 @@ export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
 export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = [
   "timeoff.request",
   "tickets.create",
+  "docs.manage",
+  "sheets.manage",
 ];
 
 /**

@@ -38,6 +38,7 @@ export type ListTask = {
   assignedTo?: string | null;
   starred: boolean;
   isWeeklyGoal?: boolean;
+  description?: string | null;
 };
 
 const HEADINGS = ["Task", "Assigned", "Deadline", "Status", ""];
@@ -256,7 +257,7 @@ function TaskRow({
     >
       {/* Grip handle — only shown when reordering is possible */}
       <td style={{ ...td, overflow: "hidden" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           {canReorder && (
             <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
           )}
@@ -271,6 +272,7 @@ function TaskRow({
             </button>
           )}
           {!canEdit && task.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
+          {task.description && <DescHoverIcon text={task.description} />}
           <button
             type="button"
             onClick={() => onOpen?.(task.id)}
@@ -329,6 +331,26 @@ function TaskRow({
         )}
       </td>
     </tr>
+  );
+}
+
+function DescHoverIcon({ text }: { text: string }) {
+  const [show, setShow] = React.useState(false);
+  return (
+    <span
+      style={{ position: "relative", display: "inline-flex", alignItems: "center", flexShrink: 0 }}
+      onMouseEnter={() => setShow(true)}
+      onMouseLeave={() => setShow(false)}
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--soft)" strokeWidth="2.2" strokeLinecap="round">
+        <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="11" y2="17" />
+      </svg>
+      {show && (
+        <span style={{ position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 50, width: 230, maxWidth: "68vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 180, overflow: "auto", boxShadow: "0 12px 28px rgba(23,21,15,.14)", pointerEvents: "none" }}>
+          {text}
+        </span>
+      )}
+    </span>
   );
 }
 

@@ -1565,7 +1565,19 @@ export async function addTaskAction(
 }
 
 /** Add a company-assigned weekly goal to a board. weekOf is the ISO date of the Monday. */
-export async function addWeeklyGoalAction(boardId: string, title: string, weekOf: string): Promise<Result> {
+function _weekMonday(isoDate: string): string {
+  const d = new Date(isoDate + "T00:00:00Z");
+  const dow = d.getUTCDay();
+  const offset = dow === 0 ? -6 : 1 - dow;
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+
+export async function addWeeklyGoalAction(
+  boardId: string,
+  title: string,
+  opts?: { deadline?: string; description?: string; probability?: number; campaignId?: string }
+): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
   if (!access || !access.canEdit) return { ok: false, message: "You can't add tasks to this board." };
@@ -1573,14 +1585,40 @@ export async function addWeeklyGoalAction(boardId: string, title: string, weekOf
   if (!t) return { ok: false, message: "Enter a task name." };
   if (t.length > 300) return { ok: false, message: "That task is too long." };
 
+  const deadline = opts?.deadline ? parseISODate(opts.deadline) : null;
+  const weekOf = opts?.deadline ? _weekMonday(opts.deadline) : null;
+  const probability = opts?.probability != null
+    ? Math.min(10, Math.max(0, Math.round(opts.probability * 2) / 2))
+    : 0;
+
   const last = await prisma.task.findFirst({
     where: { boardId, isWeeklyGoal: true },
     orderBy: { order: "desc" },
     select: { order: true },
   });
   await prisma.task.create({
-    data: { boardId, title: t, status: "NOT_STARTED", isWeeklyGoal: true, weekOf, order: (last?.order ?? 0) + 1, createdById: actor.id },
+    data: {
+      boardId, title: t, status: "NOT_STARTED",
+      isWeeklyGoal: true, weekOf,
+      description: opts?.description?.trim() || null,
+      deadline,
+      probability,
+      weeklyGoalCampaignId: opts?.campaignId || null,
+      order: (last?.order ?? 0) + 1,
+      createdById: actor.id,
+    },
   });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+export async function setWeeklyGoalCampaignAction(taskId: string, campaignId: string | null): Promise<Result> {
+  const actor = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
+  if (!task) return { ok: false, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can't edit this board." };
+  await prisma.task.update({ where: { id: taskId }, data: { weeklyGoalCampaignId: campaignId } });
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -1722,7 +1760,7 @@ export async function setTaskProbabilityAction(taskId: string, probability: numb
   const access = await getBoardAccess(actor, task.boardId);
   if (!access || !access.canEdit) return { ok: false, message: "You can't edit this board." };
 
-  const p = Math.min(10, Math.max(0, Math.round(probability)));
+  const p = Math.min(10, Math.max(0, Math.round(probability * 2) / 2));
   await prisma.task.update({ where: { id: taskId }, data: { probability: p } });
   revalidatePath("/kanban");
   return { ok: true };

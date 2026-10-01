@@ -89,9 +89,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
 
   const channels = useMemo(() => {
     if (!snapshot) return [];
-    // Channels the bot is still in first — a removed channel is a fix someone
-    // still needs to make, not the first thing they should have to scroll past.
-    return [...snapshot.channels].sort((a, b) => Number(b.is_member) - Number(a.is_member));
+    return snapshot.channels.filter((c) => c.is_member);
   }, [snapshot]);
 
   const dirtyIds = useMemo(() => {

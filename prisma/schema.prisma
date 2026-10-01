@@ -98,12 +98,13 @@ model Campaign {
   createdById  String?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
-  sheets       Sheet[]
-  members      CampaignMember[]
-  goals        Goal[]
-  creators     Creator[]
-  interviews   Interview[]
-  applications Application[]
+  sheets          Sheet[]
+  members         CampaignMember[]
+  goals           Goal[]
+  creators        Creator[]
+  interviews      Interview[]
+  applications    Application[]
+  weeklyGoalTasks Task[]           @relation("WeeklyGoalCampaign")
 
   // "External" tab — a freeform notes page per campaign (links, notes, etc.).
   externalNotes          String?   @db.Text
@@ -410,9 +411,11 @@ model Task {
   description String?    @db.Text
   status      String     @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETE
   order       Int        @default(0)
-  probability  Int        @default(0)   // 0–10, shown in the Weekly Goals view
-  isWeeklyGoal Boolean    @default(false) // true = company-assigned weekly goal
-  weekOf       String?    @db.Text        // ISO date of the Monday of the assigned week
+  probability          Float    @default(0)   // 0–10 with 0.5 step, weekly goals view
+  isWeeklyGoal         Boolean  @default(false) // true = company-assigned weekly goal
+  weekOf               String?  @db.Text        // ISO date of the Monday of the assigned week
+  weeklyGoalCampaignId String?
+  weeklyGoalCampaign   Campaign? @relation("WeeklyGoalCampaign", fields: [weeklyGoalCampaignId], references: [id], onDelete: SetNull)
   // Set when a task is raised from the Dashboard, which asks for one. Tasks
   // added directly on a board don't have deadlines.
   deadline    DateTime?

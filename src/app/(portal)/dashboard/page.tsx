@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, namesByIds, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AssignTaskButton, OnLeaveToday, AssignedTasks, type MyTask } from "./dashboard-client";
-import { AddGoalButton } from "../sheets/goals-client";
+import { OnLeaveToday, AssignedTasks, type MyTask } from "./dashboard-client";
 
 /**
  * Dashboard: leave overview, assigned tasks, and quick access to create goals/tasks.
@@ -17,25 +16,7 @@ export default async function DashboardPage() {
   const todayDate = new Date();
   todayDate.setUTCHours(0, 0, 0, 0);
 
-  const [campaigns, people, myBoard, onLeaveToday, upcomingLeave, assignedByMeRows] = await Promise.all([
-    prisma.campaign.findMany({
-      where: isSuper ? {} : { members: { some: { userId: user.id } } },
-      orderBy: [{ order: "asc" }, { name: "asc" }],
-      select: {
-        id: true,
-        name: true,
-        members: {
-          select: {
-            user: { select: { name: true, email: true, userType: true, role: { select: { name: true } } } },
-          },
-        },
-      },
-    }),
-    prisma.user.findMany({
-      where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, email: true },
-    }),
+  const [myBoard, onLeaveToday, upcomingLeave, assignedByMeRows] = await Promise.all([
     prisma.board.findUnique({
       where: { ownerId: user.id },
       select: {
@@ -77,13 +58,6 @@ export default async function DashboardPage() {
     ...assignedByMeRows.map((t) => t.createdById),
   ]);
 
-  const membersOf = (c: (typeof campaigns)[number]) =>
-    c.members
-      .filter((m) => m.user.role.name !== "SUPER_ADMIN" && (isSuper || m.user.userType !== "EXTERNAL"))
-      .map((m) => m.user.name?.trim() || m.user.email)
-      .filter(Boolean)
-      .sort((a, b) => a.localeCompare(b));
-
   const assignedByMe: (MyTask & { assignedTo: string | null })[] = assignedByMeRows.map((t) => ({
     id: t.id,
     title: t.title,
@@ -111,12 +85,8 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
+      <div style={{ marginBottom: 30 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard.</h1>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <AddGoalButton spaces={campaigns.map((c) => ({ id: c.id, label: c.name, people: membersOf(c) }))} />
-          <AssignTaskButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
-        </div>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20, alignItems: "start" }}>

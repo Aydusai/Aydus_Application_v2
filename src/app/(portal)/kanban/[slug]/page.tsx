@@ -24,6 +24,11 @@ export default async function KanbanSlugPage({
   });
   if (!board) redirect("/kanban");
 
+  const spaces = await prisma.campaign.findMany({
+    select: { id: true, name: true, kind: true },
+    orderBy: [{ kind: "asc" }, { name: "asc" }],
+  });
+
   const isSuper = user.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === user.id;
   const isMember = board.members.some((m) => m.userId === user.id);
@@ -55,6 +60,8 @@ export default async function KanbanSlugPage({
     probability: t.probability,
     isWeeklyGoal: t.isWeeklyGoal,
     weekOf: t.weekOf ?? null,
+    isSelfAssigned: !!t.createdById && t.createdById === selfId,
+    campaignId: t.weeklyGoalCampaignId ?? null,
   }));
 
   return (
@@ -65,6 +72,7 @@ export default async function KanbanSlugPage({
       isMyOwnBoard={isMyOwnBoard}
       canEdit={canEdit}
       tasks={tasks}
+      spaces={spaces.map((s) => ({ id: s.id, label: s.name, kind: s.kind }))}
     />
   );
 }

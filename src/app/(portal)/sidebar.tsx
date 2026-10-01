@@ -362,12 +362,38 @@ export function SidebarNav({
   const [boardPending, startBoard] = useTransition();
   // Manage-board-people modal
   const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
-  // Team-boards dropdown
-  // Collapsible section toggles
-  const [divisionsOpen, setDivisionsOpen] = useState(true);
-  const [campaignsOpen, setCampaignsOpen] = useState(true);
-  const [kanbanOpen, setKanbanOpen] = useState(true);
+  // Collapsible section toggles — default closed; state persisted in localStorage
+  const [divisionsOpen, setDivisionsOpen] = useState(false);
+  const [campaignsOpen, setCampaignsOpen] = useState(false);
+  const [kanbanOpen, setKanbanOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
+
+  // Load persisted toggle states on first render
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("aydus.sidebar.toggles");
+      if (raw) {
+        const saved = JSON.parse(raw) as Record<string, boolean>;
+        if (typeof saved.divisions === "boolean") setDivisionsOpen(saved.divisions);
+        if (typeof saved.campaigns === "boolean") setCampaignsOpen(saved.campaigns);
+        if (typeof saved.kanban === "boolean") setKanbanOpen(saved.kanban);
+        if (typeof saved.team === "boolean") setTeamOpen(saved.team);
+      }
+    } catch { /* private browsing or invalid JSON */ }
+  }, []);
+
+  function persistToggles(patch: Partial<Record<"divisions" | "campaigns" | "kanban" | "team", boolean>>) {
+    try {
+      const raw = localStorage.getItem("aydus.sidebar.toggles");
+      const current = raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+      localStorage.setItem("aydus.sidebar.toggles", JSON.stringify({ ...current, ...patch }));
+    } catch { /* private browsing */ }
+  }
+
+  function toggleDivisions() { const v = !divisionsOpen; setDivisionsOpen(v); persistToggles({ divisions: v }); }
+  function toggleCampaigns() { const v = !campaignsOpen; setCampaignsOpen(v); persistToggles({ campaigns: v }); }
+  function toggleKanban() { const v = !kanbanOpen; setKanbanOpen(v); persistToggles({ kanban: v }); }
+  function toggleTeam() { const v = !teamOpen; setTeamOpen(v); persistToggles({ team: v }); }
 
   // Per-section search — any of these can run long, and scrolling to find
   // one name in a list of twenty isn't navigation.
@@ -700,13 +726,13 @@ export function SidebarNav({
         {/* Kanban */}
         {(kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
         <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
-          <button onClick={() => setKanbanOpen((v) => !v)} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
+          <button onClick={toggleKanban} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
             <Chevron color="var(--ink)" rotate={kanbanOpen ? 0 : -90} />
             <span>Kanban&apos;s</span>
           </button>
           {can(user, "kanban.manage") && (
             <button
-              onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); }}
+              onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); persistToggles({ kanban: true }); }}
               title="New shared board"
               style={{ ...sectionIconBtn, fontSize: 17, lineHeight: 1 }}
             >
@@ -765,7 +791,7 @@ export function SidebarNav({
           <>
             <div style={{ display: "flex", alignItems: "center" }}>
               <button
-                onClick={() => setTeamOpen((v) => !v)}
+                onClick={toggleTeam}
                 className="sidebar-link"
                 style={{ flex: 1, background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
               >
@@ -774,7 +800,7 @@ export function SidebarNav({
               </button>
               {kanban.teamBoards.length > 4 && (
                 <button
-                  onClick={() => { const next = !teamSearchOpen; setTeamSearchOpen(next); if (!next) setTeamSearch(""); setTeamOpen(true); }}
+                  onClick={() => { const next = !teamSearchOpen; setTeamSearchOpen(next); if (!next) setTeamSearch(""); setTeamOpen(true); persistToggles({ team: true }); }}
                   title="Search team boards"
                   style={{ ...sectionIconBtn, color: teamSearchOpen ? "var(--ink)" : "var(--soft)", marginRight: 10 }}
                 >
@@ -823,14 +849,14 @@ export function SidebarNav({
             items={visibleCampaignSpaces}
             allCount={campaignSpaces.length}
             open={campaignsOpen}
-            onToggleOpen={() => setCampaignsOpen((v) => !v)}
+            onToggleOpen={toggleCampaigns}
             searchOpen={campaignsSearchOpen}
-            onToggleSearch={() => { const next = !campaignsSearchOpen; setCampaignsSearchOpen(next); if (!next) setCampaignsSearch(""); setCampaignsOpen(true); }}
+            onToggleSearch={() => { const next = !campaignsSearchOpen; setCampaignsSearchOpen(next); if (!next) setCampaignsSearch(""); setCampaignsOpen(true); persistToggles({ campaigns: true }); }}
             search={campaignsSearch}
             setSearch={setCampaignsSearch}
             canCreate={canCreateCampaign}
             creating={creatingKind === "CAMPAIGN"}
-            onToggleCreate={() => { if (creatingKind === "CAMPAIGN") setCreatingKind(null); else { setCreatingKind("CAMPAIGN"); setCreateErr(""); setCampaignsOpen(true); } }}
+            onToggleCreate={() => { if (creatingKind === "CAMPAIGN") setCreatingKind(null); else { setCreatingKind("CAMPAIGN"); setCreateErr(""); setCampaignsOpen(true); persistToggles({ campaigns: true }); } }}
             newName={newName}
             setNewName={setNewName}
             createErr={createErr}
@@ -860,14 +886,14 @@ export function SidebarNav({
             items={visibleDivisions}
             allCount={divisionSpaces.length}
             open={divisionsOpen}
-            onToggleOpen={() => setDivisionsOpen((v) => !v)}
+            onToggleOpen={toggleDivisions}
             searchOpen={divisionsSearchOpen}
-            onToggleSearch={() => { const next = !divisionsSearchOpen; setDivisionsSearchOpen(next); if (!next) setDivisionsSearch(""); setDivisionsOpen(true); }}
+            onToggleSearch={() => { const next = !divisionsSearchOpen; setDivisionsSearchOpen(next); if (!next) setDivisionsSearch(""); setDivisionsOpen(true); persistToggles({ divisions: true }); }}
             search={divisionsSearch}
             setSearch={setDivisionsSearch}
             canCreate={canCreateCampaign}
             creating={creatingKind === "DIVISION"}
-            onToggleCreate={() => { if (creatingKind === "DIVISION") setCreatingKind(null); else { setCreatingKind("DIVISION"); setCreateErr(""); setDivisionsOpen(true); } }}
+            onToggleCreate={() => { if (creatingKind === "DIVISION") setCreatingKind(null); else { setCreatingKind("DIVISION"); setCreateErr(""); setDivisionsOpen(true); persistToggles({ divisions: true }); } }}
             newName={newName}
             setNewName={setNewName}
             createErr={createErr}

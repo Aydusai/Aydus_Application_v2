@@ -445,7 +445,7 @@ function SpaceGoalRow({
   function toggleStar() {
     startT(async () => {
       const res = await toggleGoalStarAction(goal.id);
-      if (!res.ok) alert(res.message || "Couldn’t change the star.");
+      if (!res.ok) alert(res.message || "Couldn't change the star.");
       setUnstarring(false);
       router.refresh();
     });
@@ -454,7 +454,7 @@ function SpaceGoalRow({
   function remove() {
     startT(async () => {
       const res = await deleteGoalAction(goal.id);
-      if (!res.ok) alert(res.message || "Couldn’t delete.");
+      if (!res.ok) alert(res.message || "Couldn't delete.");
       setDeleting(false);
       router.refresh();
     });
@@ -470,7 +470,7 @@ function SpaceGoalRow({
     setEditing(null);
     startT(async () => {
       const res = await updateGoalRowAction(goal.id, input);
-      if (!res.ok) alert(res.message || "Couldn’t save.");
+      if (!res.ok) alert(res.message || "Couldn't save.");
       router.refresh();
     });
   }
@@ -479,7 +479,7 @@ function SpaceGoalRow({
     setEditing(null);
     startT(async () => {
       const res = await setGoalProgressAction(goal.id, value, "");
-      if (!res.ok) alert(res.message || "Couldn’t update.");
+      if (!res.ok) alert(res.message || "Couldn't update.");
       router.refresh();
     });
   }
@@ -621,7 +621,7 @@ function SpaceGoalRow({
         {unstarring && (
           <ConfirmDialog
             title="Remove the star?"
-            body={<>“{goal.title}” will drop out of the Starred list for everyone.</>}
+            body={<>"{goal.title}" will drop out of the Starred list for everyone.</>}
             confirmLabel="Remove star"
             pending={pending}
             onCancel={() => setUnstarring(false)}
@@ -631,7 +631,7 @@ function SpaceGoalRow({
         {deleting && (
           <ConfirmDialog
             title="Delete this goal?"
-            body={<>“{goal.title}” and its update history will be removed. This can’t be undone.</>}
+            body={<>"{goal.title}" and its update history will be removed. This can't be undone.</>}
             confirmLabel="Delete goal"
             pending={pending}
             onCancel={() => setDeleting(false)}
@@ -877,7 +877,7 @@ function GoalTableRow({
   function toggleStar() {
     startT(async () => {
       const res = await toggleGoalStarAction(goal.id);
-      if (!res.ok) alert(res.message || "Couldn’t change the star.");
+      if (!res.ok) alert(res.message || "Couldn't change the star.");
       setUnstarring(false);
       router.refresh();
     });
@@ -886,7 +886,7 @@ function GoalTableRow({
   function remove() {
     startT(async () => {
       const res = await deleteGoalAction(goal.id);
-      if (!res.ok) alert(res.message || "Couldn’t delete.");
+      if (!res.ok) alert(res.message || "Couldn't delete.");
       setDeleting(false);
       router.refresh();
     });
@@ -903,7 +903,7 @@ function GoalTableRow({
     setEditing(null);
     startT(async () => {
       const res = await updateGoalRowAction(goal.id, input);
-      if (!res.ok) alert(res.message || "Couldn’t save.");
+      if (!res.ok) alert(res.message || "Couldn't save.");
       router.refresh();
     });
   }
@@ -912,7 +912,7 @@ function GoalTableRow({
     setEditing(null);
     startT(async () => {
       const res = await setGoalProgressAction(goal.id, value, "");
-      if (!res.ok) alert(res.message || "Couldn’t update.");
+      if (!res.ok) alert(res.message || "Couldn't update.");
       router.refresh();
     });
   }
@@ -1074,7 +1074,7 @@ function GoalTableRow({
       {unstarring && (
         <ConfirmDialog
           title="Remove the star?"
-          body={<>“{goal.title}” will drop out of the Starred list for everyone.</>}
+          body={<>"{goal.title}" will drop out of the Starred list for everyone.</>}
           confirmLabel="Remove star"
           pending={pending}
           onCancel={() => setUnstarring(false)}
@@ -1085,7 +1085,7 @@ function GoalTableRow({
       {deleting && (
         <ConfirmDialog
           title="Delete this goal?"
-          body={<>“{goal.title}” and its update history will be removed. This can’t be undone.</>}
+          body={<>"{goal.title}" and its update history will be removed. This can't be undone.</>}
           confirmLabel="Delete goal"
           pending={pending}
           onCancel={() => setDeleting(false)}
@@ -1680,7 +1680,7 @@ export function GoalsPanel({
   function persist(finalOrder: string[]) {
     startReorder(async () => {
       const res = await reorderGoalsAction(campaignId, finalOrder);
-      if (!res.ok) alert(res.message || "Couldn’t reorder.");
+      if (!res.ok) alert(res.message || "Couldn't reorder.");
       router.refresh();
     });
   }
@@ -1823,7 +1823,7 @@ function GoalRow({
   function saveValue(value: number) {
     startT(async () => {
       const res = await setGoalProgressAction(goal.id, value, "");
-      if (!res.ok) alert(res.message || "Couldn’t update.");
+      if (!res.ok) alert(res.message || "Couldn't update.");
       else router.refresh();
     });
   }
@@ -1841,7 +1841,7 @@ function GoalRow({
     setMenu(false);
     startT(async () => {
       const res = await toggleGoalStarAction(goal.id);
-      if (!res.ok) alert(res.message || "Couldn’t change the star.");
+      if (!res.ok) alert(res.message || "Couldn't change the star.");
       else router.refresh();
     });
   }
@@ -1851,7 +1851,7 @@ function GoalRow({
     if (!confirm(`Delete the goal "${goal.title}"? Its update history will be removed too.`)) return;
     startT(async () => {
       const res = await deleteGoalAction(goal.id);
-      if (!res.ok) alert(res.message || "Couldn’t delete.");
+      if (!res.ok) alert(res.message || "Couldn't delete.");
       else router.refresh();
     });
   }
@@ -2024,7 +2024,7 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
         target: 1,
         deadline,
       });
-      if (!res.ok) { setErr(res.message || "Couldn’t save the goal."); return; }
+      if (!res.ok) { setErr(res.message || "Couldn't save the goal."); return; }
       onClose();
       router.refresh();
     });
@@ -2047,7 +2047,7 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
           <Labeled label="Space">
             {spaces.length === 0 ? (
               <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>
-                You don’t have access to any spaces.
+                You don't have access to any spaces.
               </div>
             ) : (
               <select style={fInp} value={campaignId} onChange={(e) => pickSpace(e.target.value)} autoFocus>
@@ -2093,7 +2093,7 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
           </Labeled>
 
           <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
-            This goes into the space only. To put work on someone’s Kanban board, use
+            This goes into the space only. To put work on someone's Kanban board, use
             <strong> Assign Task</strong>.
           </p>
         </div>
@@ -2127,19 +2127,27 @@ export function MultiPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const [dropPos, setDropPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (btnRef.current && !btnRef.current.contains(t)) setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
-  // Reset the filter each time it opens — a stale query would hide people.
   useEffect(() => { if (!open) setQuery(""); }, [open]);
+
+  function handleOpen() {
+    if (open) { setOpen(false); return; }
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setDropPos({ top: r.bottom + 6, left: r.left, width: r.width });
+    setOpen(true);
+  }
 
   const toggle = (id: string) =>
     onChange(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
@@ -2156,10 +2164,11 @@ export function MultiPicker({
   }
 
   return (
-    <div ref={wrapRef} style={{ position: "relative" }}>
+    <div style={{ position: "relative" }}>
       <button
+        ref={btnRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={handleOpen}
         style={{
           ...fInp,
           textAlign: "left",
@@ -2175,12 +2184,13 @@ export function MultiPicker({
         <span style={{ color: "var(--soft)", fontSize: 11 }}>{open ? "▲" : "▼"}</span>
       </button>
 
-      {open && (
+      {open && dropPos && createPortal(
         <div
           style={{
-            position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
+            position: "fixed", zIndex: 1000,
+            top: dropPos.top, left: dropPos.left, width: dropPos.width,
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", padding: 6,
+            boxShadow: "0 18px 44px rgba(23,21,15,.14)", padding: 6,
           }}
         >
           <input
@@ -2191,28 +2201,28 @@ export function MultiPicker({
             style={{
               width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
               background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 7,
-              padding: "7px 9px", outline: "none", marginBottom: 6,
+              padding: "7px 9px", outline: "none", marginBottom: 6, boxSizing: "border-box",
             }}
           />
-
           <div style={{ maxHeight: 200, overflowY: "auto" }}>
-          {shown.length === 0 && (
-            <div className="faint" style={{ fontSize: 13, padding: "10px 10px" }}>No one matches “{query}”.</div>
-          )}
-          {shown.map((o) => (
-            <label
-              key={o.id}
-              style={{
-                display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
-                borderRadius: 7, cursor: "pointer", fontSize: 14,
-              }}
-            >
-              <input type="checkbox" checked={selected.includes(o.id)} onChange={() => toggle(o.id)} />
-              <span>{o.label}</span>
-            </label>
-          ))}
+            {shown.length === 0 && (
+              <div className="faint" style={{ fontSize: 13, padding: "10px 10px" }}>No one matches &ldquo;{query}&rdquo;.</div>
+            )}
+            {shown.map((o) => (
+              <label
+                key={o.id}
+                style={{
+                  display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
+                  borderRadius: 7, cursor: "pointer", fontSize: 14,
+                }}
+              >
+                <input type="checkbox" checked={selected.includes(o.id)} onChange={() => toggle(o.id)} />
+                <span>{o.label}</span>
+              </label>
+            ))}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -2243,7 +2253,7 @@ function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: stri
     };
     startT(async () => {
       const res = goal ? await updateGoalAction(goal.id, input) : await createGoalAction(campaignId, input);
-      if (!res.ok) { setErr(res.message || "Couldn’t save the goal."); return; }
+      if (!res.ok) { setErr(res.message || "Couldn't save the goal."); return; }
       onClose();
       router.refresh();
     });
