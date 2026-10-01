@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -322,13 +322,6 @@ export function BoardView({
         />
       )}
 
-      {/* Non-weekly-goal tasks section */}
-      {weeklyMode && regularTasks.length > 0 && (
-        <div style={{ marginTop: 32, borderTop: "2px solid var(--line)", paddingTop: 24 }}>
-          <h2 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 18px" }}>Other Tasks</h2>
-          {renderMainView(boardListTasks)}
-        </div>
-      )}
       {!weeklyMode && renderMainView(boardListTasks)}
 
       {detail && (
@@ -502,6 +495,7 @@ function WeeklyGoalsView({
   const [newProb, setNewProb] = useState("0");
   const [addErr, setAddErr] = useState("");
   const [selectedWeeks, setSelectedWeeks] = useState<Set<string> | null>(null);
+  const [weekDropOpen, setWeekDropOpen] = useState(false);
 
   const weeklyTasks = tasks.filter((t) => t.isWeeklyGoal);
 
@@ -513,6 +507,7 @@ function WeeklyGoalsView({
   }
   const allWeeks = [...grouped.keys()].sort();
   const activeWeeks = selectedWeeks ?? new Set(allWeeks);
+  const allSelected = activeWeeks.size === allWeeks.length;
 
   function toggleWeekFilter(week: string) {
     setSelectedWeeks((prev) => {
@@ -524,10 +519,15 @@ function WeeklyGoalsView({
     });
   }
 
+  function toggleSelectAll() {
+    setSelectedWeeks(allSelected ? new Set() : null);
+  }
+
   function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     const title = newTitle.trim();
     if (!title) { setAddErr("Enter a task name."); return; }
+    if (!newDeadline) { setAddErr("Select a deadline."); return; }
     setAddErr("");
     const prob = Math.min(10, Math.max(0, Math.round((parseFloat(newProb) || 0) * 2) / 2));
     startT(async () => {
@@ -566,18 +566,54 @@ function WeeklyGoalsView({
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
-        <div style={{ display: "flex", gap: 7, flexWrap: "wrap", flex: 1 }}>
-          {allWeeks.map((week) => {
-            const isActive = activeWeeks.has(week);
-            const lbl = week === "undated" ? "No week" : weekLabel(week);
-            return (
-              <button key={week} type="button" onClick={() => toggleWeekFilter(week)}
-                style={{ fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600, padding: "5px 12px", borderRadius: 999, cursor: "pointer", background: isActive ? "var(--ink)" : "var(--sheet)", color: isActive ? "var(--paper)" : "var(--soft)", border: isActive ? "1.5px solid var(--ink)" : "1.5px solid var(--line)" }}>
-                {lbl}
-              </button>
-            );
-          })}
+        {/* Week filter dropdown */}
+        <div style={{ position: "relative" }}>
+          <button
+            type="button"
+            onClick={() => setWeekDropOpen((v) => !v)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 8, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 700, padding: "9px 16px", borderRadius: 999, cursor: "pointer", background: "var(--ink)", color: "var(--paper)", border: "1.5px solid var(--ink)" }}
+          >
+            {allSelected
+              ? "All weeks"
+              : activeWeeks.size === 0
+              ? "No weeks"
+              : activeWeeks.size === 1
+              ? (() => { const w = [...activeWeeks][0]; return w === "undated" ? "No week" : weekLabel(w); })()
+              : `${activeWeeks.size} weeks`}
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              {weekDropOpen ? <path d="M18 15l-6-6-6 6" /> : <path d="M6 9l6 6 6-6" />}
+            </svg>
+          </button>
+          {weekDropOpen && (
+            <>
+              <div onClick={() => setWeekDropOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
+              <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 50, minWidth: 220, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", overflow: "hidden", padding: "6px 0" }}>
+                {/* Select All */}
+                <button type="button" onClick={toggleSelectAll}
+                  style={{ display: "flex", alignItems: "center", gap: 9, width: "100%", background: "none", border: "none", cursor: "pointer", padding: "9px 14px", fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 700, color: "var(--ink)", borderBottom: "1px solid var(--line)" }}>
+                  <span style={{ width: 16, height: 16, borderRadius: 4, border: "1.5px solid var(--line)", background: allSelected ? "var(--ink)" : "transparent", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    {allSelected && <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="var(--paper)" strokeWidth="2" strokeLinecap="round"><path d="M2 6l3 3 5-5" /></svg>}
+                  </span>
+                  Select All
+                </button>
+                {allWeeks.map((week) => {
+                  const checked = activeWeeks.has(week);
+                  const lbl = week === "undated" ? "No week assigned" : weekLabel(week);
+                  return (
+                    <button key={week} type="button" onClick={() => toggleWeekFilter(week)}
+                      style={{ display: "flex", alignItems: "center", gap: 9, width: "100%", background: "none", border: "none", cursor: "pointer", padding: "9px 14px", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)" }}>
+                      <span style={{ width: 16, height: 16, borderRadius: 4, border: "1.5px solid var(--line)", background: checked ? "var(--ink)" : "transparent", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                        {checked && <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="var(--paper)" strokeWidth="2" strokeLinecap="round"><path d="M2 6l3 3 5-5" /></svg>}
+                      </span>
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
+
         {canEdit && (
           <button type="button" onClick={() => setAddingGoal(true)}
             style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: "var(--font-sans)", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 10, border: "1.5px solid var(--line)", background: "var(--sheet)", color: "var(--ink)", cursor: "pointer", flexShrink: 0 }}>
@@ -597,13 +633,13 @@ function WeeklyGoalsView({
                 <input autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="e.g. Complete Q3 report" style={formInput} />
               </div>
               <div>
-                <label style={labelStyle}>Deadline</label>
-                <input type="date" value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} style={formInput} />
+                <label style={labelStyle}>Deadline *</label>
+                <input type="date" required value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} style={formInput} />
                 {newDeadline && <div style={{ fontSize: 11.5, color: "var(--soft)", marginTop: 4 }}>Week: {weekLabel(toWeekMonday(newDeadline))}</div>}
               </div>
               <div>
                 <label style={labelStyle}>Description</label>
-                <textarea value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Optional description" rows={3}
+                <textarea value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Optional description" rows={6}
                   style={{ ...formInput, resize: "vertical", fontFamily: "var(--font-serif, Georgia, serif)" }} />
               </div>
               <div>
@@ -705,7 +741,8 @@ function WGRow({
   const [editingDeadline, setEditingDeadline] = useState(false);
   const [probDraft, setProbDraft] = useState(String(task.probability));
   const [confirming, setConfirming] = useState(false);
-  const [descShow, setDescShow] = useState(false);
+  const [descPos, setDescPos] = useState<{ top: number; left: number } | null>(null);
+  const descRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => { setProbDraft(String(task.probability)); }, [task.probability]);
 
@@ -741,14 +778,23 @@ function WGRow({
           <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
             {canEdit && <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, userSelect: "none" }}>⠿</span>}
             {task.description && (
-              <span style={{ position: "relative", display: "inline-flex", alignItems: "center", flexShrink: 0 }} onMouseEnter={() => setDescShow(true)} onMouseLeave={() => setDescShow(false)}>
+              <span
+                ref={descRef}
+                style={{ display: "inline-flex", alignItems: "center", flexShrink: 0, cursor: "default" }}
+                onMouseEnter={() => {
+                  const r = descRef.current?.getBoundingClientRect();
+                  if (r) setDescPos({ top: r.top - 8, left: r.left });
+                }}
+                onMouseLeave={() => setDescPos(null)}
+              >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--soft)" strokeWidth="2.2" strokeLinecap="round">
                   <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="11" y2="17" />
                 </svg>
-                {descShow && (
-                  <span style={{ position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 50, width: 230, background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 180, overflow: "auto", boxShadow: "0 12px 28px rgba(23,21,15,.14)", pointerEvents: "none" }}>
+                {descPos && createPortal(
+                  <span style={{ position: "fixed", top: descPos.top, left: descPos.left, transform: "translateY(-100%)", zIndex: 9999, width: 240, maxWidth: "80vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 180, overflow: "auto", boxShadow: "0 12px 28px rgba(23,21,15,.14)", pointerEvents: "none" }}>
                     {task.description}
-                  </span>
+                  </span>,
+                  document.body
                 )}
               </span>
             )}
