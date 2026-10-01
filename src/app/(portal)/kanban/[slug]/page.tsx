@@ -53,6 +53,8 @@ export default async function KanbanSlugPage({
     isAssigned: !!t.createdById && t.createdById !== selfId,
     starred: t.stars.length > 0,
     probability: t.probability,
+    isWeeklyGoal: t.isWeeklyGoal,
+    weekOf: t.weekOf ?? null,
   }));
 
   return (

@@ -1564,6 +1564,27 @@ export async function addTaskAction(
   return { ok: true };
 }
 
+/** Add a company-assigned weekly goal to a board. weekOf is the ISO date of the Monday. */
+export async function addWeeklyGoalAction(boardId: string, title: string, weekOf: string): Promise<Result> {
+  const actor = await requireUser();
+  const access = await getBoardAccess(actor, boardId);
+  if (!access || !access.canEdit) return { ok: false, message: "You can't add tasks to this board." };
+  const t = (title || "").trim();
+  if (!t) return { ok: false, message: "Enter a task name." };
+  if (t.length > 300) return { ok: false, message: "That task is too long." };
+
+  const last = await prisma.task.findFirst({
+    where: { boardId, isWeeklyGoal: true },
+    orderBy: { order: "desc" },
+    select: { order: true },
+  });
+  await prisma.task.create({
+    data: { boardId, title: t, status: "NOT_STARTED", isWeeklyGoal: true, weekOf, order: (last?.order ?? 0) + 1, createdById: actor.id },
+  });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
 /** Set or clear a task's deadline. "" clears it — a deadline is always optional. */
 export async function setTaskDeadlineAction(taskId: string, deadline: string): Promise<Result> {
   const actor = await requireUser();

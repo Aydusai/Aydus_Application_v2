@@ -37,6 +37,7 @@ export type ListTask = {
   assignedBy: string | null;
   assignedTo?: string | null;
   starred: boolean;
+  isWeeklyGoal?: boolean;
 };
 
 const HEADINGS = ["Task", "Assigned", "Deadline", "Status", ""];
@@ -278,6 +279,11 @@ function TaskRow({
           >
             {task.title}
           </button>
+          {task.isWeeklyGoal && (
+            <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, letterSpacing: ".06em", padding: "2px 7px", borderRadius: 999, background: "var(--accent, #4b3fd6)", color: "#fff", whiteSpace: "nowrap" }}>
+              Weekly Goal
+            </span>
+          )}
         </span>
       </td>
 
