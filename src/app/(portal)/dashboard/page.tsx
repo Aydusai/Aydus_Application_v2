@@ -1,35 +1,20 @@
 import { redirect } from "next/navigation";
-import { requireUser, namesByIds, fmtDate } from "@/lib/core";
+import { requireUser, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { OnLeaveToday, AssignedTasks, type MyTask } from "./dashboard-client";
+import { OnLeaveToday } from "./dashboard-client";
 
 /**
- * Dashboard: leave overview, assigned tasks, and quick access to create goals/tasks.
- * The full goal list lives at All Goals / Tasks (sidebar item below Dashboard).
- * External logins don't get a Dashboard.
+ * Dashboard: leave overview. The full goal list lives at All Goals / Tasks
+ * (sidebar item below Dashboard). External logins don't get a Dashboard.
  */
 export default async function DashboardPage() {
   const user = await requireUser();
   if (user.userType === "EXTERNAL") redirect("/kanban");
 
-  const isSuper = user.role === "SUPER_ADMIN";
   const todayDate = new Date();
   todayDate.setUTCHours(0, 0, 0, 0);
 
-  const [myBoard, onLeaveToday, upcomingLeave, assignedByMeRows] = await Promise.all([
-    prisma.board.findUnique({
-      where: { ownerId: user.id },
-      select: {
-        tasks: {
-          where: { createdById: { not: user.id } },
-          orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-          select: {
-            id: true, title: true, description: true, status: true, deadline: true, createdById: true,
-            stars: { where: { userId: user.id }, select: { userId: true } },
-          },
-        },
-      },
-    }),
+  const [onLeaveToday, upcomingLeave] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
@@ -41,47 +26,7 @@ export default async function DashboardPage() {
       orderBy: { startDate: "asc" },
       take: 20,
     }),
-    prisma.task.findMany({
-      where: { createdById: user.id, board: { type: "DEFAULT", ownerId: { not: user.id } } },
-      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-      select: {
-        id: true, title: true, description: true, status: true, deadline: true, createdById: true,
-        board: { select: { owner: { select: { name: true, email: true } } } },
-      },
-      take: 200,
-    }),
   ]);
-
-  const boardTasks = myBoard?.tasks ?? [];
-  const raiserNames = await namesByIds([
-    ...boardTasks.map((t) => t.createdById),
-    ...assignedByMeRows.map((t) => t.createdById),
-  ]);
-
-  const assignedByMe: (MyTask & { assignedTo: string | null })[] = assignedByMeRows.map((t) => ({
-    id: t.id,
-    title: t.title,
-    description: t.description,
-    status: t.status as MyTask["status"],
-    deadline: t.deadline ? fmtDate(t.deadline) : null,
-    deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
-    assignedBy: null,
-    starred: false,
-    isAssigned: true,
-    assignedTo: t.board.owner ? t.board.owner.name?.trim() || t.board.owner.email : null,
-  }));
-
-  const assignedToMe: MyTask[] = boardTasks.map((t) => ({
-    id: t.id,
-    title: t.title,
-    description: t.description,
-    status: t.status as MyTask["status"],
-    deadline: t.deadline ? fmtDate(t.deadline) : null,
-    deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
-    assignedBy: t.createdById ? raiserNames.get(t.createdById) ?? null : null,
-    starred: t.stars.length > 0,
-    isAssigned: true,
-  }));
 
   return (
     <div>
@@ -103,10 +48,6 @@ export default async function DashboardPage() {
               when: `${fmtDate(l.startDate)} → ${fmtDate(l.endDate)}`,
             }))}
           />
-        </div>
-
-        <div className="card" style={{ padding: "22px 22px 26px" }}>
-          <AssignedTasks byYou={assignedByMe} toYou={assignedToMe} />
         </div>
       </div>
     </div>

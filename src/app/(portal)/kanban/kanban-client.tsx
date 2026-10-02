@@ -289,6 +289,7 @@ export function BoardView({
       {/* Weekly Goals section — always shown above board/list when weeklyMode is ON */}
       {weeklyMode && (
         <WeeklyGoalsView
+          view={view}
           boardId={boardId}
           tasks={showStarred ? tasks.filter((t) => t.isWeeklyGoal && t.starred) : tasks}
           canEdit={canEdit}
@@ -471,7 +472,9 @@ const WG_STATUS_OPTIONS = [
 function WeeklyGoalsView({
   boardId, tasks, canEdit, spaces,
   onOpen, onMove, onRemove, onProbability, onDeadline, onCampaignChange, onRename, onDescriptionSave, onReorder, onAdded,
+  view,
 }: {
+  view: "BOARD" | "LIST";
   boardId: string;
   tasks: BoardTask[];
   canEdit: boolean;
@@ -667,7 +670,17 @@ function WeeklyGoalsView({
         </div>
       )}
 
-      {allWeeks.filter((w) => activeWeeks.has(w)).map((weekKey) => {
+      {view === "BOARD" && weeklyTasks.length > 0 && (
+        <WGBoard
+          tasks={weeklyTasks.filter((t) => activeWeeks.has(t.weekOf ?? "undated"))}
+          canEdit={canEdit}
+          spaces={spaces}
+          onOpen={(t) => setWgDetail(t)}
+          onMove={onMove}
+        />
+      )}
+
+      {view === "LIST" && allWeeks.filter((w) => activeWeeks.has(w)).map((weekKey) => {
         const weekTasks = grouped.get(weekKey) ?? [];
         const lbl = weekKey === "undated" ? "No week assigned" : weekLabel(weekKey);
         return (
@@ -719,6 +732,71 @@ function WeeklyGoalsView({
           onDescriptionSave={onDescriptionSave}
         />
       )}
+    </div>
+  );
+}
+
+// ── WG Board ──────────────────────────────────────────────────────────────────
+
+function WGBoard({
+  tasks, canEdit, spaces, onOpen, onMove,
+}: {
+  tasks: BoardTask[];
+  canEdit: boolean;
+  spaces: Space[];
+  onOpen: (t: BoardTask) => void;
+  onMove: (id: string, status: TaskStatus) => void;
+}) {
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<TaskStatus | null>(null);
+  const spaceName = (id: string | null) => spaces.find((s) => s.id === id)?.label ?? null;
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 18, alignItems: "start" }}>
+      {COLUMNS.map((col) => {
+        const colTasks = tasks.filter((t) => t.status === col.id);
+        const isOver = Boolean(canEdit && dragId && overCol === col.id);
+        return (
+          <div key={col.id} className="card"
+            onDragOver={(e) => { if (!canEdit || !dragId) return; e.preventDefault(); if (overCol !== col.id) setOverCol(col.id); }}
+            onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); setOverCol(null); if (id) onMove(id, col.id); }}
+            style={{ background: isOver ? "var(--panel)" : "var(--sheet)", padding: "16px 14px", minHeight: 280, display: "flex", flexDirection: "column", boxShadow: isOver ? "inset 0 0 0 1.5px var(--soft)" : undefined }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, paddingBottom: 12, marginBottom: 14, borderBottom: "1px solid var(--line)" }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: col.dot }} />
+              <h3 style={{ fontSize: 15, fontWeight: 600 }}>{col.label}</h3>
+              <span className="faint" style={{ fontSize: 13, fontWeight: 600 }}>{colTasks.length}</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {colTasks.length === 0 && (
+                <div style={{ padding: "22px 12px", textAlign: "center", color: "var(--faint)", fontSize: 13, border: "1px dashed var(--line)", borderRadius: "var(--radius)" }}>Nothing here yet</div>
+              )}
+              {colTasks.map((t) => {
+                const space = spaceName(t.campaignId);
+                return (
+                  <div key={t.id}
+                    draggable={canEdit}
+                    onDragStart={(e) => { setDragId(t.id); e.dataTransfer.effectAllowed = "move"; }}
+                    onDragEnd={() => { setDragId(null); setOverCol(null); }}
+                    onClick={() => onOpen(t)}
+                    style={{ background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 6, cursor: canEdit ? "grab" : "pointer", opacity: dragId === t.id ? 0.4 : 1 }}
+                  >
+                    <div style={{ fontSize: 14, lineHeight: 1.4, wordBreak: "break-word" }}>{t.title}</div>
+                    <div className="faint" style={{ fontSize: 11.5, display: "flex", flexWrap: "wrap", gap: "4px 10px" }}>
+                      {t.weekOf && <span>Week: {weekLabel(t.weekOf)}</span>}
+                      {t.deadline && <span>Due {t.deadline}</span>}
+                    </div>
+                    <div className="faint" style={{ fontSize: 11.5, display: "flex", flexWrap: "wrap", gap: "4px 10px" }}>
+                      {space && <span>{space}</span>}
+                      <span>Probability {t.probability}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

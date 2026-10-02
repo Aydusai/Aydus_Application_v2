@@ -244,19 +244,10 @@ function ChannelCard({
   onChange: (field: FieldKey, value: string) => void;
   mounted: boolean;
 }) {
-  const noStrategist = !row.stage1_email.trim();
-
   return (
     <div className="card" style={{ padding: "18px 22px" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
         <span className="serif" style={{ fontSize: 18 }}>#{channel.channel_name}</span>
-        <span className="faint" style={{ fontSize: 11.5 }}>{channel.channel_id}</span>
-        {!channel.is_member && (
-          <span className="badge badge-err">bot removed from this channel</span>
-        )}
-        {noStrategist && (
-          <span className="badge badge-err">no strategist</span>
-        )}
         <span className="faint" style={{ fontSize: 11.5, marginLeft: "auto" }}>
           {mounted && channel.updated_at ? `last changed ${ago(channel.updated_at)}` : ""}
         </span>
