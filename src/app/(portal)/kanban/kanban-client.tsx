@@ -195,7 +195,7 @@ export function BoardView({
   function moveTask(id: string, status: TaskStatus) {
     const t = tasks.find((x) => x.id === id);
     if (!t || t.status === status) return;
-    setTasks((prev) => [...prev.filter((x) => x.id !== id), { ...t, status }]);
+    setTasks((prev) => prev.map((x) => (x.id === id ? { ...x, status } : x)));
     startT(async () => {
       const res = await moveTaskAction(id, status);
       if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn't move."); }
@@ -302,7 +302,7 @@ export function BoardView({
           }}
           onDeadline={(id, date) => {
             const label = date ? fmtDeadlineLabel(date) : null;
-            handleTaskUpdate(id, { deadlineISO: date || null, deadline: label });
+            handleTaskUpdate(id, { deadlineISO: date || null, deadline: label, ...(date ? { weekOf: toWeekMonday(date) } : {}) });
             startT(async () => { await setTaskDeadlineAction(id, date); router.refresh(); });
           }}
           onCampaignChange={(id, campaignId) => {
@@ -487,7 +487,7 @@ function WeeklyGoalsView({
   onReorder: (orderedIds: string[]) => void;
   onAdded: () => void;
 }) {
-  const [, startT] = useTransition();
+  const [adding, startAdd] = useTransition();
   const [addingGoal, setAddingGoal] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDeadline, setNewDeadline] = useState("");
@@ -529,8 +529,9 @@ function WeeklyGoalsView({
     if (!title) { setAddErr("Enter a task name."); return; }
     if (!newDeadline) { setAddErr("Select a deadline."); return; }
     setAddErr("");
+    if (adding) return;
     const prob = Math.min(10, Math.max(0, Math.round((parseFloat(newProb) || 0) * 2) / 2));
-    startT(async () => {
+    startAdd(async () => {
       const res = await addWeeklyGoalAction(boardId, title, {
         deadline: newDeadline || undefined,
         description: newDesc.trim() || undefined,
@@ -650,7 +651,7 @@ function WeeklyGoalsView({
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 6 }}>
                 <button type="button" onClick={() => { setAddingGoal(false); setAddErr(""); setNewTitle(""); setNewDeadline(""); setNewDesc(""); setNewProb("0"); }}
                   style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--sheet)", cursor: "pointer", color: "var(--soft)" }}>Cancel</button>
-                <button type="submit" style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--ink)", color: "var(--paper)", cursor: "pointer" }}>Add Goal</button>
+                <button type="submit" disabled={adding} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--ink)", color: "var(--paper)", cursor: adding ? "default" : "pointer", opacity: adding ? 0.6 : 1 }}>{adding ? "Adding…" : "Add Goal"}</button>
               </div>
             </form>
           </div>
@@ -739,6 +740,8 @@ function WGRow({
   onCampaignChange: (id: string, campaignId: string | null) => void;
 }) {
   const [editingDeadline, setEditingDeadline] = useState(false);
+  const [editingSpace, setEditingSpace] = useState(false);
+  const [editingProb, setEditingProb] = useState(false);
   const [probDraft, setProbDraft] = useState(String(task.probability));
   const [confirming, setConfirming] = useState(false);
   const [descPos, setDescPos] = useState<{ top: number; left: number } | null>(null);
@@ -762,6 +765,7 @@ function WGRow({
 
   const campaignSpaces = spaces.filter((s) => s.kind === "CAMPAIGN");
   const divisionSpaces = spaces.filter((s) => s.kind === "DIVISION");
+  const spaceLabel = spaces.find((s) => s.id === task.campaignId)?.label ?? null;
 
   return (
     <>
@@ -803,12 +807,21 @@ function WGRow({
         </td>
 
         <td style={{ ...cellSt, overflow: "hidden" }}>
-          <select value={task.campaignId ?? ""} disabled={!canEdit} onChange={(e) => onCampaignChange(task.id, e.target.value || null)}
-            style={{ fontFamily: "var(--font-sans)", fontSize: 13, padding: "5px 6px", borderRadius: 7, border: "1px solid var(--line)", background: "var(--sheet)", color: "var(--ink)", width: "100%", cursor: canEdit ? "pointer" : "default" }}>
-            <option value="">—</option>
-            {campaignSpaces.length > 0 && <optgroup label="Campaigns">{campaignSpaces.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>}
-            {divisionSpaces.length > 0 && <optgroup label="Divisions">{divisionSpaces.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>}
-          </select>
+          {editingSpace && canEdit ? (
+            <select autoFocus value={task.campaignId ?? ""}
+              onChange={(e) => { setEditingSpace(false); onCampaignChange(task.id, e.target.value || null); }}
+              onBlur={() => setEditingSpace(false)}
+              style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "1px 0", border: "none", outline: "none", background: "transparent", color: "var(--ink)", width: "100%", cursor: "pointer" }}>
+              <option value="">—</option>
+              {campaignSpaces.length > 0 && <optgroup label="Campaigns">{campaignSpaces.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>}
+              {divisionSpaces.length > 0 && <optgroup label="Divisions">{divisionSpaces.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>}
+            </select>
+          ) : (
+            <button type="button" disabled={!canEdit} onClick={() => setEditingSpace(true)}
+              style={{ ...plain, width: "100%", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: spaceLabel ? "var(--ink)" : "var(--faint)", cursor: canEdit ? "pointer" : "default" }}>
+              {spaceLabel ?? "—"}
+            </button>
+          )}
         </td>
 
         <td style={{ ...cellSt, overflow: "hidden" }}>
@@ -831,10 +844,21 @@ function WGRow({
         </td>
 
         <td style={cellSt}>
-          <input type="number" min={0} max={10} step={0.5} value={probDraft}
-            onChange={(e) => setProbDraft(e.target.value)} onBlur={commitProb}
-            placeholder="0" disabled={!canEdit}
-            style={{ width: 80, fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "6px 8px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", color: "var(--ink)", outline: "none" }} />
+          {editingProb && canEdit ? (
+            <input type="number" autoFocus min={0} max={10} step={0.5} value={probDraft}
+              onChange={(e) => setProbDraft(e.target.value)}
+              onBlur={() => { setEditingProb(false); commitProb(); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                if (e.key === "Escape") { setProbDraft(String(task.probability)); setEditingProb(false); }
+              }}
+              style={{ width: 70, fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "1px 0", border: "none", background: "transparent", color: "var(--ink)", outline: "none" }} />
+          ) : (
+            <button type="button" disabled={!canEdit} onClick={() => setEditingProb(true)}
+              style={{ ...plain, cursor: canEdit ? "pointer" : "default" }}>
+              {task.probability}
+            </button>
+          )}
         </td>
 
         <td style={cellSt}>
@@ -920,7 +944,10 @@ function TaskDetailModal({
     const trimmed = title.trim() || task.title;
     const deadlineLabel = due ? fmtDeadlineLabel(due) : null;
     // Optimistic update — closes immediately, cards update live
-    onUpdate(task.id, { title: trimmed, description: desc || null, deadlineISO: due || null, deadline: deadlineLabel });
+    onUpdate(task.id, {
+      title: trimmed, description: desc || null, deadlineISO: due || null, deadline: deadlineLabel,
+      ...(task.isWeeklyGoal && due ? { weekOf: toWeekMonday(due) } : {}),
+    });
     onClose();
     startT(async () => {
       const saves: Promise<unknown>[] = [

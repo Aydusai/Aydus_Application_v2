@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, ensureDefaultBoard, defaultBoardName, fmtDate, namesByIds } from "@/lib/core";
+import { requireUser, can, ensureDefaultBoard, defaultBoardName, fmtDate, namesByIds, weekMondayOf } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { BoardView, type BoardTask } from "./kanban-client";
 
@@ -84,7 +84,7 @@ export default async function KanbanPage({
     starred: t.stars.length > 0,
     probability: t.probability,
     isWeeklyGoal: t.isWeeklyGoal,
-    weekOf: t.weekOf ?? null,
+    weekOf: t.isWeeklyGoal && t.deadline ? weekMondayOf(t.deadline) : t.weekOf ?? null,
     isSelfAssigned: !!t.createdById && t.createdById === selfId,
     campaignId: t.weeklyGoalCampaignId ?? null,
   }));

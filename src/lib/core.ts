@@ -255,6 +255,14 @@ export function toISODate(d: Date): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
+/** ISO date (YYYY-MM-DD) of the Monday of the UTC week containing d. */
+export function weekMondayOf(d: Date): string {
+  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dow = x.getUTCDay();
+  x.setUTCDate(x.getUTCDate() + (dow === 0 ? -6 : 1 - dow));
+  return x.toISOString().slice(0, 10);
+}
+
 /** "1 Nov 2025" */
 export function fmtDate(d: Date): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;

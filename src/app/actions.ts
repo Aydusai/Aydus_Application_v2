@@ -1626,7 +1626,7 @@ export async function setWeeklyGoalCampaignAction(taskId: string, campaignId: st
 /** Set or clear a task's deadline. "" clears it — a deadline is always optional. */
 export async function setTaskDeadlineAction(taskId: string, deadline: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true, isWeeklyGoal: true } });
   if (!task) return { ok: false, message: "Task not found." };
   const access = await getBoardAccess(actor, task.boardId);
   // Whoever put the task on this board keeps the right to change it, even on
@@ -1639,7 +1639,11 @@ export async function setTaskDeadlineAction(taskId: string, deadline: string): P
   const raw = (deadline || "").trim();
   await prisma.task.update({
     where: { id: taskId },
-    data: { deadline: raw ? parseISODate(raw) : null },
+    data: {
+      deadline: raw ? parseISODate(raw) : null,
+      // A weekly goal's week follows its deadline.
+      ...(task.isWeeklyGoal && raw ? { weekOf: _weekMonday(raw) } : {}),
+    },
   });
   revalidatePath("/kanban");
   revalidatePath("/dashboard");
