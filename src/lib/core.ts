@@ -110,6 +110,7 @@ export const PERMISSIONS = [
 
   // Knowledge Base — creating a doc is the gate. Reading one is decided per
   // document by its own reader list, so there's nothing else to grant here.
+  { key: "docs.view", label: "Knowledge base access", category: "Knowledge Base", description: "See the Knowledge Base and open the documents shared with them. Off hides it entirely." },
   { key: "docs.manage", label: "Create documents", category: "Knowledge Base", description: "Create documents, and choose who can read or edit each one." },
 
   // Sheets
@@ -487,6 +488,14 @@ export async function requireUser(): Promise<SessionUser> {
 /** Permission check helper (pure). */
 export function can(user: SessionUser | null, key: PermissionKey): boolean {
   return !!user?.permissions?.includes(key);
+}
+
+/** Knowledge Base access: its own toggle, implied by Create documents. Never for external logins. */
+export function canUseKnowledgeBase(user: { role: string; userType?: string; permissions?: string[] }): boolean {
+  if (user.role === "SUPER_ADMIN") return true;
+  if (user.userType === "EXTERNAL") return false;
+  const perms = user.permissions ?? [];
+  return perms.includes("docs.view") || perms.includes("docs.manage");
 }
 
 /**

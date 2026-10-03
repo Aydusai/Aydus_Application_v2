@@ -34,6 +34,7 @@ import {
   sendInviteEmail,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
+  canUseKnowledgeBase,
   type SubmitResult,
   type DecisionResult,
   type PermissionKey,
@@ -2550,7 +2551,7 @@ export type DocAccess = { canView: boolean; canEdit: boolean; canManage: boolean
  * because a document nobody was shown isn't one anybody should stumble into.
  */
 export async function getDocAccess(
-  actor: { id: string; role: string; userType?: string },
+  actor: { id: string; role: string; userType?: string; permissions?: string[] },
   docId: string
 ): Promise<
   | (DocAccess & {
@@ -2558,6 +2559,8 @@ export async function getDocAccess(
     })
   | null
 > {
+  // Without Knowledge Base access, every document reads as not found.
+  if (!canUseKnowledgeBase(actor)) return null;
   const doc = await prisma.doc.findUnique({
     where: { id: docId },
     select: {

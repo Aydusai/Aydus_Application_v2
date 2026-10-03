@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, can } from "@/lib/core";
+import { requireUser, can, canUseKnowledgeBase } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { NewDocButton } from "./knowledge-client";
 
@@ -13,6 +13,7 @@ import { NewDocButton } from "./knowledge-client";
 export default async function KnowledgePage() {
   const user = await requireUser();
   if (user.userType === "EXTERNAL") redirect("/kanban");
+  if (!canUseKnowledgeBase(user)) redirect("/?denied=1");
   const isSuper = user.role === "SUPER_ADMIN";
   const canCreate = can(user, "docs.manage");
 

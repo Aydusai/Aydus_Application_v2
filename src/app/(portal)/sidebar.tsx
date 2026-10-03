@@ -618,9 +618,10 @@ export function SidebarNav({
   const canTimeOff =
     can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_records");
   const canTickets = can(user, "tickets.create");
-  // Everyone reaches the Knowledge Base: the tab lists what's been shared with
-  // you, which is nothing until somebody shares one. Only creating is gated.
-  const canDocs = user.userType !== "EXTERNAL";
+  // Mirrors canUseKnowledgeBase in lib/core (server-only, so not importable here).
+  const canDocs =
+    user.role === "SUPER_ADMIN" ||
+    (user.userType !== "EXTERNAL" && (can(user, "docs.view") || can(user, "docs.manage")));
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
   // Its own sidebar link, not a tab under Administration — the people who
   // manage it aren't necessarily the people who manage employees or
