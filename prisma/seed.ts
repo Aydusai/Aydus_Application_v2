@@ -382,7 +382,7 @@ async function main() {
   }
 
   // 8) One-time: give every current employee the default permissions (Request
-  // leave, Raise ticket, Create documents, Create spaces). Runs once, marked by
+  // leave, Raise ticket, Create spaces). Runs once, marked by
   // an audit row, so an admin switching one off later isn't overridden on the
   // next deploy. New people get the same set when they're added or accept an invite.
   const BACKFILL_MARK = "permissions.backfill_employee_defaults_v1";
@@ -403,6 +403,17 @@ async function main() {
       data: { action: BACKFILL_MARK, meta: JSON.stringify({ employees: employees.length, granted: granted.count }) },
     });
     console.log(`✓ Granted default permissions to ${employees.length} employee(s) (${granted.count} new grant(s))`);
+  }
+
+  // 9) One-time: switch "Create documents" off for everyone who holds it as a
+  // personal grant. The Super Admin keeps it through its role. Marked like step
+  // 8, so turning it back on for someone later sticks.
+  const DOCS_OFF_MARK = "permissions.revoke_docs_manage_v1";
+  if (!(await prisma.auditLog.findFirst({ where: { action: DOCS_OFF_MARK } }))) {
+    const docs = await prisma.permission.findUnique({ where: { key: "docs.manage" }, select: { id: true } });
+    const revoked = docs ? await prisma.userPermission.deleteMany({ where: { permissionId: docs.id } }) : { count: 0 };
+    await prisma.auditLog.create({ data: { action: DOCS_OFF_MARK, meta: JSON.stringify({ revoked: revoked.count }) } });
+    console.log(`✓ Turned off Create documents for ${revoked.count} person/people`);
   }
 
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
