@@ -118,6 +118,34 @@ function IconBoard({ className = "" }: { className?: string }) {
   );
 }
 
+function IconPanel({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <line x1="9.5" y1="3" x2="9.5" y2="21" />
+    </svg>
+  );
+}
+
+function IconCampaigns({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z" />
+      <path d="M16 9a4 4 0 0 1 0 6" />
+      <path d="M19 6a8 8 0 0 1 0 12" />
+    </svg>
+  );
+}
+
+function IconDivisions({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M12 3l9 5-9 5-9-5 9-5z" />
+      <path d="M3 13l9 5 9-5" />
+    </svg>
+  );
+}
+
 function IconSignOut({ className = "" }: { className?: string }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -390,6 +418,23 @@ export function SidebarNav({
     } catch { /* private browsing */ }
   }
 
+  // Desktop-only icon rail. Ignored on narrow screens, where the menu is a drawer.
+  const [collapsed, setCollapsed] = useState(false);
+  const [isNarrow, setIsNarrow] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem("aydus.sidebar.collapsed") === "1"); } catch { /* private browsing */ }
+    const mq = window.matchMedia("(max-width: 868px)");
+    const sync = () => setIsNarrow(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  function setCollapsedPersist(v: boolean) {
+    setCollapsed(v);
+    try { localStorage.setItem("aydus.sidebar.collapsed", v ? "1" : "0"); } catch { /* private browsing */ }
+  }
+  const compact = collapsed && !isNarrow;
+
   function toggleDivisions() { const v = !divisionsOpen; setDivisionsOpen(v); persistToggles({ divisions: v }); }
   function toggleCampaigns() { const v = !campaignsOpen; setCampaignsOpen(v); persistToggles({ campaigns: v }); }
   function toggleKanban() { const v = !kanbanOpen; setKanbanOpen(v); persistToggles({ kanban: v }); }
@@ -643,6 +688,15 @@ export function SidebarNav({
             />
           )}
         </Link>
+        <button
+          className="sidebar-collapse-btn"
+          onClick={() => setCollapsedPersist(true)}
+          title="Collapse menu"
+          aria-label="Collapse menu"
+          style={{ position: "absolute", right: 12, top: 12, background: "none", border: "none", cursor: "pointer", color: "var(--soft)", padding: 4, display: "inline-flex" }}
+        >
+          <IconPanel />
+        </button>
         {mobileOpen && (
           <button
             onClick={() => setMobileOpen(false)}
@@ -1020,6 +1074,92 @@ export function SidebarNav({
     </div>
   );
 
+  const kanbanTarget = kanban.myBoard ?? kanban.sharedBoards[0] ?? kanban.teamBoards[0] ?? null;
+  const railBtn: React.CSSProperties = { border: "none", cursor: "pointer", width: "100%", font: "inherit" };
+  const expandInto = (section: "campaigns" | "divisions") => {
+    if (section === "campaigns") { setCampaignsOpen(true); persistToggles({ campaigns: true }); }
+    else { setDivisionsOpen(true); persistToggles({ divisions: true }); }
+    setCollapsedPersist(false);
+  };
+
+  const railContent = (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "stretch" }}>
+      <div style={{ display: "flex", justifyContent: "center", padding: "14px 0 12px" }}>
+        <button
+          onClick={() => setCollapsedPersist(false)}
+          title="Expand menu"
+          aria-label="Expand menu"
+          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", padding: 6, display: "inline-flex" }}
+        >
+          <IconPanel />
+        </button>
+      </div>
+      <hr className="rule" style={{ margin: "0 14px 12px" }} />
+
+      <div style={{ flex: 1, overflowY: "auto", padding: "0 12px" }}>
+        {user.userType !== "EXTERNAL" && (
+          <Link href="/dashboard" title="Dashboard" className={`sidebar-link icon-only ${isLinkActive("/dashboard") ? "active" : ""}`}>
+            <IconDashboard />
+          </Link>
+        )}
+        {kanbanTarget && (
+          <Link href={boardHref(kanbanTarget)} title="Kanban" className={`sidebar-link icon-only ${pathname.startsWith("/kanban") ? "active" : ""}`}>
+            <IconBoard />
+          </Link>
+        )}
+        {(campaignSpaces.length > 0 || canCreateCampaign) && (
+          <button
+            onClick={() => expandInto("campaigns")}
+            title="Campaigns"
+            className={`sidebar-link icon-only ${activeCampaignId && campById.get(activeCampaignId)?.kind === "CAMPAIGN" ? "active" : ""}`}
+            style={railBtn}
+          >
+            <IconCampaigns />
+          </button>
+        )}
+        {(divisionSpaces.length > 0 || canCreateCampaign) && (
+          <button
+            onClick={() => expandInto("divisions")}
+            title="Divisions"
+            className={`sidebar-link icon-only ${activeCampaignId && campById.get(activeCampaignId)?.kind !== "CAMPAIGN" ? "active" : ""}`}
+            style={railBtn}
+          >
+            <IconDivisions />
+          </button>
+        )}
+
+        {(visibleStandalone.length > 0 || canAdmin) && <hr className="rule" style={{ margin: "14px 4px 12px" }} />}
+        {visibleStandalone.map((item) => (
+          <Link key={item.key} href={item.href} title={item.label} className={`sidebar-link icon-only ${isLinkActive(item.href) ? "active" : ""}`}>
+            {item.icon}
+          </Link>
+        ))}
+        {canAdmin && (
+          <Link href="/admin" title="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`}>
+            <IconAdmin />
+          </Link>
+        )}
+      </div>
+
+      <hr className="rule" style={{ margin: "12px 14px" }} />
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, paddingBottom: 18 }}>
+        <div
+          title={user.name || user.email || undefined}
+          style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--ink)", color: "var(--paper)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700 }}
+        >
+          {initials}
+        </div>
+        <button
+          onClick={() => signOut({ callbackUrl: "/login" })}
+          title="Sign out"
+          style={{ background: "transparent", border: "none", color: "var(--soft)", cursor: "pointer", padding: 6, borderRadius: 6, display: "flex" }}
+        >
+          <IconSignOut />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <>
       {/* Mobile Sticky Header Bar */}
@@ -1051,8 +1191,8 @@ export function SidebarNav({
       )}
 
       {/* Desktop Persistent Sidebar & Mobile Drawer */}
-      <aside className={`sidebar-container ${mobileOpen ? "open" : ""}`}>
-        {navContent}
+      <aside className={`sidebar-container ${mobileOpen ? "open" : ""} ${collapsed ? "collapsed" : ""}`}>
+        {compact ? railContent : navContent}
       </aside>
 
       {membersFor && (
