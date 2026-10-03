@@ -2737,31 +2737,3 @@ export async function saveEscalationChannelsAction(
   }
   return result;
 }
-
-/**
- * One-time backfill: grant every current EMPLOYEE the new default permissions
- * (docs.manage, sheets.manage) if they don't already have them. Idempotent —
- * safe to call multiple times. SUPER_ADMIN only.
- */
-export async function backfillDefaultPermissionsAction(): Promise<Result> {
-  const actor = await requireUser();
-  if (actor.role !== "SUPER_ADMIN") return { ok: false, message: "Not permitted." };
-
-  const defaultPerms = await prisma.permission.findMany({
-    where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
-    select: { id: true },
-  });
-  if (defaultPerms.length === 0) return { ok: true };
-
-  const employees = await prisma.user.findMany({
-    where: { userType: "EMPLOYEE", status: "ACTIVE" },
-    select: { id: true },
-  });
-
-  const data = employees.flatMap((u) =>
-    defaultPerms.map((p) => ({ userId: u.id, permissionId: p.id }))
-  );
-
-  await prisma.userPermission.createMany({ data, skipDuplicates: true });
-  return { ok: true };
-}

@@ -3,7 +3,7 @@
  * Idempotent — safe to run repeatedly (upserts). Run: `npm run db:seed`.
  */
 import { PrismaClient } from "@prisma/client";
-import { PERMISSIONS, ROLES, DEFAULT_GRANTS, defaultBoardName } from "../src/lib/core";
+import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName } from "../src/lib/core";
 import { hashPassword, generateTempPassword } from "../src/lib/password";
 import higgsfieldImport from "./data/higgsfield-import.json";
 
@@ -379,6 +379,30 @@ async function main() {
   const retired = await prisma.permission.deleteMany({ where: { key: { notIn: catalogKeys } } });
   if (retired.count > 0) {
     console.log(`✓ Retired ${retired.count} permission(s) no longer in the catalog`);
+  }
+
+  // 8) One-time: give every current employee the default permissions (Request
+  // leave, Raise ticket, Create documents, Create spaces). Runs once, marked by
+  // an audit row, so an admin switching one off later isn't overridden on the
+  // next deploy. New people get the same set when they're added or accept an invite.
+  const BACKFILL_MARK = "permissions.backfill_employee_defaults_v1";
+  if (!(await prisma.auditLog.findFirst({ where: { action: BACKFILL_MARK } }))) {
+    const defaultPerms = await prisma.permission.findMany({
+      where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
+      select: { id: true },
+    });
+    const employees = await prisma.user.findMany({
+      where: { userType: "EMPLOYEE", status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } } },
+      select: { id: true },
+    });
+    const granted = await prisma.userPermission.createMany({
+      data: employees.flatMap((u) => defaultPerms.map((p) => ({ userId: u.id, permissionId: p.id }))),
+      skipDuplicates: true,
+    });
+    await prisma.auditLog.create({
+      data: { action: BACKFILL_MARK, meta: JSON.stringify({ employees: employees.length, granted: granted.count }) },
+    });
+    console.log(`✓ Granted default permissions to ${employees.length} employee(s) (${granted.count} new grant(s))`);
   }
 
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
