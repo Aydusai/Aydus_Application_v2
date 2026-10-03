@@ -205,6 +205,16 @@ export async function uniqueBoardSlug(base: string): Promise<string> {
   return `${base}-${Date.now()}`;
 }
 
+/** A URL name for a space, unique across Campaigns and Divisions: "VEED Labs" -> "veed-labs". */
+export async function uniqueCampaignSlug(name: string): Promise<string> {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "space";
+  const existing = await prisma.campaign.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } });
+  const taken = new Set(existing.map((c) => c.slug));
+  if (!taken.has(base)) return base;
+  for (let i = 2; i < 1000; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+  return `${base}-${Date.now()}`;
+}
+
 /**
  * Ensure a user has their personal (DEFAULT) board, creating it on first need.
  * There's a unique constraint on ownerId, so a race just re-fetches the winner.

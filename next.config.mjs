@@ -1,6 +1,14 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Readable space URLs, served by the Spaces page: /campaigns/higgsfield,
+  // /divisions/finance. Old /sheets?c=<id> links still work and forward here.
+  async rewrites() {
+    return [
+      { source: "/campaigns/:slug", destination: "/sheets?space=:slug&k=CAMPAIGN" },
+      { source: "/divisions/:slug", destination: "/sheets?space=:slug&k=DIVISION" },
+    ];
+  },
   // Google profile images (used as user avatars).
   images: {
     remotePatterns: [

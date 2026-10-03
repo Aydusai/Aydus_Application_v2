@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { SessionUser } from "@/lib/core";
+import { spaceHref } from "@/lib/space-url";
 import { createCampaignAction, createBoardAction, reorderCampaignsAction, setSidebarOrderAction } from "@/app/actions";
 import { CampaignMembersModal } from "./campaign-members";
 import { BoardMembersModal } from "./board-members";
@@ -209,7 +210,7 @@ function SpacesGroup({
 }: {
   title: string;
   kind: "CAMPAIGN" | "DIVISION";
-  items: { id: string; name: string }[];
+  items: { id: string; name: string; slug?: string | null; kind: string }[];
   allCount: number;
   open: boolean;
   onToggleOpen: () => void;
@@ -322,13 +323,13 @@ function SpacesGroup({
               <span
                 onMouseDown={canCreate ? () => setCampDragArmed(c.id) : undefined}
                 onMouseUp={canCreate ? () => setCampDragArmed(null) : undefined}
-                onClick={() => router.push(`/sheets?c=${c.id}`)}
+                onClick={() => router.push(spaceHref(c))}
                 title={canCreate ? "Drag to reorder" : undefined}
                 style={{ display: "inline-flex", flexShrink: 0, padding: "10px 0 10px 14px", cursor: canCreate ? "grab" : "pointer" }}
               >
                 <IconSheets />
               </span>
-              <Link href={`/sheets?c=${c.id}`} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: "10px 0 10px 9px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+              <Link href={spaceHref(c)} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, padding: "10px 0 10px 9px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
               </Link>
               <button
@@ -362,7 +363,7 @@ export function SidebarNav({
   sidebarLinkOrder = null,
 }: {
   user: SessionUser;
-  campaigns?: { id: string; name: string; kind: string }[];
+  campaigns?: { id: string; name: string; kind: string; slug?: string | null }[];
   canCreateCampaign?: boolean;
   kanban: KanbanData;
   /** "tickets,timeoff,docs,escalation" from User.sidebarLinkOrder, or null for nobody's touched it. */
@@ -465,7 +466,7 @@ export function SidebarNav({
   const [campOrder, setCampOrder] = useState<string[]>(campaigns.map((c) => c.id));
   useEffect(() => { setCampOrder(campaigns.map((c) => c.id)); }, [campSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const campById = new Map(campaigns.map((c) => [c.id, c]));
-  const orderedCampaigns = campOrder.map((id) => campById.get(id)).filter(Boolean) as { id: string; name: string; kind: string }[];
+  const orderedCampaigns = campOrder.map((id) => campById.get(id)).filter(Boolean) as { id: string; name: string; kind: string; slug?: string | null }[];
   // Two sidebar groups, split by kind — "Campaigns" (client/content work) and
   // "Divisions" (internal teams). Same underlying order array, just filtered
   // per group for display; campDragOver below keeps a drag from crossing
@@ -570,7 +571,7 @@ export function SidebarNav({
       if (res.ok) {
         setNewName("");
         setCreatingKind(null);
-        router.push(`/sheets?c=${res.id}`);
+        router.push(res.href);
         router.refresh();
       } else {
         setCreateErr(res.message);
@@ -602,7 +603,10 @@ export function SidebarNav({
     activeBoardId === b.id || (!!activeSlug && activeSlug === b.slug);
   const boardHref = (b: { id: string; slug: string | null }) =>
     b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`;
-  const activeCampaignId = pathname.startsWith("/sheets") ? searchParams.get("c") : null;
+  const spaceSlugMatch = pathname.match(/^\/(campaigns|divisions)\/([^/]+)/);
+  const activeCampaignId = spaceSlugMatch
+    ? campaigns.find((c) => c.slug === decodeURIComponent(spaceSlugMatch[2]))?.id ?? null
+    : pathname.startsWith("/sheets") ? searchParams.get("c") : null;
 
   // Close the mobile drawer on any navigation — including between spaces and
   // between boards, which only change the query string. Watching pathname alone
@@ -659,7 +663,7 @@ export function SidebarNav({
   const searchIndex: SearchHit[] = [
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
 
-    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: `/sheets?c=${c.id}`, icon: <IconSheets /> })),
+    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: spaceHref(c), icon: <IconSheets /> })),
     ...(kanban.myBoard ? [{ key: "my-board", label: kanban.myBoard.name, sub: "Kanban", href: boardHref(kanban.myBoard), icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: boardHref(b), icon: <IconBoard /> })),

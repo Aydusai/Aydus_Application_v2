@@ -94,6 +94,7 @@ model Campaign {
   // also the only kind that gets a Creators tab — tracking content creators
   // makes no sense on an internal division's space.
   kind         String           @default("DIVISION")
+  slug         String?          @unique // URL name, e.g. "higgsfield" -> /campaigns/higgsfield
   order        Int              @default(0)
   createdById  String?
   createdAt    DateTime         @default(now())

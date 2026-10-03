@@ -1,5 +1,6 @@
 import { requireUser, namesByIds } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
+import { spaceHref } from "@/lib/space-url";
 import { SpaceGoalsTable, AddGoalButton, type GoalItem } from "../goals-client";
 import { toGoalItem } from "../goal-item";
 
@@ -15,6 +16,8 @@ export default async function AllGoalsPage() {
     select: {
       id: true,
       name: true,
+      slug: true,
+      kind: true,
       members: {
         select: {
           user: { select: { name: true, email: true, userType: true, role: { select: { name: true } } } },
@@ -57,7 +60,7 @@ export default async function AllGoalsPage() {
         return (
           <div key={c.id} style={{ marginBottom: 40 }}>
             <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>
-              <a href={`/sheets?c=${c.id}`} style={{ color: "inherit", textDecoration: "none" }}>
+              <a href={spaceHref(c)} style={{ color: "inherit", textDecoration: "none" }}>
                 {c.name}
               </a>
             </h2>

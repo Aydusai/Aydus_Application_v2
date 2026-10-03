@@ -26,7 +26,7 @@ export default async function PortalLayout({ children }: { children: React.React
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
       orderBy: [{ order: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, kind: true },
+      select: { id: true, name: true, kind: true, slug: true },
     }),
     // External logins don't get a personal board.
     isExternal ? Promise.resolve(null) : ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" }),

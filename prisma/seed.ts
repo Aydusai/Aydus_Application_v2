@@ -371,6 +371,26 @@ async function main() {
     }
   }
 
+  // 7b) Give every space without one a URL name from its own name, e.g.
+  // "Higgsfield" -> /campaigns/higgsfield. Unique across campaigns and divisions.
+  {
+    const spaces = await prisma.campaign.findMany({ where: { slug: null }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } });
+    if (spaces.length > 0) {
+      const taken = new Set(
+        (await prisma.campaign.findMany({ where: { slug: { not: null } }, select: { slug: true } })).map((c) => c.slug as string)
+      );
+      for (const sp of spaces) {
+        const base = sp.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "space";
+        let slug = base;
+        let i = 2;
+        while (taken.has(slug)) slug = `${base}-${i++}`;
+        taken.add(slug);
+        await prisma.campaign.update({ where: { id: sp.id }, data: { slug } });
+      }
+      console.log(`✓ Assigned URL names to ${spaces.length} space(s)`);
+    }
+  }
+
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
   // was folded into "timeoff.request" — seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades

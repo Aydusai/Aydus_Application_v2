@@ -20,6 +20,7 @@ import {
   decideLeaveRequest,
   ensureDefaultBoard,
   uniqueBoardSlug,
+  uniqueCampaignSlug,
   toSlug,
   notify,
   usersByLabels,
@@ -41,6 +42,7 @@ import {
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, hashInviteToken } from "@/lib/invites";
+import { spaceHref } from "@/lib/space-url";
 import {
   fetchEscalationChannels,
   saveEscalationChannels,
@@ -946,7 +948,7 @@ async function isCampaignManager(userId: string, role: string, campaignId: strin
 
 // -- Campaigns --
 
-type CampaignResult = { ok: false; message: string } | { ok: true; id: string };
+type CampaignResult = { ok: false; message: string } | { ok: true; id: string; href: string };
 
 export async function createCampaignAction(
   name: string,
@@ -963,12 +965,13 @@ export async function createCampaignAction(
   if (clash) return { ok: false, message: "A space with that name already exists." };
 
   // Creator is auto-added as the first member.
+  const slug = await uniqueCampaignSlug(n);
   const campaign = await prisma.campaign.create({
-    data: { name: n, kind: k, createdById: actor.id, members: { create: { userId: actor.id } } },
+    data: { name: n, kind: k, slug, createdById: actor.id, members: { create: { userId: actor.id } } },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "campaign.create", target: n });
   revalidatePath("/sheets");
-  return { ok: true, id: campaign.id };
+  return { ok: true, id: campaign.id, href: spaceHref(campaign) };
 }
 
 export async function deleteCampaignAction(campaignId: string): Promise<Result> {
