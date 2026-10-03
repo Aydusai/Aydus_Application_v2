@@ -642,6 +642,11 @@ export function SidebarNav({
   // permissions, and nesting it made it a click harder to find for them.
   const canEscalation = can(user, "escalation.manage");
   const canWeeklyGoals = user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage");
+  // Nothing to choose between — no shared or team boards, and no right to make
+  // one — so the Kanban section is just a link to their own board.
+  const singleBoard =
+    !!kanban.myBoard && !can(user, "kanban.manage") &&
+    kanban.sharedBoards.length === 0 && kanban.teamBoards.length === 0;
 
   const initials = (user.name || user.email || "U")
     .split(" ")
@@ -801,7 +806,13 @@ export function SidebarNav({
         )}
 
         {/* Kanban */}
-        {(kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
+        {singleBoard && kanban.myBoard && (
+          <Link href={boardHref(kanban.myBoard)} className={`sidebar-link ${isBoardActive(kanban.myBoard) ? "active" : ""}`}>
+            <IconBoard />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{kanban.myBoard.name}</span>
+          </Link>
+        )}
+        {!singleBoard && (kanban.myBoard || kanban.sharedBoards.length > 0 || kanban.teamBoards.length > 0) && (<>
         <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 22 }}>
           <button onClick={toggleKanban} style={sectionTitleBtn} title={kanbanOpen ? "Collapse" : "Expand"}>
             <Chevron color="var(--ink)" rotate={kanbanOpen ? 0 : -90} />
