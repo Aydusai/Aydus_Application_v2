@@ -19,9 +19,7 @@ import {
   createLeaveRequest,
   decideLeaveRequest,
   ensureDefaultBoard,
-  uniqueBoardSlug,
   uniqueCampaignSlug,
-  toSlug,
   notify,
   usersByLabels,
   splitOwners,
@@ -1465,38 +1463,6 @@ async function taskEditAccess(actor: { id: string; role: string; permissions: st
   return { ok: true as const, task };
 }
 
-type BoardResult = { ok: false; message: string } | { ok: true; id: string; slug: string | null };
-
-export async function createBoardAction(name: string): Promise<BoardResult> {
-  // Shared boards are team-wide, so creating one takes the "Manage boards"
-  // permission. Everyone still gets their own personal board automatically —
-  // having one isn’t licence to create boards for everybody else.
-  const actor = await requireUser();
-  if (actor.userType === "EXTERNAL") return { ok: false, message: "External logins can’t create boards." };
-  if (!can(actor, "kanban.manage")) {
-    return { ok: false, message: "You don’t have permission to create shared boards." };
-  }
-  const n = (name || "").trim();
-  if (!n) return { ok: false, message: "Enter a board name." };
-  if (n.length > 80) return { ok: false, message: "Board name is too long." };
-
-  const clash = await prisma.board.findFirst({
-    where: { type: "CUSTOM", name: { equals: n, mode: "insensitive" } },
-  });
-  if (clash) return { ok: false, message: "A board with that name already exists." };
-
-  const slug = await uniqueBoardSlug(toSlug(n));
-
-  // Creator is auto-added as the first member.
-  const board = await prisma.board.create({
-    data: { name: n, slug, type: "CUSTOM", createdById: actor.id, members: { create: { userId: actor.id } } },
-    select: { id: true, slug: true },
-  });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "board.create", target: n });
-  revalidatePath("/kanban");
-  return { ok: true, id: board.id, slug: board.slug };
-}
-
 export async function deleteBoardAction(boardId: string): Promise<Result> {
   const actor = await requireUser();
   const board = await prisma.board.findUnique({ where: { id: boardId } });
@@ -1504,10 +1470,10 @@ export async function deleteBoardAction(boardId: string): Promise<Result> {
   if (board.type === "DEFAULT") {
     return { ok: false, message: "Personal boards can’t be deleted." };
   }
-  // Deleting takes the create permission as well as membership — same rule as
-  // Spaces, so a member can shape a board without being able to destroy it.
-  if (!can(actor, "kanban.manage")) {
-    return { ok: false, message: "Only people who can create boards may delete them." };
+  // New shared boards can't be made any more; removing one that exists is the
+  // Super Admin's call alone.
+  if (actor.role !== "SUPER_ADMIN") {
+    return { ok: false, message: "Only the admin can delete shared boards." };
   }
   const access = await getBoardAccess(actor, boardId);
   if (!access || !access.canManage) {

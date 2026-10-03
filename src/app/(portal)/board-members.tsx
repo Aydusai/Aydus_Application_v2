@@ -8,9 +8,11 @@ type Person = { id: string; name: string | null; email: string; isMember: boolea
 
 export function BoardMembersModal({
   board,
+  canDelete,
   onClose,
 }: {
   board: { id: string; name: string };
+  canDelete: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -111,6 +113,7 @@ export function BoardMembersModal({
           )}
         </div>
 
+        {canDelete && (<>
         <div style={{ height: 1, background: "var(--line)", margin: "16px 0 14px" }} />
         <button
           disabled={deleting}
@@ -126,6 +129,7 @@ export function BoardMembersModal({
         >
           {deleting ? "Deleting…" : "Delete board"}
         </button>
+        </>)}
       </div>
     </div>
   );

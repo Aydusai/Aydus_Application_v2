@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { SessionUser } from "@/lib/core";
 import { spaceHref } from "@/lib/space-url";
-import { createCampaignAction, createBoardAction, reorderCampaignsAction, setSidebarOrderAction } from "@/app/actions";
+import { createCampaignAction, reorderCampaignsAction, setSidebarOrderAction } from "@/app/actions";
 import { CampaignMembersModal } from "./campaign-members";
 import { BoardMembersModal } from "./board-members";
 import { Chevron } from "./chevron";
@@ -394,11 +394,6 @@ export function SidebarNav({
   // Manage-people modal (campaigns)
   const [membersFor, setMembersFor] = useState<{ id: string; name: string } | null>(null);
 
-  // Create-board inline form
-  const [creatingBoard, setCreatingBoard] = useState(false);
-  const [newBoardName, setNewBoardName] = useState("");
-  const [boardErr, setBoardErr] = useState("");
-  const [boardPending, startBoard] = useTransition();
   // Manage-board-people modal
   const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
   // Collapsible section toggles — default closed; state persisted in localStorage
@@ -589,24 +584,6 @@ export function SidebarNav({
     });
   }
 
-  function handleCreateBoard(e: React.FormEvent) {
-    e.preventDefault();
-    setBoardErr("");
-    const name = newBoardName.trim();
-    if (!name) return;
-    startBoard(async () => {
-      const res = await createBoardAction(name);
-      if (res.ok) {
-        setNewBoardName("");
-        setCreatingBoard(false);
-        router.push(res.slug ? `/kanban/${res.slug}` : `/kanban?b=${res.id}`);
-        router.refresh();
-      } else {
-        setBoardErr(res.message);
-      }
-    });
-  }
-
   const activeBoardId = pathname.startsWith("/kanban") ? searchParams.get("b") : null;
   const activeSlug = pathname.startsWith("/kanban/") ? pathname.split("/")[2] || null : null;
   const isBoardActive = (b: { id: string; slug: string | null }) =>
@@ -642,10 +619,10 @@ export function SidebarNav({
   // permissions, and nesting it made it a click harder to find for them.
   const canEscalation = can(user, "escalation.manage");
   const canWeeklyGoals = user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage");
-  // Nothing to choose between — no shared or team boards, and no right to make
-  // one — so the Kanban section is just a link to their own board.
+  // Nothing to choose between — no shared or team boards — so the Kanban
+  // section is just a link to their own board.
   const singleBoard =
-    !!kanban.myBoard && !can(user, "kanban.manage") &&
+    !!kanban.myBoard &&
     kanban.sharedBoards.length === 0 && kanban.teamBoards.length === 0;
 
   const initials = (user.name || user.email || "U")
@@ -818,32 +795,9 @@ export function SidebarNav({
             <Chevron color="var(--ink)" rotate={kanbanOpen ? 0 : -90} />
             <span>Kanban&apos;s</span>
           </button>
-          {can(user, "kanban.manage") && (
-            <button
-              onClick={() => { setCreatingBoard((v) => !v); setBoardErr(""); setKanbanOpen(true); persistToggles({ kanban: true }); }}
-              title="New shared board"
-              style={{ ...sectionIconBtn, fontSize: 17, lineHeight: 1 }}
-            >
-              +
-            </button>
-          )}
         </div>
 
         {kanbanOpen && (<>
-        {creatingBoard && (
-          <form onSubmit={handleCreateBoard} style={{ padding: "2px 14px 8px" }}>
-            <input
-              autoFocus
-              value={newBoardName}
-              onChange={(e) => setNewBoardName(e.target.value)}
-              placeholder="Board name"
-              disabled={boardPending}
-              style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
-            />
-            {boardErr && <div style={{ fontSize: 11.5, color: "var(--err)", marginTop: 5 }}>{boardErr}</div>}
-          </form>
-        )}
-
         {/* The user's own personal board (employees only) */}
         {kanban.myBoard && (
           <Link
@@ -1239,7 +1193,7 @@ export function SidebarNav({
       )}
 
       {boardMembersFor && (
-        <BoardMembersModal board={boardMembersFor} onClose={() => setBoardMembersFor(null)} />
+        <BoardMembersModal board={boardMembersFor} canDelete={user.role === "SUPER_ADMIN"} onClose={() => setBoardMembersFor(null)} />
       )}
     </>
   );

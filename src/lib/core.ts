@@ -95,7 +95,6 @@ export const PERMISSIONS = [
   // owner alone, and a shared board is visible only to the people added to it.
   // Nothing grants a view across other people's boards, so creating them is the
   // only thing left worth gating.
-  { key: "kanban.manage", label: "Create kanban boards", category: "Kanban", description: "Create and delete shared Kanban boards, and add or remove their members." },
   // Was read-only; changed by product decision — someone trusted to see every
   // board is trusted to keep it moving too, the same as a shared board's
   // members. Deleting the board itself is still out of reach: only its owner
