@@ -3,6 +3,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { config, isInternal } = require('./config');
 const store = require('./db');
+const { ladderFor, isValidLadder, MAX_MINUTES } = require('./ladder');
 
 /**
  * Two things live on the public URL:
@@ -259,7 +260,15 @@ function json(res, code, payload, headers = {}) {
 }
 
 function apiChannelView(c) {
+  const [m1, m2, m3, m4] = ladderFor(c.channel_id);
   return {
+    // Effective timings (the channel's own, or the default), plus whether any
+    // are the channel's own so the UI can offer "back to defaults".
+    stage1_minutes: m1,
+    stage2_minutes: m2,
+    stage3_minutes: m3,
+    stage4_minutes: m4,
+    custom_minutes: [1, 2, 3, 4].some((n) => c[`stage${n}_minutes`] != null),
     channel_id: c.channel_id,
     channel_name: c.channel_name,
     is_member: !!c.is_member,
@@ -285,7 +294,13 @@ function apiMeta() {
   };
 }
 
-/** Body: { channels: [{ channel_id, stage1_email, ..., stage4_email }] } */
+/**
+ * Body: { channels: [{ channel_id, stage1_email, ..., stage4_email,
+ *                      stage1_minutes, ..., stage4_minutes }] }
+ * A minutes field set to null or "" goes back to that stage's default. Timings
+ * are saved only when the resulting four climb (each later than the one before);
+ * otherwise they're left as they were and reported in timing_rejected.
+ */
 function apiSave(payload) {
   const items = Array.isArray(payload && payload.channels) ? payload.channels : null;
   if (!items) return { error: 'expected { channels: [...] }' };
@@ -294,6 +309,7 @@ function apiSave(payload) {
   const saved = [];
   const unknown = [];
   const rejected = [];
+  const timingRejected = [];
 
   for (const item of items) {
     const id = String((item && item.channel_id) || '').trim();
@@ -313,9 +329,29 @@ function apiSave(payload) {
       out[key] = valid.join(', ');
     }
     store.saveChannelStages(id, out.stage1_email, out.stage2_email, out.stage3_email, out.stage4_email);
+
+    const minuteKeys = [1, 2, 3, 4].map((n) => `stage${n}_minutes`);
+    if (minuteKeys.some((k) => k in (item || {}))) {
+      const stored = minuteKeys.map((k) => {
+        if (!(k in item)) return current[k] ?? null;
+        const v = item[k];
+        if (v === null || v === '') return null;
+        const n = Number(v);
+        return Number.isInteger(n) ? n : NaN;
+      });
+      const effective = stored.map((m, i) => m ?? config.escalation[i]);
+      if (stored.some((m) => Number.isNaN(m)) || !isValidLadder(effective)) {
+        timingRejected.push({
+          channel_id: id,
+          reason: `Each escalation must be a whole number of minutes between 1 and ${MAX_MINUTES}, and later than the one before it.`,
+        });
+      } else {
+        store.saveChannelTimings(id, stored);
+      }
+    }
     saved.push(id);
   }
-  return { saved, unknown, rejected };
+  return { saved, unknown, rejected, timing_rejected: timingRejected };
 }
 
 async function handleApi(req, res, pathname) {

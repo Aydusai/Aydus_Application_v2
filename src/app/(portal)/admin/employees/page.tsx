@@ -26,11 +26,10 @@ type Person = {
 
 export default async function EmployeesPage() {
   const user = await requireUser();
-  // Three levels here: view the lists, change them, and reset a password —
-  // the last stays with the Super Admin alone, since it hands over an account.
+  // Two levels here: view the lists, or manage them (which includes resetting a
+  // password). The Super Admin account isn't listed, so it can't be reset here.
   const canManage = can(user, "users.manage");
   const canView = canManage || can(user, "users.view");
-  const isSuper = user.role === "SUPER_ADMIN";
   if (!canView) redirect("/?denied=1");
 
   const [users, roles, invites] = await Promise.all([
@@ -88,14 +87,14 @@ export default async function EmployeesPage() {
           </div>
         )}
       </div>
-      <PeopleTable people={employees} canManage={canManage} canReset={isSuper} leave />
+      <PeopleTable people={employees} canManage={canManage} canReset={canManage} leave />
 
       {canManage && <PendingInvites invites={pendingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}
 
       {externals.length > 0 && (
         <div style={{ marginTop: 40 }}>
           <h2 style={{ fontSize: 20, marginBottom: 14 }}>External logins ({externals.length})</h2>
-          <PeopleTable people={externals} canManage={canManage} canReset={isSuper} leave={false} />
+          <PeopleTable people={externals} canManage={canManage} canReset={canManage} leave={false} />
         </div>
       )}
     </div>

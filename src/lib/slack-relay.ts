@@ -26,7 +26,26 @@ export type EscalationChannel = {
   stage2_email: string;
   stage3_email: string;
   stage4_email: string;
+  /** Effective timings in minutes — the channel's own, or the default. Absent on an older relay. */
+  stage1_minutes?: number;
+  stage2_minutes?: number;
+  stage3_minutes?: number;
+  stage4_minutes?: number;
+  custom_minutes?: boolean;
   updated_at: number | null;
+};
+
+/** One channel's edits. A minutes field set to null goes back to that stage's default. */
+export type EscalationChannelUpdate = {
+  channel_id: string;
+  stage1_email?: string;
+  stage2_email?: string;
+  stage3_email?: string;
+  stage4_email?: string;
+  stage1_minutes?: number | null;
+  stage2_minutes?: number | null;
+  stage3_minutes?: number | null;
+  stage4_minutes?: number | null;
 };
 
 export type EscalationSnapshot = {
@@ -41,6 +60,7 @@ export type EscalationSaveResult = {
   saved: string[];
   unknown: string[];
   rejected: { channel_id: string; stage: number; email: string }[];
+  timing_rejected?: { channel_id: string; reason: string }[];
   channels: EscalationChannel[];
 };
 
@@ -83,7 +103,7 @@ export async function fetchEscalationChannels(): Promise<
  * rejected and blank, not saved.
  */
 export async function saveEscalationChannels(
-  channels: { channel_id: string; stage1_email?: string; stage2_email?: string; stage3_email?: string; stage4_email?: string }[]
+  channels: EscalationChannelUpdate[]
 ): Promise<{ ok: true; data: EscalationSaveResult } | { ok: false; message: string }> {
   if (!relayConfigured()) {
     return { ok: false, message: "Slack escalation isn’t configured on this deployment yet." };

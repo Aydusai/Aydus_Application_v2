@@ -28,7 +28,7 @@ const TONE = [
  * One email per rung of the ladder. Everyone notified so far is on each one,
  * so later recipients can see how long it has been open and who else knows.
  */
-function escalationEmail(row, stage, stopUrl) {
+function escalationEmail(row, stage, stopUrl, ladder = config.escalation) {
   const tone = TONE[Math.min(stage, TONE.length) - 1];
   const channel = row.channel_name || 'channel';
   const author = row.author_name || 'someone';
@@ -44,8 +44,8 @@ function escalationEmail(row, stage, stopUrl) {
 
   const footer = repeating
     ? `Nobody has replied in Slack yet. This repeats every ${config.repeatMinutes} minutes until someone does.`
-    : stage < config.escalation.length
-      ? `If nobody replies in Slack, this escalates again in ${config.escalation[stage] - config.escalation[stage - 1]} minutes.`
+    : stage < ladder.length
+      ? `If nobody replies in Slack, this escalates again in ${ladder[stage] - ladder[stage - 1]} minutes.`
       : `This is the last new escalation. Reminders now repeat every ${config.repeatMinutes} minutes until someone replies.`;
 
   const text = [

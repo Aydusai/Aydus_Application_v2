@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS channels (
   stage2_email  TEXT,
   stage3_email  TEXT,
   stage4_email  TEXT,
+  stage1_minutes INTEGER,
+  stage2_minutes INTEGER,
+  stage3_minutes INTEGER,
+  stage4_minutes INTEGER,
   is_member     INTEGER NOT NULL DEFAULT 1,
   seen_at       INTEGER NOT NULL,
   updated_at    INTEGER
@@ -97,6 +101,8 @@ const S = {
   allChannels: db.prepare(`SELECT * FROM channels ORDER BY is_member DESC, channel_name ASC`),
   saveChannelStages: db.prepare(`
     UPDATE channels SET stage1_email=?, stage2_email=?, stage3_email=?, stage4_email=?, updated_at=? WHERE channel_id=?`),
+  saveChannelTimings: db.prepare(`
+    UPDATE channels SET stage1_minutes=?, stage2_minutes=?, stage3_minutes=?, stage4_minutes=?, updated_at=? WHERE channel_id=?`),
 
   insertActivity: db.prepare(`INSERT INTO activity (user_id, channel_id, ts, is_internal) VALUES (?,?,?,?)`),
   internalActivityAfter: db.prepare(`
@@ -135,6 +141,9 @@ module.exports = {
   allChannels: () => S.allChannels.all(),
   saveChannelStages: (c, s1, s2, s3, s4) =>
     S.saveChannelStages.run(s1 || null, s2 || null, s3 || null, s4 || null, Date.now(), c),
+  // null in any slot means "use the default for that stage".
+  saveChannelTimings: (c, [m1, m2, m3, m4]) =>
+    S.saveChannelTimings.run(m1 ?? null, m2 ?? null, m3 ?? null, m4 ?? null, Date.now(), c),
 
   recordActivity: (u, c, ts, internal) => S.insertActivity.run(u, c, ts, internal ? 1 : 0),
   internalReplyAfter: (channelId, ts, excludeUserId) =>

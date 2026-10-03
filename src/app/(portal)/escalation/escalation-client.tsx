@@ -47,17 +47,29 @@ function invalidEmails(value: string, domains: string[]): string[] {
   return splitEmails(value).filter((e) => !domains.some((d) => e.toLowerCase().endsWith(`@${d.toLowerCase()}`)));
 }
 
-type Row = { stage1_email: string; stage2_email: string; stage3_email: string; stage4_email: string };
-const rowOf = (c: EscalationChannel): Row => ({
+type Row = {
+  stage1_email: string; stage2_email: string; stage3_email: string; stage4_email: string;
+  /** Effective minutes per stage; NaN while a box holds something that isn't a number. */
+  minutes: number[];
+};
+const MAX_MINUTES = 7 * 24 * 60;
+const rowOf = (c: EscalationChannel, stages: EscalationSnapshot["stages"]): Row => ({
   stage1_email: c.stage1_email, stage2_email: c.stage2_email, stage3_email: c.stage3_email, stage4_email: c.stage4_email,
+  minutes: [c.stage1_minutes, c.stage2_minutes, c.stage3_minutes, c.stage4_minutes].map(
+    (m, i) => m ?? stages[i]?.after_minutes ?? 0
+  ),
 });
-const rowEqual = (a: Row, b: Row) => FIELDS.every((f) => a[f] === b[f]);
+const rowEqual = (a: Row, b: Row) =>
+  FIELDS.every((f) => a[f] === b[f]) && a.minutes.every((m, i) => m === b.minutes[i]);
+/** Whole minutes, 1 minute to 7 days, each stage later than the one before. */
+const ladderValid = (mins: number[]) =>
+  mins.every((m, i) => Number.isInteger(m) && m >= 1 && m <= MAX_MINUTES && (i === 0 || m > mins[i - 1]));
 
 export function EscalationClient({ initial }: { initial: LoadResult }) {
   const [snapshot, setSnapshot] = useState<EscalationSnapshot | null>(initial.ok ? initial.data : null);
   const [loadError, setLoadError] = useState<string | null>(initial.ok ? null : initial.message);
   const [values, setValues] = useState<Record<string, Row>>(
-    () => Object.fromEntries((initial.ok ? initial.data.channels : []).map((c) => [c.channel_id, rowOf(c)]))
+    () => initial.ok ? Object.fromEntries(initial.data.channels.map((c) => [c.channel_id, rowOf(c, initial.data.stages)])) : {}
   );
   const [rejected, setRejected] = useState<Record<string, Set<FieldKey>>>({});
   const [banner, setBanner] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -69,7 +81,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
 
   function resetFrom(snap: EscalationSnapshot) {
     setSnapshot(snap);
-    setValues(Object.fromEntries(snap.channels.map((c) => [c.channel_id, rowOf(c)])));
+    setValues(Object.fromEntries(snap.channels.map((c) => [c.channel_id, rowOf(c, snap.stages)])));
   }
 
   function load() {
@@ -95,7 +107,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
   const dirtyIds = useMemo(() => {
     if (!snapshot) return [] as string[];
     return snapshot.channels
-      .filter((c) => values[c.channel_id] && !rowEqual(values[c.channel_id], rowOf(c)))
+      .filter((c) => values[c.channel_id] && !rowEqual(values[c.channel_id], rowOf(c, snapshot.stages)))
       .map((c) => c.channel_id);
   }, [snapshot, values]);
 
@@ -109,6 +121,20 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
     return n;
   }, [dirtyIds, values, domains]);
 
+  const badTimingIds = useMemo(
+    () => dirtyIds.filter((id) => values[id] && !ladderValid(values[id].minutes)),
+    [dirtyIds, values]
+  );
+
+  function setMinutes(channelId: string, index: number, minutes: number) {
+    setValues((v) => {
+      const row = v[channelId];
+      const next = [...row.minutes];
+      next[index] = minutes;
+      return { ...v, [channelId]: { ...row, minutes: next } };
+    });
+  }
+
   function setField(channelId: string, field: FieldKey, value: string) {
     setValues((v) => ({ ...v, [channelId]: { ...v[channelId], [field]: value } }));
     setRejected((r) => {
@@ -120,16 +146,28 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
   }
 
   function save() {
-    if (dirtyIds.length === 0 || invalidCount > 0) return;
+    if (dirtyIds.length === 0 || invalidCount > 0 || badTimingIds.length > 0) return;
     startSave(async () => {
-      const payload = dirtyIds.map((id) => ({ channel_id: id, ...values[id] }));
+      // A stage left at its default is sent as null, so the channel keeps
+      // following the default if it's ever changed, instead of a copy of it.
+      const payload = dirtyIds.map((id) => {
+        const { minutes, ...emails } = values[id];
+        const timing = Object.fromEntries(
+          minutes.map((m, i) => [`stage${i + 1}_minutes`, m === snapshot!.stages[i]?.after_minutes ? null : m])
+        );
+        return { channel_id: id, ...emails, ...timing };
+      });
       const res = await saveEscalationChannelsAction(payload);
       if (!res.ok) {
         setBanner({ tone: "err", text: res.message });
         return;
       }
       resetFrom({ ...snapshot!, channels: res.data.channels });
-      if (res.data.rejected.length > 0) {
+      const timingFails = res.data.timing_rejected ?? [];
+      if (timingFails.length > 0) {
+        setRejected({});
+        setBanner({ tone: "err", text: `Saved, but the timings for ${timingFails.length} channel${timingFails.length === 1 ? "" : "s"} weren't accepted: ${timingFails[0].reason}` });
+      } else if (res.data.rejected.length > 0) {
         const byChannel: Record<string, Set<FieldKey>> = {};
         for (const r of res.data.rejected) {
           const key = `stage${r.stage}_email` as FieldKey;
@@ -166,7 +204,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
       <div style={{ margin: "0 0 8px", maxWidth: "68ch" }}>
         {stages.map((st, i) => (
           <p key={st.stage} className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
-            <strong>Escalation {i + 1}</strong> — after {formatMinutes(st.after_minutes)}:{" "}
+            <strong>Escalation {i + 1}</strong> — by default after {formatMinutes(st.after_minutes)}:{" "}
             {i === 0
               ? "the person tagged in the message, plus whoever's set for Escalation 1 here."
               : `whoever's set for Escalation ${i + 1} here, plus everyone from Escalation ${joinEscalationNumbers(
@@ -186,7 +224,8 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
         <code>/invite @Mention Relay</code> in Slack.
       </p>
       <p className="faint" style={{ fontSize: 13.5, margin: "0 0 26px" }}>
-        Each box takes more than one address — separate them with commas.
+        Each box takes more than one address — separate them with commas. Each channel can also set its
+        own timings: change the time above any box. Each escalation has to come after the one before it.
       </p>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 18 }}>
@@ -199,7 +238,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
               {banner.text}
             </span>
           )}
-          <button type="button" className="btn" onClick={save} disabled={dirtyIds.length === 0 || invalidCount > 0 || saving} style={{ padding: "10px 20px", fontSize: 13.5 }}>
+          <button type="button" className="btn" onClick={save} disabled={dirtyIds.length === 0 || invalidCount > 0 || badTimingIds.length > 0 || saving} style={{ padding: "10px 20px", fontSize: 13.5 }}>
             {saving ? "Saving…" : dirtyIds.length > 0 ? `Save changes (${dirtyIds.length})` : "Save changes"}
           </button>
         </div>
@@ -221,9 +260,10 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
               channel={c}
               stages={stages}
               domains={domains}
-              row={values[c.channel_id] ?? rowOf(c)}
+              row={values[c.channel_id] ?? rowOf(c, stages)}
               rejectedFields={rejected[c.channel_id]}
               onChange={(f, v) => setField(c.channel_id, f, v)}
+              onMinutes={(i, m) => setMinutes(c.channel_id, i, m)}
               mounted={mounted}
             />
           ))}
@@ -234,7 +274,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
 }
 
 function ChannelCard({
-  channel, stages, domains, row, rejectedFields, onChange, mounted,
+  channel, stages, domains, row, rejectedFields, onChange, onMinutes, mounted,
 }: {
   channel: EscalationChannel;
   stages: EscalationSnapshot["stages"];
@@ -242,8 +282,10 @@ function ChannelCard({
   row: Row;
   rejectedFields: Set<FieldKey> | undefined;
   onChange: (field: FieldKey, value: string) => void;
+  onMinutes: (index: number, minutes: number) => void;
   mounted: boolean;
 }) {
+  const timingOk = ladderValid(row.minutes);
   return (
     <div className="card" style={{ padding: "18px 22px" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
@@ -270,9 +312,14 @@ function ChannelCard({
           const flagged = rejectedFields?.has(field);
           return (
             <div key={st.stage}>
-              <label className="faint" style={{ display: "block", fontSize: 11.5, marginBottom: 5 }}>
-                Escalation {i + 1} — after {formatMinutes(st.after_minutes)}
-              </label>
+              <div className="faint" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, marginBottom: 5 }}>
+                <span>Escalation {i + 1} — after</span>
+                <TimeField
+                  minutes={row.minutes[i]}
+                  onChange={(m) => onMinutes(i, m)}
+                  invalid={!timingOk && !(Number.isInteger(row.minutes[i]) && row.minutes[i] >= 1 && (i === 0 || row.minutes[i] > row.minutes[i - 1]))}
+                />
+              </div>
               <input
                 type="email"
                 multiple
@@ -301,6 +348,62 @@ function ChannelCard({
           );
         })}
       </div>
+      {!timingOk && (
+        <p className="faint" style={{ color: "var(--err)", fontSize: 11.5, margin: "8px 0 0" }}>
+          Each escalation must be at least 1 minute, at most 7 days, and later than the one before it.
+        </p>
+      )}
     </div>
+  );
+}
+
+/**
+ * "15 [min]" or "3 [hrs]" — edits a stage's timing in whichever unit reads
+ * naturally, always handing minutes back up. NaN means "not a number yet".
+ */
+function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: (m: number) => void; invalid: boolean }) {
+  const naturalUnit = (m: number): "min" | "hrs" => (m >= 60 && m % 60 === 0 ? "hrs" : "min");
+  const [unit, setUnit] = useState<"min" | "hrs">(() => naturalUnit(minutes));
+  const [draft, setDraft] = useState(() => String(naturalUnit(minutes) === "hrs" ? minutes / 60 : minutes));
+  const factor = unit === "hrs" ? 60 : 1;
+  const toMinutes = (text: string, f: number) => {
+    const n = parseFloat(text);
+    return Number.isFinite(n) ? Math.round(n * f) : NaN;
+  };
+
+  // Follow outside changes (a save, a refresh) without fighting the person typing.
+  useEffect(() => {
+    if (Number.isNaN(minutes) || toMinutes(draft, factor) === minutes) return;
+    const u = naturalUnit(minutes);
+    setUnit(u);
+    setDraft(String(u === "hrs" ? minutes / 60 : minutes));
+  }, [minutes]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const box: React.CSSProperties = {
+    fontFamily: "var(--font-sans)", fontSize: 12, color: "var(--ink)", background: "transparent",
+    border: "none", borderBottom: `1px solid ${invalid ? "var(--err)" : "var(--line)"}`, outline: "none", padding: "1px 2px",
+  };
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+      <input
+        inputMode="decimal"
+        value={draft}
+        onChange={(e) => { setDraft(e.target.value); onChange(toMinutes(e.target.value, factor)); }}
+        aria-label="Time before this escalation"
+        style={{ ...box, width: 38, textAlign: "right" }}
+      />
+      <select
+        value={unit}
+        onChange={(e) => {
+          const u = e.target.value as "min" | "hrs";
+          setUnit(u);
+          onChange(toMinutes(draft, u === "hrs" ? 60 : 1));
+        }}
+        style={{ ...box, cursor: "pointer" }}
+      >
+        <option value="min">min</option>
+        <option value="hrs">hrs</option>
+      </select>
+    </span>
   );
 }

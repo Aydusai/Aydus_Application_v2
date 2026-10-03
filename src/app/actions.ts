@@ -45,6 +45,7 @@ import {
   saveEscalationChannels,
   type EscalationSnapshot,
   type EscalationSaveResult,
+  type EscalationChannelUpdate,
 } from "@/lib/slack-relay";
 
 // ==========================================
@@ -466,15 +467,20 @@ export async function resetEmployeePasswordAction(
   newPassword?: string
 ): Promise<Result> {
   const actor = await requireUser();
-  // Resetting a password hands over an account, so it stays with the Super
-  // Admin rather than travelling with "Manage employees". Checked here and not
-  // only in the UI — hiding the button doesn't stop the call.
-  if (actor.role !== "SUPER_ADMIN") {
-    return { ok: false, message: "Only the admin can reset passwords." };
+  // Anyone who manages employees can reset their passwords. The Super Admin
+  // account itself is off-limits to everyone but the Super Admin, so this can't
+  // be used to take over the portal's own admin login. Checked here, not only
+  // in the UI — hiding the button doesn't stop the call.
+  const isSuper = actor.role === "SUPER_ADMIN";
+  if (!isSuper && !can(actor, "users.manage")) {
+    return { ok: false, message: "You don't have permission to reset passwords." };
   }
 
-  const target = await prisma.user.findUnique({ where: { id: userId } });
+  const target = await prisma.user.findUnique({ where: { id: userId }, include: { role: { select: { name: true } } } });
   if (!target) return { ok: false, message: "Employee not found." };
+  if (target.role.name === "SUPER_ADMIN" && !isSuper) {
+    return { ok: false, message: "Only the admin can reset the admin account's password." };
+  }
 
   const passToSet = newPassword?.trim() || generateTempPassword();
   if (passToSet.length < 6) return { ok: false, message: "Password must be at least 6 characters." };
@@ -2716,7 +2722,7 @@ export async function getEscalationChannelsAction(): Promise<
  * exactly which fields didn't save instead of losing the whole batch.
  */
 export async function saveEscalationChannelsAction(
-  channels: { channel_id: string; stage1_email?: string; stage2_email?: string; stage3_email?: string; stage4_email?: string }[]
+  channels: EscalationChannelUpdate[]
 ): Promise<{ ok: true; data: EscalationSaveResult } | { ok: false; message: string }> {
   const actor = await requireUser();
   if (!can(actor, "escalation.manage")) return { ok: false, message: "Not permitted." };

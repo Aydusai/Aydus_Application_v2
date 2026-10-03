@@ -133,6 +133,17 @@ h1, h2, h3 {
   justify-content: center;
   padding: 10px 0;
 }
+/* Rail entries that are buttons rather than links: drop the browser's own
+   button fill so they match the links beside them. */
+button.sidebar-link {
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+button.sidebar-link:hover,
+button.sidebar-link.active {
+  background: var(--panel);
+}
 
 .portal-content {
   flex: 1;

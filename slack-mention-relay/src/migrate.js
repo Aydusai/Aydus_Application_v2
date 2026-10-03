@@ -19,6 +19,10 @@ const COLUMNS = [
   ['channels', 'stage2_email', 'stage2_email TEXT'],
   ['channels', 'stage3_email', 'stage3_email TEXT'],
   ['channels', 'stage4_email', 'stage4_email TEXT'],
+  ['channels', 'stage1_minutes', 'stage1_minutes INTEGER'],
+  ['channels', 'stage2_minutes', 'stage2_minutes INTEGER'],
+  ['channels', 'stage3_minutes', 'stage3_minutes INTEGER'],
+  ['channels', 'stage4_minutes', 'stage4_minutes INTEGER'],
   ['channels', 'is_member', 'is_member INTEGER NOT NULL DEFAULT 1'],
   ['channels', 'updated_at', 'updated_at INTEGER'],
 ];

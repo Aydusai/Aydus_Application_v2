@@ -8,6 +8,7 @@ const templates = require('./templates');
 const { insideNudgeWindow } = require('./window');
 const roster = require('./roster');
 const web = require('./http');
+const { ladderFor } = require('./ladder');
 
 validate();
 
@@ -168,7 +169,8 @@ app.event('message', async ({ event, client }) => {
     }
 
     console.log(`[relay] checkpoint: wants an answer, proceeding to schedule`);
-    const dueAt = now + config.escalation[0] * 60 * 1000;
+    const firstAfter = ladderFor(event.channel)[0];
+    const dueAt = now + firstAfter * 60 * 1000;
 
     if (burst.pendingId && store.extendBurst(burst.pendingId, combined, burst.lastTs, burst.tagged, dueAt)) {
       console.log(`[relay] folded follow-up into the open item for #${channelName}`);
@@ -196,7 +198,7 @@ app.event('message', async ({ event, client }) => {
     });
     burst.pendingId = id;
     if (created) {
-      console.log(`[relay] watching #${channelName}, first reminder in ${config.escalation[0]}m` +
+      console.log(`[relay] watching #${channelName}, first reminder in ${firstAfter}m` +
         (burst.tagged.length ? ` (tagged: ${burst.tagged.map((t) => t.name).join(', ')})` : ' (untagged)'));
     } else {
       // INSERT OR IGNORE silently no-ops when the id already exists — usually
@@ -282,8 +284,9 @@ function recipientsForStage(row, stage) {
 }
 
 function nextDueAt(row, nextStage) {
-  if (nextStage <= config.escalation.length) {
-    return row.created_at + config.escalation[nextStage - 1] * 60 * 1000;
+  const ladder = ladderFor(row.channel_id);
+  if (nextStage <= ladder.length) {
+    return row.created_at + ladder[nextStage - 1] * 60 * 1000;
   }
   return Date.now() + config.repeatMinutes * 60 * 1000;
 }
@@ -329,7 +332,7 @@ async function sweep() {
         continue;
       }
 
-      const mail = templates.escalationEmail(row, stage, web.stopUrl(row.stop_token));
+      const mail = templates.escalationEmail(row, stage, web.stopUrl(row.stop_token), ladderFor(row.channel_id));
       let sent = 0;
       for (const address of to) {
         try {
