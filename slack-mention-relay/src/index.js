@@ -391,6 +391,28 @@ async function refreshChannels() {
 }
 
 /* ------------------------------------------------------------------ *
+ * Portal heartbeat: sends the portal's due weekly-goal digests
+ * ------------------------------------------------------------------ */
+let portalFailures = 0;
+async function pingPortal() {
+  if (!config.portalUrl || !config.apiToken) return;
+  try {
+    const res = await fetch(`${config.portalUrl}/api/cron/weekly-goals`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.apiToken}` },
+      signal: AbortSignal.timeout(50 * 1000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json().catch(() => ({}));
+    if (body.sent) console.log(`[relay] portal sent ${body.sent} weekly-goal digest(s)`);
+    portalFailures = 0;
+  } catch (err) {
+    // Log the first failure and then every 30th, not one line a minute.
+    if (portalFailures++ % 30 === 0) console.warn(`[relay] portal weekly-goal ping failed: ${err.message}`);
+  }
+}
+
+/* ------------------------------------------------------------------ *
  * Boot
  * ------------------------------------------------------------------ */
 (async () => {
@@ -432,6 +454,7 @@ async function refreshChannels() {
   setInterval(refreshChannels, 10 * 60 * 1000);
   setInterval(pruneBursts, 5 * 60 * 1000);
   setInterval(() => store.prune(), 60 * 60 * 1000);
+  setInterval(pingPortal, 60 * 1000);
   // Refresh the Slack connection every 6h, in place. This used to exit(0) and
   // rely on the platform to start it again, but Railway only restarts on a
   // non-zero exit, so the bot stopped for good after its first 6 hours.

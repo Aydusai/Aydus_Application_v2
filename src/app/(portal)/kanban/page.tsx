@@ -33,10 +33,6 @@ export default async function KanbanPage({
   });
   if (!board) redirect("/kanban");
 
-  const spaces = await prisma.campaign.findMany({
-    select: { id: true, name: true, kind: true },
-    orderBy: [{ kind: "asc" }, { name: "asc" }],
-  });
 
   // Boards are private: a personal board is its owner's alone, and a shared
   // board is visible only to the people added to it. The Super Admin oversees
@@ -97,7 +93,6 @@ export default async function KanbanPage({
       isMyOwnBoard={isMyOwnBoard}
       canEdit={canEdit}
       tasks={tasks}
-      spaces={spaces.map((s) => ({ id: s.id, label: s.name, kind: s.kind }))}
     />
   );
 }

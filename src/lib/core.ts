@@ -102,6 +102,10 @@ export const PERMISSIONS = [
   // and the Super Admin can do that.
   { key: "kanban.view_team", label: "View team boards", category: "Kanban", description: "See and manage everyone's personal boards — add, move and delete tasks on them. Without it, a personal board is its owner's alone." },
 
+  // Weekly Goals — the page under Dashboard where goals are set for anyone.
+  // Covers weekly goals only; other tasks on someone's board stay theirs.
+  { key: "weeklygoals.manage", label: "Weekly Goals access", category: "Weekly Goals", description: "Open Weekly Goals in the menu and set, edit or remove weekly goals for anyone." },
+
   // Tickets — one gate. Everyone sees the tickets they raised and the ones
   // assigned to them; there's nothing else to grant separately.
   { key: "tickets.create", label: "Raise ticket", category: "Tickets", description: "Raise tickets, and see the ones they raised or were assigned." },
@@ -1043,6 +1047,26 @@ export async function sendTaskAssignedEmail(opts: {
     "Kanban"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a task to you — ${opts.title}`, html });
+}
+
+export async function sendWeeklyGoalsAddedEmail(opts: {
+  to: string;
+  recipientName: string | null;
+  addedBy: string;
+  goals: { title: string; deadline: string | null }[];
+  boardPath: string;
+}) {
+  const n = opts.goals.length;
+  const rows = opts.goals.map((g) => detailRow(g.deadline ? `Due ${g.deadline}` : "Weekly goal", g.title)).join("");
+  const html = emailShell(
+    `${n} new weekly goal${n === 1 ? "" : "s"} for you`,
+    greetingFor(opts.recipientName, opts.to) +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(opts.addedBy)} added ${n === 1 ? "this goal" : "these goals"} to your Kanban board.</p>` +
+    detailTable(rows) +
+    ctaButton(`${BASE_URL}${opts.boardPath}`, "Open your board"),
+    "Weekly Goals"
+  );
+  await sendMail({ to: opts.to, subject: `${opts.addedBy} added ${n} weekly goal${n === 1 ? "" : "s"} for you`, html });
 }
 
 export async function sendGoalAssignedEmail(opts: {

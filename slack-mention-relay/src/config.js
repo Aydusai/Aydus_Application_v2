@@ -74,6 +74,11 @@ const config = {
   // Machine access to the same settings, for the internal tool's own frontend.
   // Blank means /api/* is switched off entirely.
   apiToken: process.env.API_TOKEN || '',
+
+  // The portal, which this always-on process nudges once a minute to send its
+  // due weekly-goal emails (the portal is serverless and can't time itself).
+  // Uses the same shared token as the API above. Blank turns the nudge off.
+  portalUrl: (process.env.PORTAL_URL ?? 'https://team.aydus.co').replace(/\/+$/, ''),
   // Browser origins allowed to call /api/* directly. Leave blank if the internal
   // tool proxies through its own backend, which is the safer shape.
   apiOrigins: list(process.env.API_ALLOWED_ORIGINS, []),

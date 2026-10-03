@@ -1417,6 +1417,54 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   return { board, canView, canEdit: isSuper || own || viewsTeam, canManage };
 }
 
+/** "Weekly Goals access": weekly goals on any staff member's personal board, nothing else. */
+function canManageWeeklyGoals(actor: { role: string; permissions: string[] }): boolean {
+  return actor.role === "SUPER_ADMIN" || actor.permissions.includes("weeklygoals.manage");
+}
+function isStaffPersonalBoard(board: { type: string; owner: { userType: string; role: { name: string } } | null }): boolean {
+  return board.type === "DEFAULT" && !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
+}
+
+const WEEKLY_GOAL_DIGEST_DELAY_MS = 5 * 60 * 1000;
+
+/**
+ * Someone other than the board's owner changed its weekly goals: (re)start the
+ * five-minute wait before the owner is told about the goals added. Each further
+ * change pushes it out again, so a run of edits becomes one email.
+ */
+async function touchWeeklyGoalDigest(boardId: string, actorId: string): Promise<void> {
+  const board = await prisma.board.findUnique({ where: { id: boardId }, select: { type: true, ownerId: true } });
+  if (!board || board.type !== "DEFAULT" || !board.ownerId || board.ownerId === actorId) return;
+  const now = new Date();
+  const dueAt = new Date(now.getTime() + WEEKLY_GOAL_DIGEST_DELAY_MS);
+  await prisma.weeklyGoalDigest.upsert({
+    where: { boardId },
+    create: { boardId, since: now, dueAt },
+    update: { dueAt },
+  });
+}
+
+/**
+ * The one check for changing a single task: anyone who can edit its board,
+ * whoever put it there, or — for a weekly goal on a staff board — anyone with
+ * Weekly Goals access.
+ */
+async function taskEditAccess(actor: { id: string; role: string; permissions: string[] }, taskId: string) {
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    select: { boardId: true, createdById: true, isWeeklyGoal: true },
+  });
+  if (!task) return { ok: false as const, message: "Task not found." };
+  const access = await getBoardAccess(actor, task.boardId);
+  const allowed =
+    !!access &&
+    (access.canEdit ||
+      task.createdById === actor.id ||
+      (task.isWeeklyGoal && canManageWeeklyGoals(actor) && isStaffPersonalBoard(access.board)));
+  if (!allowed) return { ok: false as const, message: "You can’t change this board." };
+  return { ok: true as const, task };
+}
+
 type BoardResult = { ok: false; message: string } | { ok: true; id: string; slug: string | null };
 
 export async function createBoardAction(name: string): Promise<BoardResult> {
@@ -1590,7 +1638,8 @@ export async function addWeeklyGoalAction(
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can't add tasks to this board." };
+  const allowed = !!access && (access.canEdit || (canManageWeeklyGoals(actor) && isStaffPersonalBoard(access.board)));
+  if (!allowed) return { ok: false, message: "You can't add weekly goals to this board." };
   const t = (title || "").trim();
   if (!t) return { ok: false, message: "Enter a task name." };
   if (t.length > 300) return { ok: false, message: "That task is too long." };
@@ -1606,6 +1655,8 @@ export async function addWeeklyGoalAction(
     orderBy: { order: "desc" },
     select: { order: true },
   });
+  // Before the create, so the digest's `since` can't land after the new goal.
+  await touchWeeklyGoalDigest(boardId, actor.id);
   await prisma.task.create({
     data: {
       boardId, title: t, status: "NOT_STARTED",
@@ -1619,15 +1670,15 @@ export async function addWeeklyGoalAction(
     },
   });
   revalidatePath("/kanban");
+  revalidatePath("/weekly-goals");
   return { ok: true };
 }
 
 export async function setWeeklyGoalCampaignAction(taskId: string, campaignId: string | null): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
-  if (!task) return { ok: false, message: "Task not found." };
-  const access = await getBoardAccess(actor, task.boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can't edit this board." };
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   await prisma.task.update({ where: { id: taskId }, data: { weeklyGoalCampaignId: campaignId } });
   revalidatePath("/kanban");
   return { ok: true };
@@ -1636,15 +1687,12 @@ export async function setWeeklyGoalCampaignAction(taskId: string, campaignId: st
 /** Set or clear a task's deadline. "" clears it — a deadline is always optional. */
 export async function setTaskDeadlineAction(taskId: string, deadline: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true, isWeeklyGoal: true } });
-  if (!task) return { ok: false, message: "Task not found." };
-  const access = await getBoardAccess(actor, task.boardId);
   // Whoever put the task on this board keeps the right to change it, even on
-  // a board they otherwise can't touch — assigning something from the
-  // Dashboard shouldn't mean losing the ability to fix it a minute later.
-  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
-    return { ok: false, message: "You can’t change this board." };
-  }
+  // a board they otherwise can't touch (see taskEditAccess).
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
+  const task = gate.task;
 
   const raw = (deadline || "").trim();
   await prisma.task.update({
@@ -1687,12 +1735,9 @@ export async function toggleTaskStarAction(taskId: string): Promise<Result> {
 
 export async function setTaskDescriptionAction(taskId: string, description: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
-  if (!task) return { ok: false, message: "Task not found." };
-  const access = await getBoardAccess(actor, task.boardId);
-  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
-    return { ok: false, message: "You can’t change this board." };
-  }
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   const text = (description || "").slice(0, 2000).trim();
   await prisma.task.update({ where: { id: taskId }, data: { description: text || null } });
   revalidatePath("/kanban");
@@ -1701,12 +1746,9 @@ export async function setTaskDescriptionAction(taskId: string, description: stri
 
 export async function renameTaskAction(taskId: string, title: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
-  if (!task) return { ok: false, message: "Task not found." };
-  const access = await getBoardAccess(actor, task.boardId);
-  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
-    return { ok: false, message: "You can’t change this board." };
-  }
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   const t = (title || "").trim();
   if (!t) return { ok: false, message: "A task needs a name." };
   await prisma.task.update({ where: { id: taskId }, data: { title: t.slice(0, 300) } });
@@ -1716,12 +1758,9 @@ export async function renameTaskAction(taskId: string, title: string): Promise<R
 
 export async function deleteTaskAction(taskId: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
-  if (!task) return { ok: false, message: "Task not found." };
-  const access = await getBoardAccess(actor, task.boardId);
-  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
-    return { ok: false, message: "You can’t change this board." };
-  }
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   await prisma.task.delete({ where: { id: taskId } });
   revalidatePath("/kanban");
   return { ok: true };
@@ -1731,15 +1770,12 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
   const actor = await requireUser();
   const st = normalizeStatus(status);
   if (!st) return { ok: false, message: "Unknown column." };
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, createdById: true } });
-  if (!task) return { ok: false, message: "Task not found." };
-  const access = await getBoardAccess(actor, task.boardId);
-  if (!access || (!access.canEdit && task.createdById !== actor.id)) {
-    return { ok: false, message: "You can’t change this board." };
-  }
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
 
   const last = await prisma.task.findFirst({
-    where: { boardId: task.boardId, status: st },
+    where: { boardId: gate.task.boardId, status: st },
     orderBy: { order: "desc" },
     select: { order: true },
   });
@@ -1758,10 +1794,16 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
 export async function reorderTasksAction(boardId: string, orderedIds: string[]): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can't edit this board." };
+  if (!access) return { ok: false, message: "You can't edit this board." };
+  // Weekly Goals access may only reorder weekly goals, and only on staff boards.
+  const weeklyOnly = !access.canEdit && canManageWeeklyGoals(actor) && isStaffPersonalBoard(access.board);
+  if (!access.canEdit && !weeklyOnly) return { ok: false, message: "You can't edit this board." };
 
+  // Scoped to this board, so ids from elsewhere can't be reordered through it.
   await prisma.$transaction(
-    orderedIds.map((id, i) => prisma.task.update({ where: { id }, data: { order: i } }))
+    orderedIds.map((id, i) =>
+      prisma.task.updateMany({ where: { id, boardId, ...(weeklyOnly ? { isWeeklyGoal: true } : {}) }, data: { order: i } })
+    )
   );
   revalidatePath("/kanban");
   return { ok: true };
@@ -1769,10 +1811,9 @@ export async function reorderTasksAction(boardId: string, orderedIds: string[]):
 
 export async function setTaskProbabilityAction(taskId: string, probability: number): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
-  if (!task) return { ok: false, message: "Task not found." };
-  const access = await getBoardAccess(actor, task.boardId);
-  if (!access || !access.canEdit) return { ok: false, message: "You can't edit this board." };
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
 
   const p = Math.min(10, Math.max(0, Math.round(probability * 2) / 2));
   await prisma.task.update({ where: { id: taskId }, data: { probability: p } });

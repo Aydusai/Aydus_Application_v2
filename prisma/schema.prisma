@@ -661,3 +661,14 @@ model AuditLog {
   @@index([action])
   @@index([actorEmail])
 }
+
+// A pending "new weekly goals" email + notification for one personal board.
+// Every change someone else makes to that board's weekly goals pushes dueAt
+// five minutes out; once it passes, the goals added since `since` are sent.
+model WeeklyGoalDigest {
+  boardId String   @id
+  since   DateTime
+  dueAt   DateTime
+
+  @@index([dueAt])
+}

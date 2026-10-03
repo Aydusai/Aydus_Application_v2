@@ -61,6 +61,16 @@ function IconDashboard({ className = "" }: { className?: string }) {
   );
 }
 
+function IconTarget({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" />
+    </svg>
+  );
+}
+
 function IconAdmin({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -631,6 +641,7 @@ export function SidebarNav({
   // manage it aren't necessarily the people who manage employees or
   // permissions, and nesting it made it a click harder to find for them.
   const canEscalation = can(user, "escalation.manage");
+  const canWeeklyGoals = user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage");
 
   const initials = (user.name || user.email || "U")
     .split(" ")
@@ -662,6 +673,7 @@ export function SidebarNav({
   type SearchHit = { key: string; label: string; sub?: string; href: string; icon: React.ReactNode };
   const searchIndex: SearchHit[] = [
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
+    ...(canWeeklyGoals ? [{ key: "weekly-goals", label: "Weekly Goals", href: "/weekly-goals", icon: <IconTarget /> }] : []),
 
     ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: spaceHref(c), icon: <IconSheets /> })),
     ...(kanban.myBoard ? [{ key: "my-board", label: kanban.myBoard.name, sub: "Kanban", href: boardHref(kanban.myBoard), icon: <IconBoard /> }] : []),
@@ -779,6 +791,12 @@ export function SidebarNav({
           >
             <IconDashboard />
             <span>Dashboard</span>
+          </Link>
+        )}
+        {canWeeklyGoals && (
+          <Link href="/weekly-goals" className={`sidebar-link ${isLinkActive("/weekly-goals") ? "active" : ""}`}>
+            <IconTarget />
+            <span>Weekly Goals</span>
           </Link>
         )}
 
@@ -1105,6 +1123,11 @@ export function SidebarNav({
         {user.userType !== "EXTERNAL" && (
           <Link href="/dashboard" title="Dashboard" className={`sidebar-link icon-only ${isLinkActive("/dashboard") ? "active" : ""}`}>
             <IconDashboard />
+          </Link>
+        )}
+        {canWeeklyGoals && (
+          <Link href="/weekly-goals" title="Weekly Goals" className={`sidebar-link icon-only ${isLinkActive("/weekly-goals") ? "active" : ""}`}>
+            <IconTarget />
           </Link>
         )}
         {kanbanTarget && (
