@@ -196,6 +196,45 @@ async function apiCheckResolved(client, row, isInternal) {
 }
 
 /**
+ * If the most recent message from a person (not a bot, not a join/leave notice)
+ * in the channel, or in the item's thread, came from an internal teammate, the
+ * conversation is with us to wait on, not to answer. Returns a reason or null.
+ */
+async function lastMessageIsInternal(client, row, isInternal) {
+  const latestHuman = async (messages) => {
+    for (const m of messages) {
+      if (!m.user || m.bot_id || m.subtype === 'bot_message') continue;
+      if (m.subtype && !['file_share', 'thread_broadcast', 'me_message'].includes(m.subtype)) continue;
+      const u = await lookupUser(client, m.user);
+      if (u.is_bot) continue;
+      return { internal: isInternal(u.email) };
+    }
+    return null;
+  };
+
+  try {
+    const history = await client.conversations.history({ channel: row.channel_id, limit: 20 });
+    const last = await latestHuman(history.messages || []);
+    if (last?.internal) return 'last channel message is internal';
+  } catch (err) {
+    console.warn(`[slack] conversations.history (latest) failed: ${err.message}`);
+  }
+
+  try {
+    const replies = await client.conversations.replies({ channel: row.channel_id, ts: row.thread_root, limit: 200 });
+    const msgs = replies.messages || [];
+    if (msgs.length > 1) {
+      const last = await latestHuman([...msgs].reverse());
+      if (last?.internal) return 'last thread message is internal';
+    }
+  } catch (err) {
+    console.warn(`[slack] conversations.replies (latest) failed: ${err.message}`);
+  }
+
+  return null;
+}
+
+/**
  * Turns Slack's raw markup into something readable in an email body.
  * <@U123> becomes @Name, <#C123|ops> becomes #ops, <url|label> becomes label.
  */
@@ -243,4 +282,5 @@ module.exports = {
   getPermalink,
   extractMentionedUserIds,
   apiCheckResolved,
+  lastMessageIsInternal,
 };

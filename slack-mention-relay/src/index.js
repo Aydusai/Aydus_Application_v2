@@ -87,6 +87,15 @@ function currentBurst(event, now) {
   return b;
 }
 
+// A teammate speaking in the channel ends everyone else's open burst there, so a
+// client line sent after that reply starts a fresh item instead of being folded
+// into one whose "replied after" point would move past the teammate's answer.
+function endOtherBursts(channel, userId) {
+  for (const k of bursts.keys()) {
+    if (k.startsWith(`${channel}:`) && k !== `${channel}:${userId}`) bursts.delete(k);
+  }
+}
+
 function pruneBursts() {
   const windowMs = config.burstWindowMinutes * 60 * 1000 * 2;
   for (const [k, b] of bursts) if (Date.now() - b.lastAt > windowMs) bursts.delete(k);
@@ -118,6 +127,7 @@ app.event('message', async ({ event, client }) => {
     // Recording activity first is what closes any open ladder. Any reply from
     // an internal teammate counts, in the thread or not.
     store.recordActivity(event.user, event.channel, parseFloat(event.ts), authorInternal);
+    if (authorInternal) endOtherBursts(event.channel, event.user);
 
     const channelName = await slack.lookupChannelName(client, event.channel);
     store.seeChannel(event.channel, channelName);
@@ -295,7 +305,9 @@ async function sweep() {
         continue;
       }
 
-      const apiReason = await slack.apiCheckResolved(app.client, row, isInternal);
+      const apiReason =
+        (await slack.apiCheckResolved(app.client, row, isInternal)) ||
+        (await slack.lastMessageIsInternal(app.client, row, isInternal));
       if (apiReason) {
         store.setStatus(row.id, 'resolved', apiReason);
         console.log(`[relay] resolved (${apiReason}): #${row.channel_name}`);

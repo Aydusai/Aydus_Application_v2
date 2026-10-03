@@ -18,7 +18,9 @@ everyone already on it is copied again:
 
 **Any reply in Slack from an internal teammate closes the whole thing.** A thread
 reply, any message in the channel, or an emoji reaction all count. One person
-answering means nobody further up the ladder is ever emailed.
+answering means nobody further up the ladder is ever emailed. Before every
+reminder the relay also checks who spoke last: if the latest message in the
+channel, or in the message's thread, is from an internal teammate, nothing is sent.
 
 Every email carries a **Stop reminders** button that ends that one message's ladder.
 
