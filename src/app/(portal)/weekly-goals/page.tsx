@@ -40,6 +40,7 @@ export default async function WeeklyGoals({ searchParams }: { searchParams: Prom
   // A board made just now has a slug the people list didn't know about yet.
   if (board.slug) slugOf.set(chosen.id, board.slug);
   const pickerPeople: Person[] = staff.map((s) => ({ key: keyOf(s.id), label: s.name?.trim() || s.email }));
+  const note = await prisma.weeklyGoalNote.findUnique({ where: { userId: chosen.id } });
   const rows = await prisma.task.findMany({
     where: { boardId: board.id, isWeeklyGoal: true },
     orderBy: [{ order: "asc" }, { createdAt: "asc" }],
@@ -69,6 +70,13 @@ export default async function WeeklyGoals({ searchParams }: { searchParams: Prom
       selectedKey={keyOf(chosen.id)}
       boardId={board.id}
       tasks={tasks}
+      note={{
+        personId: chosen.id,
+        personName: chosen.name?.trim() || chosen.email,
+        content: note?.content ?? "",
+        updatedAt: note?.updatedAt.toISOString() ?? null,
+        updatedBy: note?.updatedByName ?? null,
+      }}
     />
   );
 }

@@ -1441,6 +1441,22 @@ async function touchWeeklyGoalDigest(boardId: string, actorId: string): Promise<
   });
 }
 
+/** Save the Weekly Goals notepad for one person. */
+export async function saveWeeklyGoalNoteAction(personId: string, content: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!canManageWeeklyGoals(actor)) return { ok: false, message: "You don't have Weekly Goals access." };
+  const person = await prisma.user.findUnique({ where: { id: personId }, select: { id: true } });
+  if (!person) return { ok: false, message: "Person not found." };
+  const text = (content || "").slice(0, 20000);
+  const by = actor.name?.trim() || actor.email || null;
+  await prisma.weeklyGoalNote.upsert({
+    where: { userId: personId },
+    create: { userId: personId, content: text, updatedByName: by },
+    update: { content: text, updatedByName: by },
+  });
+  return { ok: true };
+}
+
 /**
  * The one check for changing a single task: anyone who can edit its board,
  * whoever put it there, or — for a weekly goal on a staff board — anyone with

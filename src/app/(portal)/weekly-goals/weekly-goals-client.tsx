@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   addWeeklyGoalAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction,
   setTaskDeadlineAction, renameTaskAction, reorderTasksAction, setTaskProbabilityAction,
+  saveWeeklyGoalNoteAction,
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
@@ -56,14 +57,16 @@ const HEADINGS = ["Task", "Assigned by", "Deadline", "Status", "Probability (0�
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export type Person = { key: string; label: string };
+export type PersonNote = { personId: string; personName: string; content: string; updatedAt: string | null; updatedBy: string | null };
 
 export function WeeklyGoalsPage({
-  people, selectedKey, boardId, tasks,
+  people, selectedKey, boardId, tasks, note,
 }: {
   people: Person[];
   selectedKey: string | null;
   boardId: string | null;
   tasks: BoardTask[];
+  note?: PersonNote;
 }) {
   const selected = people.find((p) => p.key === selectedKey) ?? null;
   return (
@@ -73,7 +76,7 @@ export function WeeklyGoalsPage({
         <PersonPicker people={people} selected={selected} />
       </div>
       {boardId && selected ? (
-        <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} canEdit />
+        <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit />
       ) : (
         <div className="card" style={{ padding: "48px 26px", textAlign: "center" }}>
           <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>Pick a person to see and set their weekly goals.</p>
@@ -155,10 +158,11 @@ function CheckBox({ checked }: { checked: boolean }) {
 // ── Table for one person ─────────────────────────────────────────────────────
 
 function WeeklyGoalsTable({
-  boardId, tasks: incoming, canEdit,
+  boardId, tasks: incoming, note, canEdit,
 }: {
   boardId: string;
   tasks: BoardTask[];
+  note?: PersonNote;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -174,6 +178,7 @@ function WeeklyGoalsTable({
   const [creatingWeek, setCreatingWeek] = useState(false);
   const [addingWeek, setAddingWeek] = useState<string | null>(null);
   const [detail, setDetail] = useState<BoardTask | null>(null);
+  const [notepadOpen, setNotepadOpen] = useState(false);
 
   const grouped = new Map<string, BoardTask[]>();
   for (const t of tasks) {
@@ -292,8 +297,9 @@ function WeeklyGoalsTable({
         ))}
       </div>
 
-      {/* Week filter, with "Create a week" */}
-      <div style={{ marginBottom: 22, position: "relative", display: "inline-block" }}>
+      {/* Week filter, with "Create a week" — and the person's notepad at the far end */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 22 }}>
+      <div style={{ position: "relative", display: "inline-block" }}>
         <button
           type="button"
           onClick={() => { setWeekDropOpen((v) => !v); setCreatingWeek(false); }}
@@ -346,6 +352,20 @@ function WeeklyGoalsTable({
           </>
         )}
       </div>
+
+        {note && (
+          <button
+            type="button"
+            onClick={() => setNotepadOpen(true)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 8, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "9px 16px", borderRadius: 999, cursor: "pointer", background: "var(--sheet)", color: "var(--ink)", border: "1.5px solid var(--line)" }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="8" y1="13" x2="16" y2="13" /><line x1="8" y1="17" x2="13" y2="17" /></svg>
+            Notepad{note.content.trim() ? " •" : ""}
+          </button>
+        )}
+      </div>
+
+      {notepadOpen && note && <NotepadModal note={note} onClose={() => setNotepadOpen(false)} />}
 
       {allWeeks.length === 0 && (
         <div className="card" style={{ padding: "48px 26px", textAlign: "center" }}>
@@ -422,6 +442,53 @@ function WeeklyGoalsTable({
         <WGDetailModal task={detail} canEdit={canEdit} onClose={() => setDetail(null)} onSave={onDetailSave} />
       )}
     </div>
+  );
+}
+
+// ── Notepad ──────────────────────────────────────────────────────────────────
+
+function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void }) {
+  const router = useRouter();
+  const [text, setText] = useState(note.content);
+  const [saving, startSave] = useTransition();
+  const [err, setErr] = useState("");
+  const dirty = text !== note.content;
+  const edited = note.updatedAt
+    ? `Last edited ${new Date(note.updatedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${note.updatedBy ? ` by ${note.updatedBy}` : ""}`
+    : "Nothing written yet.";
+
+  function save() {
+    setErr("");
+    startSave(async () => {
+      const res = await saveWeeklyGoalNoteAction(note.personId, text);
+      if (!res.ok) { setErr(res.message || "Couldn't save the note."); return; }
+      router.refresh();
+      onClose();
+    });
+  }
+
+  return (
+    <>
+      <div onClick={() => { if (!dirty || confirm("Discard your changes to the note?")) onClose(); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)" }} />
+      <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(680px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "26px 28px 22px", boxShadow: "0 28px 64px rgba(23,21,15,.22)" }}>
+        <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>Notepad — {note.personName}</h2>
+        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>{edited}</p>
+        <textarea
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") save(); }}
+          placeholder={`Notes about ${note.personName}'s weekly goals…`}
+          rows={14}
+          style={{ width: "100%", boxSizing: "border-box", resize: "vertical", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 15, lineHeight: 1.6, padding: "12px 14px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--paper)", color: "var(--ink)", outline: "none" }}
+        />
+        {err && <div style={{ color: "var(--err)", fontSize: 12.5, marginTop: 8 }}>{err}</div>}
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16 }}>
+          <button onClick={onClose} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--sheet)", cursor: "pointer", color: "var(--soft)" }}>Cancel</button>
+          <button onClick={save} disabled={saving || !dirty} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--ink)", color: "var(--paper)", cursor: saving || !dirty ? "default" : "pointer", opacity: saving || !dirty ? 0.6 : 1 }}>{saving ? "Saving…" : "Save"}</button>
+        </div>
+      </div>
+    </>
   );
 }
 

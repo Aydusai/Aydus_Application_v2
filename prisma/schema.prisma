@@ -679,3 +679,12 @@ model WeeklyGoalDigest {
 
   @@index([dueAt])
 }
+
+// The Weekly Goals page's notepad: one shared note per person, written by
+// whoever holds "Weekly Goals access".
+model WeeklyGoalNote {
+  userId        String   @id
+  content       String   @db.Text
+  updatedAt     DateTime @updatedAt
+  updatedByName String?
+}
