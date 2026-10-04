@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, defaultBoardName, fmtDate, namesByIds, weekMondayOf } from "@/lib/core";
+import { requireUser, can, boardSwitcherOptions, defaultBoardName, fmtDate, namesByIds, weekMondayOf } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { BoardView, type BoardTask } from "../kanban-client";
 
@@ -34,8 +34,12 @@ export default async function KanbanSlugPage({
   const viewsTeam = board.type === "DEFAULT" && viewableOwner && can(user, "kanban.view_team");
   if (!isSuper && !own && !viewsTeam) redirect("/?denied=1");
 
+  // Your own board is just "Kanban Board"; anyone else's carries their name.
   const displayName =
-    board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
+    board.type === "DEFAULT" && board.ownerId === user.id
+      ? "Kanban Board"
+      : board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
+  const switcher = await boardSwitcherOptions(user);
 
   // "View team boards" only looks; see `editable` below for tasks the viewer added.
   const canEdit = isSuper || own;
@@ -67,6 +71,7 @@ export default async function KanbanSlugPage({
     <BoardView
       boardId={board.id}
       boardName={displayName}
+      switcher={switcher}
       isPersonal={board.type === "DEFAULT"}
       isMyOwnBoard={isMyOwnBoard}
       canEdit={canEdit}

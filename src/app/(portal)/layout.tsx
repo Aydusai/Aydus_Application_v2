@@ -76,7 +76,7 @@ export default async function PortalLayout({ children }: { children: React.React
   if (account.mustChangePassword) redirect("/change-password");
 
   const myBoard = myBoardRow
-    ? { id: myBoardRow.id, slug: myBoardRow.slug ?? null, name: defaultBoardName({ name: user.name, email: user.email ?? "" }) }
+    ? { id: myBoardRow.id, slug: myBoardRow.slug ?? null, name: "Kanban Board" }
     : null;
   // Every member of a shared board has full access to it, Spaces-style — and
   // this query only returns boards the person is a member of (or all of them,

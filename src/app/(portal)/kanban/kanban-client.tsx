@@ -64,6 +64,7 @@ export function BoardView({
   isPersonal,
   canEdit,
   tasks: incoming,
+  switcher = null,
 }: {
   boardId: string;
   boardName: string;
@@ -71,6 +72,8 @@ export function BoardView({
   isMyOwnBoard: boolean;
   canEdit: boolean;
   tasks: BoardTask[];
+  /** Boards to jump to from the title — only for people with team access. */
+  switcher?: { id: string; label: string; href: string }[] | null;
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
@@ -221,7 +224,11 @@ export function BoardView({
     <div className="full-bleed">
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
-        <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{boardName}</h1>
+        {switcher && switcher.length > 1 ? (
+          <BoardSwitcher title={boardName} boards={switcher} currentId={boardId} />
+        ) : (
+          <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{boardName}</h1>
+        )}
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           {/* Filter: Starred / Weekly Goals */}
           <div style={{ position: "relative" }}>
@@ -473,6 +480,65 @@ function TaskDetailModal({
         </div>
       </div>
     </>
+  );
+}
+
+// ── Board switcher (title dropdown) ───────────────────────────────────────────
+
+function BoardSwitcher({ title, boards, currentId }: { title: string; boards: { id: string; label: string; href: string }[]; currentId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = q ? boards.filter((b) => b.label.toLowerCase().includes(q)) : boards;
+  const go = (href: string) => { setOpen(false); setQuery(""); router.push(href); };
+
+  return (
+    <div style={{ position: "relative" }}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        title="Switch board"
+        style={{ display: "inline-flex", alignItems: "center", gap: 12, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--ink)" }}
+      >
+        <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{title}</h1>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" style={{ marginTop: 6 }}>
+          {open ? <path d="M18 15l-6-6-6 6" /> : <path d="M6 9l6 6 6-6" />}
+        </svg>
+      </button>
+      {open && (
+        <>
+          <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
+          <div style={{ position: "absolute", top: "calc(100% + 8px)", left: 0, zIndex: 50, width: 300, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: 6 }}>
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && shown[0]) go(shown[0].href);
+                if (e.key === "Escape") setOpen(false);
+              }}
+              placeholder="Search boards…"
+              style={{ width: "100%", boxSizing: "border-box", fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none", marginBottom: 4 }}
+            />
+            <div style={{ maxHeight: 320, overflowY: "auto" }}>
+              {shown.length === 0 && <div className="faint" style={{ fontSize: 13, padding: "10px" }}>No board matches.</div>}
+              {shown.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => go(b.href)}
+                  className="sidebar-search-hit"
+                  style={{ display: "block", width: "100%", textAlign: "left", border: "none", cursor: "pointer", padding: "8px 10px", borderRadius: 7, fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)", background: b.id === currentId ? "var(--panel)" : "none", fontWeight: b.id === currentId ? 600 : 400 }}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

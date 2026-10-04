@@ -222,6 +222,45 @@ export async function uniqueCampaignSlug(name: string): Promise<string> {
  * Ensure a user has their personal (DEFAULT) board, creating it on first need.
  * There's a unique constraint on ownerId, so a race just re-fetches the winner.
  */
+/**
+ * The boards someone with team access can jump between from a board's title:
+ * their own, shared boards they're on, then everyone else's personal board.
+ * Null for people without "View team boards" — they get a plain title.
+ */
+export async function boardSwitcherOptions(
+  user: SessionUser
+): Promise<{ id: string; label: string; href: string }[] | null> {
+  const isSuper = user.role === "SUPER_ADMIN";
+  if (!isSuper && !user.permissions.includes("kanban.view_team")) return null;
+  const href = (b: { id: string; slug: string | null }) => (b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`);
+
+  const [mine, shared, team] = await Promise.all([
+    prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: user.id }, select: { id: true, slug: true } }),
+    prisma.board.findMany({
+      where: { type: "CUSTOM", ...(isSuper ? {} : { members: { some: { userId: user.id } } }) },
+      orderBy: { name: "asc" },
+      select: { id: true, slug: true, name: true },
+    }),
+    prisma.board.findMany({
+      where: {
+        type: "DEFAULT",
+        ownerId: { not: user.id },
+        owner: { role: { name: { not: "SUPER_ADMIN" } }, status: "ACTIVE", ...(isSuper ? {} : { userType: "EMPLOYEE" }) },
+      },
+      select: { id: true, slug: true, owner: { select: { name: true, email: true } } },
+    }),
+  ]);
+
+  return [
+    ...(mine ? [{ id: mine.id, label: "Kanban Board (yours)", href: href(mine) }] : []),
+    ...shared.map((b) => ({ id: b.id, label: b.name, href: href(b) })),
+    ...team
+      .filter((b) => b.owner)
+      .map((b) => ({ id: b.id, label: defaultBoardName(b.owner!), href: href(b) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  ];
+}
+
 export async function ensureDefaultBoard(
   u: { id: string; name?: string | null; email: string }
 ): Promise<{ id: string; slug: string | null }> {
