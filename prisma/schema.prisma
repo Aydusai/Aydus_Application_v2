@@ -469,6 +469,7 @@ model Ticket {
   assignees TicketAssignee[]
   // One task per assignee, on their personal Kanban board.
   tasks     Task[]
+  comments  TicketComment[]
 
   // DEPRECATED — superseded by TicketAssignee, which allows more than one.
   // Kept for one release so the seed can copy existing values across: db push
@@ -687,4 +688,17 @@ model WeeklyGoalNote {
   content       String   @db.Text
   updatedAt     DateTime @updatedAt
   updatedByName String?
+}
+
+// A note on a ticket from its raiser or an assignee.
+model TicketComment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId   String
+  authorName String
+  body       String   @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([ticketId, createdAt])
 }

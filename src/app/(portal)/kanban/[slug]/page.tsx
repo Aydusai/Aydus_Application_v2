@@ -55,7 +55,8 @@ export default async function KanbanSlugPage({
     description: t.description,
     deadline: t.deadline ? fmtDate(t.deadline) : null,
     deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
-    assignedBy: t.createdById && t.createdById !== selfId ? raisers.get(t.createdById) ?? null : null,
+    // A ticket always names who raised it, even when that's the board's owner.
+    assignedBy: t.createdById && (t.ticketId || t.createdById !== selfId) ? raisers.get(t.createdById) ?? null : null,
     isAssigned: !!t.createdById && t.createdById !== selfId,
     starred: t.stars.length > 0,
     probability: t.probability,

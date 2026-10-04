@@ -54,6 +54,38 @@ export function OnLeaveToday({ today, upcoming }: { today: LeaveEntry[]; upcomin
   );
 }
 
+/** Today's birthdays, and the ones coming up — the same two tabs as Time-Off. */
+export function Birthdays({ today, upcoming }: { today: LeaveEntry[]; upcoming: LeaveEntry[] }) {
+  const [view, setView] = useState<"today" | "upcoming">("today");
+  const shown = view === "today" ? today : upcoming;
+
+  return (
+    <div>
+      <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
+        Birthdays
+      </div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+        <ViewButton label="Today" count={today.length} active={view === "today"} onClick={() => setView("today")} />
+        <ViewButton label="Upcoming" count={upcoming.length} active={view === "upcoming"} onClick={() => setView("upcoming")} />
+      </div>
+      {shown.length === 0 ? (
+        <p className="muted serif" style={{ fontSize: 15.5, margin: 0 }}>
+          {view === "today" ? "No birthdays today." : "No birthdays in the next 30 days."}
+        </p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {shown.map((p) => (
+            <div key={p.id} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+              <span className="serif" style={{ fontSize: 15.5 }}>{p.name}</span>
+              <span className="faint" style={{ fontSize: 12, flexShrink: 0, textAlign: "right" }}>{p.when}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** One deadline band. Tasks and goals are both sorted into these four. */
 export type Bucket = "this" | "past" | "upcoming" | "none";
 

@@ -10,6 +10,11 @@ import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus } from
  * and being assigned one you couldn't read would be pointless. Nobody sees
  * anyone else's.
  */
+const firstName = (u: { name: string | null; email: string }) => (u.name?.trim() || u.email).split(/\s+/)[0];
+/** "3:45pm", in India time — the team's clock, not the server's. */
+const timeIST = (d: Date) =>
+  d.toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).replace(" ", "").toLowerCase();
+
 export default async function TicketsPage() {
   const user = await requireUser();
   if (!can(user, "tickets.create")) redirect("/?denied=1");
@@ -20,6 +25,7 @@ export default async function TicketsPage() {
       include: {
         raisedBy: { select: { name: true, email: true } },
         assignees: { select: { userId: true, user: { select: { name: true, email: true } } } },
+        comments: { orderBy: { createdAt: "asc" }, select: { id: true, authorName: true, body: true, createdAt: true } },
       },
       // Open ones first, then newest — what still needs attention leads.
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
@@ -42,8 +48,9 @@ export default async function TicketsPage() {
     deadline: t.deadline ? fmtDate(t.deadline) : null,
     status: t.status as TicketStatus,
     resolution: t.resolution,
-    raisedBy: t.raisedBy.name?.trim() || t.raisedBy.email,
-    raisedOn: fmtDate(t.createdAt),
+    raisedBy: firstName(t.raisedBy),
+    raisedOn: `${fmtDate(t.createdAt)} · ${timeIST(t.createdAt)}`,
+    comments: t.comments.map((c) => ({ id: c.id, author: c.authorName, body: c.body, when: `${fmtDate(c.createdAt)} · ${timeIST(c.createdAt)}` })),
     assignedTo: t.assignees.map((a) => a.user.name?.trim() || a.user.email),
     // Both sides can resolve; only the raiser can delete.
     canChange: t.raisedById === user.id || t.assignees.some((a) => a.userId === user.id),
@@ -77,7 +84,7 @@ export default async function TicketsPage() {
 
 function TicketColumn({ title, count, empty, children }: { title: string; count: number; empty: string; children: React.ReactNode }) {
   return (
-    <div className="card" style={{ padding: "18px 22px 6px" }}>
+    <div style={{ background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 16, padding: "18px 16px 2px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
         <h2 style={{ fontSize: 17, margin: 0 }}>{title}</h2>
         <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 22, height: 22, padding: "0 6px", borderRadius: 999, background: "var(--line)", fontSize: 11.5, fontWeight: 700 }}>{count}</span>
@@ -85,7 +92,7 @@ function TicketColumn({ title, count, empty, children }: { title: string; count:
       {count === 0 ? (
         <p className="serif muted" style={{ fontSize: 15.5, margin: "4px 0 16px" }}>{empty}</p>
       ) : (
-        children
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingBottom: 16 }}>{children}</div>
       )}
     </div>
   );

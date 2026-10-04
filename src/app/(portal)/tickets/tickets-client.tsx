@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createTicketAction, setTicketStatusAction, deleteTicketAction } from "@/app/actions";
+import { createTicketAction, setTicketStatusAction, deleteTicketAction, addTicketCommentAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { MultiPicker } from "../sheets/goals-client";
 
@@ -24,6 +24,7 @@ export type TicketItem = {
   canChange: boolean;
   /** Only the raiser may delete. */
   canDelete: boolean;
+  comments: { id: string; author: string; body: string; when: string }[];
 };
 
 export type Person = { id: string; label: string };
@@ -117,6 +118,7 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
   // Closing asks what was done first; reopening is immediate.
   const [closing, setClosing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   function reopen() {
     startT(async () => {
@@ -144,35 +146,25 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
     });
   }
 
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+
   return (
-    <div style={{ padding: "16px 0", borderTop: "1px solid var(--line)", opacity: resolved ? 0.72 : 1 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <div className="serif" style={{ fontSize: 17, textDecoration: resolved ? "line-through" : "none" }}>
+    <div
+      className="card"
+      onClick={() => setExpanded((v) => !v)}
+      style={{ padding: "16px 18px", cursor: "pointer", opacity: resolved ? 0.78 : 1, boxShadow: expanded ? "0 10px 26px rgba(23,21,15,.08)" : undefined }}
+    >
+      {/* Top: name + description | Resolve + ⋯ */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 14 }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="serif" style={{ fontSize: 17, textDecoration: resolved ? "line-through" : "none", wordBreak: "break-word" }}>
             {ticket.title}
           </div>
           {ticket.description && (
-            <div className="muted serif" style={{ fontSize: 15, marginTop: 6, whiteSpace: "pre-wrap" }}>{ticket.description}</div>
+            <div className="muted serif" style={{ fontSize: 14.5, marginTop: 4, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{ticket.description}</div>
           )}
-          {resolved && ticket.resolution && (
-            <div style={{ fontSize: 14, marginTop: 8, padding: "9px 12px", background: "var(--panel)", borderRadius: 8 }}>
-              <span className="faint" style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3 }}>
-                Resolution
-              </span>
-              <span className="serif" style={{ whiteSpace: "pre-wrap" }}>{ticket.resolution}</span>
-            </div>
-          )}
-          <div className="faint" style={{ fontSize: 12.5, marginTop: 8 }}>
-            Raised by {ticket.raisedBy} · {ticket.raisedOn}
-            {ticket.assignedTo.length > 0 ? ` · Assigned to ${ticket.assignedTo.join(", ")}` : ""}
-            {ticket.deadline ? ` · Due ${ticket.deadline}` : ""}
-          </div>
         </div>
-
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-          <span className={resolved ? "badge badge-ok" : "badge badge-warn"}>
-            {resolved ? "Resolved" : "Unresolved"}
-          </span>
+        <div onClick={stop} style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           {ticket.canChange && (
             <button
               className="btn btn-ghost"
@@ -214,7 +206,88 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
         </div>
       </div>
 
+      {resolved && ticket.resolution && (
+        <div style={{ fontSize: 14, marginTop: 10, padding: "9px 12px", background: "var(--panel)", borderRadius: 8 }}>
+          <span className="faint" style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3 }}>
+            Resolution
+          </span>
+          <span className="serif" style={{ whiteSpace: "pre-wrap" }}>{ticket.resolution}</span>
+        </div>
+      )}
+
+      {/* Bottom: raised by | deadline + assigned to */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 14, marginTop: 12, flexWrap: "wrap" }}>
+        <div className="faint" style={{ fontSize: 12.5 }}>
+          Raised by {ticket.raisedBy} · {ticket.raisedOn}
+          {ticket.comments.length > 0 && <span> · {ticket.comments.length} comment{ticket.comments.length === 1 ? "" : "s"}</span>}
+        </div>
+        <div className="faint" style={{ fontSize: 12.5, textAlign: "right" }}>
+          {ticket.deadline && <div>Deadline: <span style={{ color: "var(--ink)" }}>{ticket.deadline}</span></div>}
+          {ticket.assignedTo.length > 0 && <div>Assigned to: <span style={{ color: "var(--ink)" }}>{ticket.assignedTo.join(", ")}</span></div>}
+        </div>
+      </div>
+
+      {expanded && <TicketComments ticketId={ticket.id} comments={ticket.comments} canComment={ticket.canChange} />}
+
       {closing && <ResolveModal title={ticket.title} pending={pending} onCancel={() => setClosing(false)} onConfirm={close} />}
+    </div>
+  );
+}
+
+function TicketComments({
+  ticketId, comments, canComment,
+}: {
+  ticketId: string;
+  comments: TicketItem["comments"];
+  canComment: boolean;
+}) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+  const [pending, startT] = useTransition();
+
+  function post() {
+    if (!text.trim()) return;
+    setErr("");
+    startT(async () => {
+      const res = await addTicketCommentAction(ticketId, text);
+      if (!res.ok) { setErr(res.message || "Couldn’t post that."); return; }
+      setText("");
+      router.refresh();
+    });
+  }
+
+  return (
+    <div onClick={(e) => e.stopPropagation()} style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)", cursor: "default" }}>
+      <div className="faint" style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, marginBottom: 8 }}>Comments</div>
+      {comments.length === 0 && <p className="serif muted" style={{ fontSize: 14.5, margin: "0 0 10px" }}>No comments yet.</p>}
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: canComment ? 12 : 0 }}>
+        {comments.map((c) => (
+          <div key={c.id} style={{ background: "var(--panel)", borderRadius: 9, padding: "9px 12px" }}>
+            <div style={{ fontSize: 12, marginBottom: 3 }}>
+              <strong style={{ fontWeight: 600 }}>{c.author}</strong> <span className="faint">· {c.when}</span>
+            </div>
+            <div className="serif" style={{ fontSize: 14.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{c.body}</div>
+          </div>
+        ))}
+      </div>
+      {canComment && (
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }}
+            placeholder="Add a comment… (Enter to post, Shift+Enter for a new line)"
+            rows={2}
+            disabled={pending}
+            style={{ ...fInp, flex: 1, resize: "vertical", lineHeight: 1.5, fontSize: 14 }}
+          />
+          <button className="btn" onClick={post} disabled={pending || !text.trim()} style={{ padding: "9px 16px", fontSize: 13 }}>
+            {pending ? "Posting…" : "Post"}
+          </button>
+        </div>
+      )}
+      {err && <div style={{ color: "var(--err)", fontSize: 12.5, marginTop: 6 }}>{err}</div>}
     </div>
   );
 }

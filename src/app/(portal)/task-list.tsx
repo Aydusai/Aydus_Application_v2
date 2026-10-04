@@ -76,6 +76,7 @@ export function TaskList({
   const [overBelow, setOverBelow] = useState(false);
 
   const sorted = [...tasks].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+  const hasTags = tasks.some((t) => t.isWeeklyGoal || t.isTicket);
 
   const showAdd = Boolean(canEdit && onStartAdd && renderComposer);
 
@@ -160,6 +161,7 @@ export function TaskList({
                 task={t}
                 canEdit={(canEdit || !!t.editable) && !t.isTicket}
                 canStar={canEdit || !!t.editable}
+                hasTags={hasTags}
                 last={i === sorted.length - 1}
                 statusDivider={isFirst}
                 dragId={dragId}
@@ -202,7 +204,7 @@ const thStyle: React.CSSProperties = {
 const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verticalAlign: "middle" };
 
 function TaskRow({
-  task, canEdit, canStar, last, statusDivider, dragId, isOver, overBelow, canReorder,
+  task, canEdit, canStar, hasTags, last, statusDivider, dragId, isOver, overBelow, canReorder,
   onOpen, onMove, onToggleStar, onDeadline, onDelete,
   onDragStart, onDragOver, onDrop, onDragEnd,
 }: {
@@ -210,6 +212,8 @@ function TaskRow({
   canEdit: boolean;
   /** Stars are personal, so a locked row (a ticket) can still be starred. */
   canStar: boolean;
+  /** Some row in this list carries a tag, so every row keeps a tag slot. */
+  hasTags: boolean;
   last: boolean;
   statusDivider: boolean;
   dragId: string | null;
@@ -267,8 +271,12 @@ function TaskRow({
           {canReorder && (
             <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
           )}
-          {task.isWeeklyGoal && <TaskTag kind="WG" />}
-          {task.isTicket && <TaskTag kind="T" />}
+          {/* Same-width slot on every row, tagged or not, so stars and titles line up. */}
+          {hasTags && (
+            <span style={{ width: 28, flexShrink: 0, display: "inline-flex" }}>
+              {task.isWeeklyGoal ? <TaskTag kind="WG" /> : task.isTicket ? <TaskTag kind="T" /> : null}
+            </span>
+          )}
           {canStar && onToggleStar && (
             <button
               type="button"
@@ -345,7 +353,7 @@ export function TaskTag({ kind }: { kind: "WG" | "T" }) {
       title={ticket ? "Ticket — resolve it on the Tickets page" : "Weekly goal"}
       style={{
         flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
-        minWidth: 18, height: 18, padding: "0 5px", borderRadius: 999, fontSize: 9.5, fontWeight: 700,
+        width: 26, height: 18, borderRadius: 999, fontSize: 9.5, fontWeight: 700,
         letterSpacing: ".04em", color: "#fff", background: ticket ? "#c2410c" : "var(--accent, #4b3fd6)",
       }}
     >

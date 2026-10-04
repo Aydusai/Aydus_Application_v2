@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { OnLeaveToday } from "./dashboard-client";
+import { OnLeaveToday, Birthdays } from "./dashboard-client";
 import { StatRingCard } from "./stat-ring";
 
 const STATUS_COLORS = { NOT_STARTED: "#9b968a", IN_PROGRESS: "#4b3fd6", COMPLETE: "#2f9e6b" };
@@ -19,7 +19,7 @@ export default async function DashboardPage() {
 
   const myBoard = await prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: user.id }, select: { id: true, slug: true } });
 
-  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups] = await Promise.all([
+  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
@@ -38,7 +38,30 @@ export default async function DashboardPage() {
       : Promise.resolve([] as { isWeeklyGoal: boolean; status: string; _count: { _all: number } }[]),
     // Tickets assigned to you.
     prisma.ticket.groupBy({ by: ["status"], where: { assignees: { some: { userId: user.id } } }, _count: { _all: true } }),
+    // Dates of birth from Administration → Employees.
+    prisma.user.findMany({
+      where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } }, dateOfBirth: { not: null } },
+      select: { id: true, name: true, email: true, dateOfBirth: true },
+    }),
   ]);
+
+  // "Today" is India's today, not the server's. Upcoming = the next 30 days.
+  const ist = new Date(Date.now() + 5.5 * 3600 * 1000);
+  const todayUTC = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate());
+  const DAY = 86400000;
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const birthdays = staffBirthdays
+    .map((u) => {
+      const dob = u.dateOfBirth!;
+      let next = Date.UTC(ist.getUTCFullYear(), dob.getUTCMonth(), dob.getUTCDate());
+      if (next < todayUTC) next = Date.UTC(ist.getUTCFullYear() + 1, dob.getUTCMonth(), dob.getUTCDate());
+      return { id: u.id, name: u.name?.trim() || u.email, days: Math.round((next - todayUTC) / DAY), label: `${dob.getUTCDate()} ${MONTHS[dob.getUTCMonth()]}` };
+    })
+    .sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
+  const birthdaysToday = birthdays.filter((b) => b.days === 0).map((b) => ({ id: b.id, name: b.name, when: b.label }));
+  const birthdaysUpcoming = birthdays
+    .filter((b) => b.days > 0 && b.days <= 30)
+    .map((b) => ({ id: b.id, name: b.name, when: `${b.label} · ${b.days === 1 ? "tomorrow" : `in ${b.days} days`}` }));
 
   const countOf = (weekly: boolean, status: string) =>
     taskGroups.find((g) => g.isWeeklyGoal === weekly && g.status === status)?._count._all ?? 0;
@@ -84,6 +107,9 @@ export default async function DashboardPage() {
               when: `${fmtDate(l.startDate)} → ${fmtDate(l.endDate)}`,
             }))}
           />
+        </div>
+        <div className="card" style={{ padding: "22px 22px 26px" }}>
+          <Birthdays today={birthdaysToday} upcoming={birthdaysUpcoming} />
         </div>
       </div>
     </div>

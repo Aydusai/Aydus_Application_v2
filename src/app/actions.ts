@@ -2127,6 +2127,30 @@ export async function setTicketStatusAction(
   return { ok: true };
 }
 
+/** Comment on a ticket — its raiser or anyone it's assigned to. The others are notified. */
+export async function addTicketCommentAction(ticketId: string, body: string): Promise<Result> {
+  const actor = await requireUser();
+  const text = (body || "").trim().slice(0, 4000);
+  if (!text) return { ok: false, message: "Write something first." };
+  const ticket = await prisma.ticket.findUnique({
+    where: { id: ticketId },
+    select: { title: true, raisedById: true, assignees: { select: { userId: true } } },
+  });
+  if (!ticket) return { ok: false, message: "Ticket not found." };
+  if (!isMyTicket(ticket, actor.id)) return { ok: false, message: "You can’t comment on this ticket." };
+
+  await prisma.ticketComment.create({
+    data: { ticketId, authorId: actor.id, authorName: actorLabel(actor), body: text },
+  });
+  await notify(
+    [ticket.raisedById, ...ticket.assignees.map((a) => a.userId)],
+    `${actorLabel(actor)} commented on a ticket: “${ticket.title}”`,
+    { href: "/tickets", exceptUserId: actor.id }
+  );
+  revalidatePath("/tickets");
+  return { ok: true };
+}
+
 /** Remove a ticket — only whoever raised it. Assignees can see and resolve, not delete. */
 export async function deleteTicketAction(id: string): Promise<Result> {
   const actor = await requireUser();
