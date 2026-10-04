@@ -366,8 +366,6 @@ export function BoardView({
                       style={{ background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8, cursor: ed && !editing ? "grab" : "default", opacity: dragId === t.id ? 0.4 : 1, transition: "opacity .12s ease" }}
                     >
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-                        {t.isWeeklyGoal && <span style={{ marginTop: 1 }}><TaskTag kind="WG" /></span>}
-                        {t.isTicket && <span style={{ marginTop: 1 }}><TaskTag kind="T" /></span>}
                         {canTouch && (
                           <button type="button" onClick={(e) => { e.stopPropagation(); toggleStar(t.id); }} title={t.starred ? "Remove star" : "Add star"}
                             style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: t.starred ? "#c99a17" : "var(--faint)", marginTop: 1 }}>
@@ -387,6 +385,8 @@ export function BoardView({
                                 style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, flex: 1, wordBreak: "break-word", cursor: ed ? "text" : "default" }}>
                                 {t.title}
                               </span>
+                              {t.isWeeklyGoal && <span style={{ marginTop: 1 }}><TaskTag kind="WG" /></span>}
+                              {t.isTicket && <span style={{ marginTop: 1 }}><TaskTag kind="T" /></span>}
                             </div>
                           )}
                         </div>
