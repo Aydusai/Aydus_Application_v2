@@ -8,7 +8,7 @@ import {
   toggleTaskStarAction, reorderTasksAction,
 } from "@/app/actions";
 
-import { TaskList, TASK_COLUMNS, type TaskStatus } from "../task-list";
+import { TaskList, TaskTag, TASK_COLUMNS, type TaskStatus } from "../task-list";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
 
@@ -86,7 +86,7 @@ export function BoardView({
   const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<BoardTask | null>(null);
   const [view, setView] = useState<"BOARD" | "LIST">("LIST");
-  const [filters, setFilters] = useState<{ starred: boolean; weekly: boolean }>({ starred: false, weekly: false });
+  const [filters, setFilters] = useState<{ starred: boolean; weekly: boolean; tickets: boolean }>({ starred: false, weekly: false, tickets: false });
   const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
@@ -208,9 +208,9 @@ export function BoardView({
   }
 
   // Nothing ticked shows everything; ticking shows tasks that match any ticked option.
-  const filtering = filters.starred || filters.weekly;
+  const filtering = filters.starred || filters.weekly || filters.tickets;
   const boardListTasks = filtering
-    ? tasks.filter((t) => (filters.starred && t.starred) || (filters.weekly && t.isWeeklyGoal))
+    ? tasks.filter((t) => (filters.starred && t.starred) || (filters.weekly && t.isWeeklyGoal) || (filters.tickets && !!t.isTicket))
     : tasks;
 
   const nsCount = tasks.filter((t) => t.status === "NOT_STARTED").length;
@@ -228,13 +228,13 @@ export function BoardView({
             <button type="button" onClick={() => setFilterOpen((v) => !v)}
               style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "8px 16px", borderRadius: 999, cursor: "pointer", background: filtering ? "var(--ink)" : "var(--sheet)", color: filtering ? "var(--paper)" : "var(--ink)", border: filtering ? "1.5px solid var(--ink)" : "1.5px solid var(--line)" }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="7" y1="12" x2="17" y2="12" /><line x1="10" y1="17" x2="14" y2="17" /></svg>
-              Filter{filtering ? ` (${Number(filters.starred) + Number(filters.weekly)})` : ""}
+              Filter{filtering ? ` (${Number(filters.starred) + Number(filters.weekly) + Number(filters.tickets)})` : ""}
             </button>
             {filterOpen && (
               <>
                 <div onClick={() => setFilterOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
                 <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 50, minWidth: 190, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
-                  {([["starred", "★ Starred"], ["weekly", "Weekly Goals"]] as const).map(([key, label]) => (
+                  {([["starred", "★ Starred"], ["weekly", "Weekly Goals"], ["tickets", "Tickets"]] as const).map(([key, label]) => (
                     <button key={key} type="button" onClick={() => setFilters((f) => ({ ...f, [key]: !f[key] }))}
                       style={{ display: "flex", alignItems: "center", gap: 9, width: "100%", background: "none", border: "none", cursor: "pointer", padding: "9px 14px", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)", textAlign: "left" }}>
                       <span style={{ width: 16, height: 16, borderRadius: 4, border: "1.5px solid var(--line)", background: filters[key] ? "var(--ink)" : "transparent", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -278,7 +278,7 @@ export function BoardView({
       {detail && (
         <TaskDetailModal
           task={detail}
-          canEdit={canEdit || !!detail.editable}
+          canEdit={(canEdit || !!detail.editable) && !detail.isTicket}
           onClose={() => setDetail(null)}
           onUpdate={handleTaskUpdate}
         />
@@ -347,7 +347,9 @@ export function BoardView({
                 )}
                 {colTasks.map((t) => {
                   const editing = editingId === t.id;
-                  const ed = canEdit || !!t.editable;
+                  const canTouch = canEdit || !!t.editable;
+                  // Ticket cards follow their ticket; they can still be starred.
+                  const ed = canTouch && !t.isTicket;
                   return (
                     <div key={t.id}
                       draggable={ed && !editing}
@@ -357,13 +359,15 @@ export function BoardView({
                       style={{ background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8, cursor: ed && !editing ? "grab" : "default", opacity: dragId === t.id ? 0.4 : 1, transition: "opacity .12s ease" }}
                     >
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-                        {ed && (
+                        {t.isWeeklyGoal && <span style={{ marginTop: 1 }}><TaskTag kind="WG" /></span>}
+                        {t.isTicket && <span style={{ marginTop: 1 }}><TaskTag kind="T" /></span>}
+                        {canTouch && (
                           <button type="button" onClick={(e) => { e.stopPropagation(); toggleStar(t.id); }} title={t.starred ? "Remove star" : "Add star"}
                             style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: t.starred ? "#c99a17" : "var(--faint)", marginTop: 1 }}>
                             {t.starred ? "★" : "☆"}
                           </button>
                         )}
-                        {!ed && t.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
+                        {!canTouch && t.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
                         <div style={{ flex: 1, minWidth: 0 }}>
                           {editing ? (
                             <input autoFocus value={editTitle} size={Math.max(editTitle.length + 1, 3)}
@@ -376,12 +380,6 @@ export function BoardView({
                                 style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, flex: 1, wordBreak: "break-word", cursor: ed ? "text" : "default" }}>
                                 {t.title}
                               </span>
-                              {t.isTicket && (
-                                <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, letterSpacing: ".05em", padding: "2px 6px", borderRadius: 999, background: "#c2410c", color: "#fff", whiteSpace: "nowrap", marginTop: 2 }}>Ticket</span>
-                              )}
-                              {t.isWeeklyGoal && (
-                                <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, letterSpacing: ".05em", padding: "2px 6px", borderRadius: 999, background: "var(--accent, #4b3fd6)", color: "#fff", whiteSpace: "nowrap", marginTop: 2 }}>WG</span>
-                              )}
                             </div>
                           )}
                         </div>

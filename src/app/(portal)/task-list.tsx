@@ -158,7 +158,8 @@ export function TaskList({
               <TaskRow
                 key={t.id}
                 task={t}
-                canEdit={canEdit || !!t.editable}
+                canEdit={(canEdit || !!t.editable) && !t.isTicket}
+                canStar={canEdit || !!t.editable}
                 last={i === sorted.length - 1}
                 statusDivider={isFirst}
                 dragId={dragId}
@@ -201,12 +202,14 @@ const thStyle: React.CSSProperties = {
 const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verticalAlign: "middle" };
 
 function TaskRow({
-  task, canEdit, last, statusDivider, dragId, isOver, overBelow, canReorder,
+  task, canEdit, canStar, last, statusDivider, dragId, isOver, overBelow, canReorder,
   onOpen, onMove, onToggleStar, onDeadline, onDelete,
   onDragStart, onDragOver, onDrop, onDragEnd,
 }: {
   task: ListTask;
   canEdit: boolean;
+  /** Stars are personal, so a locked row (a ticket) can still be starred. */
+  canStar: boolean;
   last: boolean;
   statusDivider: boolean;
   dragId: string | null;
@@ -264,7 +267,9 @@ function TaskRow({
           {canReorder && (
             <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
           )}
-          {canEdit && onToggleStar && (
+          {task.isWeeklyGoal && <TaskTag kind="WG" />}
+          {task.isTicket && <TaskTag kind="T" />}
+          {canStar && onToggleStar && (
             <button
               type="button"
               onClick={() => onToggleStar(task.id)}
@@ -274,7 +279,7 @@ function TaskRow({
               {task.starred ? "★" : "☆"}
             </button>
           )}
-          {!canEdit && task.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
+          {!canStar && task.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
           {task.description && <DescHoverIcon text={task.description} />}
           <button
             type="button"
@@ -284,16 +289,6 @@ function TaskRow({
           >
             {task.title}
           </button>
-          {task.isTicket && (
-            <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, letterSpacing: ".06em", padding: "2px 7px", borderRadius: 999, background: "#c2410c", color: "#fff", whiteSpace: "nowrap" }}>
-              Ticket
-            </span>
-          )}
-          {task.isWeeklyGoal && (
-            <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, letterSpacing: ".06em", padding: "2px 7px", borderRadius: 999, background: "var(--accent, #4b3fd6)", color: "#fff", whiteSpace: "nowrap" }}>
-              Weekly Goal
-            </span>
-          )}
         </span>
       </td>
 
@@ -339,6 +334,23 @@ function TaskRow({
         )}
       </td>
     </tr>
+  );
+}
+
+/** Short tags before the star: WG = weekly goal, T = ticket. */
+export function TaskTag({ kind }: { kind: "WG" | "T" }) {
+  const ticket = kind === "T";
+  return (
+    <span
+      title={ticket ? "Ticket — resolve it on the Tickets page" : "Weekly goal"}
+      style={{
+        flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
+        minWidth: 18, height: 18, padding: "0 5px", borderRadius: 999, fontSize: 9.5, fontWeight: 700,
+        letterSpacing: ".04em", color: "#fff", background: ticket ? "#c2410c" : "var(--accent, #4b3fd6)",
+      }}
+    >
+      {kind}
+    </span>
   );
 }
 

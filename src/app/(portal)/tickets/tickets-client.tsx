@@ -20,7 +20,10 @@ export type TicketItem = {
   raisedOn: string;
   /** Everyone it's on, already formatted. Empty when it's on nobody yet. */
   assignedTo: string[];
+  /** Raiser or assignee: may resolve / reopen. */
   canChange: boolean;
+  /** Only the raiser may delete. */
+  canDelete: boolean;
 };
 
 export type Person = { id: string; label: string };
@@ -113,6 +116,7 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
 
   // Closing asks what was done first; reopening is immediate.
   const [closing, setClosing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   function reopen() {
     startT(async () => {
@@ -141,7 +145,7 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
   }
 
   return (
-    <div className="card" style={{ padding: "18px 20px", opacity: resolved ? 0.66 : 1 }}>
+    <div style={{ padding: "16px 0", borderTop: "1px solid var(--line)", opacity: resolved ? 0.72 : 1 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 220 }}>
           <div className="serif" style={{ fontSize: 17, textDecoration: resolved ? "line-through" : "none" }}>
@@ -170,23 +174,41 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
             {resolved ? "Resolved" : "Unresolved"}
           </span>
           {ticket.canChange && (
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button
+              className="btn btn-ghost"
+              style={{ padding: "6px 14px", fontSize: 12.5 }}
+              onClick={() => (resolved ? reopen() : setClosing(true))}
+              disabled={pending}
+            >
+              {resolved ? "Reopen" : "Resolve"}
+            </button>
+          )}
+          {ticket.canDelete && (
+            <div style={{ position: "relative" }}>
               <button
-                className="btn btn-ghost"
-                style={{ padding: "6px 14px", fontSize: 12.5 }}
-                onClick={() => (resolved ? reopen() : setClosing(true))}
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
                 disabled={pending}
+                title="More"
+                aria-label="More options"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "4px 6px" }}
               >
-                {resolved ? "Reopen" : "Resolve"}
+                ⋯
               </button>
-              <button
-                onClick={remove}
-                disabled={pending}
-                title="Delete ticket"
-                style={{ background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600, color: "var(--faint)", padding: "4px 2px" }}
-              >
-                Delete
-              </button>
+              {menuOpen && (
+                <>
+                  <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
+                  <div style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 41, minWidth: 140, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
+                    <button
+                      type="button"
+                      onClick={() => { setMenuOpen(false); remove(); }}
+                      style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--err)" }}
+                    >
+                      Delete ticket
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

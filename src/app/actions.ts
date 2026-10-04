@@ -1449,9 +1449,11 @@ async function touchWeeklyGoalDigest(boardId: string, actorId: string): Promise<
 async function taskEditAccess(actor: { id: string; role: string; permissions: string[] }, taskId: string) {
   const task = await prisma.task.findUnique({
     where: { id: taskId },
-    select: { boardId: true, createdById: true, isWeeklyGoal: true },
+    select: { boardId: true, createdById: true, isWeeklyGoal: true, ticketId: true },
   });
   if (!task) return { ok: false as const, message: "Task not found." };
+  // A ticket's card mirrors the ticket: resolve or reopen it on the Tickets page.
+  if (task.ticketId) return { ok: false as const, message: "This is a ticket — change it from the Tickets page." };
   const access = await getBoardAccess(actor, task.boardId);
   const allowed =
     !!access &&
@@ -2109,7 +2111,7 @@ export async function setTicketStatusAction(
   return { ok: true };
 }
 
-/** Remove a ticket — its raiser, or whoever it's assigned to. */
+/** Remove a ticket — only whoever raised it. Assignees can see and resolve, not delete. */
 export async function deleteTicketAction(id: string): Promise<Result> {
   const actor = await requireUser();
   const ticket = await prisma.ticket.findUnique({
@@ -2118,8 +2120,8 @@ export async function deleteTicketAction(id: string): Promise<Result> {
   });
   if (!ticket) return { ok: false, message: "Ticket not found." };
 
-  if (!isMyTicket(ticket, actor.id)) {
-    return { ok: false, message: "You can’t delete this ticket." };
+  if (ticket.raisedById !== actor.id) {
+    return { ok: false, message: "Only whoever raised this ticket can delete it." };
   }
 
   await prisma.ticket.delete({ where: { id } });

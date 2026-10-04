@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus } from "./tickets-client";
-import { Toggle } from "../toggle";
 
 /**
  * The tickets you raised and the ones you were given, in one list.
@@ -46,15 +45,16 @@ export default async function TicketsPage() {
     raisedBy: t.raisedBy.name?.trim() || t.raisedBy.email,
     raisedOn: fmtDate(t.createdAt),
     assignedTo: t.assignees.map((a) => a.user.name?.trim() || a.user.email),
-    // Both sides of a ticket can resolve or remove it.
+    // Both sides can resolve; only the raiser can delete.
     canChange: t.raisedById === user.id || t.assignees.some((a) => a.userId === user.id),
+    canDelete: t.raisedById === user.id,
   }));
 
   const open = items.filter((t) => t.status !== "RESOLVED");
   const closed = items.filter((t) => t.status === "RESOLVED");
 
   return (
-    <div style={{ maxWidth: 860 }}>
+    <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Tickets.</h1>
         <RaiseTicketButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
@@ -63,36 +63,29 @@ export default async function TicketsPage() {
         The tickets you’ve raised and the ones assigned to you.
       </p>
 
-      {items.length === 0 ? (
-        <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
-          <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
-            No tickets yet. Raise one when something needs attention.
-          </p>
-        </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 20, alignItems: "start" }}>
+        <TicketColumn title="Open tickets" count={open.length} empty="Nothing open right now.">
+          {open.map((t) => <TicketRow key={t.id} ticket={t} />)}
+        </TicketColumn>
+        <TicketColumn title="Closed tickets" count={closed.length} empty="No closed tickets yet.">
+          {closed.map((t) => <TicketRow key={t.id} ticket={t} />)}
+        </TicketColumn>
+      </div>
+    </div>
+  );
+}
+
+function TicketColumn({ title, count, empty, children }: { title: string; count: number; empty: string; children: React.ReactNode }) {
+  return (
+    <div className="card" style={{ padding: "18px 22px 6px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+        <h2 style={{ fontSize: 17, margin: 0 }}>{title}</h2>
+        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 22, height: 22, padding: "0 6px", borderRadius: 999, background: "var(--line)", fontSize: 11.5, fontWeight: 700 }}>{count}</span>
+      </div>
+      {count === 0 ? (
+        <p className="serif muted" style={{ fontSize: 15.5, margin: "4px 0 16px" }}>{empty}</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 30 }}>
-          {open.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {open.map((t) => <TicketRow key={t.id} ticket={t} />)}
-            </div>
-          )}
-
-          {/* Closed tickets stay on the page rather than disappearing — folded
-              away, since they're history rather than work. */}
-          {closed.length > 0 && (
-            <Toggle title="Closed tickets" count={closed.length}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {closed.map((t) => <TicketRow key={t.id} ticket={t} />)}
-              </div>
-            </Toggle>
-          )}
-
-          {open.length === 0 && (
-            <p className="serif muted" style={{ fontSize: 16, margin: 0, order: -1 }}>
-              Nothing open. Everything you have is closed.
-            </p>
-          )}
-        </div>
+        children
       )}
     </div>
   );
