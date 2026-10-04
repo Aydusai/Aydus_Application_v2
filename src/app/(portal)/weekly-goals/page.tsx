@@ -32,14 +32,8 @@ export default async function WeeklyGoals({ searchParams }: { searchParams: Prom
     ? staff.find((s) => keyOf(s.id) === p || s.id === p)
     : staff.find((s) => s.id === user.id);
 
-  const spaces = await prisma.campaign.findMany({
-    select: { id: true, name: true, kind: true },
-    orderBy: [{ kind: "asc" }, { name: "asc" }],
-  });
-  const spaceList = spaces.map((s) => ({ id: s.id, label: s.name, kind: s.kind }));
-
   if (!chosen) {
-    return <WeeklyGoalsPage people={people} selectedKey={null} boardId={null} tasks={[]} spaces={spaceList} />;
+    return <WeeklyGoalsPage people={people} selectedKey={null} boardId={null} tasks={[]} />;
   }
 
   const board = await ensureDefaultBoard({ id: chosen.id, name: chosen.name, email: chosen.email });
@@ -75,7 +69,6 @@ export default async function WeeklyGoals({ searchParams }: { searchParams: Prom
       selectedKey={keyOf(chosen.id)}
       boardId={board.id}
       tasks={tasks}
-      spaces={spaceList}
     />
   );
 }

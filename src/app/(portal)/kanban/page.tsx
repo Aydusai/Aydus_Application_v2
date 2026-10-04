@@ -55,9 +55,8 @@ export default async function KanbanPage({
   const displayName =
     board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
 
-  // Everyone who can access a board can edit its tasks — including people viewing
-  // a team member's board via "View team boards".
-  const canEdit = isSuper || own || viewsTeam;
+  // "View team boards" only looks; see `editable` below for tasks the viewer added.
+  const canEdit = isSuper || own;
   const isMyOwnBoard = board.type === "DEFAULT" && isOwner;
 
   // "Assigned by" is only worth saying when someone else put the task here — on
@@ -83,6 +82,8 @@ export default async function KanbanPage({
     weekOf: t.isWeeklyGoal && t.deadline ? weekMondayOf(t.deadline) : t.weekOf ?? null,
     isSelfAssigned: !!t.createdById && t.createdById === selfId,
     campaignId: t.weeklyGoalCampaignId ?? null,
+    editable: canEdit || t.createdById === user.id,
+    isTicket: !!t.ticketId,
   }));
 
   return (

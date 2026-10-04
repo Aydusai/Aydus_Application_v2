@@ -38,6 +38,9 @@ export type ListTask = {
   assignedTo?: string | null;
   starred: boolean;
   isWeeklyGoal?: boolean;
+  isTicket?: boolean;
+  /** Overrides the list's canEdit for this one row (e.g. a task the viewer added). */
+  editable?: boolean;
   description?: string | null;
 };
 
@@ -155,7 +158,7 @@ export function TaskList({
               <TaskRow
                 key={t.id}
                 task={t}
-                canEdit={canEdit}
+                canEdit={canEdit || !!t.editable}
                 last={i === sorted.length - 1}
                 statusDivider={isFirst}
                 dragId={dragId}
@@ -281,6 +284,11 @@ function TaskRow({
           >
             {task.title}
           </button>
+          {task.isTicket && (
+            <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, letterSpacing: ".06em", padding: "2px 7px", borderRadius: 999, background: "#c2410c", color: "#fff", whiteSpace: "nowrap" }}>
+              Ticket
+            </span>
+          )}
           {task.isWeeklyGoal && (
             <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, letterSpacing: ".06em", padding: "2px 7px", borderRadius: 999, background: "var(--accent, #4b3fd6)", color: "#fff", whiteSpace: "nowrap" }}>
               Weekly Goal

@@ -1409,10 +1409,9 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   // needs the create permission (see deleteBoardAction). Personal boards are
   // never "managed" — they have no member list to begin with.
   const canManage = board.type === "CUSTOM" && (isSuper || isMember);
-  // "View team boards" now carries edit too — matches the comment above,
-  // which this line previously didn't: someone trusted to see every board was
-  // still turned away from moving a card on one, which was never the intent.
-  return { board, canView, canEdit: isSuper || own || viewsTeam, canManage };
+  // "View team boards" is look-only. Tasks a viewer put on someone's board stay
+  // theirs to change — that's the creator rule in taskEditAccess, not this.
+  return { board, canView, canEdit: isSuper || own, canManage };
 }
 
 /** "Weekly Goals access": weekly goals on any staff member's personal board, nothing else. */
@@ -1911,6 +1910,27 @@ const ticketSchema = z.object({
 });
 export type TicketInput = z.infer<typeof ticketSchema>;
 
+/** Put a ticket on an assignee's personal board, at the bottom of Not started. */
+async function addTicketTaskToBoard(
+  ticketId: string,
+  assignee: { id: string; name: string | null; email: string },
+  t: { title: string; description: string | null; deadline: Date | null; createdById: string }
+): Promise<void> {
+  const board = await ensureDefaultBoard(assignee);
+  const last = await prisma.task.findFirst({
+    where: { boardId: board.id, status: "NOT_STARTED" },
+    orderBy: { order: "desc" },
+    select: { order: true },
+  });
+  await prisma.task.create({
+    data: {
+      boardId: board.id, ticketId, status: "NOT_STARTED",
+      title: t.title, description: t.description, deadline: t.deadline,
+      createdById: t.createdById, order: (last?.order ?? 0) + 1,
+    },
+  });
+}
+
 /** A ticket is yours if you raised it or it's on your plate. */
 const isMyTicket = (
   t: { raisedById: string; assignees: { userId: string }[] },
@@ -1951,7 +1971,7 @@ export async function createTicketAction(input: TicketInput): Promise<Result> {
   const deadline = d.deadline ? parseISODate(d.deadline) : null;
   const description = d.description?.trim() || null;
 
-  await prisma.ticket.create({
+  const ticket = await prisma.ticket.create({
     data: {
       title: d.title,
       description,
@@ -1960,6 +1980,8 @@ export async function createTicketAction(input: TicketInput): Promise<Result> {
       assignees: { create: assignees.map((a) => ({ userId: a.id })) },
     },
   });
+  // Each assignee also gets it on their own Kanban board, tagged as a ticket.
+  for (const a of assignees) await addTicketTaskToBoard(ticket.id, a, { title: d.title, description, deadline, createdById: actor.id });
 
   const assigneeNames = assignees.map((a) => a.name?.trim() || a.email).join(", ");
   const told = assignees.filter((a) => a.id !== actor.id);
@@ -1984,6 +2006,7 @@ export async function createTicketAction(input: TicketInput): Promise<Result> {
 
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "ticket.create", target: d.title });
   revalidatePath("/tickets");
+  revalidatePath("/kanban");
   return { ok: true };
 }
 
@@ -2034,6 +2057,11 @@ export async function setTicketStatusAction(
       ...(closing ? { resolution: note } : reopening ? { resolution: null } : {}),
     },
   });
+  // Keep the assignees' board cards in step with the ticket.
+  if (closing || reopening) {
+    await prisma.task.updateMany({ where: { ticketId: id }, data: { status: closing ? "COMPLETE" : "NOT_STARTED" } });
+    revalidatePath("/kanban");
+  }
 
   if (closing || reopening) {
     const label = (u: { name: string | null; email: string }) => u.name?.trim() || u.email;

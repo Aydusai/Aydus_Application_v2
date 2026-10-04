@@ -37,7 +37,8 @@ export default async function KanbanSlugPage({
   const displayName =
     board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
 
-  const canEdit = isSuper || own || viewsTeam;
+  // "View team boards" only looks; see `editable` below for tasks the viewer added.
+  const canEdit = isSuper || own;
   const isMyOwnBoard = board.type === "DEFAULT" && isOwner;
 
   const raisers = await namesByIds(board.tasks.map((t) => t.createdById));
@@ -58,6 +59,8 @@ export default async function KanbanSlugPage({
     weekOf: t.isWeeklyGoal && t.deadline ? weekMondayOf(t.deadline) : t.weekOf ?? null,
     isSelfAssigned: !!t.createdById && t.createdById === selfId,
     campaignId: t.weeklyGoalCampaignId ?? null,
+    editable: canEdit || t.createdById === user.id,
+    isTicket: !!t.ticketId,
   }));
 
   return (

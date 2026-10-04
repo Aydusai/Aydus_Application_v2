@@ -186,6 +186,12 @@ function IconClose({ className = "" }: { className?: string }) {
   );
 }
 
+const ticketBadge: React.CSSProperties = {
+  marginLeft: "auto", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
+  minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999,
+  background: "#d93025", color: "#fff", fontSize: 11, fontWeight: 700, lineHeight: 1,
+};
+
 // A section heading that doubles as a collapse toggle (inherits the section-title look).
 const sectionTitleBtn: React.CSSProperties = {
   display: "inline-flex", alignItems: "center", gap: 6,
@@ -371,6 +377,7 @@ export function SidebarNav({
   canCreateCampaign = false,
   kanban,
   sidebarLinkOrder = null,
+  openTicketCount = 0,
 }: {
   user: SessionUser;
   campaigns?: { id: string; name: string; kind: string; slug?: string | null }[];
@@ -378,6 +385,8 @@ export function SidebarNav({
   kanban: KanbanData;
   /** "tickets,timeoff,docs,escalation" from User.sidebarLinkOrder, or null for nobody's touched it. */
   sidebarLinkOrder?: string | null;
+  /** Open tickets assigned to this person, shown in red beside "Raise ticket". */
+  openTicketCount?: number;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -984,6 +993,11 @@ export function SidebarNav({
             </span>
             <Link href={item.href} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", padding: "10px 14px 10px 9px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
+              {item.key === "tickets" && openTicketCount > 0 && (
+                <span title={`${openTicketCount} open ticket${openTicketCount === 1 ? "" : "s"} assigned to you`} style={ticketBadge}>
+                  {openTicketCount}
+                </span>
+              )}
             </Link>
           </div>
         ))}
@@ -1123,8 +1137,13 @@ export function SidebarNav({
 
         {(visibleStandalone.length > 0 || canAdmin) && <hr className="rule" style={{ margin: "14px 4px 12px" }} />}
         {visibleStandalone.map((item) => (
-          <Link key={item.key} href={item.href} title={item.label} className={`sidebar-link icon-only ${isLinkActive(item.href) ? "active" : ""}`}>
+          <Link key={item.key} href={item.href} title={item.label} className={`sidebar-link icon-only ${isLinkActive(item.href) ? "active" : ""}`} style={{ position: "relative" }}>
             {item.icon}
+            {item.key === "tickets" && openTicketCount > 0 && (
+              <span style={{ ...ticketBadge, position: "absolute", top: 3, right: 8, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
+                {openTicketCount}
+              </span>
+            )}
           </Link>
         ))}
         {canAdmin && (

@@ -436,6 +436,37 @@ async function main() {
     console.log(`✓ Turned off Create documents for ${revoked.count} person/people`);
   }
 
+  // 10) One-time: put every open ticket on its assignees' personal boards, as
+  // new tickets now are. Skips anyone who already has that ticket's card.
+  const TICKET_TASKS_MARK = "tickets.backfill_board_tasks_v1";
+  if (!(await prisma.auditLog.findFirst({ where: { action: TICKET_TASKS_MARK } }))) {
+    const open = await prisma.ticket.findMany({
+      where: { status: "UNRESOLVED" },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, title: true, description: true, deadline: true, raisedById: true, assignees: { select: { userId: true } } },
+    });
+    let added = 0;
+    for (const t of open) {
+      for (const a of t.assignees) {
+        const board = await prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: a.userId }, select: { id: true } });
+        if (!board) continue;
+        if (await prisma.task.findFirst({ where: { boardId: board.id, ticketId: t.id }, select: { id: true } })) continue;
+        const last = await prisma.task.findFirst({
+          where: { boardId: board.id, status: "NOT_STARTED" }, orderBy: { order: "desc" }, select: { order: true },
+        });
+        await prisma.task.create({
+          data: {
+            boardId: board.id, ticketId: t.id, status: "NOT_STARTED", title: t.title, description: t.description,
+            deadline: t.deadline, createdById: t.raisedById, order: (last?.order ?? 0) + 1,
+          },
+        });
+        added += 1;
+      }
+    }
+    await prisma.auditLog.create({ data: { action: TICKET_TASKS_MARK, meta: JSON.stringify({ tickets: open.length, added }) } });
+    console.log(`✓ Put ${added} open ticket card(s) on assignees' boards`);
+  }
+
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }
 

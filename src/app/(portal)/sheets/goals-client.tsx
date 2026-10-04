@@ -2129,12 +2129,16 @@ export function MultiPicker({
   const [query, setQuery] = useState("");
   const [dropPos, setDropPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  const dropRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    // The list is portaled to <body>, outside btnRef — a press inside it is not
+    // an outside click, or the list would close before the tick registered.
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (btnRef.current && !btnRef.current.contains(t)) setOpen(false);
+      if (btnRef.current?.contains(t) || dropRef.current?.contains(t)) return;
+      setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
@@ -2186,6 +2190,7 @@ export function MultiPicker({
 
       {open && dropPos && createPortal(
         <div
+          ref={dropRef}
           style={{
             position: "fixed", zIndex: 1000,
             top: dropPos.top, left: dropPos.left, width: dropPos.width,

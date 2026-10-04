@@ -99,7 +99,7 @@ export const PERMISSIONS = [
   // board is trusted to keep it moving too, the same as a shared board's
   // members. Deleting the board itself is still out of reach: only its owner
   // and the Super Admin can do that.
-  { key: "kanban.view_team", label: "View team boards", category: "Kanban", description: "See and manage everyone's personal boards — add, move and delete tasks on them. Without it, a personal board is its owner's alone." },
+  { key: "kanban.view_team", label: "View team boards", category: "Kanban", description: "See everyone's personal boards, read-only. Tasks they put on a board themselves stay editable by them; everything else is the board owner's." },
 
   // Weekly Goals — the page under Dashboard where goals are set for anyone.
   // Covers weekly goals only; other tasks on someone's board stay theirs.

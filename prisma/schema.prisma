@@ -423,8 +423,13 @@ model Task {
   createdById String?
   createdAt   DateTime   @default(now())
   stars       TaskStar[]
+  // Set when the task stands for a ticket assigned to the board's owner.
+  // Deleting the ticket removes the task with it.
+  ticketId    String?
+  ticket      Ticket?    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([boardId])
+  @@index([ticketId])
 }
 
 // A task someone has starred, mirroring GoalStar: per-person, not a flag on
@@ -462,6 +467,8 @@ model Ticket {
   // Who it's for. A ticket can be raised before anyone is picked to handle it,
   // and can land on several people at once.
   assignees TicketAssignee[]
+  // One task per assignee, on their personal Kanban board.
+  tasks     Task[]
 
   // DEPRECATED — superseded by TicketAssignee, which allows more than one.
   // Kept for one release so the seed can copy existing values across: db push

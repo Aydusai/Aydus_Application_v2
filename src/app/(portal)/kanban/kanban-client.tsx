@@ -29,6 +29,10 @@ export interface BoardTask {
   isWeeklyGoal: boolean;
   weekOf: string | null;
   campaignId: string | null;
+  /** This viewer may change this task (their board, or a task they put here). */
+  editable?: boolean;
+  /** Stands for a ticket assigned to the board's owner. */
+  isTicket?: boolean;
 }
 
 export type Space = { id: string; label: string; kind: string };
@@ -274,7 +278,7 @@ export function BoardView({
       {detail && (
         <TaskDetailModal
           task={detail}
-          canEdit={canEdit}
+          canEdit={canEdit || !!detail.editable}
           onClose={() => setDetail(null)}
           onUpdate={handleTaskUpdate}
         />
@@ -296,6 +300,8 @@ export function BoardView({
             deadline: t.deadline, deadlineISO: t.deadlineISO,
             assignedBy: t.assignedBy, starred: t.starred,
             isWeeklyGoal: t.isWeeklyGoal,
+            isTicket: t.isTicket,
+            editable: t.editable,
             description: t.description,
           }))}
           canEdit={canEdit}
@@ -316,11 +322,11 @@ export function BoardView({
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 18, alignItems: "start" }}>
         {COLUMNS.map((col) => {
           const colTasks = filteredTasks.filter((t) => t.status === col.id);
-          const isOver = Boolean(canEdit && dragId && overCol === col.id);
+          const isOver = Boolean(dragId && overCol === col.id);
           return (
             <div key={col.id} className="card"
-              onDragOver={(e) => { if (!canEdit || !dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overCol !== col.id) setOverCol(col.id); }}
-              onDrop={(e) => { if (!canEdit) return; e.preventDefault(); const id = dragId; setOverCol(null); setDragId(null); if (id) moveTask(id, col.id); }}
+              onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overCol !== col.id) setOverCol(col.id); }}
+              onDrop={(e) => { if (!dragId) return; e.preventDefault(); const id = dragId; setOverCol(null); setDragId(null); if (id) moveTask(id, col.id); }}
               style={{ background: isOver ? "var(--panel)" : "var(--sheet)", padding: "16px 14px", minHeight: 320, display: "flex", flexDirection: "column", boxShadow: isOver ? "inset 0 0 0 1.5px var(--soft)" : undefined, transition: "background .15s ease" }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: 12, marginBottom: 14, borderBottom: "1px solid var(--line)" }}>
@@ -341,22 +347,23 @@ export function BoardView({
                 )}
                 {colTasks.map((t) => {
                   const editing = editingId === t.id;
+                  const ed = canEdit || !!t.editable;
                   return (
                     <div key={t.id}
-                      draggable={canEdit && !editing}
-                      onDragStart={(e) => { if (!canEdit || editing) return; setDragId(t.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", t.id); } catch { /**/ } }}
+                      draggable={ed && !editing}
+                      onDragStart={(e) => { if (!ed || editing) return; setDragId(t.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", t.id); } catch { /**/ } }}
                       onDragEnd={() => { setDragId(null); setOverCol(null); }}
-                      onClick={() => { if (canEdit && !editing) setDetail(t); }}
-                      style={{ background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8, cursor: canEdit && !editing ? "grab" : "default", opacity: dragId === t.id ? 0.4 : 1, transition: "opacity .12s ease" }}
+                      onClick={() => { if (!editing) setDetail(t); }}
+                      style={{ background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8, cursor: ed && !editing ? "grab" : "default", opacity: dragId === t.id ? 0.4 : 1, transition: "opacity .12s ease" }}
                     >
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-                        {canEdit && (
+                        {ed && (
                           <button type="button" onClick={(e) => { e.stopPropagation(); toggleStar(t.id); }} title={t.starred ? "Remove star" : "Add star"}
                             style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: t.starred ? "#c99a17" : "var(--faint)", marginTop: 1 }}>
                             {t.starred ? "★" : "☆"}
                           </button>
                         )}
-                        {!canEdit && t.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
+                        {!ed && t.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
                         <div style={{ flex: 1, minWidth: 0 }}>
                           {editing ? (
                             <input autoFocus value={editTitle} size={Math.max(editTitle.length + 1, 3)}
@@ -365,17 +372,20 @@ export function BoardView({
                               onBlur={commitRename} onClick={(e) => e.stopPropagation()} style={renameInput} />
                           ) : (
                             <div style={{ display: "flex", alignItems: "flex-start", gap: 5 }}>
-                              <span onClick={(e) => { if (canEdit) { e.stopPropagation(); startRename(t); } }}
-                                style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, flex: 1, wordBreak: "break-word", cursor: canEdit ? "text" : "default" }}>
+                              <span onClick={(e) => { if (ed) { e.stopPropagation(); startRename(t); } }}
+                                style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, flex: 1, wordBreak: "break-word", cursor: ed ? "text" : "default" }}>
                                 {t.title}
                               </span>
+                              {t.isTicket && (
+                                <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, letterSpacing: ".05em", padding: "2px 6px", borderRadius: 999, background: "#c2410c", color: "#fff", whiteSpace: "nowrap", marginTop: 2 }}>Ticket</span>
+                              )}
                               {t.isWeeklyGoal && (
                                 <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 700, letterSpacing: ".05em", padding: "2px 6px", borderRadius: 999, background: "var(--accent, #4b3fd6)", color: "#fff", whiteSpace: "nowrap", marginTop: 2 }}>WG</span>
                               )}
                             </div>
                           )}
                         </div>
-                        {canEdit && (
+                        {ed && (
                           <div style={{ position: "relative", flexShrink: 0 }}>
                             <button onClick={(e) => { e.stopPropagation(); setMenuTaskId(menuTaskId === t.id ? null : t.id); }}
                               title="Task options" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: "0 2px" }}>⋯</button>

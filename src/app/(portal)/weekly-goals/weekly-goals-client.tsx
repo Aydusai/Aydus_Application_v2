@@ -6,12 +6,11 @@ import { useRouter } from "next/navigation";
 import {
   addWeeklyGoalAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction,
   setTaskDeadlineAction, renameTaskAction, reorderTasksAction, setTaskProbabilityAction,
-  setWeeklyGoalCampaignAction,
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { PillSelect } from "../pill";
-import type { BoardTask, Space, TaskStatus } from "../kanban/kanban-client";
+import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
 
@@ -51,21 +50,20 @@ const WG_STATUS_OPTIONS = [
   { value: "COMPLETE", label: "Complete", tone: "green" as const },
 ];
 
-const COLUMN_WIDTHS = [220, 130, 150, 130, 150, 150, 40];
-const HEADINGS = ["Task", "Spaces", "Assigned by", "Deadline", "Status", "Probability (0–10)", ""];
+const COLUMN_WIDTHS = [260, 160, 140, 160, 160, 40];
+const HEADINGS = ["Task", "Assigned by", "Deadline", "Status", "Probability (0–10)", ""];
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export type Person = { key: string; label: string };
 
 export function WeeklyGoalsPage({
-  people, selectedKey, boardId, tasks, spaces,
+  people, selectedKey, boardId, tasks,
 }: {
   people: Person[];
   selectedKey: string | null;
   boardId: string | null;
   tasks: BoardTask[];
-  spaces: Space[];
 }) {
   const selected = people.find((p) => p.key === selectedKey) ?? null;
   return (
@@ -75,7 +73,7 @@ export function WeeklyGoalsPage({
         <PersonPicker people={people} selected={selected} />
       </div>
       {boardId && selected ? (
-        <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} spaces={spaces} canEdit />
+        <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} canEdit />
       ) : (
         <div className="card" style={{ padding: "48px 26px", textAlign: "center" }}>
           <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>Pick a person to see and set their weekly goals.</p>
@@ -157,11 +155,10 @@ function CheckBox({ checked }: { checked: boolean }) {
 // ── Table for one person ─────────────────────────────────────────────────────
 
 function WeeklyGoalsTable({
-  boardId, tasks: incoming, spaces, canEdit,
+  boardId, tasks: incoming, canEdit,
 }: {
   boardId: string;
   tasks: BoardTask[];
-  spaces: Space[];
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -234,10 +231,6 @@ function WeeklyGoalsTable({
     patch(id, { deadlineISO: date || null, deadline: date ? fmtDeadlineLabel(date) : null, ...(date ? { weekOf: toWeekMonday(date) } : {}) });
     run(() => setTaskDeadlineAction(id, date));
   }
-  function onCampaignChange(id: string, campaignId: string | null) {
-    patch(id, { campaignId });
-    run(() => setWeeklyGoalCampaignAction(id, campaignId));
-  }
   function onDetailSave(id: string, title: string, desc: string) {
     const before = tasks.find((t) => t.id === id);
     patch(id, { title, description: desc || null });
@@ -274,8 +267,31 @@ function WeeklyGoalsTable({
 
   const dropItem: React.CSSProperties = { display: "flex", alignItems: "center", gap: 9, width: "100%", background: "none", border: "none", cursor: "pointer", padding: "9px 14px", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)", textAlign: "left" };
 
+  const counts = {
+    ns: tasks.filter((t) => t.status === "NOT_STARTED").length,
+    ip: tasks.filter((t) => t.status === "IN_PROGRESS").length,
+    done: tasks.filter((t) => t.status === "COMPLETE").length,
+  };
+
   return (
     <div>
+      {/* All of this person's weekly goals, every week. */}
+      <div style={{ display: "flex", marginBottom: 24, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
+        {[
+          { label: "Not started", count: counts.ns, dot: "var(--soft)" },
+          { label: "In Progress", count: counts.ip, dot: "var(--accent, #4b3fd6)" },
+          { label: "Complete", count: counts.done, dot: "var(--ok, #2f9e6b)" },
+        ].map((st, i) => (
+          <div key={st.label} style={{ flex: 1, padding: "14px 20px", textAlign: "center", borderLeft: i > 0 ? "1px solid var(--line)" : "none" }}>
+            <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{st.count}</div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 4 }}>
+              <span style={{ width: 7, height: 7, borderRadius: "50%", background: st.dot, flexShrink: 0 }} />
+              <span style={{ fontSize: 11.5, color: "var(--soft)", fontWeight: 600, letterSpacing: ".05em" }}>{st.label}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Week filter, with "Create a week" */}
       <div style={{ marginBottom: 22, position: "relative", display: "inline-block" }}>
         <button
@@ -376,7 +392,6 @@ function WeeklyGoalsTable({
                     <AddGoalRow
                       boardId={boardId}
                       weekMonday={weekKey}
-                      spaces={spaces}
                       onClose={() => setAddingWeek(null)}
                       onAdded={refresh}
                     />
@@ -386,7 +401,6 @@ function WeeklyGoalsTable({
                   )}
                   {weekTasks.map((t, i) => (
                     <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1}
-                      spaces={spaces}
                       wgDragId={dragId} wgOverId={overId} wgOverBelow={overBelow}
                       onDragStart={() => setDragId(t.id)}
                       onDragOver={(below) => { setOverId(t.id); setOverBelow(below); }}
@@ -395,7 +409,6 @@ function WeeklyGoalsTable({
                       onOpenDetail={() => setDetail(t)}
                       onMove={onMove} onRemove={onRemove}
                       onProbability={onProbability} onDeadline={onDeadline}
-                      onCampaignChange={onCampaignChange}
                     />
                   ))}
                 </tbody>
@@ -415,17 +428,15 @@ function WeeklyGoalsTable({
 // ── Inline add row ───────────────────────────────────────────────────────────
 
 function AddGoalRow({
-  boardId, weekMonday, spaces, onClose, onAdded,
+  boardId, weekMonday, onClose, onAdded,
 }: {
   boardId: string;
   weekMonday: string;
-  spaces: Space[];
   onClose: () => void;
   onAdded: () => void;
 }) {
   const weekEnd = addDays(weekMonday, 5);
   const [title, setTitle] = useState("");
-  const [campaignId, setCampaignId] = useState("");
   const [deadline, setDeadline] = useState(weekEnd);
   const [prob, setProb] = useState("0");
   const [err, setErr] = useState("");
@@ -440,10 +451,10 @@ function AddGoalRow({
     setErr("");
     const probability = Math.min(10, Math.max(0, Math.round((parseFloat(prob) || 0) * 2) / 2));
     startSave(async () => {
-      const res = await addWeeklyGoalAction(boardId, t, { deadline, probability, campaignId: campaignId || undefined });
+      const res = await addWeeklyGoalAction(boardId, t, { deadline, probability });
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
       // Stays open for the next one; Escape or ✕ closes it.
-      setTitle(""); setProb("0"); setCampaignId("");
+      setTitle(""); setProb("0");
       titleRef.current?.focus();
       onAdded();
     });
@@ -461,17 +472,6 @@ function AddGoalRow({
       <tr style={{ background: "var(--panel)" }}>
         <td style={{ ...cell, paddingLeft: 6 }}>
           <input ref={titleRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={onKey} placeholder="New goal…" disabled={saving} style={field} />
-        </td>
-        <td style={cell}>
-          <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} onKeyDown={onKey} style={{ ...field, padding: "6px 4px" }}>
-            <option value="">—</option>
-            {spaces.some((s) => s.kind === "CAMPAIGN") && (
-              <optgroup label="Campaigns">{spaces.filter((s) => s.kind === "CAMPAIGN").map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>
-            )}
-            {spaces.some((s) => s.kind !== "CAMPAIGN") && (
-              <optgroup label="Divisions">{spaces.filter((s) => s.kind !== "CAMPAIGN").map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>
-            )}
-          </select>
         </td>
         <td style={cell}><span className="faint" style={{ fontSize: 12.5 }}>You</span></td>
         <td style={cell}>
@@ -534,21 +534,19 @@ function WGDetailModal({
 // ── WG Row ────────────────────────────────────────────────────────────────────
 
 function WGRow({
-  task, canEdit, last, spaces,
+  task, canEdit, last,
   wgDragId, wgOverId, wgOverBelow,
   onDragStart, onDragOver, onDrop, onDragEnd,
-  onOpenDetail, onMove, onRemove, onProbability, onDeadline, onCampaignChange,
+  onOpenDetail, onMove, onRemove, onProbability, onDeadline,
 }: {
-  task: BoardTask; canEdit: boolean; last: boolean; spaces: Space[];
+  task: BoardTask; canEdit: boolean; last: boolean;
   wgDragId: string | null; wgOverId: string | null; wgOverBelow: boolean;
   onDragStart: () => void; onDragOver: (below: boolean) => void; onDrop: () => void; onDragEnd: () => void;
   onOpenDetail: () => void;
   onMove: (id: string, status: TaskStatus) => void; onRemove: (id: string) => void;
   onProbability: (id: string, p: number) => void; onDeadline: (id: string, date: string) => void;
-  onCampaignChange: (id: string, campaignId: string | null) => void;
 }) {
   const [editingDeadline, setEditingDeadline] = useState(false);
-  const [editingSpace, setEditingSpace] = useState(false);
   const [editingProb, setEditingProb] = useState(false);
   const [probDraft, setProbDraft] = useState(String(task.probability));
   const [confirming, setConfirming] = useState(false);
@@ -571,9 +569,6 @@ function WGRow({
   const cellSt: React.CSSProperties = { padding: "9px 12px 9px 0", fontSize: 13.5, verticalAlign: "middle", borderBottom: last ? "none" : "1px solid var(--line)" };
   const plain: React.CSSProperties = { background: "none", border: 0, padding: "1px 0", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5, color: "var(--ink)", display: "block" };
 
-  const campaignSpaces = spaces.filter((s) => s.kind === "CAMPAIGN");
-  const divisionSpaces = spaces.filter((s) => s.kind === "DIVISION");
-  const spaceLabel = spaces.find((s) => s.id === task.campaignId)?.label ?? null;
 
   return (
     <>
@@ -612,24 +607,6 @@ function WGRow({
             )}
             <button type="button" onClick={onOpenDetail} style={{ ...plain, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, textAlign: "left" }}>{task.title}</button>
           </span>
-        </td>
-
-        <td style={{ ...cellSt, overflow: "hidden" }}>
-          {editingSpace && canEdit ? (
-            <select autoFocus value={task.campaignId ?? ""}
-              onChange={(e) => { setEditingSpace(false); onCampaignChange(task.id, e.target.value || null); }}
-              onBlur={() => setEditingSpace(false)}
-              style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "1px 0", border: "none", outline: "none", background: "transparent", color: "var(--ink)", width: "100%", cursor: "pointer" }}>
-              <option value="">—</option>
-              {campaignSpaces.length > 0 && <optgroup label="Campaigns">{campaignSpaces.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>}
-              {divisionSpaces.length > 0 && <optgroup label="Divisions">{divisionSpaces.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>}
-            </select>
-          ) : (
-            <button type="button" disabled={!canEdit} onClick={() => setEditingSpace(true)}
-              style={{ ...plain, width: "100%", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: spaceLabel ? "var(--ink)" : "var(--faint)", cursor: canEdit ? "pointer" : "default" }}>
-              {spaceLabel ?? "—"}
-            </button>
-          )}
         </td>
 
         <td style={{ ...cellSt, overflow: "hidden" }}>

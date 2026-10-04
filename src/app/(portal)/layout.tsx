@@ -18,7 +18,7 @@ export default async function PortalLayout({ children }: { children: React.React
   //  - myBoardRow : the user's personal board (created on first need)
   //  - sharedRows : shared Kanban boards this person has been added to
   //  - teamRows   : everyone else's personal boards (Super Admin, or "View team boards")
-  const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread] = await Promise.all([
+  const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread, openTickets] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
       select: { mustChangePassword: true, status: true, sidebarLinkOrder: true },
@@ -66,6 +66,8 @@ export default async function PortalLayout({ children }: { children: React.React
       select: { id: true, message: true, href: true, readAt: true, createdAt: true },
     }),
     prisma.notification.count({ where: { userId: user.id, readAt: null } }),
+    // Open tickets on this person's plate, for the count beside "Raise ticket".
+    prisma.ticketAssignee.count({ where: { userId: user.id, ticket: { status: "UNRESOLVED" } } }),
   ]);
 
   // Gate: anyone still on a temporary password must set their own before using
@@ -104,6 +106,7 @@ export default async function PortalLayout({ children }: { children: React.React
         canCreateCampaign={canCreateCampaign}
         kanban={kanban}
         sidebarLinkOrder={account?.sidebarLinkOrder ?? null}
+        openTicketCount={openTickets}
       />
       <div className="portal-content">
         {/* Top-right on every page. On mobile this bar goes fixed and overlays
