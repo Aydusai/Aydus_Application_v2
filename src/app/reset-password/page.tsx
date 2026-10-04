@@ -16,7 +16,7 @@ export default async function ResetPasswordPage({
 
         {!token ? (
           <>
-            <h1 style={{ fontSize: 28, marginBottom: 12 }}>Invalid link.</h1>
+            <h1 style={{ fontSize: 28, marginBottom: 12 }}>Invalid link</h1>
             <p className="serif muted" style={{ fontSize: 16, lineHeight: 1.5, margin: "0 0 24px" }}>
               This password-reset link is missing or malformed. Please request a new one from the sign-in page.
             </p>
@@ -24,7 +24,7 @@ export default async function ResetPasswordPage({
           </>
         ) : (
           <>
-            <h1 style={{ fontSize: 30, marginBottom: 12 }}>Set a new password.</h1>
+            <h1 style={{ fontSize: 30, marginBottom: 12 }}>Set a new password</h1>
             <p className="serif muted" style={{ fontSize: 16.5, lineHeight: 1.5, margin: "0 0 26px" }}>
               Choose a new password for your account.
             </p>

@@ -56,7 +56,7 @@ export default async function TicketsPage() {
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
-        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Tickets.</h1>
+        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Tickets</h1>
         <RaiseTicketButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
       </div>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>

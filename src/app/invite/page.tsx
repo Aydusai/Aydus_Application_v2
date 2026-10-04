@@ -27,7 +27,7 @@ export default async function InvitePage({
 
         {!invite || !token ? (
           <>
-            <h1 style={{ fontSize: 28, marginBottom: 12 }}>This link doesn&rsquo;t work.</h1>
+            <h1 style={{ fontSize: 28, marginBottom: 12 }}>This link doesn&rsquo;t work</h1>
             <p className="serif muted" style={{ fontSize: 16, lineHeight: 1.5, margin: "0 0 24px" }}>
               Invite links work once and expire after 7 days. If you&rsquo;ve already set up your account, sign in.
               Otherwise, ask whoever invited you for a new link.
@@ -36,7 +36,7 @@ export default async function InvitePage({
           </>
         ) : (
           <>
-            <h1 style={{ fontSize: 30, marginBottom: 12 }}>Welcome to Aydus.</h1>
+            <h1 style={{ fontSize: 30, marginBottom: 12 }}>Welcome to Aydus</h1>
             <p className="serif muted" style={{ fontSize: 16.5, lineHeight: 1.5, margin: "0 0 8px" }}>
               Fill in your details and choose a password to set up your portal account.
             </p>

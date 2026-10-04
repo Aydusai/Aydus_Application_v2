@@ -22,7 +22,7 @@ export default async function ChangePasswordPage() {
         <img src="/aydus-logo.png" alt="Aydus" style={{ height: 34, width: "auto", display: "block", margin: "0 auto 30px", mixBlendMode: "multiply" }} />
 
         <h1 style={{ fontSize: 30, marginBottom: 12 }}>
-          {forced ? "Set your password." : "Change password."}
+          {forced ? "Set your password" : "Change password"}
         </h1>
         <p className="serif muted" style={{ fontSize: 16.5, lineHeight: 1.5, margin: "0 0 26px" }}>
           {forced

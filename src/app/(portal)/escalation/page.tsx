@@ -23,7 +23,7 @@ export default async function EscalationPage() {
 
   return (
     <div>
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Slack escalation.</h1>
+      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Slack escalation</h1>
 
       <EscalationClient initial={initial} />
     </div>

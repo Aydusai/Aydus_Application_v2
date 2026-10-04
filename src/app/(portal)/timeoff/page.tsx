@@ -64,7 +64,7 @@ export default async function TimeOffPage() {
       {/* ── 1. Pending approvals ── */}
       {canReview && (
         <>
-          <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Pending approvals.</h1>
+          <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Pending approvals</h1>
           <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
             {pending.length === 0
               ? "Nothing waiting — you're all caught up."
@@ -116,7 +116,7 @@ export default async function TimeOffPage() {
             <h2 style={{ fontSize: 26, marginBottom: 10 }}>Request leave.</h2>
           ) : (
             <>
-              <h1 style={{ fontSize: "clamp(32px,5vw,44px)", marginBottom: 12 }}>Request leave.</h1>
+              <h1 style={{ fontSize: "clamp(32px,5vw,44px)", marginBottom: 12 }}>Request leave</h1>
               <p className="serif muted" style={{ fontSize: 18, maxWidth: "46ch", margin: "0 0 36px" }}>
                 This request goes to the Aydus for approval. You’ll hear back by email either way.
               </p>

@@ -53,7 +53,7 @@ export default async function DashboardPage() {
   return (
     <div>
       <div style={{ marginBottom: 30 }}>
-        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard.</h1>
+        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard</h1>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "stretch", marginBottom: 20 }}>

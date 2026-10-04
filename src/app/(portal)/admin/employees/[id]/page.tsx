@@ -22,7 +22,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
     <div>
       <AdminNav userPermissions={user.permissions} />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <h1 style={{ fontSize: "clamp(28px,5vw,40px)" }}>Edit employee.</h1>
+        <h1 style={{ fontSize: "clamp(28px,5vw,40px)" }}>Edit employee</h1>
         <Link href="/admin/employees" className="link" style={{ fontSize: 13 }}>Back to list</Link>
       </div>
       <p className="faint" style={{ fontSize: 13, margin: "0 0 26px" }}>{employee.email}</p>

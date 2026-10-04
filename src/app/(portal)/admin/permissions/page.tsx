@@ -30,7 +30,7 @@ export default async function PermissionsPage() {
   return (
     <div>
       <AdminNav userPermissions={user.permissions} />
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Permissions.</h1>
+      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Permissions</h1>
       <p className="serif muted" style={{ fontSize: 18, margin: "0 0 28px", maxWidth: "56ch" }}>
         Control individual permissions for each employee.
       </p>

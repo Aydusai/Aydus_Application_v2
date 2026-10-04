@@ -39,7 +39,7 @@ export default async function KnowledgePage() {
   return (
     <div style={{ maxWidth: 900 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
-        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Knowledge base.</h1>
+        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Knowledge base</h1>
         {canCreate && <NewDocButton />}
       </div>
 

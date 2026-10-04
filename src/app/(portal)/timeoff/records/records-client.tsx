@@ -56,7 +56,7 @@ export function LeaveRecordsTable({
           on the whole page, so it belongs in the page's own header line. */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 26 }}>
         <div>
-          <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 6px" }}>Leave records.</h1>
+          <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 6px" }}>Leave records</h1>
           <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
             Select specific employee for more details
           </p>

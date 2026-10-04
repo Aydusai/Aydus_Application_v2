@@ -29,7 +29,7 @@ export function AlreadySignedIn({
       <div className="card" style={{ width: "100%", maxWidth: 420, padding: "44px 40px" }}>
         <img src="/aydus-logo.png" alt="Aydus" style={{ height: 34, width: "auto", display: "block", margin: "0 auto 30px", mixBlendMode: "multiply" }} />
 
-        <h1 style={{ fontSize: 28, marginBottom: 12 }}>Already signed in.</h1>
+        <h1 style={{ fontSize: 28, marginBottom: 12 }}>Already signed in</h1>
         <p className="serif muted" style={{ fontSize: 16, lineHeight: 1.5, margin: "0 0 26px" }}>
           This browser is signed in as <strong>{name}</strong> ({email}), {roleLabel}.
         </p>

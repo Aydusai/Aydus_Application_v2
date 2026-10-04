@@ -106,7 +106,7 @@ export function WeeklyGoals({
       {/* The heading shares this component so "+ Add Goal" can open the blank
           row in the table below it. */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 26 }}>
-        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>All goals.</h1>
+        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>All goals</h1>
         {spaces.length > 0 && (
           <button
             type="button"
