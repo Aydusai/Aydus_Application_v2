@@ -9,6 +9,7 @@ import higgsfieldImport from "./data/higgsfield-import.json";
 import sathyaWeeklyGoals from "./data/sathya-weekly-goals-import.json";
 import aksharaWeeklyGoals from "./data/akshara-weekly-goals-import.json";
 import eveekaWeeklyGoals from "./data/eveeka-weekly-goals-import.json";
+import deepakWeeklyGoals from "./data/deepak-weekly-goals-import.json";
 
 const prisma = new PrismaClient();
 
@@ -482,6 +483,7 @@ async function main() {
     { mark: "weeklygoals.import_sathya_aug_oct_2026_v1", data: sathyaWeeklyGoals as GoalImport },
     { mark: "weeklygoals.import_akshara_sep_2026_v1", data: aksharaWeeklyGoals as GoalImport },
     { mark: "weeklygoals.import_eveeka_sep_2026_v1", data: eveekaWeeklyGoals as GoalImport },
+    { mark: "weeklygoals.import_deepak_aug_oct_2026_v1", data: deepakWeeklyGoals as GoalImport },
   ];
   for (const { mark, data } of goalImports) {
     if (await prisma.auditLog.findFirst({ where: { action: mark } })) continue;

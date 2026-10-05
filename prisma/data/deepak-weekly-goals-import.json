@@ -1,0 +1,119 @@
+{
+  "ownerEmail": "deepak@aydus.co",
+  "assignedByEmail": "ak@aydus.co",
+  "weeks": [
+    {
+      "weekOf": "2026-09-28",
+      "goals": [
+        {
+          "title": "1M views for Veed with engagement rate >1% (5k comments)",
+          "status": "NOT_STARTED",
+          "description": "368k views, engagement rate >1% and 387 comments"
+        },
+        {
+          "title": "10 accounts (atleast 2 brand posts) with account health >1500 for ig and >750 for tt for Veed",
+          "status": "NOT_STARTED"
+        },
+        {
+          "title": "2M views for Higgsfield with engagement rate >1% (5k comments)",
+          "status": "NOT_STARTED",
+          "description": "766k views, engagement rate ~0.5% and 380 comments"
+        },
+        {
+          "title": "10 accounts (atleast 2 brand posts) with account health >1500 for ig and >750 for tt for Higgsfield",
+          "status": "NOT_STARTED"
+        },
+        {
+          "title": "We are on timeline with the Emergent’s project",
+          "status": "COMPLETE",
+          "description": "By 30th before lunch: We send final scripts, references and creators\nBy 30th EOD: We lock in on all 33 videos exactly\nBy 3rd: We get first drafts\nBy 5th-6th: all 33 videos lockedIn"
+        }
+      ]
+    },
+    {
+      "weekOf": "2026-09-21",
+      "goals": [
+        {
+          "title": "1M views for Veed",
+          "status": "COMPLETE",
+          "probability": 7,
+          "description": "2.9M views :)"
+        },
+        {
+          "title": "10 accounts (atleast 2 Veed posts) with account health: >1000 for ig & yt and >500 for tt",
+          "status": "NOT_STARTED",
+          "probability": 10,
+          "description": "5 accounts"
+        },
+        {
+          "title": "2M views for Higgsfield",
+          "status": "COMPLETE",
+          "probability": 6,
+          "description": "1.9M views :)"
+        },
+        {
+          "title": "All 11*3 = 33 videos ready/final revisions for Emergent",
+          "status": "NOT_STARTED",
+          "description": "Get approval from emergent on monday\nFinal scripts, creators and post production locked in by Tuesday"
+        }
+      ]
+    },
+    {
+      "weekOf": "2026-09-14",
+      "goals": [
+        {
+          "title": "10 accounts (atleast 2 Veed posts) with account health >1000",
+          "status": "NOT_STARTED",
+          "probability": 5,
+          "description": "6/7 accounts"
+        },
+        {
+          "title": "1M aggregated view",
+          "status": "NOT_STARTED",
+          "probability": 5,
+          "description": "Over 500k"
+        },
+        {
+          "title": "New start for Veed on monday 1.30pm (what are the trends on tiktok, what are other UGC campaign performing without money angles, etc)",
+          "status": "NOT_STARTED",
+          "description": "Showing all the good signals"
+        }
+      ]
+    },
+    {
+      "weekOf": "2026-09-07",
+      "goals": [
+        {
+          "title": "1M views",
+          "status": "NOT_STARTED",
+          "probability": 5,
+          "description": "Got 477k"
+        },
+        {
+          "title": "10 active creators with account health >500",
+          "status": "NOT_STARTED",
+          "description": "Make a list of brand guidelines from the thread and main group\nSend account health updates - Anyone whose account health is 500, then they need to warmup. Track this sheet daily\nOnboard of 10 creators onboarded before Tuesday EOD\nOwn the journey of all 30 creators daily"
+        }
+      ]
+    },
+    {
+      "weekOf": "2026-08-31",
+      "goals": [
+        {
+          "title": "1M views ideal goal (500k views non-negotiable)",
+          "status": "NOT_STARTED",
+          "description": "Got 421k views"
+        },
+        {
+          "title": "Fix US targeting",
+          "status": "COMPLETE",
+          "description": "Need Screenshots"
+        },
+        {
+          "title": "450 videos posted",
+          "status": "COMPLETE"
+        }
+      ]
+    }
+  ]
+}
