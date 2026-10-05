@@ -6,6 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName } from "../src/lib/core";
 import { hashPassword, generateTempPassword } from "../src/lib/password";
 import higgsfieldImport from "./data/higgsfield-import.json";
+import sathyaWeeklyGoals from "./data/sathya-weekly-goals-import.json";
 
 const prisma = new PrismaClient();
 
@@ -465,6 +466,43 @@ async function main() {
     }
     await prisma.auditLog.create({ data: { action: TICKET_TASKS_MARK, meta: JSON.stringify({ tickets: open.length, added }) } });
     console.log(`✓ Put ${added} open ticket card(s) on assignees' boards`);
+  }
+
+  // 11) One-time: past weekly goals for Sathya from the goals sheet (31 Aug –
+  // 3 Oct 2026), assigned by Ayushmaan. Skips any title already in that week.
+  const SATHYA_WG_MARK = "weeklygoals.import_sathya_aug_oct_2026_v1";
+  if (!(await prisma.auditLog.findFirst({ where: { action: SATHYA_WG_MARK } }))) {
+    const owner = await prisma.user.findUnique({ where: { email: sathyaWeeklyGoals.ownerEmail }, select: { id: true } });
+    const assigner = await prisma.user.findUnique({ where: { email: sathyaWeeklyGoals.assignedByEmail }, select: { id: true } });
+    const board = owner
+      ? await prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: owner.id }, select: { id: true } })
+      : null;
+    if (!board) {
+      console.log("⚠ Weekly goals import skipped: no personal board for", sathyaWeeklyGoals.ownerEmail);
+    } else {
+      const last = await prisma.task.findFirst({ where: { boardId: board.id, isWeeklyGoal: true }, orderBy: { order: "desc" }, select: { order: true } });
+      let order = (last?.order ?? 0) + 1;
+      let added = 0;
+      for (const week of sathyaWeeklyGoals.weeks) {
+        const existing = await prisma.task.findMany({ where: { boardId: board.id, isWeeklyGoal: true, weekOf: week.weekOf }, select: { title: true } });
+        const have = new Set(existing.map((t) => t.title.trim().toLowerCase()));
+        for (const g of week.goals as { title: string; status: string; deadline?: string; description?: string }[]) {
+          if (have.has(g.title.trim().toLowerCase())) continue;
+          await prisma.task.create({
+            data: {
+              boardId: board.id, isWeeklyGoal: true, weekOf: week.weekOf,
+              title: g.title, description: g.description ?? null, status: g.status,
+              deadline: g.deadline ? new Date(`${g.deadline}T00:00:00.000Z`) : null,
+              createdById: assigner?.id ?? null, order: order++,
+            },
+          });
+          have.add(g.title.trim().toLowerCase());
+          added += 1;
+        }
+      }
+      await prisma.auditLog.create({ data: { action: SATHYA_WG_MARK, meta: JSON.stringify({ added }) } });
+      console.log(`✓ Imported ${added} past weekly goal(s) for ${sathyaWeeklyGoals.ownerEmail}`);
+    }
   }
 
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);

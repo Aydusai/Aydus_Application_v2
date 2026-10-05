@@ -1,0 +1,60 @@
+{
+  "ownerEmail": "sathya@aydus.co",
+  "assignedByEmail": "ak@aydus.co",
+  "weeks": [
+    {
+      "weekOf": "2026-08-31",
+      "goals": [
+        { "title": "Veed Influencer Launch: 2M views", "status": "COMPLETE" },
+        { "title": "Higgsfield: 5 Creators posting", "deadline": "2026-09-02", "status": "COMPLETE" },
+        { "title": "Higgsfield: 10 Creators Posting", "deadline": "2026-09-04", "status": "COMPLETE" },
+        { "title": "Creator Payments on time", "status": "COMPLETE" },
+        { "title": "Campaign Tracker in action", "status": "COMPLETE" }
+      ]
+    },
+    {
+      "weekOf": "2026-09-07",
+      "goals": [
+        { "title": "Weekly Hygiene check and on shortmize, sideshift and credentials - need to check all accounts", "status": "COMPLETE" },
+        { "title": "Make a “how to hire influencers doc”", "status": "COMPLETE" },
+        { "title": "Setup the slack automation", "status": "COMPLETE" },
+        { "title": "Onboard 15 creators for Higgsfield and own their journey", "deadline": "2026-09-08", "status": "COMPLETE" },
+        { "title": "Onboard 10 creators for Veed and own their journey", "deadline": "2026-09-09", "status": "COMPLETE" },
+        { "title": "Have 5 accounts with account health > 1000 for Higgsfield", "status": "NOT_STARTED" },
+        { "title": "Have 5 accounts with account health > 1000 for Veed", "status": "NOT_STARTED" },
+        { "title": "Own the journey = Till the creator posts the first 1+6 videos", "status": "COMPLETE" },
+        { "title": "25 creators onboarded → 15 creators start posting → 10 creators continue posting after 3 days", "status": "COMPLETE" }
+      ]
+    },
+    {
+      "weekOf": "2026-09-14",
+      "goals": [
+        { "title": "10 creators whose account health (minimum 2 higgsfield video) is above 1000 for Higgsfield across platforms", "deadline": "2026-09-16", "status": "COMPLETE" },
+        { "title": "2M views for Higgsfield", "status": "COMPLETE" }
+      ]
+    },
+    {
+      "weekOf": "2026-09-21",
+      "goals": [
+        { "title": "Move all task tracking to internal tool for everyone - Add department wise features", "status": "NOT_STARTED" },
+        { "title": "All creators are on new payment structure", "status": "NOT_STARTED" },
+        { "title": "Campaign is appropriately staffed (10 active creators with account health >1000 on ig & >500 on tt)", "status": "COMPLETE" },
+        { "title": "2M views for Higgsfield", "status": "COMPLETE" }
+      ]
+    },
+    {
+      "weekOf": "2026-09-28",
+      "goals": [
+        { "title": "Task tracker at team.aydus LIVE - url and weekly goals logged by tuesday", "status": "COMPLETE" },
+        { "title": "slack automation thing added in all groups by tuesday", "status": "COMPLETE" },
+        { "title": "list of event reminders examples: every sat - creator comp live, every monday/thursday - hygiene check, every 20th of the month creator payment, etc. by tuesday", "status": "NOT_STARTED" },
+        { "title": "auto DM sorted by tuesday", "status": "NOT_STARTED" },
+        { "title": "Central Meeting notetaker in action (multilingual accuracy, joins all the meeting automatically, have transcript, and ideally video recording) and sending a list of actionable on the group by Thursday", "deadline": "2026-09-30", "status": "NOT_STARTED" },
+        { "title": "Campaign tracker - working PERFECTLY, client view, payouts, accuracy, etc. by friday", "description": "Payout part is pending", "status": "COMPLETE" },
+        { "title": "Everyone using team.aydus from wednesday", "status": "COMPLETE" },
+        { "title": "Creator Onboarding sheet’s being clean and updated from tuesday", "status": "COMPLETE" },
+        { "title": "automating client weekly report by Thursday", "status": "NOT_STARTED" }
+      ]
+    }
+  ]
+}
