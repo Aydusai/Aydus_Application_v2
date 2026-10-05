@@ -1,0 +1,16 @@
+{
+  "ownerEmail": "akshara@aydus.co",
+  "assignedByEmail": null,
+  "weeks": [
+    {
+      "weekOf": "2026-09-28",
+      "goals": [
+        { "title": "Approve videos for higgs and Veed on Discord", "status": "COMPLETE", "assignedByEmail": "ak@aydus.co" },
+        { "title": "Onboard creators for Emergent | Navya", "status": "COMPLETE" },
+        { "title": "Make sure creators or enjoy working/talking with you", "status": "NOT_STARTED" },
+        { "title": "Interview a few UGC creators also Veed/Higgs", "status": "COMPLETE" },
+        { "title": "Have a video approval system(doc) in place - if an intern wants to do it tomo he reads this doc and can approve videos. (Two fold - better guidelines, when you approve, how much buffer, when the script is added)", "status": "IN_PROGRESS" }
+      ]
+    }
+  ]
+}
