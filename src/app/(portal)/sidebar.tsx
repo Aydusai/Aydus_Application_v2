@@ -609,7 +609,7 @@ export function SidebarNav({
   // records a button away. Any of these four permissions earns the link.
   const canTimeOff =
     can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_records");
-  const canTickets = can(user, "tickets.create");
+  const canTickets = user.userType !== "EXTERNAL";
   // Mirrors canUseKnowledgeBase in lib/core (server-only, so not importable here).
   const canDocs =
     user.role === "SUPER_ADMIN" ||

@@ -66,8 +66,10 @@ export default async function PortalLayout({ children }: { children: React.React
       select: { id: true, message: true, href: true, readAt: true, createdAt: true },
     }),
     prisma.notification.count({ where: { userId: user.id, readAt: null } }),
-    // Open tickets on this person's plate, for the count beside "Raise ticket".
-    prisma.ticketAssignee.count({ where: { userId: user.id, ticket: { status: "UNRESOLVED" } } }),
+    // Open tickets waiting on "See all tickets" people, for the count beside "Raise ticket".
+    isSuper || user.permissions.includes("tickets.view_all")
+      ? prisma.ticket.count({ where: { status: "UNRESOLVED" } })
+      : Promise.resolve(0),
   ]);
 
   // Gate: anyone still on a temporary password must set their own before using

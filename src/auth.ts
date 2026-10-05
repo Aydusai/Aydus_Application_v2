@@ -183,7 +183,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             token.permissions = [
               "timeoff.request", "timeoff.approve", "timeoff.view_records",
               "sheets.manage",
-              "tickets.create",
+              "tickets.view_all",
               "users.view", "users.manage", "permissions.manage"
             ];
           } else {

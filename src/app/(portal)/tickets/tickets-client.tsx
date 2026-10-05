@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createTicketAction, setTicketStatusAction, deleteTicketAction, addTicketCommentAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { MultiPicker } from "../sheets/goals-client";
 
 export type TicketStatus = "UNRESOLVED" | "RESOLVED";
 
@@ -18,8 +17,6 @@ export type TicketItem = {
   resolution: string | null;
   raisedBy: string;
   raisedOn: string;
-  /** Everyone it's on, already formatted. Empty when it's on nobody yet. */
-  assignedTo: string[];
   /** Raiser or assignee: may resolve / reopen. */
   canChange: boolean;
   /** Only the raiser may delete. */
@@ -27,33 +24,31 @@ export type TicketItem = {
   comments: { id: string; author: string; body: string; when: string }[];
 };
 
-export type Person = { id: string; label: string };
 
-export function RaiseTicketButton({ people }: { people: Person[] }) {
+export function RaiseTicketButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
         Open ticket
       </button>
-      {open && <TicketModal people={people} onClose={() => setOpen(false)} />}
+      {open && <TicketModal onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function TicketModal({ people, onClose }: { people: Person[]; onClose: () => void }) {
+function TicketModal({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
-  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
 
   function submit() {
     setErr("");
     startT(async () => {
-      const res = await createTicketAction({ title, description, deadline, assigneeIds });
+      const res = await createTicketAction({ title, description, deadline, assigneeIds: [] });
       if (!res.ok) { setErr(res.message || "Couldn’t raise the ticket."); return; }
       onClose();
       router.refresh();
@@ -88,15 +83,6 @@ function TicketModal({ people, onClose }: { people: Person[]; onClose: () => voi
           </Labeled>
           <Labeled label="Deadline (optional)">
             <DatePicker value={deadline} onChange={setDeadline} />
-          </Labeled>
-          <Labeled label="Assign to (optional)">
-            <MultiPicker
-              options={people}
-              selected={assigneeIds}
-              onChange={setAssigneeIds}
-              empty="Nobody to assign to yet."
-              placeholder="Choose people"
-            />
           </Labeled>
         </div>
 
@@ -150,9 +136,12 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
 
   return (
     <div
-      className="card"
       onClick={() => setExpanded((v) => !v)}
-      style={{ padding: "16px 18px", cursor: "pointer", opacity: resolved ? 0.78 : 1, boxShadow: expanded ? "0 10px 26px rgba(23,21,15,.08)" : undefined }}
+      style={{
+        background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14,
+        padding: "16px 18px", cursor: "pointer", opacity: resolved ? 0.8 : 1,
+        boxShadow: expanded ? "0 8px 22px rgba(23,21,15,.07)" : "none", transition: "box-shadow .15s",
+      }}
     >
       {/* Top: name + description | Resolve + ⋯ */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 14 }}>
@@ -215,16 +204,17 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
         </div>
       )}
 
-      {/* Bottom: raised by | deadline + assigned to */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 14, marginTop: 12, flexWrap: "wrap" }}>
+      {/* Bottom: raised by | deadline */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line)", flexWrap: "wrap" }}>
         <div className="faint" style={{ fontSize: 12.5 }}>
           Raised by {ticket.raisedBy} · {ticket.raisedOn}
           {ticket.comments.length > 0 && <span> · {ticket.comments.length} comment{ticket.comments.length === 1 ? "" : "s"}</span>}
         </div>
-        <div className="faint" style={{ fontSize: 12.5, textAlign: "right" }}>
-          {ticket.deadline && <div>Deadline: <span style={{ color: "var(--ink)" }}>{ticket.deadline}</span></div>}
-          {ticket.assignedTo.length > 0 && <div>Assigned to: <span style={{ color: "var(--ink)" }}>{ticket.assignedTo.join(", ")}</span></div>}
-        </div>
+        {ticket.deadline && (
+          <div className="faint" style={{ fontSize: 12.5 }}>
+            Due <span style={{ color: "var(--ink)", fontWeight: 600 }}>{ticket.deadline}</span>
+          </div>
+        )}
       </div>
 
       {expanded && <TicketComments ticketId={ticket.id} comments={ticket.comments} canComment={ticket.canChange} />}

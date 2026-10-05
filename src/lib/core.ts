@@ -105,9 +105,8 @@ export const PERMISSIONS = [
   // Covers weekly goals only; other tasks on someone's board stay theirs.
   { key: "weeklygoals.manage", label: "Team Weekly Goals access", category: "Weekly Goals", description: "See everyone's weekly goals and set, edit or remove them. Without it, people see and update only their own." },
 
-  // Tickets — one gate. Everyone sees the tickets they raised and the ones
-  // assigned to them; there's nothing else to grant separately.
-  { key: "tickets.create", label: "Raise ticket", category: "Tickets", description: "Raise tickets, and see the ones they raised or were assigned." },
+  // Tickets — everyone raises and sees their own; this one widens it to all.
+  { key: "tickets.view_all", label: "See all tickets", category: "Tickets", description: "See every ticket anyone raises, and resolve or comment on them. Without it, people see only the tickets they raised. Everyone can raise tickets." },
 
 
 
@@ -160,7 +159,6 @@ export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
  */
 export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = [
   "timeoff.request",
-  "tickets.create",
   "sheets.manage",
 ];
 

@@ -36,8 +36,8 @@ export default async function DashboardPage() {
     myBoard
       ? prisma.task.groupBy({ by: ["isWeeklyGoal", "status"], where: { boardId: myBoard.id, ticketId: null }, _count: { _all: true } })
       : Promise.resolve([] as { isWeeklyGoal: boolean; status: string; _count: { _all: number } }[]),
-    // Tickets assigned to you.
-    prisma.ticket.groupBy({ by: ["status"], where: { assignees: { some: { userId: user.id } } }, _count: { _all: true } }),
+    // Tickets you raised.
+    prisma.ticket.groupBy({ by: ["status"], where: { raisedById: user.id }, _count: { _all: true } }),
     // Dates of birth from Administration → Employees.
     prisma.user.findMany({
       where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } }, dateOfBirth: { not: null } },
@@ -85,7 +85,7 @@ export default async function DashboardPage() {
         <StatRingCard
           title="Tickets"
           href="/tickets"
-          empty="No tickets assigned to you."
+          empty="You haven’t raised any tickets."
           segments={[
             { label: "Unresolved", count: ticketCount("UNRESOLVED"), color: "#c2410c" },
             { label: "Resolved", count: ticketCount("RESOLVED"), color: STATUS_COLORS.COMPLETE },

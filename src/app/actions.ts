@@ -26,7 +26,6 @@ import {
   fmtDate,
   sendTaskAssignedEmail,
   sendGoalAssignedEmail,
-  sendTicketAssignedEmail,
   sendTicketClosedEmail,
   sendTicketReopenedEmail,
   sendPasswordResetEmail,
@@ -1935,103 +1934,54 @@ const ticketSchema = z.object({
 });
 export type TicketInput = z.infer<typeof ticketSchema>;
 
-/** Put a ticket on an assignee's personal board, at the bottom of Not started. */
-async function addTicketTaskToBoard(
-  ticketId: string,
-  assignee: { id: string; name: string | null; email: string },
-  t: { title: string; description: string | null; deadline: Date | null; createdById: string }
-): Promise<void> {
-  const board = await ensureDefaultBoard(assignee);
-  const last = await prisma.task.findFirst({
-    where: { boardId: board.id, status: "NOT_STARTED" },
-    orderBy: { order: "desc" },
-    select: { order: true },
-  });
-  await prisma.task.create({
-    data: {
-      boardId: board.id, ticketId, status: "NOT_STARTED",
-      title: t.title, description: t.description, deadline: t.deadline,
-      createdById: t.createdById, order: (last?.order ?? 0) + 1,
-    },
-  });
-}
+/** "See all tickets": every ticket, to resolve and comment on. */
+const seesAllTickets = (actor: { role: string; permissions: string[] }) =>
+  actor.role === "SUPER_ADMIN" || actor.permissions.includes("tickets.view_all");
 
-/** A ticket is yours if you raised it or it's on your plate. */
-const isMyTicket = (
-  t: { raisedById: string; assignees: { userId: string }[] },
-  userId: string
-) => t.raisedById === userId || t.assignees.some((a) => a.userId === userId);
+/** Whoever raised a ticket, or anyone who sees all tickets, can work on it. */
+const canHandleTicket = (
+  t: { raisedById: string },
+  actor: { id: string; role: string; permissions: string[] }
+) => t.raisedById === actor.id || seesAllTickets(actor);
 
-/** Active staff, minus the Super Admin — the same pool every picker offers. */
-async function assignableUsers(ids: string[]) {
-  const unique = Array.from(new Set(ids.filter(Boolean)));
-  if (unique.length === 0) return [];
-  return prisma.user.findMany({
+/** Active staff holding "See all tickets" — who hears about new tickets. */
+async function ticketHandlerIds(): Promise<string[]> {
+  const rows = await prisma.user.findMany({
     where: {
-      id: { in: unique },
       status: "ACTIVE",
-      userType: "EMPLOYEE",
-      role: { name: { not: "SUPER_ADMIN" } },
+      OR: [
+        { role: { name: "SUPER_ADMIN" } },
+        { userPermissions: { some: { permission: { key: "tickets.view_all" } } } },
+        { role: { permissions: { some: { permission: { key: "tickets.view_all" } } } } },
+      ],
     },
-    select: { id: true, name: true, email: true },
+    select: { id: true },
   });
+  return rows.map((r) => r.id);
 }
 
 export async function createTicketAction(input: TicketInput): Promise<Result> {
+  // Anyone on staff can raise a ticket; it isn't assigned to anyone. People with
+  // "See all tickets" pick it up from there.
   const actor = await requireUser();
-  if (!can(actor, "tickets.create")) {
-    return { ok: false, message: "You don’t have permission to raise tickets." };
-  }
+  if (actor.userType === "EXTERNAL") return { ok: false, message: "External logins can’t raise tickets." };
   const parsed = ticketSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
   const d = parsed.data;
 
-  // Assignees must be real, active staff — same rule as every other picker, so
-  // a crafted request can't reach further than the form offers.
-  const assignees = await assignableUsers(d.assigneeIds);
-  if (assignees.length !== Array.from(new Set(d.assigneeIds.filter(Boolean))).length) {
-    return { ok: false, message: "One of those people can’t be assigned a ticket." };
-  }
-
   const deadline = d.deadline ? parseISODate(d.deadline) : null;
   const description = d.description?.trim() || null;
 
-  const ticket = await prisma.ticket.create({
-    data: {
-      title: d.title,
-      description,
-      deadline,
-      raisedById: actor.id,
-      assignees: { create: assignees.map((a) => ({ userId: a.id })) },
-    },
-  });
-  // Each assignee also gets it on their own Kanban board, tagged as a ticket.
-  for (const a of assignees) await addTicketTaskToBoard(ticket.id, a, { title: d.title, description, deadline, createdById: actor.id });
+  await prisma.ticket.create({ data: { title: d.title, description, deadline, raisedById: actor.id } });
 
-  const assigneeNames = assignees.map((a) => a.name?.trim() || a.email).join(", ");
-  const told = assignees.filter((a) => a.id !== actor.id);
   await notify(
-    told.map((a) => a.id),
-    `${actorLabel(actor)} assigned a ticket to you: “${d.title}”`,
+    await ticketHandlerIds(),
+    `${actorLabel(actor)} raised a ticket: “${d.title}”`,
     { href: "/tickets", exceptUserId: actor.id }
-  );
-  await Promise.all(
-    told.map((a) =>
-      sendTicketAssignedEmail({
-        to: a.email,
-        recipientName: a.name,
-        actorName: actorLabel(actor),
-        title: d.title,
-        assignees: assigneeNames,
-        description,
-        deadline: deadline ? fmtDate(deadline) : null,
-      })
-    )
   );
 
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "ticket.create", target: d.title });
   revalidatePath("/tickets");
-  revalidatePath("/kanban");
   return { ok: true };
 }
 
@@ -2060,7 +2010,7 @@ export async function setTicketStatusAction(
   });
   if (!ticket) return { ok: false, message: "Ticket not found." };
 
-  if (!isMyTicket(ticket, actor.id)) {
+  if (!canHandleTicket(ticket, actor)) {
     return { ok: false, message: "You can’t change this ticket." };
   }
 
@@ -2144,13 +2094,15 @@ export async function addTicketCommentAction(ticketId: string, body: string): Pr
     select: { title: true, raisedById: true, assignees: { select: { userId: true } } },
   });
   if (!ticket) return { ok: false, message: "Ticket not found." };
-  if (!isMyTicket(ticket, actor.id)) return { ok: false, message: "You can’t comment on this ticket." };
+  if (!canHandleTicket(ticket, actor)) return { ok: false, message: "You can’t comment on this ticket." };
 
   await prisma.ticketComment.create({
     data: { ticketId, authorId: actor.id, authorName: actorLabel(actor), body: text },
   });
+  // The raiser hears from whoever's handling it; the handlers hear from the raiser.
+  const recipients = actor.id === ticket.raisedById ? await ticketHandlerIds() : [ticket.raisedById];
   await notify(
-    [ticket.raisedById, ...ticket.assignees.map((a) => a.userId)],
+    [...recipients, ...ticket.assignees.map((a) => a.userId)],
     `${actorLabel(actor)} commented on a ticket: “${ticket.title}”`,
     { href: "/tickets", exceptUserId: actor.id }
   );
