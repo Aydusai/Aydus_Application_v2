@@ -3,7 +3,7 @@ import { pbkdf2Sync, randomBytes, timingSafeEqual } from "crypto";
 /**
  * PBKDF2-SHA512. OWASP recommends >= 210k iterations for SHA-512 (2024);
  * we use 600k. Older hashes were stored at 1,000 iterations in the legacy
- * "salt:hash" format — those still verify, and are transparently upgraded
+ * "salt:hash" format - those still verify, and are transparently upgraded
  * on next successful sign-in (see `needsRehash`).
  */
 const ITERATIONS = 600_000;
@@ -59,7 +59,7 @@ export function needsRehash(storedHash: string | null | undefined): boolean {
 
 /**
  * Temporary password for a newly created account or an admin reset.
- * Random per account — never a shared company-wide default — and the user is
+ * Random per account - never a shared company-wide default - and the user is
  * forced to change it on first sign-in (`User.mustChangePassword`).
  */
 export function generateTempPassword(): string {
@@ -72,7 +72,7 @@ export function generateTempPassword(): string {
 
 /**
  * @deprecated Shared default password. Kept only so existing seed/admin code
- * keeps compiling — prefer `generateTempPassword()`. It must never be shown
+ * keeps compiling - prefer `generateTempPassword()`. It must never be shown
  * publicly (it used to be printed on the login page).
  */
 export const DEFAULT_EMPLOYEE_PASSWORD = "Aydus@2026";

@@ -73,7 +73,7 @@ export function BoardView({
   isMyOwnBoard: boolean;
   canEdit: boolean;
   tasks: BoardTask[];
-  /** Boards to jump to from the title — only for people with team access. */
+  /** Boards to jump to from the title - only for people with team access. */
   switcher?: { id: string; label: string; href: string }[] | null;
 }) {
   const router = useRouter();
@@ -204,7 +204,7 @@ export function BoardView({
     });
   }
 
-  // Optimistic update for task detail modal saves — cards update immediately
+  // Optimistic update for task detail modal saves - cards update immediately
   function handleTaskUpdate(id: string, updates: Partial<BoardTask>) {
     setTasks((prev) => prev.map((t) => t.id === id ? { ...t, ...updates } : t));
     if (detail?.id === id) setDetail((d) => d ? { ...d, ...updates } : null);
@@ -233,7 +233,7 @@ export function BoardView({
             ★ Starred
           </button>
 
-          {/* Board / List — always visible */}
+          {/* Board / List - always visible */}
           <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden" }}>
             <ViewTab label="Board" active={view === "BOARD"} onClick={() => chooseView("BOARD")} />
             <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
@@ -417,7 +417,7 @@ function TaskDetailModal({
   function save() {
     const trimmed = title.trim() || task.title;
     const deadlineLabel = due ? fmtDeadlineLabel(due) : null;
-    // Optimistic update — closes immediately, cards update live
+    // Optimistic update - closes immediately, cards update live
     onUpdate(task.id, {
       title: trimmed, description: desc || null, deadlineISO: due || null, deadline: deadlineLabel,
       ...(task.isWeeklyGoal && due ? { weekOf: toWeekMonday(due) } : {}),

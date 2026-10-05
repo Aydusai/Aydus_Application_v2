@@ -1,7 +1,7 @@
 import type { NextAuthConfig } from "next-auth";
 
 /**
- * Edge-safe config (no database access and empty providers array) — used by middleware.ts.
+ * Edge-safe config (no database access and empty providers array) - used by middleware.ts.
  * Edge middleware only checks session presence via the `authorized` callback.
  */
 export const authConfig = {

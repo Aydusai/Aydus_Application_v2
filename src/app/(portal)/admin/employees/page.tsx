@@ -11,7 +11,7 @@ const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
 };
 
 /**
- * Where KYC paperwork lives. The portal only links to it — Google decides who
+ * Where KYC paperwork lives. The portal only links to it - Google decides who
  * can open it, so the link isn't a secret and can sit in the repo. To point it
  * somewhere else, change it here.
  */
@@ -33,7 +33,7 @@ export default async function EmployeesPage() {
   if (!canView) redirect("/?denied=1");
 
   const [users, roles, invites] = await Promise.all([
-    // The Super Admin is the portal's own account, not a member of staff — it
+    // The Super Admin is the portal's own account, not a member of staff - it
     // has no real join date, no exit date and no meaningful Active/Exited
     // status, so listing it among people just invited confusion.
     prisma.user.findMany({
@@ -106,8 +106,8 @@ export default async function EmployeesPage() {
  * personal email, while an external login is just an account with a status.
  */
 function PeopleTable({ people, canManage, canReset, leave }: { people: Person[]; canManage: boolean; canReset: boolean; leave?: boolean }) {
-  // The exit-date column is dead weight on a list that's all active people —
-  // every cell reads "—". Shown only once there's an exited person to explain.
+  // The exit-date column is dead weight on a list that's all active people -
+  // every cell reads "-". Shown only once there's an exited person to explain.
   const showDOE = people.some((u) => u.status === "EXITED");
   return (
     <div style={{ overflowX: "auto" }}>
@@ -127,22 +127,22 @@ function PeopleTable({ people, canManage, canReset, leave }: { people: Person[];
           {people.map((u) => (
             <tr key={u.id} style={{ borderTop: "1px solid var(--line)" }}>
               <td style={td}>
-                <div style={{ fontSize: 14.5, fontWeight: 500 }}>{u.name || "—"}</div>
+                <div style={{ fontSize: 14.5, fontWeight: 500 }}>{u.name || "-"}</div>
                 <div className="faint" style={{ fontSize: 12.5 }}>{u.email}</div>
               </td>
               {leave && (
                 <td style={td}>
-                  {u.employmentType ? EMPLOYMENT_TYPE_LABEL[u.employmentType] ?? u.employmentType : <span className="faint">—</span>}
+                  {u.employmentType ? EMPLOYMENT_TYPE_LABEL[u.employmentType] ?? u.employmentType : <span className="faint">-</span>}
                 </td>
               )}
               {leave && (
                 <td style={td}>
-                  {u.personalEmail || <span className="faint">—</span>}
+                  {u.personalEmail || <span className="faint">-</span>}
                 </td>
               )}
-              {leave && <td style={td}>{u.dateOfBirth ? fmtDate(u.dateOfBirth) : "—"}</td>}
-              {leave && <td style={td}>{u.joinDate ? fmtDate(u.joinDate) : "—"}</td>}
-              {leave && showDOE && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "—"}</td>}
+              {leave && <td style={td}>{u.dateOfBirth ? fmtDate(u.dateOfBirth) : "-"}</td>}
+              {leave && <td style={td}>{u.joinDate ? fmtDate(u.joinDate) : "-"}</td>}
+              {leave && showDOE && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "-"}</td>}
               <td style={td}>
                 <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
                   {u.status === "ACTIVE" ? "Active" : "Exited"}

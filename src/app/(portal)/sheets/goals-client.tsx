@@ -23,7 +23,7 @@ import {
 
 export type GoalFormat = "NUMBER" | "PERCENT" | "CHECK";
 
-/** How binding a goal is — separate from how it's measured. */
+/** How binding a goal is - separate from how it's measured. */
 export type GoalCommitment = "COMMITTED" | "NON_NEGOTIABLE";
 
 export const COMMITMENTS: { key: GoalCommitment; label: string }[] = [
@@ -106,7 +106,7 @@ function pctColour(pct: number): string {
   return OK;
 }
 
-/** Number of unfinished goals — used for the "Goals" tab badge. */
+/** Number of unfinished goals - used for the "Goals" tab badge. */
 export function activeGoalCount(goals: GoalItem[]): number {
   return goals.filter((g) => fraction(g) < 1).length;
 }
@@ -136,7 +136,7 @@ export type SpaceGoals = {
  *
  * Each group is its own list, so reordering stays inside a space and never
  * disturbs another's order. `reorderable` is off when the groups have been
- * filtered — see GoalsPanel.
+ * filtered - see GoalsPanel.
  */
 export function GoalGroups({ groups, reorderable = true }: { groups: SpaceGoals[]; reorderable?: boolean }) {
   // Collapsed rather than expanded is the state worth tracking: a space is open
@@ -206,7 +206,7 @@ const WIDTHS_KEY = "aydus.goals.columns.v2";
  *
  * Cells read as plain text and become controls only when clicked. Rendering
  * every cell as a live input turned twenty rows into a hundred and fifty
- * bordered boxes — the same information, unreadable. Borders now appear where
+ * bordered boxes - the same information, unreadable. Borders now appear where
  * you're working and nowhere else.
  *
  * There's no Space column: rows sit under a space heading that already says it,
@@ -227,7 +227,7 @@ export function GoalList({
 }) {
   const { widths, template, startResize, total } = useColumnWidths();
 
-  // Several bands can contribute the same space, so merge before drawing —
+  // Several bands can contribute the same space, so merge before drawing -
   // otherwise a space would appear twice with its goals split between them.
   const bySpace = new Map<string, SpaceGoals>();
   for (const g of groups) {
@@ -272,7 +272,7 @@ export function GoalList({
 /**
  * Drag-to-resize columns, remembered per person.
  *
- * Widths become fixed pixels once they're a person's choice — a column that
+ * Widths become fixed pixels once they're a person's choice - a column that
  * kept re-flowing after being set by hand wouldn't have been set at all.
  */
 function useColumnWidths() {
@@ -326,14 +326,14 @@ function useColumnWidths() {
  * Shared rather than reimplemented: two tables of the same thing drift, and
  * anything learned in one place should hold in the other.
  */
-// One width per column, in table order — Goal, Owner, Deadline, Priority,
-// Progress, menu. Fixed, like every other table in the portal now — no
+// One width per column, in table order - Goal, Owner, Deadline, Priority,
+// Progress, menu. Fixed, like every other table in the portal now - no
 // per-person drag-to-resize here, since this is the one space you're
 // already looking at, not a combined view worth customizing.
 const SPACE_GOAL_WIDTHS = [320, 150, 140, 130, 220, 50];
 
 /**
- * A single space's goals — the same fixed-width table pattern as Creators
+ * A single space's goals - the same fixed-width table pattern as Creators
  * (plain rows, a colgroup, click-to-edit cells) rather than the CSS-grid,
  * resizable-column table All Goals uses. There's also no space-name header
  * above the rows: the page's own title already says which space this is,
@@ -493,7 +493,7 @@ function SpaceGoalRow({
           <button
             type="button"
             onClick={() => (goal.starred ? setUnstarring(true) : toggleStar())}
-            title={goal.starred ? "Starred — click to remove" : "Add a star"}
+            title={goal.starred ? "Starred - click to remove" : "Add a star"}
             style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: goal.starred ? "#c99a17" : "var(--faint)" }}
           >
             {goal.starred ? "★" : "☆"}
@@ -529,7 +529,7 @@ function SpaceGoalRow({
                   </span>
                 )}
               </>
-            ) : "—"}
+            ) : "-"}
           </Plain>
         )}
       </td>
@@ -643,7 +643,7 @@ function SpaceGoalRow({
   );
 }
 
-/** The "+ New goal" blank row — same fields as DraftRow, just as table cells,
+/** The "+ New goal" blank row - same fields as DraftRow, just as table cells,
  *  and with no Space picker: on a space's own page there's only ever one. */
 function SpaceDraftRow({ campaignId, people, onDone }: { campaignId: string; people: string[]; onDone: () => void }) {
   const router = useRouter();
@@ -767,7 +767,7 @@ function SpaceDraftRow({ campaignId, people, onDone }: { campaignId: string; peo
   );
 }
 
-/** One space's rows, foldable — a long list is mostly other people's spaces. */
+/** One space's rows, foldable - a long list is mostly other people's spaces. */
 function SpaceBlock({ group, spaces }: { group: SpaceGoals; spaces: SpaceOptionRow[] }) {
   const [open, setOpen] = useState(true);
 
@@ -927,7 +927,7 @@ function GoalTableRow({
           <button
             type="button"
             onClick={() => (goal.starred ? setUnstarring(true) : toggleStar())}
-            title={goal.starred ? "Starred — click to remove" : "Add a star"}
+            title={goal.starred ? "Starred - click to remove" : "Add a star"}
             style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: goal.starred ? "#c99a17" : "var(--faint)" }}
           >
             {goal.starred ? "★" : "☆"}
@@ -969,7 +969,7 @@ function GoalTableRow({
                 </span>
               )}
             </>
-          ) : "—"}
+          ) : "-"}
         </Plain>
       )}
 
@@ -1249,7 +1249,7 @@ const plainBtn: React.CSSProperties = {
  * Where a popover should sit, in screen coordinates.
  *
  * The goals table scrolls sideways, and a box that scrolls in one direction
- * clips in both — so anything drawn inside a row was cut off at the table's
+ * clips in both - so anything drawn inside a row was cut off at the table's
  * edge. Popovers are drawn on the body instead and positioned against the cell
  * they belong to, which also lets them flip above it when the window has no
  * room below.
@@ -1396,13 +1396,13 @@ function ValueEditor({
 
 /**
  * The blank row. Filled in place and saved with one button, rather than saving
- * per cell as the existing rows do — there's nothing to save against until the
+ * per cell as the existing rows do - there's nothing to save against until the
  * goal exists, and a half-written row shouldn't become a real goal.
  */
 function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => void }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
-  // Nothing preselected when there's a choice to make — a goal filed into
+  // Nothing preselected when there's a choice to make - a goal filed into
   // whichever space sorted first is worse than one that asks. With a single
   // space there's no choice, so it's filled in.
   const [campaignId, setCampaignId] = useState(spaces.length === 1 ? spaces[0].id : "");
@@ -1418,7 +1418,7 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
 
   const people = spaces.find((sp) => sp.id === campaignId)?.people ?? [];
   // On a space's own page there's only ever one space, and it's the page you're
-  // already looking at — asking which one would be asking a question the screen
+  // already looking at - asking which one would be asking a question the screen
   // has already answered. The All Goals table still needs it.
   const askSpace = spaces.length > 1;
 
@@ -1452,7 +1452,7 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
         </span>
 
         <span style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0, flex: 1 }}>
-          {/* The space lives here because the table has no Space column — a new
+          {/* The space lives here because the table has no Space column - a new
               goal still has to be told where it goes. */}
           {askSpace && (
             <select
@@ -1554,7 +1554,7 @@ function DraftRow({ spaces, onDone }: { spaces: SpaceOptionRow[]; onDone: () => 
 /**
  * "Mathew Varghese, Ann, Ben" → "Mathew +2".
  *
- * A truncated list read as "Mathew Varghese …" — the ellipsis hid whether one
+ * A truncated list read as "Mathew Varghese …" - the ellipsis hid whether one
  * more person was on it or five. A first name and a tally says which.
  */
 function ownerLabel(owners: string[]): string {
@@ -1563,7 +1563,7 @@ function ownerLabel(owners: string[]): string {
   return owners.length === 1 ? first : `${first} +${owners.length - 1}`;
 }
 
-/** "Ann, Ben" → ["Ann", "Ben"] — the client-side twin of splitOwners. */
+/** "Ann, Ben" → ["Ann", "Ben"] - the client-side twin of splitOwners. */
 function splitOwnerLabels(label: string | null): string[] {
   return (label || "").split(",").map((x) => x.trim()).filter(Boolean);
 }
@@ -1592,7 +1592,7 @@ function GRow({
   row?: boolean;
   /** The last row in a space: the next heading is divider enough. */
   last?: boolean;
-  /** Overdue reads warm, finished reads green — visible at a glance, quiet enough to read over. */
+  /** Overdue reads warm, finished reads green - visible at a glance, quiet enough to read over. */
   tone?: "overdue" | "done";
   children: React.ReactNode;
 }) {
@@ -1620,7 +1620,7 @@ function GRow({
  * One space's goals: drag-reorderable, editable in place.
  *
  * The Dashboard renders one of these per space, which is why the header and the
- * "+ New goal" button are optional — ordering stays inside a single space, so
+ * "+ New goal" button are optional - ordering stays inside a single space, so
  * dragging on the Dashboard never disturbs another space's order.
  */
 export function GoalsPanel({
@@ -1693,7 +1693,7 @@ export function GoalsPanel({
 
   /**
    * Reordering without dragging. HTML5 drag events never fire on touch, so on a
-   * phone this is the only way to reorder — and it's the only route for keyboard
+   * phone this is the only way to reorder - and it's the only route for keyboard
    * users on any device.
    */
   function nudge(id: string, dir: -1 | 1) {
@@ -1935,7 +1935,7 @@ function GoalRow({
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setFocused(false); e.currentTarget.blur(); } }}
                 inputMode={goal.format === "PERCENT" ? "numeric" : "text"}
                 style={valueInput(done)}
-                title="Click to edit — type e.g. 60000, 60k or 1.5M"
+                title="Click to edit - type e.g. 60000, 60k or 1.5M"
               />
               <span className="faint" style={{ fontSize: 14 }}>
                 {goal.format === "PERCENT" ? "%" : `/ ${compact(goal.target)}`}
@@ -1976,7 +1976,7 @@ export type PickerOption = { id: string; label: string };
 export type SpaceOption = PickerOption & { people: string[] };
 
 /**
- * Add Goal — files a goal into one space, exactly as the space's own "+ New
+ * Add Goal - files a goal into one space, exactly as the space's own "+ New
  * goal" would. The space is picked first because the Owner list is that space's
  * members; picking an owner is optional. Nothing here touches Kanban boards.
  */
@@ -2051,7 +2051,7 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
               </div>
             ) : (
               <select style={fInp} value={campaignId} onChange={(e) => pickSpace(e.target.value)} autoFocus>
-                <option value="">— Choose a space —</option>
+                <option value="">- Choose a space -</option>
                 {spaces.map((s) => (
                   <option key={s.id} value={s.id}>{s.label}</option>
                 ))}
@@ -2079,7 +2079,7 @@ function AddGoalModal({ spaces, onClose }: { spaces: SpaceOption[]; onClose: () 
           <Labeled label="Owner (optional)">
             {!space ? (
               <div className="faint" style={{ fontSize: 13, padding: "10px 0" }}>
-                Choose a space first — owners are its members.
+                Choose a space first - owners are its members.
               </div>
             ) : (
               <MultiPicker
@@ -2133,7 +2133,7 @@ export function MultiPicker({
 
   useEffect(() => {
     if (!open) return;
-    // The list is portaled to <body>, outside btnRef — a press inside it is not
+    // The list is portaled to <body>, outside btnRef - a press inside it is not
     // an outside click, or the list would close before the tick registered.
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
@@ -2281,7 +2281,7 @@ function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: stri
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             <Labeled label="Owner (optional)">
               <select style={fInp} value={owner} onChange={(e) => setOwner(e.target.value)}>
-                <option value="">— Unassigned —</option>
+                <option value="">- Unassigned -</option>
                 {/* Keep a pre-existing owner selectable even if they're no longer a member. */}
                 {owner && !people.includes(owner) && <option value={owner}>{owner}</option>}
                 {people.map((p) => (

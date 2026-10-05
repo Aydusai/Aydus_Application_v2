@@ -23,7 +23,7 @@ export function DocEditor({
   content: string;
   editable: boolean;
   onChange?: (json: string, text: string) => void;
-  /** Rendered at the right-hand end of the toolbar's own row — a status
+  /** Rendered at the right-hand end of the toolbar's own row - a status
    *  line that belongs with the controls rather than as a row of its own. */
   toolbarExtra?: React.ReactNode;
 }) {
@@ -35,7 +35,7 @@ export function DocEditor({
       Link.configure({ openOnClick: false, autolink: true }),
     ],
     content: parse(content),
-    // Rendered on the client only — the editor builds its DOM from the document,
+    // Rendered on the client only - the editor builds its DOM from the document,
     // which can't be reproduced during server rendering.
     immediatelyRender: false,
     editorProps: {

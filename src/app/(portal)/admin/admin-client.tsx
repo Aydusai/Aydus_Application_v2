@@ -121,7 +121,7 @@ export function EmployeeForm({
       if (isCreate) {
         setName(""); setEmail(""); setJoinDate(""); setDateOfBirth("");
         setEmploymentType(""); setPersonalEmail(""); setFormKey((k) => k + 1);
-        // Includes the one-time temporary password — share it with the employee.
+        // Includes the one-time temporary password - share it with the employee.
         setOkMsg(res.message || "Employee added.");
         router.refresh();
       } else {
@@ -189,7 +189,7 @@ export function EmployeeForm({
 function EmploymentTypeSelect({ value, onChange }: { value: string; onChange: (v: EmployeeInput["employmentType"] & string) => void }) {
   return (
     <select style={selectStyle} value={value} onChange={(e) => onChange(e.target.value as EmployeeInput["employmentType"] & string)}>
-      <option value="">— Select —</option>
+      <option value="">- Select -</option>
       <option value="FULL_TIME">Full time</option>
       <option value="INTERNSHIP">Internship</option>
       <option value="FREELANCE">Freelance</option>
@@ -270,7 +270,7 @@ export function AddPersonButton({ roles }: { roles: RoleOption[] }) {
                 ✕
               </button>
             </div>
-            {/* The form keeps its own success banner — it carries the one-time
+            {/* The form keeps its own success banner - it carries the one-time
                 temporary password, so the modal stays open until dismissed. */}
             <EmployeeForm roles={roles} mode="create" />
           </div>
@@ -674,7 +674,7 @@ export function PermissionMatrix({
         >
           {employees.map((emp) => (
             <option key={emp.id} value={emp.id}>
-              {(emp.name || emp.email.split("@")[0])} — {emp.email}
+              {(emp.name || emp.email.split("@")[0])} - {emp.email}
             </option>
           ))}
         </select>

@@ -32,8 +32,8 @@ export async function namesByIds(ids: (string | null | undefined)[]): Promise<Ma
 /**
  * Tell people something happened to them.
  *
- * Never notifies the actor about their own action — assigning yourself a task
- * shouldn't ping you — and never throws: a notification failing must not undo
+ * Never notifies the actor about their own action - assigning yourself a task
+ * shouldn't ping you - and never throws: a notification failing must not undo
  * the thing it was announcing, so it's logged and swallowed.
  */
 export async function notify(
@@ -64,7 +64,7 @@ export function splitOwners(label: string | null | undefined): string[] {
 
 /**
  * The people behind free-text owner labels. Goal.owner stores the same strings
- * the pickers show — a name, or an email when someone has no name — so this
+ * the pickers show - a name, or an email when someone has no name - so this
  * matches on either. Labels that match nothing are simply absent from the
  * result rather than guessed at.
  */
@@ -82,35 +82,35 @@ export async function usersByLabels(
 export const PERMISSIONS = [
   // Time Off
   // Seeing your own history and balance isn't a separate decision from being
-  // able to request leave — it's part of it. There was a "timeoff.view_own"
+  // able to request leave - it's part of it. There was a "timeoff.view_own"
   // toggle; it only ever created the chance to grant one without the other.
   { key: "timeoff.request", label: "Request leave", category: "Time Off", description: "Submit leave requests, and see their own history and balance." },
   // Approving inherently means seeing everyone's pending requests, so there's no
-  // separate "view all" — it was a toggle you could switch off without taking
+  // separate "view all" - it was a toggle you could switch off without taking
   // anything away.
   { key: "timeoff.approve", label: "Approve / deny leave", category: "Time Off", description: "See every pending request and decide on it." },
-  { key: "timeoff.view_records", label: "View leave records", category: "Time Off", description: "Open the Leave records tab — the history of decided leave for everyone." },
+  { key: "timeoff.view_records", label: "View leave records", category: "Time Off", description: "Open the Leave records tab - the history of decided leave for everyone." },
 
-  // Kanban — boards are private by default: a personal board belongs to its
+  // Kanban - boards are private by default: a personal board belongs to its
   // owner alone, and a shared board is visible only to the people added to it.
   // Nothing grants a view across other people's boards, so creating them is the
   // only thing left worth gating.
-  // Was read-only; changed by product decision — someone trusted to see every
+  // Was read-only; changed by product decision - someone trusted to see every
   // board is trusted to keep it moving too, the same as a shared board's
   // members. Deleting the board itself is still out of reach: only its owner
   // and the Super Admin can do that.
   { key: "kanban.view_team", label: "View team boards", category: "Kanban", description: "See everyone's personal boards, read-only. Tasks they put on a board themselves stay editable by them; everything else is the board owner's." },
 
-  // Weekly Goals — the page under Dashboard where goals are set for anyone.
+  // Weekly Goals - the page under Dashboard where goals are set for anyone.
   // Covers weekly goals only; other tasks on someone's board stay theirs.
   { key: "weeklygoals.manage", label: "Team Weekly Goals access", category: "Weekly Goals", description: "See everyone's weekly goals and set, edit or remove them. Without it, people see and update only their own." },
 
-  // Tickets — everyone raises and sees their own; this one widens it to all.
+  // Tickets - everyone raises and sees their own; this one widens it to all.
   { key: "tickets.view_all", label: "See all tickets", category: "Tickets", description: "See every ticket anyone raises, and resolve or comment on them. Without it, people see only the tickets they raised. Everyone can raise tickets." },
 
 
 
-  // Knowledge Base — creating a doc is the gate. Reading one is decided per
+  // Knowledge Base - creating a doc is the gate. Reading one is decided per
   // document by its own reader list, so there's nothing else to grant here.
   { key: "docs.view", label: "Knowledge base access", category: "Knowledge Base", description: "See the Knowledge Base and open the documents shared with them. Off hides it entirely." },
   { key: "docs.manage", label: "Create documents", category: "Knowledge Base", description: "Create documents, and choose who can read or edit each one." },
@@ -121,12 +121,12 @@ export const PERMISSIONS = [
   // Administration
   // "Assign roles" and "View audit log" were dropped: Employee is the only
   // assignable role now that Super Admin is off the table, and the audit trail
-  // has no screen to read it from — both toggles governed nothing.
+  // has no screen to read it from - both toggles governed nothing.
   { key: "users.view", label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone." },
   { key: "users.manage", label: "Manage employees", category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
   { key: "permissions.manage", label: "Toggle permissions", category: "Administration", description: "Control what each person can do (this screen)." },
 
-  // Integrations — the escalation ladder lists internal email addresses and
+  // Integrations - the escalation ladder lists internal email addresses and
   // decides who hears about client messages, so it's gated like the rest of
   // Administration rather than left open to everyone with tickets.create.
   { key: "escalation.manage", label: "Slack escalation settings", category: "Integrations", description: "Set who each Slack channel's unanswered-message ladder emails, and when." },
@@ -144,7 +144,7 @@ export type RoleName = (typeof ROLES)[number]["name"];
 /** Default grants applied on seed. Super Admin is handled specially (gets all). */
 export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
   SUPER_ADMIN: PERMISSIONS.map((p) => p.key), // everything
-  // Employees hold ZERO role-level permissions — everything is a per-user grant,
+  // Employees hold ZERO role-level permissions - everything is a per-user grant,
   // so an admin can toggle ANY permission on/off per person (grant AND revoke).
   // New employees start with EMPLOYEE_DEFAULT_PERMISSIONS applied as user grants.
   EMPLOYEE: [],
@@ -155,7 +155,7 @@ export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
  *
  * These are the things everyone on the team needs on day one: booking leave and
  * flagging something that needs attention. Everything else is granted
- * deliberately. External logins get none of it — see createEmployee.
+ * deliberately. External logins get none of it - see createEmployee.
  */
 export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = [
   "timeoff.request",
@@ -223,7 +223,7 @@ export async function uniqueCampaignSlug(name: string): Promise<string> {
 /**
  * The boards someone with team access can jump between from a board's title:
  * their own, shared boards they're on, then everyone else's personal board.
- * Null for people without "View team boards" — they get a plain title.
+ * Null for people without "View team boards" - they get a plain title.
  */
 export async function boardSwitcherOptions(
   user: SessionUser
@@ -353,7 +353,7 @@ export function weekStart(d: Date): Date {
   return t;
 }
 
-/** "3 – 9 August 2026" — Monday to Sunday, collapsing whatever repeats. */
+/** "3 – 9 August 2026" - Monday to Sunday, collapsing whatever repeats. */
 export function weekLabel(start: Date): string {
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 6); // Sunday
@@ -377,7 +377,7 @@ export function countWorkingDays(start: Date, end: Date): number {
   return count;
 }
 
-/** Round to one decimal — accrual is in half-days, so floats need taming. */
+/** Round to one decimal - accrual is in half-days, so floats need taming. */
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 /**
@@ -393,14 +393,14 @@ export function monthlyRate(entitlement: number): number {
  *
  * Credited on the MONTHLY ANNIVERSARY of the cycle start, beginning with the
  * start itself. Someone who joined on 16 April holds 1.5 days that day, 3.0 on
- * 16 May, and 6.0 by 8 August — the fifth 1.5 lands on 16 August, not on the
+ * 16 May, and 6.0 by 8 August - the fifth 1.5 lands on 16 August, not on the
  * 1st. Counting calendar months entered instead credited a full month for
  * turning the page of a calendar, which paid people for time they hadn't served.
  *
  * A cycle starting on the 31st falls back to the last day of shorter months, so
  * a January joiner accrues on 28 February rather than skipping the month.
  *
- * Capped at the annual entitlement, and measured from the cycle start — so it
+ * Capped at the annual entitlement, and measured from the cycle start - so it
  * resets to zero each anniversary and nothing carries forward.
  */
 export function accruedBy(windowStart: Date, ref: Date, entitlement: number): number {
@@ -428,7 +428,7 @@ export function accruedBy(windowStart: Date, ref: Date, entitlement: number): nu
  * 17th who earns 1.5 more on the 16th should have the 17th paid, and reading
  * only the 14th's balance said otherwise.
  *
- * Fractions fall out naturally — a day with only half a day's allowance behind
+ * Fractions fall out naturally - a day with only half a day's allowance behind
  * it comes out half paid, which is what half days already meant everywhere else.
  */
 export function paidDaysFor(
@@ -460,7 +460,7 @@ export function paidDaysFor(
  * splits are recomputed from current data every time they're shown, and only
  * fixed when the request is decided.
  *
- * Earliest leave draws first — whoever is off soonest has the better claim on
+ * Earliest leave draws first - whoever is off soonest has the better claim on
  * days already earned, and it stops two pending requests each counting the same
  * day as paid.
  */
@@ -550,7 +550,7 @@ export function canUseKnowledgeBase(user: { role: string; userType?: string; per
 
 /**
  * Require a specific permission in a server component; redirects home if the
- * user lacks it. (API routes use `guardApi` instead — see lib/api-guard.)
+ * user lacks it. (API routes use `guardApi` instead - see lib/api-guard.)
  */
 export async function requirePermission(key: PermissionKey): Promise<SessionUser> {
   const user = await requireUser();
@@ -596,7 +596,7 @@ const HR_EMAIL = process.env.HR_EMAIL || "";
 const BASE_URL = process.env.AUTH_URL || "http://localhost:3000";
 // An optional extra recipient for leave-request emails (with Approve/Deny
 // buttons), on top of whoever holds `timeoff.approve` in-app. Left unset it is
-// simply skipped — never hardcode a personal address here, since those buttons
+// simply skipped - never hardcode a personal address here, since those buttons
 // approve real leave without requiring a login.
 const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL || "";
 
@@ -622,7 +622,7 @@ export async function sendMail(opts: {
 }) {
   const t = transport();
   if (!t) {
-    console.warn(`[mail] SMTP not configured — skipping: "${opts.subject}"`);
+    console.warn(`[mail] SMTP not configured - skipping: "${opts.subject}"`);
     return;
   }
   try {
@@ -646,7 +646,7 @@ function esc(s: unknown): string {
  * Wraps an email body in the Aydus shell.
  *
  * `module` labels which part of the portal the email came from (e.g. "Time Off").
- * Omit it for account-level mail like password resets — the portal spans several
+ * Omit it for account-level mail like password resets - the portal spans several
  * modules, so branding everything as one of them would be wrong.
  */
 export function emailShell(heading: string, body: string, module?: string): string {
@@ -708,7 +708,7 @@ export type Balance = {
   entitlement: number; // annual allowance for the cycle, e.g. 18
   monthlyRate: number; // earned per calendar month, e.g. 1.5
   accrued: number;     // earned so far this cycle
-  used: number;        // paid days already committed (approved + pending) — what draws down the allowance
+  used: number;        // paid days already committed (approved + pending) - what draws down the allowance
   availed: number;     // paid days actually taken: approved, and already begun
   /**
    * Provisional split for each request still awaiting a decision, worked out
@@ -740,7 +740,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
   if (!user.joinDate) {
     return {
       entitlement, monthlyRate: rate, accrued: 0, used: 0, availed: 0, available: 0, pending: [],
-      remaining: entitlement, windowLabel: "—", cycleEnd: "—", joinDateLabel: "—",
+      remaining: entitlement, windowLabel: "-", cycleEnd: "-", joinDateLabel: "-",
     };
   }
 
@@ -768,13 +768,13 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
     },
     select: { id: true, paidDays: true, status: true, startDate: true, endDate: true, workingDays: true },
   });
-  // Only the PAID portion draws down the allowance — days already taken as
+  // Only the PAID portion draws down the allowance - days already taken as
   // unpaid cost the employee nothing from their balance.
   //
   // Two different sums, deliberately:
-  //   used   — approved AND pending, so a day can't be booked twice while a
+  //   used   - approved AND pending, so a day can't be booked twice while a
   //            request is waiting on a decision.
-  //   availed— approved and already begun. "Availed till date" has to mean days
+  //   availed- approved and already begun. "Availed till date" has to mean days
   //            actually taken; counting a pending request for next week as
   //            leave someone has had would be a plain untruth.
   const now = today();
@@ -810,7 +810,7 @@ export async function getBalance(user: UserForBalance, ref: Date = today()): Pro
 }
 
 /**
- * Active users holding a permission — whether it came from their role OR from a
+ * Active users holding a permission - whether it came from their role OR from a
  * per-user grant.
  *
  * Both paths matter: employees hold ZERO role-level permissions by design (see
@@ -851,7 +851,7 @@ export async function createLeaveRequest(
 ): Promise<SubmitResult> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, message: "User not found." };
-  if (!user.joinDate) return { ok: false, message: "Your join date isn't set yet — please ask an admin to set it before requesting leave." };
+  if (!user.joinDate) return { ok: false, message: "Your join date isn't set yet - please ask an admin to set it before requesting leave." };
 
   const start = parseISODate(input.startDate);
   const end = parseISODate(input.endDate);
@@ -863,7 +863,7 @@ export async function createLeaveRequest(
 
   const workingDays = countWorkingDays(start, end);
   if (workingDays < 1) {
-    return { ok: false, message: "That range has no working days — Sunday is excluded." };
+    return { ok: false, message: "That range has no working days - Sunday is excluded." };
   }
 
   // Day by day, so leave that crosses an accrual anniversary picks up the days
@@ -872,7 +872,7 @@ export async function createLeaveRequest(
   const win = leaveWindow(user.joinDate, start);
   const paidDays = paidDaysFor(win.start, start, end, user.annualEntitlement, bal.used);
   const unpaidDays = round1(workingDays - paidDays);
-  // "After this" counts against the CYCLE allowance, not what's accrued today —
+  // "After this" counts against the CYCLE allowance, not what's accrued today -
   // it's the number people track, and it matches the balance panel's headline.
   const after = round1(bal.remaining - paidDays);
   const over = unpaidDays;
@@ -914,7 +914,7 @@ export async function createLeaveRequest(
   let message = `Your request was submitted. ${COMPANY} will email you once it's reviewed.`;
   if (unpaidDays > 0) {
     message +=
-      ` This request is ${workingDays} working day(s) — ${paidDays} paid + ${unpaidDays} unpaid.` +
+      ` This request is ${workingDays} working day(s) - ${paidDays} paid + ${unpaidDays} unpaid.` +
       ` Paid leave builds up at ${bal.monthlyRate} day(s) a month, and you'd accrued ${bal.accrued} of ${bal.entitlement} by then.`;
   } else {
     message += ` If approved, you'll have ${after} of ${bal.entitlement} paid day(s) left this cycle.`;
@@ -958,7 +958,7 @@ export async function decideLeaveRequest(args: {
   const newStatus: LeaveStatus = args.action === "approve" ? "APPROVED" : "DENIED";
 
   // Settle the split at the moment of approval, from the balance as it stands
-  // now — not as it stood when the request was made. Between those two moments
+  // now - not as it stood when the request was made. Between those two moments
   // another request may have been approved or withdrawn, or a month's accrual
   // may have landed, and the employee should get whichever is true on the day.
   let paidDays = req.paidDays;
@@ -990,7 +990,7 @@ export async function decideLeaveRequest(args: {
   });
 
   // The split settled just above is what the employee is told, and what the
-  // record now holds — the two can't disagree.
+  // record now holds - the two can't disagree.
   await notifyEmployeeDecision({
     to: req.user.email, name: employeeName, decision: newStatus,
     startDate: fmtDate(req.startDate), endDate: fmtDate(req.endDate),
@@ -998,7 +998,7 @@ export async function decideLeaveRequest(args: {
     reason: req.reason || "",
   });
   if (newStatus === "APPROVED") {
-    // Copy the approval to HR plus whoever keeps the leave records — minus the
+    // Copy the approval to HR plus whoever keeps the leave records - minus the
     // requester, who already received their own decision email above.
     const watchers = await usersWithPermission("timeoff.view_records");
     const to = recipientList([HR_EMAIL, ...watchers.map((w) => w.email)], req.user.email);
@@ -1040,13 +1040,13 @@ export async function sendPasswordResetEmail(to: string, name: string, resetUrl:
     `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${name.split(" ")[0]},</p>` +
     `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We received a request to reset your ${COMPANY} portal password. Click below to choose a new one. This link expires in 1 hour and can be used once.</p>` +
     `<p style="margin:0 0 8px;"><a href="${resetUrl}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Reset password</a></p>` +
-    `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you didn’t request this, ignore this email — your password won’t change.</p>`
+    `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you didn’t request this, ignore this email - your password won’t change.</p>`
   );
   await sendMail({ to, subject: `Reset your ${COMPANY} password`, html });
 }
 
 /**
- * "Someone put work in your name" — the email twin of the in-app notification.
+ * "Someone put work in your name" - the email twin of the in-app notification.
  *
  * Both assignment emails are best-effort: sendMail swallows its own failures,
  * so a bounced address can never undo the assignment that triggered it.
@@ -1082,7 +1082,7 @@ export async function sendTaskAssignedEmail(opts: {
     ctaButton(`${BASE_URL}/kanban`, "Open your board"),
     "Kanban"
   );
-  await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a task to you — ${opts.title}`, html });
+  await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a task to you - ${opts.title}`, html });
 }
 
 export async function sendWeeklyGoalsAddedEmail(opts: {
@@ -1132,7 +1132,7 @@ export async function sendGoalAssignedEmail(opts: {
   );
   await sendMail({
     to: opts.to,
-    subject: `${opts.actorName} added a goal to you in ${opts.spaceName} — ${opts.title}`,
+    subject: `${opts.actorName} added a goal to you in ${opts.spaceName} - ${opts.title}`,
     html,
   });
 }
@@ -1161,7 +1161,7 @@ export async function sendTicketAssignedEmail(opts: {
     ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
     "Tickets"
   );
-  await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a ticket to you — ${opts.title}`, html });
+  await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a ticket to you - ${opts.title}`, html });
 }
 
 /** Told to the raiser and everyone it was on, once a ticket is closed. */
@@ -1189,7 +1189,7 @@ export async function sendTicketClosedEmail(opts: {
     ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
     "Tickets"
   );
-  await sendMail({ to: opts.to, subject: `${opts.actorName} closed a ticket — ${opts.title}`, html });
+  await sendMail({ to: opts.to, subject: `${opts.actorName} closed a ticket - ${opts.title}`, html });
 }
 
 /** Told to the raiser and everyone it's on when a closed ticket comes back. */
@@ -1215,7 +1215,7 @@ export async function sendTicketReopenedEmail(opts: {
     ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
     "Tickets"
   );
-  await sendMail({ to: opts.to, subject: `${opts.actorName} reopened a ticket — ${opts.title}`, html });
+  await sendMail({ to: opts.to, subject: `${opts.actorName} reopened a ticket - ${opts.title}`, html });
 }
 
 async function notifyApprovers(r: {
@@ -1223,7 +1223,7 @@ async function notifyApprovers(r: {
   startDate: string; endDate: string; workingDays: number;
   paidDays: number; unpaidDays: number; reason: string;
 }) {
-  // Everyone who can approve — via role or a per-user toggle — plus the optional
+  // Everyone who can approve - via role or a per-user toggle - plus the optional
   // FOUNDER_EMAIL extra recipient.
   const approvers = await usersWithPermission("timeoff.approve");
   const recipients = recipientList([FOUNDER_EMAIL, ...approvers.map((a) => a.email)]);
@@ -1235,7 +1235,7 @@ async function notifyApprovers(r: {
   // Kept: an approver deciding on a request should see at a glance that part of
   // it isn't covered, without reading down the table.
   const warn = r.unpaidDays > 0
-    ? warnBanner(`Exceeds accrued paid leave — ${r.paidDays} of these ${r.workingDays} days are paid, ${r.unpaidDays} would be unpaid.`)
+    ? warnBanner(`Exceeds accrued paid leave - ${r.paidDays} of these ${r.workingDays} days are paid, ${r.unpaidDays} would be unpaid.`)
     : "";
 
   const rows =
@@ -1245,7 +1245,7 @@ async function notifyApprovers(r: {
     detailRow("Working days", String(r.workingDays)) +
     detailRow("Paid days", String(r.paidDays), "For this request") +
     detailRow("Unpaid days", String(r.unpaidDays), "For this request") +
-    detailRow("Reason", r.reason || "—");
+    detailRow("Reason", r.reason || "-");
 
   const html = emailShell(
     "New leave request",
@@ -1272,26 +1272,26 @@ async function notifyEmployeeSubmitted(r: {
   paidDays: number; unpaidDays: number; reason: string;
 }) {
   // Just this request. Balance and accrual belong on the Time Off screen, where
-  // they're live — an emailed figure is only true at the moment it was sent.
+  // they're live - an emailed figure is only true at the moment it was sent.
   const rows =
     detailRow("Dates", `${r.startDate}  →  ${r.endDate}`) +
     detailRow("Working days", String(r.workingDays)) +
     detailRow("Paid days", String(r.paidDays), "For this request") +
     detailRow("Unpaid days", String(r.unpaidDays), "For this request") +
-    detailRow("Reason", r.reason || "—") +
+    detailRow("Reason", r.reason || "-") +
     detailRow("Status", "Pending approval");
 
   const html = emailShell(
     "Leave request received",
     `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${r.name.split(" ")[0]},</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We’ve received your leave request. It’s now awaiting approval — you’ll get another email once it’s decided.</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We’ve received your leave request. It’s now awaiting approval - you’ll get another email once it’s decided.</p>` +
     detailTable(rows),
     "Time Off"
   );
 
   await sendMail({
     to: r.to,
-    subject: `📨 Leave request received — ${COMPANY}`,
+    subject: `📨 Leave request received - ${COMPANY}`,
     html,
   });
 }
@@ -1307,20 +1307,20 @@ async function notifyEmployeeDecision(r: {
     detailRow("Working days", String(r.workingDays)) +
     detailRow("Paid days", String(r.paidDays), "For this request") +
     detailRow("Unpaid days", String(r.unpaidDays), "For this request") +
-    detailRow("Reason", r.reason || "—") +
+    detailRow("Reason", r.reason || "-") +
     detailRow("Status", approved ? "Approved" : "Denied");
 
   const html = emailShell(
     approved ? "Your leave is approved" : "Your leave request was declined",
     `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${r.name.split(" ")[0]},</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${approved ? "Good news — your leave request has been approved." : "Your leave request was not approved this time. Please reach out to discuss."}</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${approved ? "Good news - your leave request has been approved." : "Your leave request was not approved this time. Please reach out to discuss."}</p>` +
     detailTable(rows),
     "Time Off"
   );
 
   await sendMail({
     to: r.to,
-    subject: `${approved ? "✅" : "❌"} Leave ${approved ? "Approved" : "Denied"} — ${COMPANY}`,
+    subject: `${approved ? "✅" : "❌"} Leave ${approved ? "Approved" : "Denied"} - ${COMPANY}`,
     html,
   });
 }
@@ -1338,14 +1338,14 @@ async function notifyApprovedCopy(r: {
     detailRow("Working days", String(r.workingDays)) +
     detailRow("Paid days", String(r.paidDays), "For this request") +
     detailRow("Unpaid days", String(r.unpaidDays), "For this request") +
-    detailRow("Reason", r.reason || "—") +
+    detailRow("Reason", r.reason || "-") +
     detailRow("Status", "Approved");
 
   await sendMail({
     to: r.to,
-    subject: `[Leave] Approved — ${r.name} (${r.workingDays} day(s))`,
+    subject: `[Leave] Approved - ${r.name} (${r.workingDays} day(s))`,
     html: emailShell(
-      "Leave approved — for your records",
+      "Leave approved - for your records",
       `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;"><strong>${esc(r.name)}</strong>’s leave has been <strong>approved</strong>.</p>` +
       detailTable(rows),
       "Time Off"

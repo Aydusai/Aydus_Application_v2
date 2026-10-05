@@ -9,7 +9,7 @@ export type ExternalMeta = { by: string | null; at: string };
 
 // A freeform notes page per campaign, the same rich editor the Knowledge base
 // uses (headings, bold/italic, lists, links…) rather than a plain textarea.
-// Saved on blur, same as before — there's no separate Save button.
+// Saved on blur, same as before - there's no separate Save button.
 export function ExternalPanel({
   campaignId,
   notes,
@@ -20,7 +20,7 @@ export function ExternalPanel({
   meta: ExternalMeta | null;
 }) {
   const router = useRouter();
-  // Both start from the same converted value — comparing against the raw,
+  // Both start from the same converted value - comparing against the raw,
   // pre-conversion `notes` here would make legacy plain text look "changed"
   // before anyone touched it, so just opening and clicking away could save
   // a "last edited by" that was really nobody editing anything.
@@ -69,7 +69,7 @@ export function ExternalPanel({
 
 /**
  * Notes saved before this editor existed are plain text, not the rich
- * editor's JSON — loading one in as-is would collapse every line break into
+ * editor's JSON - loading one in as-is would collapse every line break into
  * one paragraph and drop the auto-linked URLs. Converted once, on load: one
  * paragraph per line, any bare URL kept as a real link.
  */
@@ -79,7 +79,7 @@ function toEditorContent(raw: string): string {
     JSON.parse(raw);
     return raw; // already the rich editor's own document
   } catch {
-    // legacy plain text — fall through and convert it below
+    // legacy plain text - fall through and convert it below
   }
 
   const urlRe = /(https?:\/\/[^\s]+)/g;

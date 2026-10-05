@@ -127,7 +127,7 @@ export async function suggestLeaveSplitAction(
 
   // Deliberately NOT getBalance: that counts every pending request against the
   // allowance, including ones starting AFTER these dates. A later request
-  // shouldn't block an earlier absence — and it won't in the end, because
+  // shouldn't block an earlier absence - and it won't in the end, because
   // pending splits are re-allocated earliest-first the moment this record
   // exists. Counting it here only understates what's available today.
   const win = leaveWindow(user.joinDate, start);
@@ -190,7 +190,7 @@ export async function addLeaveRecordAction(input: AddLeaveInput): Promise<Result
 
   const workingDays = countWorkingDays(start, end);
   if (workingDays === 0) {
-    return { ok: false, message: "That range is all weekend — there are no working days in it." };
+    return { ok: false, message: "That range is all weekend - there are no working days in it." };
   }
 
   const paidDays = round1(d.paidDays);
@@ -219,7 +219,7 @@ export async function addLeaveRecordAction(input: AddLeaveInput): Promise<Result
       decidedAt: new Date(),
       decidedVia: "In-app",
       // Unused for a record entered this way, but the column is unique and
-      // required — the one-click email links rely on it.
+      // required - the one-click email links rely on it.
       token: randomBytes(24).toString("base64url"),
     },
   });
@@ -243,7 +243,7 @@ const leaveRecordSchema = z.object({
 export type LeaveRecordInput = z.infer<typeof leaveRecordSchema>;
 
 /**
- * Correct a leave record. Whoever decides leave can also fix what was recorded —
+ * Correct a leave record. Whoever decides leave can also fix what was recorded -
  * a wrong date or a split that should have been half-paid otherwise leaves them
  * deleting and re-entering someone else's request.
  *
@@ -270,7 +270,7 @@ export async function updateLeaveRecordAction(id: string, input: LeaveRecordInpu
 
   const workingDays = countWorkingDays(start, end);
   if (workingDays === 0) {
-    return { ok: false, message: "That range is all weekend — there are no working days in it." };
+    return { ok: false, message: "That range is all weekend - there are no working days in it." };
   }
 
   const paidDays = round1(d.paidDays);
@@ -343,10 +343,10 @@ const employeeSchema = z.object({
   dateOfBirth: z.string().trim().optional(),
   annualEntitlement: z.coerce.number().int().min(0).max(365),
   roleId: z.string().min(1, "Pick a role."),
-  // Not asked when adding a person — everyone starts Active, and status is
+  // Not asked when adding a person - everyone starts Active, and status is
   // changed later from Edit.
   status: z.enum(["ACTIVE", "EXITED"]).default("ACTIVE"),
-  exitDate: z.string().optional(), // "YYYY-MM-DD" — only meaningful when status is EXITED
+  exitDate: z.string().optional(), // "YYYY-MM-DD" - only meaningful when status is EXITED
   // New people are always employees. Kept so editing an existing external
   // login doesn't silently convert it.
   userType: z.enum(["EMPLOYEE", "EXTERNAL"]).default("EMPLOYEE"),
@@ -442,7 +442,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   });
 
   // Employees start with the default permissions (toggleable later); external
-  // logins start with NONE — the admin turns on only what each one needs.
+  // logins start with NONE - the admin turns on only what each one needs.
   if (d.userType === "EMPLOYEE") {
     const defaultPerms = await prisma.permission.findMany({
       where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
@@ -470,7 +470,7 @@ export async function resetEmployeePasswordAction(
   // Anyone who manages employees can reset their passwords. The Super Admin
   // account itself is off-limits to everyone but the Super Admin, so this can't
   // be used to take over the portal's own admin login. Checked here, not only
-  // in the UI — hiding the button doesn't stop the call.
+  // in the UI - hiding the button doesn't stop the call.
   const isSuper = actor.role === "SUPER_ADMIN";
   if (!isSuper && !can(actor, "users.manage")) {
     return { ok: false, message: "You don't have permission to reset passwords." };
@@ -487,7 +487,7 @@ export async function resetEmployeePasswordAction(
 
   await prisma.user.update({
     where: { id: userId },
-    // Temporary password — the employee must set their own on next sign-in.
+    // Temporary password - the employee must set their own on next sign-in.
     data: { passwordHash: hashPassword(passToSet), mustChangePassword: true },
   });
 
@@ -500,7 +500,7 @@ export async function resetEmployeePasswordAction(
  * SECURITY: the previous public `resetForgotPasswordAction` was removed.
  * It reset ANY account's password with no verification (no token, no email
  * confirmation, no current password), which allowed full account takeover of
- * any user — including Super Admin — from the public login page.
+ * any user - including Super Admin - from the public login page.
  *
  * Password resets are now admin-only via `resetEmployeePasswordAction` below.
  * A proper token-based email reset flow can be added once SMTP is verified.
@@ -1026,14 +1026,14 @@ const SIDEBAR_LINK_KEYS = ["timeoff", "tickets", "escalation", "docs"] as const;
 /**
  * Save the drag order of the sidebar's standalone links (Time Off, Raise
  * ticket, Slack escalation, Knowledge Base). Per-user and server-saved, not
- * per-browser — this is who you are, not which laptop you're on. No
+ * per-browser - this is who you are, not which laptop you're on. No
  * permission check beyond being signed in: everyone can rearrange their own
  * sidebar, whether or not they see all four links.
  */
 export async function setSidebarOrderAction(order: string[]): Promise<Result> {
   const actor = await requireUser();
   const valid = new Set<string>(SIDEBAR_LINK_KEYS);
-  // Must be exactly the four known keys, each once — anything else and the
+  // Must be exactly the four known keys, each once - anything else and the
   // sidebar would rather fall back to its default than render a badly-shaped
   // list, so a malformed request is simply refused rather than half-applied.
   const clean = order.filter((k) => valid.has(k));
@@ -1058,7 +1058,7 @@ export async function listCampaignPeopleAction(
   }
   const [users, members] = await Promise.all([
     // Super Admin is omitted (has all access). External logins are hidden from
-    // everyone except the Super Admin — only the admin can add them anywhere.
+    // everyone except the Super Admin - only the admin can add them anywhere.
     prisma.user.findMany({ where: { status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } }, ...(actor.role === "SUPER_ADMIN" ? {} : { userType: { not: "EXTERNAL" } }) }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
     prisma.campaignMember.findMany({ where: { campaignId }, select: { userId: true } }),
   ]);
@@ -1089,11 +1089,11 @@ export async function setCampaignMemberAction(campaignId: string, userId: string
   return { ok: true };
 }
 
-// -- Links (within a campaign) — a plain Link Name / Link table, no format
+// -- Links (within a campaign) - a plain Link Name / Link table, no format
 // checked beyond a length cap: it's whatever URL (or anything else) is
 // useful to keep beside this space, not specifically a Google Sheet anymore.
 
-/** A blank row — filled in place, like a new creator. */
+/** A blank row - filled in place, like a new creator. */
 export async function addLinkAction(campaignId: string): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
@@ -1110,7 +1110,7 @@ export async function addLinkAction(campaignId: string): Promise<{ ok: false; me
 const LINK_TEXT_FIELDS = ["title", "url"] as const;
 type LinkTextField = (typeof LINK_TEXT_FIELDS)[number];
 
-/** One cell — the link's name, or the link itself. */
+/** One cell - the link's name, or the link itself. */
 export async function updateLinkFieldAction(id: string, field: string, value: string): Promise<Result> {
   const actor = await requireUser();
   const link = await prisma.sheet.findUnique({ where: { id }, select: { campaignId: true } });
@@ -1140,7 +1140,7 @@ export async function deleteSheetAction(id: string): Promise<Result> {
 
 // -- Creators (a space's "Creators" tab) --
 
-// "POSTING" retired — split into three narrower stages (TEST, TRIAL, CORE) so
+// "POSTING" retired - split into three narrower stages (TEST, TRIAL, CORE) so
 // where a creator actually stands in the posting funnel is visible, not just
 // "posting or not." Existing POSTING rows are remapped to CORE once in the
 // seed script; the value itself is deliberately left out of new writes.
@@ -1150,7 +1150,7 @@ const CREATOR_TRACKER = ["ADDED", "NOT_ADDED"] as const;
 const CREATOR_AUTODM = ["ENABLED", "NOT_ENABLED"] as const;
 const CREATOR_FOLLOWUPS = ["1", "2", "3"] as const;
 
-// Free text vs. one of a fixed set — every column on the table maps to
+// Free text vs. one of a fixed set - every column on the table maps to
 // exactly one of these two shapes, so one action can cover all nine rather
 // than a near-duplicate per column.
 const CREATOR_TEXT_FIELDS = ["name", "handleLinks", "remarks", "payoutStructure", "credentials"] as const;
@@ -1163,7 +1163,7 @@ const CREATOR_ENUM_FIELDS: Record<string, readonly string[]> = {
 };
 type CreatorTextField = (typeof CREATOR_TEXT_FIELDS)[number];
 
-/** A blank row on the Creators table — filled in place, like a new goal or sheet. */
+/** A blank row on the Creators table - filled in place, like a new goal or sheet. */
 export async function createCreatorAction(campaignId: string): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
@@ -1175,7 +1175,7 @@ export async function createCreatorAction(campaignId: string): Promise<{ ok: fal
   return { ok: true, id: c.id };
 }
 
-/** One cell, of either shape — the client sends the field name, this checks it's really one of ours. */
+/** One cell, of either shape - the client sends the field name, this checks it's really one of ours. */
 export async function updateCreatorFieldAction(id: string, field: string, value: string): Promise<Result> {
   const actor = await requireUser();
   const creator = await prisma.creator.findUnique({ where: { id }, select: { campaignId: true } });
@@ -1220,7 +1220,7 @@ const INTERVIEW_STATUS = [
 const INTERVIEW_TEXT_FIELDS = ["name", "profileLinks", "rating", "notes", "contact"] as const;
 type InterviewTextField = (typeof INTERVIEW_TEXT_FIELDS)[number];
 
-/** A blank row — filled in place, like a new creator. */
+/** A blank row - filled in place, like a new creator. */
 export async function createInterviewAction(campaignId: string): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
@@ -1232,7 +1232,7 @@ export async function createInterviewAction(campaignId: string): Promise<{ ok: f
   return { ok: true, id: row.id };
 }
 
-/** One cell, of either shape — the client sends the field name, this checks it's really one of ours. */
+/** One cell, of either shape - the client sends the field name, this checks it's really one of ours. */
 export async function updateInterviewFieldAction(id: string, field: string, value: string): Promise<Result> {
   const actor = await requireUser();
   const interview = await prisma.interview.findUnique({ where: { id }, select: { campaignId: true } });
@@ -1254,7 +1254,7 @@ export async function updateInterviewFieldAction(id: string, field: string, valu
   return { ok: true };
 }
 
-/** "Call on" — a date, not free text, so it gets its own action rather than
+/** "Call on" - a date, not free text, so it gets its own action rather than
  *  overloading updateInterviewFieldAction's plain-string cases. */
 export async function updateInterviewCallOnAction(id: string, date: string): Promise<Result> {
   const actor = await requireUser();
@@ -1269,7 +1269,7 @@ export async function updateInterviewCallOnAction(id: string, date: string): Pro
 
   // The Applications tab's Call Scheduled count is read live off Interview
   // rows, but it can only show up against a date that has a row to show it
-  // on — so scheduling a call on a date nobody's logged yet creates that
+  // on - so scheduling a call on a date nobody's logged yet creates that
   // row (zeroed counts, just the date) instead of the call silently having
   // nowhere to appear until someone remembers to add one by hand.
   if (parsed) {
@@ -1306,9 +1306,9 @@ export async function deleteInterviewAction(id: string): Promise<Result> {
   return { ok: true };
 }
 
-// -- Applications (the Applicants tab's "Applications" view — a daily funnel log) --
+// -- Applications (the Applicants tab's "Applications" view - a daily funnel log) --
 
-/** A blank row — filled in place, like a new interview. */
+/** A blank row - filled in place, like a new interview. */
 export async function createApplicationRowAction(campaignId: string): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
   const actor = await requireUser();
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
@@ -1336,10 +1336,10 @@ export async function updateApplicationDateAction(id: string, date: string): Pro
 const APPLICATION_COUNT_FIELDS = ["newApplicants", "reviewed", "rejected", "messaged"] as const;
 type ApplicationCountField = (typeof APPLICATION_COUNT_FIELDS)[number];
 
-/** New Applicants / Reviewed / Rejected / Messaged — the client computes the
+/** New Applicants / Reviewed / Rejected / Messaged - the client computes the
  *  next number (already clamped at 0) and sends the absolute value, same as
  *  every other counter in the app; Call Scheduled isn't here at all, since
- *  it's never stored — always counted live from the Interviews tab. */
+ *  it's never stored - always counted live from the Interviews tab. */
 export async function updateApplicationCountAction(id: string, field: string, value: number): Promise<Result> {
   const actor = await requireUser();
   const row = await prisma.application.findUnique({ where: { id }, select: { campaignId: true } });
@@ -1390,26 +1390,26 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   if (!board) return null;
   // Boards are private: a personal board is its owner's alone, and a shared
   // board is visible only to its members. The Super Admin oversees everything,
-  // and "View team boards" opens other people's personal boards — to read, not
+  // and "View team boards" opens other people's personal boards - to read, not
   // to change.
   const isSuper = actor.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === actor.id;
   const isMember = board.members.some((m) => m.userId === actor.id);
   const own = board.type === "DEFAULT" ? isOwner : isMember;
-  // Staff boards only — never the Super Admin's, never an external login's.
+  // Staff boards only - never the Super Admin's, never an external login's.
   const viewableOwner =
     !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
   const viewsTeam =
     board.type === "DEFAULT" && viewableOwner && actor.permissions.includes("kanban.view_team");
   const canView = isSuper || own || viewsTeam;
-  // Shared boards work like Spaces: every member has full access — view it, edit
+  // Shared boards work like Spaces: every member has full access - view it, edit
   // its tasks, rename it, and add or remove people. Whoever you trust with the
   // board you trust with its guest list. Deleting is the exception and also
   // needs the create permission (see deleteBoardAction). Personal boards are
-  // never "managed" — they have no member list to begin with.
+  // never "managed" - they have no member list to begin with.
   const canManage = board.type === "CUSTOM" && (isSuper || isMember);
   // "View team boards" is look-only. Tasks a viewer put on someone's board stay
-  // theirs to change — that's the creator rule in taskEditAccess, not this.
+  // theirs to change - that's the creator rule in taskEditAccess, not this.
   return { board, canView, canEdit: isSuper || own, canManage };
 }
 
@@ -1458,7 +1458,7 @@ export async function saveWeeklyGoalNoteAction(personId: string, content: string
 
 /**
  * The one check for changing a single task: anyone who can edit its board,
- * whoever put it there, or — for a weekly goal on a staff board — anyone with
+ * whoever put it there, or - for a weekly goal on a staff board - anyone with
  * Weekly Goals access.
  */
 async function taskEditAccess(actor: { id: string; role: string; permissions: string[] }, taskId: string) {
@@ -1468,7 +1468,7 @@ async function taskEditAccess(actor: { id: string; role: string; permissions: st
   });
   if (!task) return { ok: false as const, message: "Task not found." };
   // A ticket's card mirrors the ticket: resolve or reopen it on the Tickets page.
-  if (task.ticketId) return { ok: false as const, message: "This is a ticket — change it from the Tickets page." };
+  if (task.ticketId) return { ok: false as const, message: "This is a ticket - change it from the Tickets page." };
   const access = await getBoardAccess(actor, task.boardId);
   const allowed =
     !!access &&
@@ -1537,7 +1537,7 @@ export async function listBoardPeopleAction(
   }
   const [users, members] = await Promise.all([
     // Super Admin is omitted (has all access). External logins are hidden from
-    // everyone except the Super Admin — only the admin can add them anywhere.
+    // everyone except the Super Admin - only the admin can add them anywhere.
     prisma.user.findMany({ where: { status: "ACTIVE", role: { name: { not: "SUPER_ADMIN" } }, ...(actor.role === "SUPER_ADMIN" ? {} : { userType: { not: "EXTERNAL" } }) }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
     prisma.boardMember.findMany({ where: { boardId }, select: { userId: true } }),
   ]);
@@ -1604,9 +1604,9 @@ export async function addTaskAction(
   return { ok: true };
 }
 
-/** A weekly goal's probability: a 0–1 chance, to one decimal. */
+/** A weekly goal's probability: 0 or 1. */
 function clampProbability(v: number): number {
-  return Math.min(1, Math.max(0, Math.round((Number.isFinite(v) ? v : 0) * 10) / 10));
+  return Number.isFinite(v) && v >= 0.5 ? 1 : 0;
 }
 
 function _weekMonday(isoDate: string): string {
@@ -1673,7 +1673,7 @@ export async function setWeeklyGoalCampaignAction(taskId: string, campaignId: st
   return { ok: true };
 }
 
-/** Set or clear a task's deadline. "" clears it — a deadline is always optional. */
+/** Set or clear a task's deadline. "" clears it - a deadline is always optional. */
 export async function setTaskDeadlineAction(taskId: string, deadline: string): Promise<Result> {
   const actor = await requireUser();
   // Whoever put the task on this board keeps the right to change it, even on
@@ -1811,7 +1811,7 @@ export async function setTaskProbabilityAction(taskId: string, probability: numb
 }
 
 // ==========================================
-// 5b. Dashboard — assign a task to people's boards
+// 5b. Dashboard - assign a task to people's boards
 // ==========================================
 
 /** How an actor reads in a notification someone else will see. */
@@ -1848,14 +1848,14 @@ export async function assignTaskAction(
 
   const ownerIds = Array.from(new Set(d.ownerIds.filter(Boolean)));
   if (ownerIds.length === 0) {
-    return { ok: false, message: "Choose at least one owner — otherwise the task has nowhere to go." };
+    return { ok: false, message: "Choose at least one owner - otherwise the task has nowhere to go." };
   }
 
   const deadline = d.deadline ? parseISODate(d.deadline) : null;
   const description = d.description?.trim() || null;
 
   // Owners must be real, active staff. External logins have no personal board,
-  // and the Super Admin isn't an assignee — matching the dropdown, so a crafted
+  // and the Super Admin isn't an assignee - matching the dropdown, so a crafted
   // request can't reach further than the form offers.
   const owners = await prisma.user.findMany({
     where: {
@@ -1944,7 +1944,7 @@ const canHandleTicket = (
   actor: { id: string; role: string; permissions: string[] }
 ) => t.raisedById === actor.id || seesAllTickets(actor);
 
-/** Active staff holding "See all tickets" — who hears about new tickets. */
+/** Active staff holding "See all tickets" - who hears about new tickets. */
 async function ticketHandlerIds(): Promise<string[]> {
   const rows = await prisma.user.findMany({
     where: {
@@ -1986,7 +1986,7 @@ export async function createTicketAction(input: TicketInput): Promise<Result> {
 }
 
 /**
- * Resolve or reopen a ticket — whoever raised it, or whoever it's assigned to.
+ * Resolve or reopen a ticket - whoever raised it, or whoever it's assigned to.
  * Both sides are told either way; only closing carries a resolution note.
  */
 export async function setTicketStatusAction(
@@ -2042,7 +2042,7 @@ export async function setTicketStatusAction(
     const label = (u: { name: string | null; email: string }) => u.name?.trim() || u.email;
     const assigneeNames = ticket.assignees.map((a) => label(a.user)).join(", ");
 
-    // The raiser and everyone it's on — deduplicated, and never the person who
+    // The raiser and everyone it's on - deduplicated, and never the person who
     // just did it.
     const seen = new Set<string>();
     const recipients = [
@@ -2084,7 +2084,7 @@ export async function setTicketStatusAction(
   return { ok: true };
 }
 
-/** Comment on a ticket — its raiser or anyone it's assigned to. The others are notified. */
+/** Comment on a ticket - its raiser or anyone it's assigned to. The others are notified. */
 export async function addTicketCommentAction(ticketId: string, body: string): Promise<Result> {
   const actor = await requireUser();
   const text = (body || "").trim().slice(0, 4000);
@@ -2110,7 +2110,7 @@ export async function addTicketCommentAction(ticketId: string, body: string): Pr
   return { ok: true };
 }
 
-/** Remove a ticket — only whoever raised it. Assignees can see and resolve, not delete. */
+/** Remove a ticket - only whoever raised it. Assignees can see and resolve, not delete. */
 export async function deleteTicketAction(id: string): Promise<Result> {
   const actor = await requireUser();
   const ticket = await prisma.ticket.findUnique({
@@ -2187,7 +2187,7 @@ export async function createGoalAction(campaignId: string, input: GoalInput): Pr
 
 /**
  * Tell whoever a goal was put in the name of. Goal.owner is one free-text
- * label, so several owners arrive as "Ann, Ben" — each is looked up and told
+ * label, so several owners arrive as "Ann, Ben" - each is looked up and told
  * separately. Labels that match no account are skipped rather than guessed at.
  */
 async function notifyGoalOwner(
@@ -2253,7 +2253,7 @@ export async function updateGoalAction(goalId: string, input: GoalInput): Promis
       deadline: deadline,
     },
   });
-  // Handing an existing goal to someone new is an assignment too — otherwise
+  // Handing an existing goal to someone new is an assignment too - otherwise
   // they'd only find out by stumbling across it.
   if ((d.owner?.trim() || null) !== goal.owner) {
     await notifyGoalOwner(actor, goal.campaignId, d.owner, d.title, { description: d.description?.trim() || null, deadline });
@@ -2307,7 +2307,7 @@ export async function toggleGoalStarAction(goalId: string): Promise<Result> {
  * it's due. Each field is optional so a single cell can be changed without the
  * others being sent and silently overwritten.
  *
- * Moving a goal needs access to BOTH spaces — the one it's leaving and the one
+ * Moving a goal needs access to BOTH spaces - the one it's leaving and the one
  * it's joining. Otherwise a member of one space could push work into another
  * they can't see.
  */
@@ -2501,7 +2501,7 @@ export async function reorderGoalsAction(campaignId: string, orderedIds: string[
     return { ok: false, message: "You don’t have access to this space." };
   }
   const goals = await prisma.goal.findMany({ where: { campaignId }, select: { id: true } });
-  // Only ids from this space — a crafted list can't reach further.
+  // Only ids from this space - a crafted list can't reach further.
   const valid = new Set(goals.map((g) => g.id));
   const ids = orderedIds.filter((id) => valid.has(id));
   if (ids.length === 0) return { ok: true };
@@ -2516,7 +2516,7 @@ export async function saveExternalNotesAction(campaignId: string, notes: string)
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
   }
-  // Stored as the rich editor's own JSON now, not plain text — the same
+  // Stored as the rich editor's own JSON now, not plain text - the same
   // content reads far more characters per word of actual writing than plain
   // text did, so the cap moves with it (matching the Knowledge doc editor).
   const text = (notes || "").slice(0, 200_000);
@@ -2586,7 +2586,7 @@ export type DocAccess = { canView: boolean; canEdit: boolean; canManage: boolean
  *
  * The person who wrote it keeps full control, and the Super Admin oversees
  * everything as it does with Spaces and boards. Everyone else gets exactly what
- * the document's own reader list gives them — nothing is visible by default,
+ * the document's own reader list gives them - nothing is visible by default,
  * because a document nobody was shown isn't one anybody should stumble into.
  */
 export async function getDocAccess(
@@ -2613,7 +2613,7 @@ export async function getDocAccess(
   const isAuthor = doc.createdById === actor.id;
   const membership = doc.members.find((m) => m.userId === actor.id);
 
-  // "Anyone in Aydus" means the team, not client and contractor logins — the
+  // "Anyone in Aydus" means the team, not client and contractor logins - the
   // Knowledge Base is internal, and external accounts can't reach it at all.
   const inTeam = actor.userType !== "EXTERNAL";
   const orgView = inTeam && (doc.orgAccess === "VIEW" || doc.orgAccess === "EDIT");
@@ -2674,7 +2674,7 @@ export async function updateDocAction(id: string, input: DocInput): Promise<Resu
   return { ok: true };
 }
 
-/** Only the author or the Super Admin — an editor can change a doc, not remove it. */
+/** Only the author or the Super Admin - an editor can change a doc, not remove it. */
 export async function deleteDocAction(id: string): Promise<Result> {
   const actor = await requireUser();
   const access = await getDocAccess(actor, id);
@@ -2688,7 +2688,7 @@ export async function deleteDocAction(id: string): Promise<Result> {
 }
 
 /**
- * Replace who can reach a document — the team-wide level and the named people
+ * Replace who can reach a document - the team-wide level and the named people
  * together, since the dialog sets them in one go.
  *
  * Managing access is the author's job, not an editor's: someone trusted to
@@ -2712,7 +2712,7 @@ export async function setDocAccessAction(
     // The author already has full control; a row for them would be noise.
     .filter((m) => m.userId !== access.doc.createdById);
 
-  // Only real, active staff — hiding someone from the picker isn't the same as
+  // Only real, active staff - hiding someone from the picker isn't the same as
   // refusing them, and an external login has no business in an internal doc.
   const valid = await prisma.user.findMany({
     where: { id: { in: clean.map((m) => m.userId) }, status: "ACTIVE", userType: "EMPLOYEE" },
@@ -2746,7 +2746,7 @@ export async function setDocAccessAction(
  * The channel list and stage config, fresh from the relay. A thin server-side
  * proxy: the relay's bearer token lives only in this process's env, never in
  * the browser, and the client fetches this action instead of the relay
- * directly. No caching — the relay polls Slack for channel membership every
+ * directly. No caching - the relay polls Slack for channel membership every
  * ten minutes, and this is meant to show whatever it currently knows.
  */
 export async function getEscalationChannelsAction(): Promise<
@@ -2759,7 +2759,7 @@ export async function getEscalationChannelsAction(): Promise<
 
 /**
  * Save a batch of per-channel edits in one call. The relay is the source of
- * truth for what actually got stored — an address outside @aydus.co comes
+ * truth for what actually got stored - an address outside @aydus.co comes
  * back in `rejected` rather than raising an error, so the caller can show
  * exactly which fields didn't save instead of losing the whole batch.
  */

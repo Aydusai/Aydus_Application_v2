@@ -31,7 +31,7 @@ export function NewDocButton() {
 }
 
 /**
- * One document. The same component serves readers and writers — a reader gets
+ * One document. The same component serves readers and writers - a reader gets
  * the identical rendering with the toolbar and the title field removed, so the
  * two can't drift into looking like different documents.
  *
@@ -68,7 +68,7 @@ export function DocView({
   const [sharing, setSharing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   // Opening a document you can edit used to drop you straight into edit
-  // mode — the title as an input, the full toolbar, a Save button, every
+  // mode - the title as an input, the full toolbar, a Save button, every
   // time, even just to read it. Now it opens exactly like a viewer's copy,
   // and editing is a deliberate step behind its own button.
   const [editing, setEditing] = useState(false);

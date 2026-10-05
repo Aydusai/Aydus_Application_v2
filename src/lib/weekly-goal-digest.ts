@@ -53,7 +53,7 @@ export async function sendDueWeeklyGoalDigests(): Promise<{ processed: number; s
       }
     }
 
-    // Close the window — unless someone changed the goals again while this ran,
+    // Close the window - unless someone changed the goals again while this ran,
     // in which case keep waiting and only send what's added from now on.
     const closed = await prisma.weeklyGoalDigest.deleteMany({ where: { boardId: d.boardId, dueAt: d.dueAt } });
     if (closed.count === 0) {

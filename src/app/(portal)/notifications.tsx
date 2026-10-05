@@ -14,7 +14,7 @@ export type NotificationItem = {
 };
 
 /**
- * "3 minutes ago". Computed on the client only — rendering it during SSR would
+ * "3 minutes ago". Computed on the client only - rendering it during SSR would
  * bake in the server's clock and mismatch on hydration a second later.
  */
 function ago(iso: string): string {
@@ -47,7 +47,7 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
   function toggle() {
     const next = !open;
     setOpen(next);
-    // Opening the panel is the acknowledgement — clear the badge, but leave the
+    // Opening the panel is the acknowledgement - clear the badge, but leave the
     // rows visible so nothing disappears out from under the reader.
     if (next && unread > 0) {
       startT(async () => {
@@ -155,7 +155,7 @@ function NotificationRow({
   onNavigate: () => void;
   onDismiss: () => void;
 }) {
-  // Rendered blank on the server, filled in after mount — see ago().
+  // Rendered blank on the server, filled in after mount - see ago().
   const [when, setWhen] = useState("");
   useEffect(() => { setWhen(ago(item.at)); }, [item.at]);
 
@@ -182,7 +182,7 @@ function NotificationRow({
         <div style={{ flex: 1, minWidth: 0 }}>{text}</div>
       )}
 
-      {/* Dismissing is per-notification and immediate — nothing is lost that
+      {/* Dismissing is per-notification and immediate - nothing is lost that
           wasn't already read, so it doesn't need a confirmation. */}
       <button
         type="button"

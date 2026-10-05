@@ -19,7 +19,7 @@ export type SheetItem = {
 type Section = "goals" | "creators" | "calls" | "sheets" | "external";
 
 // One campaign, with Goals · Links · Notes always, and Creators/Calls as two
-// more tabs only for a CAMPAIGN-kind space — tracking content creators and
+// more tabs only for a CAMPAIGN-kind space - tracking content creators and
 // interview candidates has nothing to do with an internal Division's work.
 export function CampaignView({
   campaignId,
@@ -52,7 +52,7 @@ export function CampaignView({
   const tabs: { id: Section; label: string; count?: number }[] = [
     { id: "goals", label: "Goals", count: activeGoalCount(goals) || undefined },
     ...(isCampaign ? [{ id: "creators" as Section, label: "Creators", count: creators.length || undefined }] : []),
-    // No count here — the tab now covers two separate lists (Applications
+    // No count here - the tab now covers two separate lists (Applications
     // and Interviews), each with its own count on its own toggle below.
     ...(isCampaign ? [{ id: "calls" as Section, label: "Applicants" }] : []),
     { id: "sheets", label: "Links", count: sheets.length || undefined },
@@ -61,8 +61,8 @@ export function CampaignView({
 
   return (
     <div>
-      {/* Space names are set in capitals wherever they appear — the sidebar, the
-          goals table, here — so one space reads the same on every screen. */}
+      {/* Space names are set in capitals wherever they appear - the sidebar, the
+          goals table, here - so one space reads the same on every screen. */}
       <h1 style={{ fontSize: "clamp(26px,4.4vw,38px)", marginBottom: 16, letterSpacing: "0.01em", textTransform: "uppercase" }}>{campaignName}</h1>
 
       {/* Section switcher: Goals · Creators · Calls · Links · Notes */}
@@ -100,7 +100,7 @@ export function CampaignView({
   );
 }
 
-// One width per column — Link Name, Link, delete. Fixed and narrow: these
+// One width per column - Link Name, Link, delete. Fixed and narrow: these
 // are short values, and letting them stretch across the full row width (the
 // old CSS-grid "1fr 2fr" did exactly that) just put a lot of empty space
 // between a short name, "Link", and the × all the way at the far right.
@@ -202,7 +202,7 @@ function LinkRow({ link }: { link: SheetItem }) {
   );
 }
 
-/** Plain text (or "Add link…") until clicked, then a box — same click-to-edit
+/** Plain text (or "Add link…") until clicked, then a box - same click-to-edit
  *  convention as everywhere else, so a saved link reads as a clickable link
  *  instead of staying an open input box. */
 function LinkCell({ value, onSave }: { value: string; onSave: (v: string) => void }) {

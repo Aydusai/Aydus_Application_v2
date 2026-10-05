@@ -20,12 +20,12 @@ export type CreatorItem = {
   payoutStructure: string;
   credentials: string;
   followups: string;
-  /** Pre-formatted server-side — "23 Sep 2026" — from Creator.updatedAt. */
+  /** Pre-formatted server-side - "23 Sep 2026" - from Creator.updatedAt. */
   updatedAtLabel: string;
 };
 
 // "Posting" was one status covering three real stages of a creator's own
-// progress — replaced by Test, Trial, Core so the table shows which one
+// progress - replaced by Test, Trial, Core so the table shows which one
 // they're actually at.
 const CONTENT_STATUS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[] = [
   { value: "TO_START", label: "To Start", tone: "blue" },
@@ -50,7 +50,7 @@ const AUTODM_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[
   { value: "ENABLED", label: "Enabled", tone: "green" },
   { value: "NOT_ENABLED", label: "Not enabled", tone: "red" },
 ];
-// How many follow-ups it's taken to get a response — 1 reads as good (green),
+// How many follow-ups it's taken to get a response - 1 reads as good (green),
 // climbing to 3 reads as a real concern (red), same green→red arc as every
 // other status pill in this table.
 const FOLLOWUPS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[] = [
@@ -59,7 +59,7 @@ const FOLLOWUPS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE
   { value: "3", label: "3", tone: "red" },
 ];
 
-// One width per column, in table order — the source of truth for the
+// One width per column, in table order - the source of truth for the
 // <colgroup>. Last updated, Remarks, Name, Handle links, Content Status,
 // Contract, Tracker tool, AutoDM, Payout structure, Credentials, Followups, menu.
 const COLUMN_WIDTHS = [120, 220, 170, 190, 144, 122, 114, 128, 180, 180, 100, 70];
@@ -82,12 +82,12 @@ function byStatusRank(rank: Record<string, number>) {
 }
 
 /**
- * The Creators tab on a space — styled like the Employees list (plain rows,
+ * The Creators tab on a space - styled like the Employees list (plain rows,
  * a hairline between them, uppercase column labels) rather than the Goals
  * table's boxed/resizable look, which read as busier than this data needs.
  * Every cell still edits in place: plain text becomes a box on click, the
  * four status columns are always a live dropdown. "Last updated" is the one
- * column nobody can touch directly — it's Prisma's own @updatedAt, bumped on
+ * column nobody can touch directly - it's Prisma's own @updatedAt, bumped on
  * any other write to the row, so it's always really the last touch.
  */
 export function CreatorsPanel({ campaignId, creators }: { campaignId: string; creators: CreatorItem[] }) {
@@ -97,7 +97,7 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
   // A brand-new row has no Content Status/Contract set yet, so the rank sort
   // would drop it wherever "To Start" happens to fall rather than right where
   // you're about to type into it. Pinned here (newest first) until you
-  // actually set one of those two — at which point it's unpinned and the
+  // actually set one of those two - at which point it's unpinned and the
   // normal sort takes over, "reordering" it into place.
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
 
@@ -115,7 +115,7 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
   }
 
   // Dropped Out / Terminated fall out of the main "Active creators" view
-  // entirely rather than just sinking toward the bottom of one long table —
+  // entirely rather than just sinking toward the bottom of one long table -
   // the two toggles are that grouping, made explicit and switchable.
   // Sort is stable, so two creators sharing a status keep whatever order
   // they were already in relative to each other. Pinned (unsettled) rows are
@@ -168,7 +168,7 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
       ) : (
         <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "collapse", width: "100%", minWidth: COLUMN_WIDTHS.reduce((a, b) => a + b, 0), tableLayout: "fixed" }}>
-            {/* table-layout: fixed makes these the real, final column widths —
+            {/* table-layout: fixed makes these the real, final column widths -
                 a cell's own min/max-width isn't reliably honored under the
                 browser's default "auto" layout, which is free to widen a
                 column to fit whatever the longest cell in it turns out to be.
@@ -206,7 +206,7 @@ export function CreatorsPanel({ campaignId, creators }: { campaignId: string; cr
 }
 
 /**
- * The Active/Inactive switch — a caret beside a colored badge, matching the
+ * The Active/Inactive switch - a caret beside a colored badge, matching the
  * status pills used inside the table (and the ACTIVE/EXITED badge on the
  * Employees list) rather than the plain dark pill used for other toggles
  * elsewhere in the portal.
@@ -250,7 +250,7 @@ function CreatorRow({ creator, onSettle }: { creator: CreatorItem; onSettle?: (i
       const res = await updateCreatorFieldAction(creator.id, field, value);
       if (!res.ok) { alert(res.message || "Couldn’t save that."); return; }
       // Content Status and Contract are the two fields the sort actually
-      // reads — setting either means this row is ready to take its real
+      // reads - setting either means this row is ready to take its real
       // place in the list instead of staying pinned at the top.
       if (field === "contentStatus" || field === "contract") onSettle?.(creator.id);
       router.refresh();
@@ -267,14 +267,14 @@ function CreatorRow({ creator, onSettle }: { creator: CreatorItem; onSettle?: (i
   }
 
   // Fixed column widths (the colgroup on the table) mean a cell's own
-  // min/max-width no longer does anything — only overflow:hidden is still
+  // min/max-width no longer does anything - only overflow:hidden is still
   // needed here, to actually clip the text now that the column genuinely
   // can't grow past it.
   return (
     <tr style={{ borderTop: "1px solid var(--line)" }}>
       <td style={{ ...td, color: "var(--faint)", whiteSpace: "nowrap" }}>{creator.updatedAtLabel}</td>
       <td style={{ ...td, overflow: "hidden" }}>
-        <TextCell value={creator.remarks} placeholder="—" multiline onSave={(v) => save("remarks", v)} />
+        <TextCell value={creator.remarks} placeholder="-" multiline onSave={(v) => save("remarks", v)} />
       </td>
       <td style={{ ...td, overflow: "hidden" }}>
         <TextCell value={creator.name} placeholder="Name" bold onSave={(v) => save("name", v)} />
@@ -312,7 +312,7 @@ function CreatorRow({ creator, onSettle }: { creator: CreatorItem; onSettle?: (i
         >
           ×
         </button>
-        {/* Nested inside this <td> rather than as a <tr> sibling — a real
+        {/* Nested inside this <td> rather than as a <tr> sibling - a real
             <table> only accepts <td>/<th> as row children, and this renders
             as a fixed full-screen overlay regardless of where in the DOM it
             sits. */}
@@ -337,7 +337,7 @@ const CREDENTIAL_PLATFORMS = ["Email", "IG", "TT", "YT", "FB"] as const;
 type CredentialPlatform = (typeof CREDENTIAL_PLATFORMS)[number];
 type CredentialsMap = Partial<Record<CredentialPlatform, { id: string; password: string }>>;
 
-/** Stored as JSON in the same free-text column every other cell here uses —
+/** Stored as JSON in the same free-text column every other cell here uses -
  *  no schema change needed. Anything that isn't valid JSON (there's no
  *  legacy data in this column yet) is just treated as empty. */
 function parseCredentials(raw: string): CredentialsMap {
@@ -357,7 +357,7 @@ const credInputStyle: React.CSSProperties = {
 };
 
 /**
- * The Credentials cell — reads as a plain list of which platforms have
+ * The Credentials cell - reads as a plain list of which platforms have
  * something saved (just the names, one per line, same convention as Handle
  * links), and opens a small form on click: one row per platform, an ID box
  * and a Password box beside it.
@@ -368,7 +368,7 @@ function CredentialsCell({ value, onSave }: { value: string; onSave: (v: string)
   const filled = CREDENTIAL_PLATFORMS.filter((p) => (map[p]?.id || "").trim() || (map[p]?.password || "").trim());
 
   function handleSave(next: CredentialsMap) {
-    // Only platforms with something actually in them get stored — keeps the
+    // Only platforms with something actually in them get stored - keeps the
     // saved JSON (and so the "which platforms are filled" list) honest.
     const cleaned: CredentialsMap = {};
     for (const p of CREDENTIAL_PLATFORMS) {
@@ -385,16 +385,16 @@ function CredentialsCell({ value, onSave }: { value: string; onSave: (v: string)
       <button
         type="button"
         onClick={() => setOpen(true)}
-        // inline-block, not a full-width block — the parent <td>'s
+        // inline-block, not a full-width block - the parent <td>'s
         // text-align:center only has something to center once this shrinks
         // to its own content instead of always filling the column.
         style={{ all: "unset", cursor: "pointer", display: "inline-block", maxWidth: "100%" }}
         title="Click to edit credentials"
       >
         {filled.length === 0 ? (
-          <span style={{ fontSize: 13.5, color: "var(--faint)" }}>—</span>
+          <span style={{ fontSize: 13.5, color: "var(--faint)" }}>-</span>
         ) : (
-          // Side by side, same as Handle links — a row stays one line no
+          // Side by side, same as Handle links - a row stays one line no
           // matter how many platforms are filled in for this creator.
           <span style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
             {filled.map((p) => (
@@ -491,7 +491,7 @@ function CredentialsModal({
 type PayoutBonus = { views: string; bonus: string };
 type PayoutData = { basePay: string; bonuses: PayoutBonus[] };
 
-// What a creator's payout looks like before anyone has actually set one —
+// What a creator's payout looks like before anyone has actually set one -
 // shown pre-filled in the popup so most creators need zero typing, not
 // written to the cell until Save is actually pressed.
 const DEFAULT_PAYOUT: PayoutData = {
@@ -504,7 +504,7 @@ const DEFAULT_PAYOUT: PayoutData = {
 };
 
 /** Same convention as Credentials: JSON in the free-text column, nothing
- *  parseable treated as never-set (so the cell shows "—", not a stray "0"). */
+ *  parseable treated as never-set (so the cell shows "-", not a stray "0"). */
 function parsePayout(raw: string): PayoutData | null {
   if (!raw.trim()) return null;
   try {
@@ -519,7 +519,7 @@ function parsePayout(raw: string): PayoutData | null {
 }
 
 /**
- * The Payout structure cell — reads as just the base pay ("$1000 Base"),
+ * The Payout structure cell - reads as just the base pay ("$1000 Base"),
  * since that's the one number that matters at a glance; the bonus tiers only
  * show inside the popup, same click-to-edit pattern as Credentials.
  */
@@ -549,7 +549,7 @@ function PayoutCell({ value, onSave }: { value: string; onSave: (v: string) => v
         {saved?.basePay ? (
           <span style={{ fontSize: 13.5, color: "var(--ink)" }}>{saved.basePay} Base</span>
         ) : (
-          <span style={{ fontSize: 13.5, color: "var(--faint)" }}>—</span>
+          <span style={{ fontSize: 13.5, color: "var(--faint)" }}>-</span>
         )}
       </button>
       {open && (

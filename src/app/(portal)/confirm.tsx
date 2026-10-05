@@ -7,7 +7,7 @@ import { useEffect } from "react";
  *
  * Styled rather than a native confirm() so it matches the rest of the portal,
  * and so the destructive button can be marked as such. Escape cancels, and the
- * cancel button holds focus — the safe option is the one you land on.
+ * cancel button holds focus - the safe option is the one you land on.
  */
 export function ConfirmDialog({
   title,
@@ -45,7 +45,7 @@ export function ConfirmDialog({
         style={{
           background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
           padding: "24px 24px 20px", width: "100%", maxWidth: 400,
-          // Explicit rather than inherited — this dialog gets mounted inside
+          // Explicit rather than inherited - this dialog gets mounted inside
           // all sorts of ancestors (a right-aligned table cell among them),
           // and being position:fixed doesn't stop text-align from inheriting
           // from wherever it physically sits in the DOM.

@@ -6,7 +6,7 @@ import { useState } from "react";
 
 /**
  * Shown at /login instead of silently redirecting when a session cookie is
- * already present in this browser — testing an invite link (or any second
+ * already present in this browser - testing an invite link (or any second
  * account) in the same browser you're normally signed in on used to land you
  * straight on that other account's dashboard with no indication why. This
  * says plainly who the browser is currently signed in as, and makes

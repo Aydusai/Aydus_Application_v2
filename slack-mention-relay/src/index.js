@@ -107,7 +107,7 @@ function pruneBursts() {
  * ------------------------------------------------------------------ */
 app.event('message', async ({ event, client }) => {
   try {
-    // Every filter below used to return silently — which meant a message that
+    // Every filter below used to return silently - which meant a message that
     // never got chased left no trace of why, and diagnosing one meant guessing
     // between five different gates. One line per skip fixes that for good.
     if (!ALLOWED_SUBTYPES.has(event.subtype)) {
@@ -160,7 +160,7 @@ app.event('message', async ({ event, client }) => {
     const wantsAnswer = burst.tagged.length > 0 || (!authorInternal && (!config.untagged.onlyQuestions || roster.looksLikeRequest(combined)));
     if (!wantsAnswer) {
       return console.log(
-        `[relay] skip: not chasing — internal author with no tag, or an outside message that ` +
+        `[relay] skip: not chasing - internal author with no tag, or an outside message that ` +
           `didn't read like a question (onlyQuestions=${config.untagged.onlyQuestions})`
       );
     }
@@ -201,11 +201,11 @@ app.event('message', async ({ event, client }) => {
       console.log(`[relay] watching #${channelName}, first reminder in ${firstAfter}m` +
         (burst.tagged.length ? ` (tagged: ${burst.tagged.map((t) => t.name).join(', ')})` : ' (untagged)'));
     } else {
-      // INSERT OR IGNORE silently no-ops when the id already exists — usually
+      // INSERT OR IGNORE silently no-ops when the id already exists - usually
       // Slack redelivering the same event because our handler didn't ack fast
       // enough the first time. Worth knowing rather than looking like nothing
       // happened at all.
-      console.log(`[relay] checkpoint: addPending() was a no-op — id "${id}" already existed`);
+      console.log(`[relay] checkpoint: addPending() was a no-op - id "${id}" already existed`);
     }
   } catch (err) {
     console.error(`[relay] message handler error: ${err.stack || err.message}`);
@@ -269,7 +269,7 @@ function recipientsForStage(row, stage) {
     if (!e || !isInternal(e) || out.has(e)) return;
     out.set(e, why);
   };
-  // Each stage field can hold more than one address, comma-separated — set by
+  // Each stage field can hold more than one address, comma-separated - set by
   // the internal tool. A field with no comma is just a list of one.
   const addAll = (raw, why) => {
     for (const email of String(raw || '').split(',')) add(email, why);

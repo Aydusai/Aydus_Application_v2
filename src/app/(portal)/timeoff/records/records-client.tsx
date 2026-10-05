@@ -52,7 +52,7 @@ export function LeaveRecordsTable({
 
   return (
     <div>
-      {/* The filter sits with the heading rather than above the table — it acts
+      {/* The filter sits with the heading rather than above the table - it acts
           on the whole page, so it belongs in the page's own header line. */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 26 }}>
         <div>
@@ -96,7 +96,7 @@ export function LeaveRecordsTable({
                   {/* The split as it stood when the request was made. */}
                   <td style={td}>{r.paidDays}</td>
                   <td style={td}>
-                    {r.unpaidDays > 0 ? r.unpaidDays : <span className="faint">—</span>}
+                    {r.unpaidDays > 0 ? r.unpaidDays : <span className="faint">-</span>}
                   </td>
                   <td style={td}>{r.workingDays}</td>
                   <td style={td}><StatusBadge status={r.status as LeaveStatus} /></td>
@@ -136,7 +136,7 @@ export function LeaveRecordsTable({
 }
 
 /**
- * Recording leave somebody took without filing it — historical absences, or one
+ * Recording leave somebody took without filing it - historical absences, or one
  * that was agreed verbally.
  *
  * The split is suggested from the balance as it stood on the first day off, which
@@ -173,7 +173,7 @@ function AddLeaveModal({
       if (!res.ok) { setHint(res.message); return; }
       setPaid(String(res.paidDays));
       setUnpaid(String(res.unpaidDays));
-      setHint(`${res.workingDays} working day(s) — the policy gives ${res.paidDays} paid, ${res.unpaidDays} unpaid.`);
+      setHint(`${res.workingDays} working day(s) - the policy gives ${res.paidDays} paid, ${res.unpaidDays} unpaid.`);
     })();
     return () => { live = false; };
   }, [userId, start, end]);
@@ -263,7 +263,7 @@ function AddLeaveModal({
 }
 
 /**
- * Correcting a record after the fact. Working days aren't asked for — they come
+ * Correcting a record after the fact. Working days aren't asked for - they come
  * from the dates, and a typed total that disagreed with them would be worse
  * than no total at all.
  */
@@ -333,7 +333,7 @@ function EditRecordModal({ record, onClose }: { record: RecordRow; onClose: () =
 
           <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
             Working days are counted from the dates, Sunday excluded. Paid and unpaid
-            together can’t exceed them — half days are why the two are set separately.
+            together can’t exceed them - half days are why the two are set separately.
           </p>
         </div>
 
@@ -374,7 +374,7 @@ function SearchSelect({
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
-  // Reset the filter each time it opens — a stale query would hide people.
+  // Reset the filter each time it opens - a stale query would hide people.
   useEffect(() => { if (!open) setQuery(""); }, [open]);
 
   const chosen = options.find((o) => o.id === value) ?? null;
@@ -461,7 +461,7 @@ const fInp: React.CSSProperties = {
 };
 
 /**
- * One name at a time, with a search box — the point is to look at a single
+ * One name at a time, with a search box - the point is to look at a single
  * person's record, and several at once would just be the unfiltered table.
  */
 function PersonFilter({
@@ -486,7 +486,7 @@ function PersonFilter({
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
-  // Reset the search each time it opens — a stale query would hide people.
+  // Reset the search each time it opens - a stale query would hide people.
   useEffect(() => { if (!open) setQuery(""); }, [open]);
 
   if (people.length === 0) return null;

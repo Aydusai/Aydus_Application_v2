@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 
 /**
  * Shared building blocks for the portal's fixed-width data tables (Creators,
- * Interviews, …) — one Th/td/TextCell/HandleLinksCell so every such table
+ * Interviews, …) - one Th/td/TextCell/HandleLinksCell so every such table
  * reads and behaves identically instead of each screen growing its own
  * slightly-different copy.
  */
@@ -19,8 +19,8 @@ export function Th({ children }: { children?: React.ReactNode }) {
   );
 }
 
-// Every cell renders single-line — long text previews on hover instead of
-// growing the row — so a row stays a fixed, thin height regardless of content.
+// Every cell renders single-line - long text previews on hover instead of
+// growing the row - so a row stays a fixed, thin height regardless of content.
 export const td: React.CSSProperties = { padding: "7px 16px 7px 0", fontSize: 14, verticalAlign: "middle" };
 
 export const cellInputStyle: React.CSSProperties = {
@@ -68,7 +68,7 @@ export function TextCell({
             all: "unset", cursor: "text", fontSize: bold ? 14.5 : 13.5, fontWeight: bold ? 500 : 400,
             minWidth: 0, maxWidth: "100%",
             // Centering a full-width, left-aligned block just moves where the
-            // text starts, not the text itself — an inline-block that shrinks
+            // text starts, not the text itself - an inline-block that shrinks
             // to its own content is what a parent <td>'s text-align:center
             // actually centers.
             display: center ? "inline-block" : "block", width: center ? "auto" : "100%", textAlign: "left",
@@ -79,7 +79,7 @@ export function TextCell({
         >
           {value || placeholder}
         </button>
-        {/* A fixed row height means a long entry can't just grow the cell —
+        {/* A fixed row height means a long entry can't just grow the cell -
             the full text shows on hover instead, via a portal so it isn't
             clipped by this table's own horizontal scrollbar. */}
         {multiline && hover && value && previewPos && typeof document !== "undefined" && createPortal(
@@ -131,8 +131,8 @@ export function ensureUrl(link: string): string {
   return /^https?:\/\//i.test(link) ? link : `https://${link}`;
 }
 
-/** A full profile URL reads as a short platform label instead — IG, TT, YT,
- *  FB — so a row with several links stays a one-line row rather than
+/** A full profile URL reads as a short platform label instead - IG, TT, YT,
+ *  FB - so a row with several links stays a one-line row rather than
  *  stacking a URL per link. Anything that isn't one of the four known
  *  platforms still shows, as "Link", so nothing typed in ever just vanishes. */
 function detectPlatform(link: string): string {
@@ -145,7 +145,7 @@ function detectPlatform(link: string): string {
 }
 
 /**
- * IG / TikTok / YouTube — one link per line. Reads as short platform labels
+ * IG / TikTok / YouTube - one link per line. Reads as short platform labels
  * side by side; clicking the row (not a link itself) opens the same box a
  * plain text cell would, pre-filled one line per link.
  */
@@ -193,7 +193,7 @@ export function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: 
 
   return (
     // Every link itself stops the click from opening the editor (it should
-    // navigate, not edit) — which used to leave nothing else to click, since
+    // navigate, not edit) - which used to leave nothing else to click, since
     // an inline-flex span shrinks to exactly its own content with no empty
     // area beside a short "IG" or "Link" label. A small pencil after the
     // links is a real, visible target instead of relying on stray cell space.

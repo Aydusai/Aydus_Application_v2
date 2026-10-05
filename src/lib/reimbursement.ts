@@ -3,7 +3,7 @@
  *
  * Two independent limits apply to every claim: the share of the bill the company
  * pays, and the budget for the period. The claimable amount is whichever is
- * smaller — spending more than the budget doesn't raise it, and a category with
+ * smaller - spending more than the budget doesn't raise it, and a category with
  * a 90% rate never pays more than 90% even when there's budget to spare.
  */
 export type CategoryKey = "WELLNESS" | "READING" | "AI_TOOLING" | "OTHER";
@@ -21,7 +21,7 @@ export const CATEGORIES: {
   limitLabel: string;
 }[] = [
   { key: "WELLNESS",   label: "Wellness and health",      rate: 0.9, budget: 5000, period: "MONTH", limitLabel: "90% of the bill, up to ₹5,000 a month" },
-  // A year from each person's own joining date, matching how leave cycles work —
+  // A year from each person's own joining date, matching how leave cycles work -
   // a calendar year would give a December joiner two budgets in five weeks.
   { key: "READING",    label: "Reading and self-learning", rate: 0.9, budget: 2000, period: "CYCLE", limitLabel: "90% of the bill, up to ₹2,000 a year" },
   { key: "AI_TOOLING", label: "AI tooling",                rate: 1,   budget: 4000, period: "MONTH", limitLabel: "100% of the bill, up to ₹4,000 a month" },
@@ -34,7 +34,7 @@ export function category(key: string) {
   return CATEGORIES.find((c) => c.key === key) ?? null;
 }
 
-/** Money to two decimals — rupees and paise, without float noise. */
+/** Money to two decimals - rupees and paise, without float noise. */
 export const money = (n: number): number => Math.round(n * 100) / 100;
 
 /** "₹4,500.00" */
@@ -46,7 +46,7 @@ export function inr(n: number): string {
  * What one line can actually be claimed for.
  *
  * `alreadyClaimed` is what this person has already committed in the same period
- * and category — approved plus still-pending, so two claims in a month can't
+ * and category - approved plus still-pending, so two claims in a month can't
  * each take the whole budget.
  */
 export function claimableFor(
@@ -88,7 +88,7 @@ export function budgetWindow(
     return { start, end };
   }
 
-  // CYCLE — a year from the joining anniversary. Without a join date there's no
+  // CYCLE - a year from the joining anniversary. Without a join date there's no
   // anniversary to count from, so it falls back to the calendar year rather than
   // silently granting an unlimited budget.
   if (!joinDate) {

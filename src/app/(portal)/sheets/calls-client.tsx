@@ -20,9 +20,9 @@ export type InterviewItem = {
   rating: string;
   notes: string;
   contact: string;
-  /** "YYYY-MM-DD", or null — the picker's own format. */
+  /** "YYYY-MM-DD", or null - the picker's own format. */
   callOnISO: string | null;
-  /** Pre-formatted server-side — "23 Sep 2026" — from Interview.updatedAt. */
+  /** Pre-formatted server-side - "23 Sep 2026" - from Interview.updatedAt. */
   updatedAtLabel: string;
 };
 
@@ -48,7 +48,7 @@ const STATUS_OPTIONS: { value: string; label: string; tone: keyof typeof TONE }[
   { value: "ONBOARDED", label: "Onboarded", tone: "green" },
 ];
 
-// One width per column, in table order — Last updated, Name, Call on,
+// One width per column, in table order - Last updated, Name, Call on,
 // Profile links, Status, Rating, Notes, Contact, menu.
 const INTERVIEW_COLUMN_WIDTHS = [120, 160, 130, 170, 240, 90, 220, 170, 50];
 
@@ -56,7 +56,7 @@ const INTERVIEW_COLUMN_WIDTHS = [120, 160, 130, 170, 240, 90, 220, 170, 50];
 const APPLICATION_COLUMN_WIDTHS = [140, 150, 130, 130, 140, 150, 50];
 
 /**
- * A Campaign-kind space's "Applicants" tab — two views on the same funnel:
+ * A Campaign-kind space's "Applicants" tab - two views on the same funnel:
  * Applications (a daily log of counts) and Interviews (one row per
  * candidate, formerly this tab's whole content on its own as "Calls").
  */
@@ -100,8 +100,8 @@ export function CallsPanel({
   );
 }
 
-/** Same look as Creators' Active/Inactive switch — a caret beside a colored
- *  badge — reused here for the tab's own two views. */
+/** Same look as Creators' Active/Inactive switch - a caret beside a colored
+ *  badge - reused here for the tab's own two views. */
 function SubTab({
   label, count, tone, active, onClick,
 }: {
@@ -218,10 +218,10 @@ function InterviewRow({ interview }: { interview: InterviewItem }) {
         <RatingCell value={interview.rating} onSave={(v) => save("rating", v)} />
       </td>
       <td style={{ ...td, overflow: "hidden" }}>
-        <TextCell value={interview.notes} placeholder="—" multiline onSave={(v) => save("notes", v)} />
+        <TextCell value={interview.notes} placeholder="-" multiline onSave={(v) => save("notes", v)} />
       </td>
       <td style={{ ...td, overflow: "hidden" }}>
-        <TextCell value={interview.contact} placeholder="—" multiline onSave={(v) => save("contact", v)} />
+        <TextCell value={interview.contact} placeholder="-" multiline onSave={(v) => save("contact", v)} />
       </td>
       <td style={td}>
         <button
@@ -247,7 +247,7 @@ function InterviewRow({ interview }: { interview: InterviewItem }) {
   );
 }
 
-/** A 1–10 stepper in .5 steps — native number input, so the browser's own
+/** A 1–10 stepper in .5 steps - native number input, so the browser's own
  *  up/down arrows (and scroll/keyboard stepping) do the incrementing. Blank
  *  means not rated yet, rather than defaulting to some arbitrary number. */
 function RatingCell({ value, onSave }: { value: string; onSave: (v: string) => void }) {
@@ -272,7 +272,7 @@ function RatingCell({ value, onSave }: { value: string; onSave: (v: string) => v
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
-      placeholder="—"
+      placeholder="-"
       style={{ ...cellInputStyle, width: 68, padding: "6px 6px" }}
     />
   );
@@ -287,7 +287,7 @@ function ApplicationsTable({ applications, interviews }: { applications: Applica
       </div>
     );
   }
-  // How many interviews are booked for each date — counted live from the
+  // How many interviews are booked for each date - counted live from the
   // Interviews tab's own Call on column, not stored here, so it can never
   // drift out of sync with what that tab actually shows.
   const callsByDate = new Map<string, number>();
@@ -400,7 +400,7 @@ function ApplicationRow({ row, callScheduledCount }: { row: ApplicationItem; cal
   );
 }
 
-/** Same box as the Interviews tab's Rating cell — a native number input, so
+/** Same box as the Interviews tab's Rating cell - a native number input, so
  *  the browser's own up/down arrows (and scroll/keyboard stepping) do the
  *  incrementing/decrementing, clamped at 0. */
 function CountCell({ value, onSave }: { value: number; onSave: (n: number) => void }) {

@@ -45,18 +45,18 @@ function fmtDeadlineLabel(isoDate: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-// Weekly goals are simply done or not; anything short of Complete reads as Not done.
 const WG_STATUS_OPTIONS = [
   { value: "NOT_STARTED", label: "Not done", tone: "red" as const },
+  { value: "IN_PROGRESS", label: "In progress", tone: "amber" as const },
   { value: "COMPLETE", label: "Done", tone: "green" as const },
 ];
 
-/** Probability is a 0–1 chance, in steps of 0.1. */
-const clampProb = (v: number) => Math.min(1, Math.max(0, Math.round((Number.isFinite(v) ? v : 0) * 10) / 10));
+/** Probability is 0 or 1. */
+const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
 
-// The task column takes whatever the fixed ones leave — the title is what matters.
+// The task column takes whatever the fixed ones leave - the title is what matters.
 const COLUMN_WIDTHS: (number | undefined)[] = [undefined, 130, 130, 120, 36];
-const HEADINGS = ["Task", "Deadline", "Status", "Probability (0–1)", ""];
+const HEADINGS = ["Task", "Deadline", "Status", "Probability", ""];
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
@@ -283,7 +283,8 @@ function WeeklyGoalsTable({
   const dropItem: React.CSSProperties = { display: "flex", alignItems: "center", gap: 9, width: "100%", background: "none", border: "none", cursor: "pointer", padding: "9px 14px", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)", textAlign: "left" };
 
   const done = tasks.filter((t) => t.status === "COMPLETE").length;
-  const notDone = tasks.length - done;
+  const inProgress = tasks.filter((t) => t.status === "IN_PROGRESS").length;
+  const notDone = tasks.length - done - inProgress;
   const score = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
 
   return (
@@ -291,7 +292,8 @@ function WeeklyGoalsTable({
       {/* All of this person's weekly goals, every week. */}
       <div style={{ display: "flex", marginBottom: 24, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
         {[
-          { label: "Not done", count: String(notDone), dot: "var(--soft)" },
+          { label: "Not done", count: String(notDone), dot: "#c0392b" },
+          { label: "In progress", count: String(inProgress), dot: "#c99a17" },
           { label: "Done", count: String(done), dot: "var(--ok, #2f9e6b)" },
           { label: "Weekly goals achievement score", count: `${score}%`, dot: "var(--accent, #4b3fd6)" },
         ].map((st, i) => (
@@ -305,7 +307,7 @@ function WeeklyGoalsTable({
         ))}
       </div>
 
-      {/* Week filter, with "Create a week" — and the person's notepad at the far end */}
+      {/* Week filter, with "Create a week" - and the person's notepad at the far end */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 22 }}>
       <div style={{ position: "relative", display: "inline-block" }}>
         <button
@@ -438,7 +440,7 @@ function WeeklyGoalsTable({
                     />
                   )}
                   {weekTasks.length === 0 && addingWeek !== weekKey && (
-                    <tr><td colSpan={HEADINGS.length} className="faint" style={{ padding: "14px 0", fontSize: 13.5 }}>No goals this week yet — use + to add one.</td></tr>
+                    <tr><td colSpan={HEADINGS.length} className="faint" style={{ padding: "14px 0", fontSize: 13.5 }}>No goals this week yet - use + to add one.</td></tr>
                   )}
                   {weekTasks.map((t, i) => (
                     <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1}
@@ -492,7 +494,7 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
     <>
       <div onClick={() => { if (!dirty || confirm("Discard your changes to the note?")) onClose(); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)" }} />
       <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(680px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "26px 28px 22px", boxShadow: "0 28px 64px rgba(23,21,15,.22)" }}>
-        <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>Notepad — {note.personName}</h2>
+        <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>Notepad - {note.personName}</h2>
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>{edited}</p>
         <textarea
           autoFocus
@@ -525,7 +527,7 @@ function AddGoalRow({
 }) {
   const weekEnd = addDays(weekMonday, 5);
   const [title, setTitle] = useState("");
-  // Optional — a goal with no deadline still belongs to this week.
+  // Optional - a goal with no deadline still belongs to this week.
   const [deadline, setDeadline] = useState("");
   const [prob, setProb] = useState("0");
   const [err, setErr] = useState("");
@@ -566,7 +568,7 @@ function AddGoalRow({
         </td>
         <td style={cell}><span className="faint" style={{ fontSize: 13 }}>Not done</span></td>
         <td style={cell}>
-          <input type="number" min={0} max={1} step={0.1} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey} style={{ ...field, width: 70 }} />
+          <input type="number" min={0} max={1} step={1} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey} style={{ ...field, width: 70 }} />
         </td>
         <td style={{ ...cell, whiteSpace: "nowrap" }}>
           <button type="button" onClick={save} disabled={saving} title="Add (Enter)" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink)", fontSize: 15, padding: "0 4px" }}>✓</button>
@@ -699,12 +701,12 @@ function WGRow({
         </td>
 
         <td style={cellSt}>
-          <PillSelect value={task.status === "COMPLETE" ? "COMPLETE" : "NOT_STARTED"} options={WG_STATUS_OPTIONS} disabled={!canEdit} onChange={(v) => onMove(task.id, v as TaskStatus)} />
+          <PillSelect value={task.status} options={WG_STATUS_OPTIONS} disabled={!canEdit} onChange={(v) => onMove(task.id, v as TaskStatus)} />
         </td>
 
         <td style={cellSt}>
           {editingProb && canEdit ? (
-            <input type="number" autoFocus min={0} max={1} step={0.1} value={probDraft}
+            <input type="number" autoFocus min={0} max={1} step={1} value={probDraft}
               onChange={(e) => setProbDraft(e.target.value)}
               onBlur={() => { setEditingProb(false); commitProb(); }}
               onKeyDown={(e) => {

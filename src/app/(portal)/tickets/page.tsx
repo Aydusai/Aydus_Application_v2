@@ -11,7 +11,7 @@ import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus } from
  * anyone else's.
  */
 const firstName = (u: { name: string | null; email: string }) => (u.name?.trim() || u.email).split(/\s+/)[0];
-/** "3:45pm", in India time — the team's clock, not the server's. */
+/** "3:45pm", in India time - the team's clock, not the server's. */
 const timeIST = (d: Date) =>
   d.toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).replace(" ", "").toLowerCase();
 
@@ -22,13 +22,13 @@ export default async function TicketsPage() {
 
   const [tickets] = await Promise.all([
     prisma.ticket.findMany({
-      // Your own tickets — or everyone's, with "See all tickets".
+      // Your own tickets - or everyone's, with "See all tickets".
       where: seesAll ? {} : { raisedById: user.id },
       include: {
         raisedBy: { select: { name: true, email: true } },
         comments: { orderBy: { createdAt: "asc" }, select: { id: true, authorName: true, body: true, createdAt: true } },
       },
-      // Open ones first, then newest — what still needs attention leads.
+      // Open ones first, then newest - what still needs attention leads.
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       take: 300,
     }),

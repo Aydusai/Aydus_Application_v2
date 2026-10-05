@@ -27,7 +27,7 @@ export default async function LeaveRecordsPage() {
       orderBy: [{ startDate: "desc" }, { endDate: "desc" }],
       take: 300,
     }),
-    // Everyone on the team, not only those who've taken leave — the filter is
+    // Everyone on the team, not only those who've taken leave - the filter is
     // also how you check that somebody hasn't. The Super Admin is the portal's
     // own account rather than a member of staff, as everywhere else.
     prisma.user.findMany({
@@ -52,7 +52,7 @@ export default async function LeaveRecordsPage() {
   }));
 
   // Balances are computed here rather than on selection so picking a name is
-  // instant. One extra query per person — fine at a team's scale, and worth
+  // instant. One extra query per person - fine at a team's scale, and worth
   // revisiting if the company outgrows it. It's the same getBalance the person
   // sees on their own screen, so the two can't drift apart.
   const people: Person[] = await Promise.all(

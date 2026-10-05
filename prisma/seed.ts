@@ -1,6 +1,6 @@
 /**
  * Seed: create roles, permissions, default grants, and the bootstrap super admin.
- * Idempotent — safe to run repeatedly (upserts). Run: `npm run db:seed`.
+ * Idempotent - safe to run repeatedly (upserts). Run: `npm run db:seed`.
  */
 import { PrismaClient } from "@prisma/client";
 import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName } from "../src/lib/core";
@@ -63,7 +63,7 @@ async function main() {
 
   // 3b) Migrate any EMPLOYEE role-level permissions to per-user grants, so the
   // per-employee permission toggles are fully authoritative (grant AND revoke).
-  // Copies first, then removes the role grants — no access is lost. Idempotent.
+  // Copies first, then removes the role grants - no access is lost. Idempotent.
   const empRolePerms = await prisma.rolePermission.findMany({ where: { roleId: employeeRole.id } });
   if (empRolePerms.length > 0) {
     const empUsers = await prisma.user.findMany({ where: { roleId: employeeRole.id }, select: { id: true } });
@@ -120,7 +120,7 @@ async function main() {
     });
   }
 
-  // 5) Personal Kanban boards — every active user gets one "{First}'s Kanban"
+  // 5) Personal Kanban boards - every active user gets one "{First}'s Kanban"
   // board (idempotent; never deletable). Backfills existing accounts too.
   const activeUsers = await prisma.user.findMany({
     where: { status: "ACTIVE", userType: { not: "EXTERNAL" } },
@@ -192,7 +192,7 @@ async function main() {
   if (renamed.count > 0) console.log(`✓ Moved ${renamed.count} goal(s) from Normal to Committed`);
 
   // 6b) One-time nudge: Higgsfield and VEED move into the "Campaigns" sidebar
-  // group. Every other space defaults to "DIVISION" and needs nothing done —
+  // group. Every other space defaults to "DIVISION" and needs nothing done -
   // this only ever touches these two, and only while they're not already
   // marked CAMPAIGN, so it's a no-op on every deploy after the first.
   const movedToCampaigns = await prisma.campaign.updateMany({
@@ -205,7 +205,7 @@ async function main() {
 
   // 6c) One-time nudge: Creator.contentStatus "POSTING" is retired, split
   // into three narrower stages (TEST/TRIAL/CORE). Any creator already marked
-  // POSTING moves to CORE — the closest read of "already posting" — rather
+  // POSTING moves to CORE - the closest read of "already posting" - rather
   // than being left on a value the dropdown no longer offers.
   const movedPostingCreators = await prisma.creator.updateMany({
     where: { contentStatus: "POSTING" },
@@ -217,7 +217,7 @@ async function main() {
 
   // 6d) One-time backfill: an Interview's "Call on" date now auto-creates a
   // matching Applications row so its Call Scheduled count has somewhere to
-  // show up — but that only runs going forward, on the next save of a call
+  // show up - but that only runs going forward, on the next save of a call
   // date. Any interview already scheduled before this shipped needs its row
   // created here once instead of waiting for someone to re-pick the date.
   const scheduledInterviews = await prisma.interview.findMany({
@@ -243,7 +243,7 @@ async function main() {
 
   // 6e) One-time import: Higgsfield's existing Google Sheets data (Applications,
   // Interviews, Creators tabs), copied in at the user's request. Idempotent per
-  // row — a creator/interview already present by name (interview: name + call
+  // row - a creator/interview already present by name (interview: name + call
   // date, since the same candidate can legitimately have more than one) is left
   // alone, and an application row is matched on its full set of numbers so a
   // genuine same-day duplicate from the source sheet still comes through once.
@@ -396,7 +396,7 @@ async function main() {
   }
 
   // 7) Retire permissions that are no longer in the catalog. "timeoff.view_own"
-  // was folded into "timeoff.request" — seeing your own leave was never a
+  // was folded into "timeoff.request" - seeing your own leave was never a
   // separate decision from being able to request it. Deleting the row cascades
   // to its role and per-user grants, so no orphaned toggles linger in the DB.
   const catalogKeys = PERMISSIONS.map((p) => p.key) as string[];
@@ -560,6 +560,16 @@ async function main() {
     }
     await prisma.auditLog.create({ data: { action: PROB_MARK, meta: JSON.stringify({ converted: withProb.length }) } });
     console.log(`✓ Converted ${withProb.length} probability value(s) to a 0–1 scale`);
+  }
+
+  // 14) One-time: probability is now just 0 or 1. Runs after step 13's 0–1
+  // conversion; 0.5 and up becomes 1, anything lower 0.
+  const PROB01_MARK = "weeklygoals.probability_binary_v1";
+  if (!(await prisma.auditLog.findFirst({ where: { action: PROB01_MARK } }))) {
+    const up = await prisma.task.updateMany({ where: { probability: { gte: 0.5 } }, data: { probability: 1 } });
+    const down = await prisma.task.updateMany({ where: { probability: { gt: 0, lt: 0.5 } }, data: { probability: 0 } });
+    await prisma.auditLog.create({ data: { action: PROB01_MARK, meta: JSON.stringify({ toOne: up.count, toZero: down.count }) } });
+    console.log(`✓ Probability set to 0/1 (${up.count} to 1, ${down.count} to 0)`);
   }
 
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);

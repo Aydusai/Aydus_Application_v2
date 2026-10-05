@@ -21,7 +21,7 @@ type WeekKey = "this" | "past" | "upcoming" | "none";
  * Every goal you can see, as an editable table.
  *
  * Three ways in: the shortlist, everything at once, or by deadline. The week
- * bands sit under "Weekly goals" rather than alongside it — they're four
+ * bands sit under "Weekly goals" rather than alongside it - they're four
  * answers to one question, and putting all six on a line made the two that
  * aren't about dates hard to find.
  *
@@ -59,7 +59,7 @@ export function WeeklyGoals({
   const starredCount = count(starred);
 
   // Every goal, once. The same goal can't sit in two bands, so concatenating
-  // the bands is the whole list — no de-duplication needed.
+  // the bands is the whole list - no de-duplication needed.
   const everything: SpaceGoals[] = [
     ...(thisWeek?.groups ?? []),
     ...flat(past),
@@ -72,7 +72,7 @@ export function WeeklyGoals({
   const modes: { key: Mode; label: string; count: number }[] = [
     { key: "starred", label: "★ Starred", count: starredCount },
     { key: "all", label: "All goals", count: total },
-    // This week's, since that's the band it opens on — the grand total was
+    // This week's, since that's the band it opens on - the grand total was
     // the same number as "All goals" beside it, which told you nothing.
     { key: "weekly", label: "Weekly goals", count: count(thisWeek?.groups ?? []) },
   ];
@@ -119,7 +119,7 @@ export function WeeklyGoals({
         )}
       </div>
 
-      {/* Left, with the heading above and the table below — the page reads down
+      {/* Left, with the heading above and the table below - the page reads down
           one edge instead of jumping left, centre, left. No rule of its own
           either: the only line is under whichever tab is chosen. */}
       <nav style={{ display: "flex", gap: 26, flexWrap: "wrap" }}>

@@ -95,7 +95,7 @@ function TicketModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Resolve/reopen inline — a ticket nobody can close isn't much use. */
+/** Resolve/reopen inline - a ticket nobody can close isn't much use. */
 export function TicketRow({ ticket }: { ticket: TicketItem }) {
   const router = useRouter();
   const [pending, startT] = useTransition();

@@ -41,7 +41,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           status: employee.status as "ACTIVE" | "EXITED",
           exitDate: employee.exitDate ? toISODate(employee.exitDate) : "",
           userType: employee.userType as "EMPLOYEE" | "EXTERNAL",
-          // The form submits every field, so these have to be loaded — omitting
+          // The form submits every field, so these have to be loaded - omitting
           // them would silently wipe the record on any save.
           employmentType: (employee.employmentType ?? "") as "" | "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
           personalEmail: employee.personalEmail ?? "",

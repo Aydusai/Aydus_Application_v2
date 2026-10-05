@@ -4,14 +4,14 @@ import { fetchEscalationChannels } from "@/lib/slack-relay";
 import { EscalationClient } from "./escalation-client";
 
 /**
- * The Slack escalation ladder — who each channel's unanswered-message chain
+ * The Slack escalation ladder - who each channel's unanswered-message chain
  * emails, and when. This screen owns none of that data: it's a live window
  * onto the Mention Relay bot's own SQLite file, read and written over two
- * endpoints. Nothing here is cached — the relay polls Slack for channel
+ * endpoints. Nothing here is cached - the relay polls Slack for channel
  * membership every ten minutes, and this page is meant to show whatever it
  * currently knows, not a snapshot from the last deploy.
  *
- * Its own sidebar link rather than a tab under Administration — the people
+ * Its own sidebar link rather than a tab under Administration - the people
  * who manage this aren't necessarily the people who manage employees or
  * permissions.
  */

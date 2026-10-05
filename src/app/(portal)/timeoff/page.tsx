@@ -5,15 +5,15 @@ import { LeaveForm, StatusBadge, DecisionButtons, TimeOffNav } from "./timeoff-c
 
 /**
  * Everything time-off in one screen, ordered by what needs attention:
- *   1. Pending approvals   — for approvers and overseers (what's waiting on you)
- *   2. Request leave       — for anyone who can request (the form + balance)
- *   3. Your requests       — their own history
+ *   1. Pending approvals   - for approvers and overseers (what's waiting on you)
+ *   2. Request leave       - for anyone who can request (the form + balance)
+ *   3. Your requests       - their own history
  * Decided leave lives behind the "Leave records" button, so this page stays
  * about what's outstanding rather than the whole archive.
  */
 export default async function TimeOffPage() {
   const sessionUser = await requireUser();
-  // "Request leave" covers both submitting and seeing your own history — they
+  // "Request leave" covers both submitting and seeing your own history - they
   // were never worth separating. Approving inherently means seeing everyone's
   // pending requests, so that's one permission too.
   const canOwn = can(sessionUser, "timeoff.request");
@@ -25,7 +25,7 @@ export default async function TimeOffPage() {
     redirect("/?denied=1");
   }
 
-  // Pending queue — only loaded for people who can act on or oversee it.
+  // Pending queue - only loaded for people who can act on or oversee it.
   const pending = canReview
     ? await prisma.leaveRequest.findMany({
         where: { status: "PENDING" },
@@ -67,7 +67,7 @@ export default async function TimeOffPage() {
           <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Pending approvals</h1>
           <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
             {pending.length === 0
-              ? "Nothing waiting — you're all caught up."
+              ? "Nothing waiting - you're all caught up."
               : `${pending.length} request(s) awaiting a decision.`}
           </p>
 

@@ -3,7 +3,7 @@
 import { Chevron } from "./chevron";
 
 /**
- * The one palette every colored status pill in the app draws from — the
+ * The one palette every colored status pill in the app draws from - the
  * Creators table's dropdowns, and now any other table's status-like column.
  * Green and red are the two fixed anchors (a clear "good" and "not"); the
  * rest are pastels in the same soft family for whatever sits in between,
@@ -25,7 +25,7 @@ export type PillOption = { value: string; label: string; tone: Tone };
 /**
  * A native <select>, painted as a colored pill matching its current value.
  * The browser's own dropdown behavior (keyboard, click-to-open, screen
- * readers) stays intact — only the paint job changes. Sizes to its own text
+ * readers) stays intact - only the paint job changes. Sizes to its own text
  * (width: fit-content) rather than stretching to fill its column, so the
  * pill stays the same small size everywhere it's used.
  */
@@ -38,7 +38,7 @@ export function PillSelect({
   const tone = TONE[current?.tone ?? "blue"];
 
   // Read-only contexts (a board with no edit rights) get the same colored
-  // badge, just without the arrow or a real control underneath — a disabled
+  // badge, just without the arrow or a real control underneath - a disabled
   // <select> would still look interactive and pick up the browser's own
   // greyed-out styling, undoing the color it's there to show.
   if (disabled) {
@@ -69,7 +69,7 @@ export function PillSelect({
           padding: "4px 25px 4px 9px", outline: "none", cursor: "pointer",
           // A long option label (e.g. "Strategist/Manager Finalised") would
           // otherwise widen the pill past its column and bleed into the next
-          // one — capped and ellipsised instead, full text still on hover.
+          // one - capped and ellipsised instead, full text still on hover.
           maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
         }}
       >

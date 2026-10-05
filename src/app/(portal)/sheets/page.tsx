@@ -34,7 +34,7 @@ export default async function SheetsPage({
         },
         creators: { orderBy: { order: "asc" } },
         interviews: { orderBy: { order: "asc" } },
-        // Chronological, not insertion order — rows can now be created
+        // Chronological, not insertion order - rows can now be created
         // automatically (from a Call on date) out of the order anyone
         // actually added them by hand.
         applications: { orderBy: [{ date: "asc" }, { order: "asc" }] },
@@ -50,7 +50,7 @@ export default async function SheetsPage({
     const isMember = campaign.members.some((m) => m.userId === user.id);
     if (!isSuper && !isMember) redirect("/?denied=1");
 
-    // People with access to this space — used as the goal Owner options. Super
+    // People with access to this space - used as the goal Owner options. Super
     // Admin is omitted (not a regular assignee); external logins are hidden from
     // everyone except the Super Admin.
     const people = campaign.members
@@ -138,7 +138,7 @@ export default async function SheetsPage({
       {campaigns.length === 0 ? (
         <p className="muted serif" style={{ fontSize: 17 }}>
           {canCreate
-            ? "No spaces yet — create one with the “+” next to Spaces in the sidebar."
+            ? "No spaces yet - create one with the “+” next to Spaces in the sidebar."
             : "You’re not part of any spaces yet. Ask a space member to add you."}
         </p>
       ) : (

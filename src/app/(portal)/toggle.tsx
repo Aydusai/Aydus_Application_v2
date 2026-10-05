@@ -6,7 +6,7 @@ import { useState } from "react";
  * A foldable band with a title, an optional note beside it, and a count on the
  * right. `nested` is the quieter, indented variant used inside another Toggle.
  *
- * Shared so the Dashboard and All Goals fold the same way — two implementations
+ * Shared so the Dashboard and All Goals fold the same way - two implementations
  * of "a section you can collapse" drift apart.
  */
 export function Toggle({

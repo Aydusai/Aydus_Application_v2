@@ -6,7 +6,7 @@ import { hashPassword, verifyPassword, needsRehash } from "@/lib/password";
 import { ROLES, PERMISSIONS, DEFAULT_GRANTS } from "@/lib/core";
 
 /**
- * Full auth (Node runtime) — JWT session strategy with DB-backed Credentials authentication.
+ * Full auth (Node runtime) - JWT session strategy with DB-backed Credentials authentication.
  *
  * Access rule: A user may sign in if:
  *   1) Their email exists in the User table with status ACTIVE, AND
@@ -118,7 +118,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Verify password against the stored hash ONLY.
         // SECURITY: this previously also accepted `DEFAULT_EMPLOYEE_PASSWORD`
-        // as a fallback, which acted as a universal master password — it let
+        // as a fallback, which acted as a universal master password - it let
         // anyone sign in as ANY active user (including Super Admin) even after
         // that user had changed their password. An account with no password
         // hash set can no longer be claimed by simply logging in.
@@ -157,7 +157,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       //
       // That last condition matters: without it, permissions were only ever read
       // at sign-in, so an admin toggling someone's access changed nothing until
-      // that person happened to sign out and back in — and nothing in the UI said
+      // that person happened to sign out and back in - and nothing in the UI said
       // so. It also means exiting or deleting an account revokes it promptly
       // instead of leaving a live session running on old authority.
       const cachedAt = typeof token.permsAt === "number" ? (token.permsAt as number) : 0;
@@ -192,7 +192,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             token.permissions = Array.from(new Set([...roleKeys, ...userKeys]));
           }
         } else {
-          // The account no longer exists — strip its authority rather than let
+          // The account no longer exists - strip its authority rather than let
           // the previously-issued token keep working until it expires.
           token.permsAt = Date.now();
           token.status = "DELETED";

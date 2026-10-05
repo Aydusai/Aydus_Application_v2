@@ -8,7 +8,7 @@ type LoadResult = { ok: true; data: EscalationSnapshot } | { ok: false; message:
 type FieldKey = "stage1_email" | "stage2_email" | "stage3_email" | "stage4_email";
 const FIELDS: FieldKey[] = ["stage1_email", "stage2_email", "stage3_email", "stage4_email"];
 
-/** "Last changed 3 hours ago" — client-only, like the notification bell's
+/** "Last changed 3 hours ago" - client-only, like the notification bell's
  *  timestamps, so the server's clock at render time doesn't get baked in and
  *  mismatch a second after hydration. */
 function ago(ms: number): string {
@@ -31,7 +31,7 @@ function formatMinutes(mins: number): string {
   return `${rounded} hr${rounded === 1 ? "" : "s"}`;
 }
 
-/** [1] -> "1", [1,2] -> "1 and 2", [1,2,3] -> "1, 2 and 3" — the earlier
+/** [1] -> "1", [1,2] -> "1 and 2", [1,2,3] -> "1, 2 and 3" - the earlier
  *  escalations a later one re-emails, read as a sentence rather than a list. */
 function joinEscalationNumbers(nums: number[]): string {
   if (nums.length === 1) return `${nums[0]}`;
@@ -176,7 +176,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
         setRejected(byChannel);
         setBanner({
           tone: "err",
-          text: `Saved ${res.data.saved.length} channel${res.data.saved.length === 1 ? "" : "s"} — but ${res.data.rejected.length} address${res.data.rejected.length === 1 ? "" : "es"} ${res.data.rejected.length === 1 ? "was" : "were"} outside ${domainList || "the allowed domains"} and stayed out. Fixed below in red.`,
+          text: `Saved ${res.data.saved.length} channel${res.data.saved.length === 1 ? "" : "s"} - but ${res.data.rejected.length} address${res.data.rejected.length === 1 ? "" : "es"} ${res.data.rejected.length === 1 ? "was" : "were"} outside ${domainList || "the allowed domains"} and stayed out. Fixed below in red.`,
         });
       } else {
         setRejected({});
@@ -204,7 +204,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
       <div style={{ margin: "0 0 8px", maxWidth: "68ch" }}>
         {stages.map((st, i) => (
           <p key={st.stage} className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
-            <strong>Escalation {i + 1}</strong> — by default after {formatMinutes(st.after_minutes)}:{" "}
+            <strong>Escalation {i + 1}</strong> - by default after {formatMinutes(st.after_minutes)}:{" "}
             {i === 0
               ? "the person tagged in the message, plus whoever's set for Escalation 1 here."
               : `whoever's set for Escalation ${i + 1} here, plus everyone from Escalation ${joinEscalationNumbers(
@@ -214,17 +214,17 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
         ))}
         <p className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
           After that, the whole group is reminded every {formatMinutes(snapshot.repeat_minutes)} until
-          someone reacts or replies in Slack from an @{domains[0] ?? "aydus.co"} teammate — anywhere in the channel,
+          someone reacts or replies in Slack from an @{domains[0] ?? "aydus.co"} teammate - anywhere in the channel,
           it doesn&rsquo;t have to be in the thread.
         </p>
       </div>
       <p className="faint" style={{ fontSize: 13.5, margin: "0 0 8px" }}>
         Only {domainList || "internal"} addresses are accepted; anything else is ignored, since this
-        ladder is internal-only. A channel is added to the list below by inviting the bot into it —{" "}
+        ladder is internal-only. A channel is added to the list below by inviting the bot into it -{" "}
         <code>/invite @Mention Relay</code> in Slack.
       </p>
       <p className="faint" style={{ fontSize: 13.5, margin: "0 0 26px" }}>
-        Each box takes more than one address — separate them with commas. Each channel can also set its
+        Each box takes more than one address - separate them with commas. Each channel can also set its
         own timings: change the time above any box. Each escalation has to come after the one before it.
       </p>
 
@@ -248,7 +248,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
         <div className="card" style={{ padding: "34px 24px", textAlign: "center" }}>
           <p className="serif muted" style={{ fontSize: 17, margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
           <p className="faint" style={{ fontSize: 13.5, margin: 0 }}>
-            Invite it with <code>/invite @Mention Relay</code> in Slack, then check back in a minute —
+            Invite it with <code>/invite @Mention Relay</code> in Slack, then check back in a minute -
             it picks up new channels on its next poll.
           </p>
         </div>
@@ -301,7 +301,7 @@ function ChannelCard({
           if (!field) return null;
           const value = row[field];
           // Nothing saved yet for stages 2-4 doesn't mean nobody's getting the
-          // email — it means the default is. Showing that as faint placeholder
+          // email - it means the default is. Showing that as faint placeholder
           // text read as "unassigned," so an untouched box now displays the
           // default as a real value. It only becomes an actual saved override
           // the moment it's edited; left alone, the channel still just inherits
@@ -313,7 +313,7 @@ function ChannelCard({
           return (
             <div key={st.stage}>
               <div className="faint" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, marginBottom: 5 }}>
-                <span>Escalation {i + 1} — after</span>
+                <span>Escalation {i + 1} - after</span>
                 <TimeField
                   minutes={row.minutes[i]}
                   onChange={(m) => onMinutes(i, m)}
@@ -325,8 +325,8 @@ function ChannelCard({
                 multiple
                 value={displayValue}
                 onChange={(e) => onChange(field, e.target.value)}
-                placeholder={st.stage === 1 ? "Required — no default" : ""}
-                title={showingDefault ? "The default for this stage — edit to set a different address" : undefined}
+                placeholder={st.stage === 1 ? "Required - no default" : ""}
+                title={showingDefault ? "The default for this stage - edit to set a different address" : undefined}
                 style={{
                   width: "100%", fontSize: 14, padding: "8px 10px", borderRadius: 8,
                   border: `1px solid ${bad.length || flagged ? "var(--err-ln)" : "var(--line)"}`,
@@ -341,7 +341,7 @@ function ChannelCard({
               )}
               {bad.length === 0 && flagged && (
                 <p className="faint" style={{ color: "var(--err)", fontSize: 11.5, margin: "5px 0 0" }}>
-                  Rejected by the relay — cleared.
+                  Rejected by the relay - cleared.
                 </p>
               )}
             </div>
@@ -358,7 +358,7 @@ function ChannelCard({
 }
 
 /**
- * "15 [min]" or "3 [hrs]" — edits a stage's timing in whichever unit reads
+ * "15 [min]" or "3 [hrs]" - edits a stage's timing in whichever unit reads
  * naturally, always handing minutes back up. NaN means "not a number yet".
  */
 function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: (m: number) => void; invalid: boolean }) {

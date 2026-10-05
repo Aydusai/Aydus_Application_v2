@@ -62,7 +62,7 @@ const esc = (s = '') =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
- * A stage field holds one address, or several comma-separated — set by the
+ * A stage field holds one address, or several comma-separated - set by the
  * internal tool's UI, which lets an escalation reach more than one person.
  * Splits, cleans, and sorts the internal ones from the outside ones so the
  * caller can store the former and report the latter, per address rather than
@@ -323,7 +323,7 @@ function apiSave(payload) {
       // update cannot silently wipe the other three stages.
       if (!(key in (item || {}))) { out[key] = current[key] || ''; continue; }
       const { valid, invalid } = splitAndValidate(item[key]);
-      // One bad address in a list of three doesn't cost the other two — only
+      // One bad address in a list of three doesn't cost the other two - only
       // the bad one is dropped and reported.
       for (const email of invalid) rejected.push({ channel_id: id, stage: n, email });
       out[key] = valid.join(', ');

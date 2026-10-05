@@ -4,7 +4,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 /**
  * Receipt storage, on S3.
  *
- * Files never go through the database — a few hundred phone photos would fill
+ * Files never go through the database - a few hundred phone photos would fill
  * the whole plan and bloat every backup. They also never become public: the
  * bucket blocks public access, and every view is a link signed for a few minutes
  * and issued only after the portal has checked who's asking.
@@ -31,7 +31,7 @@ function client(): S3Client | null {
   return cached;
 }
 
-/** Whether uploads can work at all — used to explain the problem rather than fail silently. */
+/** Whether uploads can work at all - used to explain the problem rather than fail silently. */
 export function storageReady(): boolean {
   return client() !== null;
 }

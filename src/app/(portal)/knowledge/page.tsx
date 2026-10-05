@@ -6,7 +6,7 @@ import { NewDocButton } from "./knowledge-client";
 
 /**
  * Every document you can open: the ones you wrote, and the ones you've been
- * given. Nothing is visible by default — a document nobody was shown isn't one
+ * given. Nothing is visible by default - a document nobody was shown isn't one
  * anybody should stumble into. The Super Admin sees all of them, as it does
  * with Spaces and boards.
  */

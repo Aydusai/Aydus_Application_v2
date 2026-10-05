@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ResetPasswordForm } from "./reset-password-form";
 
-// Public page (outside the portal group) — reached via the emailed reset link.
+// Public page (outside the portal group) - reached via the emailed reset link.
 export default async function ResetPasswordPage({
   searchParams,
 }: {

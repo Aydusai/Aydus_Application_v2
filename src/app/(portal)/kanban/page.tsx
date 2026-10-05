@@ -12,7 +12,7 @@ export default async function KanbanPage({
   const { b } = await searchParams;
 
   // No board chosen → land on the user's own personal board (create on first use).
-  // External logins have no personal board — send them to their Spaces instead.
+  // External logins have no personal board - send them to their Spaces instead.
   if (!b) {
     if (user.userType === "EXTERNAL") redirect("/sheets");
     const mine = await ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" });
@@ -28,7 +28,7 @@ export default async function KanbanPage({
         // Weekly goals live on the Weekly Goals page and tickets on Tickets, not here.
         where: { isWeeklyGoal: false, ticketId: null },
         orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
-        // Filtered to this viewer — a star is personal.
+        // Filtered to this viewer - a star is personal.
         include: { stars: { where: { userId: user.id }, select: { userId: true } } },
       },
     },
@@ -43,7 +43,7 @@ export default async function KanbanPage({
   const isOwner = board.ownerId === user.id;
   const isMember = board.members.some((m) => m.userId === user.id);
   const own = board.type === "DEFAULT" ? isOwner : isMember;
-  // "View team boards" reaches staff boards only — never the Super Admin's, and
+  // "View team boards" reaches staff boards only - never the Super Admin's, and
   // never an external login's, matching who appears in the sidebar list.
   const viewableOwner =
     !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
@@ -65,7 +65,7 @@ export default async function KanbanPage({
   const canEdit = isSuper || own;
   const isMyOwnBoard = board.type === "DEFAULT" && isOwner;
 
-  // "Assigned by" is only worth saying when someone else put the task here — on
+  // "Assigned by" is only worth saying when someone else put the task here - on
   // a personal board that means anyone but its owner; on a shared board, anyone
   // but the person looking at it.
   const raisers = await namesByIds(board.tasks.map((t) => t.createdById));
@@ -81,7 +81,7 @@ export default async function KanbanPage({
     // A ticket always names who raised it, even when that's the board's owner.
     assignedBy: t.createdById && (t.ticketId || t.createdById !== selfId) ? raisers.get(t.createdById) ?? null : null,
     // Kept separate from assignedBy, which is null when the raiser's account is
-    // gone — the task was still assigned, so the filter must not lose it.
+    // gone - the task was still assigned, so the filter must not lose it.
     isAssigned: !!t.createdById && t.createdById !== selfId,
     starred: t.stars.length > 0,
     probability: t.probability,

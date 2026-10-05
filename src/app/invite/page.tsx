@@ -8,7 +8,7 @@ const TYPE_LABEL: Record<string, string> = {
   FREELANCE: "Freelance",
 };
 
-// Public page (outside the portal group) — reached via an emailed or shared
+// Public page (outside the portal group) - reached via an emailed or shared
 // invite link. The token is checked here for display and again on submit.
 export const dynamic = "force-dynamic";
 

@@ -54,7 +54,7 @@ export function OnLeaveToday({ today, upcoming }: { today: LeaveEntry[]; upcomin
   );
 }
 
-/** Today's birthdays, and the ones coming up — the same two tabs as Time-Off. */
+/** Today's birthdays, and the ones coming up - the same two tabs as Time-Off. */
 export function Birthdays({ today, upcoming }: { today: LeaveEntry[]; upcoming: LeaveEntry[] }) {
   const [view, setView] = useState<"today" | "upcoming">("today");
   const shown = view === "today" ? today : upcoming;
@@ -104,7 +104,7 @@ type View = "starred" | "tasks" | "goals";
 /**
  * What's on your plate, behind three buttons: the things you've starred, your
  * tasks, and your goals. Tasks and goals each open onto the same four deadline
- * bands All Goals uses, so the two screens read the same way — flat rather than
+ * bands All Goals uses, so the two screens read the same way - flat rather than
  * split week by week, since this only ever holds your own work.
  */
 export function MyWork({
@@ -278,7 +278,7 @@ function ViewButton({
 }
 
 /**
- * Assign Task — drops one task onto each chosen person's personal Kanban board.
+ * Assign Task - drops one task onto each chosen person's personal Kanban board.
  * Several people can be picked, since a piece of work often belongs to more than
  * one of them. No space field: goals are the other button's job.
  */

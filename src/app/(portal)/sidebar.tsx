@@ -80,7 +80,7 @@ function IconAdmin({ className = "" }: { className?: string }) {
   );
 }
 
-/** Ascending steps — a ladder, for the escalation settings. */
+/** Ascending steps - a ladder, for the escalation settings. */
 function IconEscalation({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -201,7 +201,7 @@ const sectionTitleBtn: React.CSSProperties = {
 
 
 // One shared box for every small header action (search, +) so a stroked SVG
-// and a text "+" glyph — very different natural sizes — line up on the same
+// and a text "+" glyph - very different natural sizes - line up on the same
 // row instead of drifting to whatever size and baseline each happened to get.
 const sectionIconBtn: React.CSSProperties = {
   display: "inline-flex", alignItems: "center", justifyContent: "center",
@@ -210,7 +210,7 @@ const sectionIconBtn: React.CSSProperties = {
 };
 
 /**
- * One collapsible, searchable, drag-reorderable, creatable list of spaces —
+ * One collapsible, searchable, drag-reorderable, creatable list of spaces -
  * used twice, for "Campaigns" and "Divisions", so the two never drift apart
  * in behavior. Drag state (campDragId/campDragArmed) is owned by the parent
  * and shared across both instances; campDragOver already refuses to move an
@@ -303,7 +303,7 @@ function SpacesGroup({
           )}
 
           {showAllGoalsLink && (
-            // Every space's goals on one screen — above the spaces themselves,
+            // Every space's goals on one screen - above the spaces themselves,
             // since it's a view across all of them (both groups, in fact).
             <Link
               href="/sheets/goals"
@@ -334,7 +334,7 @@ function SpacesGroup({
             >
               {/* The icon doubles as the drag grip so the name stays a plain
                   link that opens on the first click. A drag suppresses the
-                  click, so pressing it without moving still opens the space —
+                  click, so pressing it without moving still opens the space -
                   the grip isn't a dead spot. */}
               <span
                 onMouseDown={canCreate ? () => setCampDragArmed(c.id) : undefined}
@@ -368,7 +368,7 @@ type SharedBoardLink = { id: string; slug: string | null; name: string; canManag
 type KanbanData = {
   myBoard: BoardLink | null; // null for external logins (no personal board)
   sharedBoards: SharedBoardLink[];
-  teamBoards: BoardLink[];   // everyone else's personal boards — Super Admin only
+  teamBoards: BoardLink[];   // everyone else's personal boards - Super Admin only
 };
 
 export function SidebarNav({
@@ -394,7 +394,7 @@ export function SidebarNav({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
-  // Create-campaign inline form — which section's "+" was clicked decides
+  // Create-campaign inline form - which section's "+" was clicked decides
   // what gets created, "DIVISION" or "CAMPAIGN"; null means the form is closed.
   const [creatingKind, setCreatingKind] = useState<"DIVISION" | "CAMPAIGN" | null>(null);
   const [newName, setNewName] = useState("");
@@ -405,7 +405,7 @@ export function SidebarNav({
 
   // Manage-board-people modal
   const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
-  // Collapsible section toggles — default closed; state persisted in localStorage
+  // Collapsible section toggles - default closed; state persisted in localStorage
   const [divisionsOpen, setDivisionsOpen] = useState(false);
   const [campaignsOpen, setCampaignsOpen] = useState(false);
   const [kanbanOpen, setKanbanOpen] = useState(false);
@@ -452,14 +452,14 @@ export function SidebarNav({
   function toggleCampaigns() { const v = !campaignsOpen; setCampaignsOpen(v); persistToggles({ campaigns: v }); }
   function toggleKanban() { const v = !kanbanOpen; setKanbanOpen(v); persistToggles({ kanban: v }); }
 
-  // Per-section search — any of these can run long, and scrolling to find
+  // Per-section search - any of these can run long, and scrolling to find
   // one name in a list of twenty isn't navigation.
   const [divisionsSearchOpen, setDivisionsSearchOpen] = useState(false);
   const [divisionsSearch, setDivisionsSearch] = useState("");
   const [campaignsSearchOpen, setCampaignsSearchOpen] = useState(false);
   const [campaignsSearch, setCampaignsSearch] = useState("");
 
-  // The universal search box under the logo — jumps to anything already
+  // The universal search box under the logo - jumps to anything already
   // loaded into the sidebar (standalone links, Spaces, Kanban boards).
   const [globalSearch, setGlobalSearch] = useState("");
   const [globalSearchFocused, setGlobalSearchFocused] = useState(false);
@@ -476,7 +476,7 @@ export function SidebarNav({
   useEffect(() => { setCampOrder(campaigns.map((c) => c.id)); }, [campSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const campById = new Map(campaigns.map((c) => [c.id, c]));
   const orderedCampaigns = campOrder.map((id) => campById.get(id)).filter(Boolean) as { id: string; name: string; kind: string; slug?: string | null }[];
-  // Two sidebar groups, split by kind — "Campaigns" (client/content work) and
+  // Two sidebar groups, split by kind - "Campaigns" (client/content work) and
   // "Divisions" (internal teams). Same underlying order array, just filtered
   // per group for display; campDragOver below keeps a drag from crossing
   // between them.
@@ -492,7 +492,7 @@ export function SidebarNav({
   function campDragOver(overId: string) {
     if (!campDragId || campDragId === overId) return;
     // A Division can only trade places with another Division, a Campaign
-    // only with another Campaign — dragging across the boundary between the
+    // only with another Campaign - dragging across the boundary between the
     // two sections doesn't move an item into the other group, it just does
     // nothing, rather than silently reordering past a group it can't join.
     if (campById.get(campDragId)?.kind !== campById.get(overId)?.kind) return;
@@ -519,7 +519,7 @@ export function SidebarNav({
 
   // Drag-to-reorder the standalone links at the bottom (Time Off, Raise
   // ticket, Slack escalation, Knowledge Base). Administration is deliberately
-  // left out of this set — it's always last and never draggable, so it stays
+  // left out of this set - it's always last and never draggable, so it stays
   // where an admin expects to find it regardless of what anyone's rearranged.
   // Server-saved and per-user (User.sidebarLinkOrder) rather than per-browser:
   // a reading-order preference set on one device should still be there on the
@@ -536,7 +536,7 @@ export function SidebarNav({
   }
 
   const [standaloneOrder, setStandaloneOrder] = useState<StandaloneKey[]>(() => parseStandaloneOrder(sidebarLinkOrder));
-  // The server is the source of truth — if it hands back a different saved
+  // The server is the source of truth - if it hands back a different saved
   // order (a fresh sign-in, or the same account open on another tab), follow
   // it rather than keep whatever this component happened to render first.
   useEffect(() => { setStandaloneOrder(parseStandaloneOrder(sidebarLinkOrder)); }, [sidebarLinkOrder]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -596,7 +596,7 @@ export function SidebarNav({
     ? campaigns.find((c) => c.slug === decodeURIComponent(spaceSlugMatch[2]))?.id ?? null
     : pathname.startsWith("/sheets") ? searchParams.get("c") : null;
 
-  // Close the mobile drawer on any navigation — including between spaces and
+  // Close the mobile drawer on any navigation - including between spaces and
   // between boards, which only change the query string. Watching pathname alone
   // left the drawer covering the page, so the next tap only closed it.
   const search = searchParams.toString();
@@ -615,13 +615,13 @@ export function SidebarNav({
     user.role === "SUPER_ADMIN" ||
     (user.userType !== "EXTERNAL" && (can(user, "docs.view") || can(user, "docs.manage")));
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
-  // Its own sidebar link, not a tab under Administration — the people who
+  // Its own sidebar link, not a tab under Administration - the people who
   // manage it aren't necessarily the people who manage employees or
   // permissions, and nesting it made it a click harder to find for them.
   const canEscalation = can(user, "escalation.manage");
   // Everyone on staff has their own weekly goals; team access only widens whose.
   const canWeeklyGoals = user.userType !== "EXTERNAL";
-  // No shared boards — the Kanban section is just a link to their own board.
+  // No shared boards - the Kanban section is just a link to their own board.
   // Other people's boards are reached from the board page's own switcher.
   const singleBoard = !!kanban.myBoard && kanban.sharedBoards.length === 0;
 
@@ -648,7 +648,7 @@ export function SidebarNav({
     .map((key) => ({ key, ...STANDALONE_ITEMS[key] }))
     .filter((item) => item.show);
 
-  // Everything the universal search box can jump to — standalone links,
+  // Everything the universal search box can jump to - standalone links,
   // Spaces, and every Kanban board this person can already see. It searches
   // what's already loaded into the sidebar, nothing further, so it's instant
   // and finds nothing you couldn't have found by scrolling.
@@ -671,7 +671,7 @@ export function SidebarNav({
 
   const navContent = (
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      {/* Brand Header — centered logo */}
+      {/* Brand Header - centered logo */}
       <div style={{ position: "relative", padding: "26px 20px 20px", display: "flex", alignItems: "center", justifyContent: "center" }}>
         <Link href="/" style={{ textDecoration: "none", color: "var(--ink)", display: "inline-flex", alignItems: "center" }} aria-label="Aydus home">
           {logoError ? (
@@ -707,7 +707,7 @@ export function SidebarNav({
         )}
       </div>
 
-      {/* Universal search — jumps to any space, board or menu item already
+      {/* Universal search - jumps to any space, board or menu item already
           loaded into this sidebar. Not a server search: it's instant because
           it only looks at what's already here. */}
       <div style={{ padding: "0 16px 14px", position: "relative" }}>
@@ -763,7 +763,7 @@ export function SidebarNav({
 
       {/* Main Scrollable Navigation Links */}
       <div style={{ flex: 1, overflowY: "auto", padding: "0 14px" }}>
-        {/* Dashboard — every employee gets one, same as their personal board.
+        {/* Dashboard - every employee gets one, same as their personal board.
             External logins are client/contractor accounts and don't. */}
         {user.userType !== "EXTERNAL" && (
           <Link
@@ -831,7 +831,7 @@ export function SidebarNav({
         </>)}
         </>)}
 
-        {/* Campaigns — client/content spaces (Higgsfield, VEED, ...). Same
+        {/* Campaigns - client/content spaces (Higgsfield, VEED, ...). Same
             mechanics as Divisions below: collapsible, "+" creates, drag to
             reorder, "⋯" manages people. */}
         {(campaignSpaces.length > 0 || canCreateCampaign) && (
@@ -868,7 +868,7 @@ export function SidebarNav({
           />
         )}
 
-        {/* Divisions — internal teams (Finance, Operations, Sales, ...). The
+        {/* Divisions - internal teams (Finance, Operations, Sales, ...). The
             direct continuation of what this section used to just call
             "Spaces" before Campaigns split off above it. */}
         {(divisionSpaces.length > 0 || canCreateCampaign) && (
@@ -905,9 +905,9 @@ export function SidebarNav({
           />
         )}
 
-        {/* Time Off, Raise ticket, Slack escalation & Knowledge Base —
+        {/* Time Off, Raise ticket, Slack escalation & Knowledge Base -
             standalone links at the bottom, each its own item, drag to
-            reorder. Administration always comes last and doesn't move — see
+            reorder. Administration always comes last and doesn't move - see
             the note above visibleStandalone. */}
         {(visibleStandalone.length > 0 || canAdmin) && <hr className="rule" style={{ margin: "20px 6px 14px" }} />}
         {visibleStandalone.map((item, i) => (

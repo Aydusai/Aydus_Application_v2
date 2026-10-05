@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/core";
 // login. (Role-specific areas are reached from the sidebar.)
 export default async function Home() {
   const user = await requireUser();
-  // External logins have no personal board — send them to their Spaces.
+  // External logins have no personal board - send them to their Spaces.
   if (user.userType === "EXTERNAL") redirect("/sheets");
   redirect("/kanban");
 }

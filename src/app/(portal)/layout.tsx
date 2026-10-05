@@ -36,7 +36,7 @@ export default async function PortalLayout({ children }: { children: React.React
       orderBy: { name: "asc" },
       select: { id: true, name: true, slug: true },
     }),
-    // Personal boards belong to their owner alone — only the Super Admin and
+    // Personal boards belong to their owner alone - only the Super Admin and
     // anyone holding "View team boards" sees the rest.
     isSuper || user.permissions.includes("kanban.view_team")
       ? prisma.board.findMany({
@@ -45,11 +45,11 @@ export default async function PortalLayout({ children }: { children: React.React
             ownerId: { not: user.id },
             owner: {
               // The Super Admin is the portal's own account, not a member of
-              // staff — its board is left out here as it is from every other
+              // staff - its board is left out here as it is from every other
               // people list. External logins stay hidden from everyone but it.
               role: { name: { not: "SUPER_ADMIN" } },
               // People who have left drop out of the menu. The board and its
-              // tasks stay in the database — this hides a row, it doesn't
+              // tasks stay in the database - this hides a row, it doesn't
               // delete anyone's work, and it comes back if they're set active.
               status: "ACTIVE",
               ...(isSuper ? {} : { userType: "EMPLOYEE" }),
@@ -80,7 +80,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const myBoard = myBoardRow
     ? { id: myBoardRow.id, slug: myBoardRow.slug ?? null, name: "Kanban Board" }
     : null;
-  // Every member of a shared board has full access to it, Spaces-style — and
+  // Every member of a shared board has full access to it, Spaces-style - and
   // this query only returns boards the person is a member of (or all of them,
   // for the Super Admin), so the "⋯" people menu applies to every row here.
   const sharedBoards = sharedRows.map((r) => ({ id: r.id, slug: r.slug ?? null, name: r.name, canManage: true }));

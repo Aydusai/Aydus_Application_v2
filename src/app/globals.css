@@ -1,4 +1,4 @@
-/* Aydus design system — editorial: warm ivory paper, Newsreader serif
+/* Aydus design system - editorial: warm ivory paper, Newsreader serif
    headlines, Inter UI, hairline rules, a single indigo accent. */
 
 :root {
@@ -119,7 +119,7 @@ h1, h2, h3 {
   height: 100vh;
   position: sticky;
   top: 0;
-  /* The cream "chrome" tone — .portal-content (the actual page) is the
+  /* The cream "chrome" tone - .portal-content (the actual page) is the
      brighter, edge-to-edge white pane beside it. */
   background: var(--paper);
   z-index: 40;
@@ -150,7 +150,7 @@ button.sidebar-link.active {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  /* The one edge-to-edge white surface everything else here sits on — full
+  /* The one edge-to-edge white surface everything else here sits on - full
      height, full remaining width, no margin or radius of its own. The
      reference's content pane isn't a floating card inset from the window;
      it's a plain color block that runs flush to the right and bottom edges,
@@ -159,7 +159,7 @@ button.sidebar-link.active {
 }
 
 /* Part of the same white surface as .portal-main below it, not a separate
-   cream strip — the bell/avatar just float on the one continuous pane, same
+   cream strip - the bell/avatar just float on the one continuous pane, same
    as the reference's top-right icons. */
 .portal-topbar {
   display: flex;
@@ -178,7 +178,7 @@ button.sidebar-link.active {
   flex: 1;
   width: 100%;
   margin: 0 auto;
-  /* No max-width here — the page runs edge to edge, a fixed ~1cm side
+  /* No max-width here - the page runs edge to edge, a fixed ~1cm side
      margin instead of a capped column that leaves a growing, uneven gulf
      of empty cream on anything wider than a laptop screen. A page that
      wants a narrower reading width (Knowledge base, a form) sets its own
@@ -277,7 +277,7 @@ button.sidebar-link.active {
 @media (max-width: 868px) {
   /* The wrapper is a flex ROW on desktop so the sidebar sits beside the content.
      On mobile the sidebar is position:fixed and out of flow, so that row has
-     nothing left to arrange — and it actively hurt: SidebarNav renders the
+     nothing left to arrange - and it actively hurt: SidebarNav renders the
      mobile header as a sibling of .portal-content, so the header became a flex
      item next to the page instead of a full-width bar above it, squeezing every
      screen into a narrow column. Block layout stacks them correctly. */
@@ -341,7 +341,7 @@ button.sidebar-link.active {
   html, body { overflow-x: hidden; }
 }
 
-/* Phones — tighten spacing and touch targets */
+/* Phones - tighten spacing and touch targets */
 @media (max-width: 480px) {
   .portal-main { padding: 18px 14px 56px; }
   .btn { padding: 12px 20px; font-size: 13.5px; }
@@ -440,7 +440,7 @@ button.sidebar-link.active {
 .data-row-done { background: rgba(47, 107, 58, 0.05); }
 .data-row-done:hover { background: rgba(47, 107, 58, 0.085); }
 
-/* A group heading is a rung on the page, not another row — it gets its own
+/* A group heading is a rung on the page, not another row - it gets its own
    shade and a rule above so the eye stops there. */
 .data-head {
   display: flex;

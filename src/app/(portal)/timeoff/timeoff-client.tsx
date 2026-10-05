@@ -22,7 +22,7 @@ export function TimeOffNav({ canRequest, canViewRecords }: { canRequest: boolean
     { href: "/timeoff/records", label: "Leave records", show: canViewRecords, active: pathname.startsWith("/timeoff/records") },
   ].filter((i) => i.show);
 
-  // A lone tab is just a label — nothing to switch between.
+  // A lone tab is just a label - nothing to switch between.
   if (items.length < 2) return null;
 
   return (
@@ -95,7 +95,7 @@ export function DatePicker({
   align?: "left" | "right";
   /** Boxed and small, for a table cell rather than a form field. */
   compact?: boolean;
-  /** Just the date as text (or "—"), no box or icon; one click opens the calendar. */
+  /** Just the date as text (or "-"), no box or icon; one click opens the calendar. */
   plain?: boolean;
   /** Offer "Clear date" in the calendar. */
   clearable?: boolean;
@@ -116,7 +116,7 @@ export function DatePicker({
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
       // The calendar itself is portaled to <body> now, outside wrapRef's own
-      // subtree — without also checking panelRef, clicking inside it (the
+      // subtree - without also checking panelRef, clicking inside it (the
       // month arrows, an empty cell) would read as an "outside" click and
       // close the picker before the actual selection could register.
       if (wrapRef.current?.contains(t) || panelRef.current?.contains(t)) return;
@@ -126,7 +126,7 @@ export function DatePicker({
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
-  // Where the calendar sits, in screen coordinates — recomputed on open and
+  // Where the calendar sits, in screen coordinates - recomputed on open and
   // whenever anything that could move the anchor happens. A table scrolls
   // sideways (sometimes with overflow-y forced to "auto" as a side effect),
   // and a calendar positioned relative to a cell inside it gets clipped by
@@ -199,7 +199,7 @@ export function DatePicker({
               }
         }
       >
-        {value ? fmtNice(value) : compact || plain ? "—" : "Select a date"}
+        {value ? fmtNice(value) : compact || plain ? "-" : "Select a date"}
         {!plain && (
           <span style={{ position: "absolute", right: compact ? 6 : 2, top: compact ? 7 : 10, color: "var(--soft)" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -330,8 +330,8 @@ export type Balance = {
 const n1 = (n: number) => String(Math.round(n * 10) / 10);
 
 /**
- * The policy behind the number, on demand. Accrual surprises people — "18 a
- * year" reads as 18 available today — so the rules sit one click from the
+ * The policy behind the number, on demand. Accrual surprises people - "18 a
+ * year" reads as 18 available today - so the rules sit one click from the
  * balance rather than in someone's head.
  */
 function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; monthlyRate: number }) {
@@ -404,7 +404,7 @@ function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; mo
   );
 }
 
-/** Mirrors countWorkingDays() in core.ts — Mon–Sat, Sunday is the only day off. */
+/** Mirrors countWorkingDays() in core.ts - Mon–Sat, Sunday is the only day off. */
 function workingDays(a: string, b: string): number {
   if (!a || !b) return 0;
   const [ay, am, ad] = a.split("-").map(Number);
@@ -424,7 +424,7 @@ function workingDays(a: string, b: string): number {
 
 /**
  * Where somebody stands this cycle: what they've accrued, and what they've
- * availed. Shared by the request form and the records screen — two versions of
+ * availed. Shared by the request form and the records screen - two versions of
  * the same sums would eventually disagree, and nobody could say which was right.
  *
  * `children` is whatever the screen wants underneath: the request form puts the
@@ -453,7 +453,7 @@ export function LeaveBalancePanel({
 
       {/* Two figures, both counted from the start of the cycle: what's been
           earned so far, and what's been spent. The cycle's full allowance is
-          in the (i) — a "left this cycle" headline invited people to spend
+          in the (i) - a "left this cycle" headline invited people to spend
           days they hadn't accrued yet. */}
       <div style={{ display: "flex", gap: 40, flexWrap: "wrap" }}>
         <div>
@@ -496,7 +496,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
   function submit() {
     setError("");
     if (!start || !end) return setError("Please choose both dates.");
-    if (days < 1) return setError("That range has no working days — Sunday is excluded.");
+    if (days < 1) return setError("That range has no working days - Sunday is excluded.");
     startTransition(async () => {
       const res = await submitLeaveAction({ startDate: start, endDate: end, reason });
       if (res.ok) {
@@ -546,7 +546,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
           {!days ? (
             "Pick your dates to see the impact of this request."
           ) : over > 0 ? (
-            <>This request is <b>{days}</b> working day(s) — <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid.</>
+            <>This request is <b>{days}</b> working day(s) - <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid.</>
           ) : (
             <>This request is <b>{days}</b> working day(s), all paid.</>
           )}
@@ -554,7 +554,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
       </LeaveBalancePanel>
 
       <div style={{ marginBottom: 30 }}>
-        <label style={labelStyle}>Reason <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 400 }}>— optional</span></label>
+        <label style={labelStyle}>Reason <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 400 }}>- optional</span></label>
         <textarea
           value={reason}
           onChange={(e) => setReason(e.target.value)}

@@ -1,10 +1,10 @@
 /**
  * The Slack escalation relay ("Mention Relay"), a separate bot on Railway.
  *
- * The bot is the source of truth — it holds the Slack websocket and a SQLite
+ * The bot is the source of truth - it holds the Slack websocket and a SQLite
  * file on a Railway volume. The portal never copies that data into its own
  * database; it reads and writes it live over two JSON endpoints, server-side
- * only. The bearer token never reaches the browser — every call here runs in
+ * only. The bearer token never reaches the browser - every call here runs in
  * a server action, and the client only ever sees the parsed result.
  */
 
@@ -26,7 +26,7 @@ export type EscalationChannel = {
   stage2_email: string;
   stage3_email: string;
   stage4_email: string;
-  /** Effective timings in minutes — the channel's own, or the default. Absent on an older relay. */
+  /** Effective timings in minutes - the channel's own, or the default. Absent on an older relay. */
   stage1_minutes?: number;
   stage2_minutes?: number;
   stage3_minutes?: number;
@@ -70,7 +70,7 @@ export function relayConfigured(): boolean {
 }
 
 /**
- * Read the current channel list and stage config, fresh every time — someone
+ * Read the current channel list and stage config, fresh every time - someone
  * invites the bot to a channel and expects to see it on the next load, and a
  * stale ladder is the kind of mistake that costs a client a reply.
  */
@@ -99,7 +99,7 @@ export async function fetchEscalationChannels(): Promise<
  * Save a batch of per-channel edits in one call. A stage key left out of a
  * channel's object keeps its current value on the relay; "" clears it back to
  * the default. Always re-render from the `channels` this returns rather than
- * from what was sent — an address outside the allowed domain comes back
+ * from what was sent - an address outside the allowed domain comes back
  * rejected and blank, not saved.
  */
 export async function saveEscalationChannels(

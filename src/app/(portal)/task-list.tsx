@@ -265,7 +265,7 @@ function TaskRow({
       onDrop={(e) => { e.preventDefault(); onDrop(); }}
       onDragEnd={onDragEnd}
     >
-      {/* Grip handle — only shown when reordering is possible */}
+      {/* Grip handle - only shown when reordering is possible */}
       <td style={{ ...td, overflow: "hidden" }}>
         <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           {canReorder && (
@@ -281,7 +281,7 @@ function TaskRow({
             <button
               type="button"
               onClick={() => onToggleStar(task.id)}
-              title={task.starred ? "Starred — click to remove" : "Add a star"}
+              title={task.starred ? "Starred - click to remove" : "Add a star"}
               style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: task.starred ? "#c99a17" : "var(--faint)" }}
             >
               {task.starred ? "★" : "☆"}
@@ -302,7 +302,7 @@ function TaskRow({
 
       <td style={{ ...td, overflow: "hidden" }}>
         <span className="faint" style={{ fontSize: 13, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {task.assignedTo ?? task.assignedBy ?? "—"}
+          {task.assignedTo ?? task.assignedBy ?? "-"}
         </span>
       </td>
 
@@ -312,7 +312,7 @@ function TaskRow({
         ) : (
           <button type="button" disabled={!canEdit || !onDeadline} onClick={() => setEditingDeadline(true)}
             style={{ ...plain, width: "100%", textAlign: "left", color: task.deadline ? "var(--ink)" : "var(--faint)" }}>
-            {task.deadline ?? "—"}
+            {task.deadline ?? "-"}
           </button>
         )}
       </td>
@@ -350,7 +350,7 @@ export function TaskTag({ kind }: { kind: "WG" | "T" }) {
   const ticket = kind === "T";
   return (
     <span
-      title={ticket ? "Ticket — resolve it on the Tickets page" : "Weekly goal"}
+      title={ticket ? "Ticket - resolve it on the Tickets page" : "Weekly goal"}
       style={{
         flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
         width: 26, height: 18, borderRadius: 999, fontSize: 9.5, fontWeight: 700,
