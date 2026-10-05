@@ -288,7 +288,7 @@ export function AssignTaskButton({ people }: { people: PickerOption[] }) {
   return (
     <>
       <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
-        + Assign Task
+        Add task
       </button>
       {open && <AssignTaskModal people={people} onClose={() => setOpen(false)} />}
     </>
@@ -317,7 +317,7 @@ function AssignTaskModal({ people, onClose }: { people: PickerOption[]; onClose:
   return (
     <div onClick={onClose} style={overlay}>
       <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <ModalHead title="New task" onClose={onClose} />
+        <ModalHead title="Add task" onClose={onClose} />
         {err && <ErrBox>{err}</ErrBox>}
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -338,19 +338,18 @@ function AssignTaskModal({ people, onClose }: { people: PickerOption[]; onClose:
             <DatePicker value={deadline} onChange={setDeadline} />
           </Labeled>
 
-          <Labeled label="Owner">
+          <Labeled label="Assign to">
             <MultiPicker
               options={people}
               selected={ownerIds}
               onChange={setOwnerIds}
               empty="No people to assign yet."
-              placeholder="Choose people"
+              placeholder="Choose one or more people"
             />
           </Labeled>
 
           <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
-            Each person gets this on their personal Kanban board. To file work into a
-            space instead, use <strong>Add Goal</strong>.
+            Each person gets this on their own Kanban board, in Not started.
           </p>
         </div>
 

@@ -1894,7 +1894,7 @@ export async function assignTaskAction(
   await notify(
     told.map((o) => o.id),
     `${actorLabel(actor)} assigned a task to you: “${d.title}”`,
-    { href: "/dashboard", exceptUserId: actor.id }
+    { href: "/kanban", exceptUserId: actor.id }
   );
   await Promise.all(
     told.map((o) =>

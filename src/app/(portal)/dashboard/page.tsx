@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { OnLeaveToday, Birthdays } from "./dashboard-client";
+import { OnLeaveToday, Birthdays, AssignTaskButton } from "./dashboard-client";
 import { StatRingCard } from "./stat-ring";
 
 const STATUS_COLORS = { NOT_STARTED: "#9b968a", IN_PROGRESS: "#4b3fd6", COMPLETE: "#2f9e6b" };
@@ -19,7 +19,7 @@ export default async function DashboardPage() {
 
   const myBoard = await prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: user.id }, select: { id: true, slug: true } });
 
-  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays] = await Promise.all([
+  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
@@ -42,6 +42,12 @@ export default async function DashboardPage() {
     prisma.user.findMany({
       where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } }, dateOfBirth: { not: null } },
       select: { id: true, name: true, email: true, dateOfBirth: true },
+    }),
+    // Who a task can be given to: active staff, not the Super Admin account.
+    prisma.user.findMany({
+      where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, email: true },
     }),
   ]);
 
@@ -75,8 +81,9 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <div style={{ marginBottom: 30 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
         <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard</h1>
+        <AssignTaskButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "stretch", marginBottom: 20 }}>
