@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   addTaskAction, deleteTaskAction, moveTaskAction,
@@ -531,17 +532,27 @@ function ViewTab({ label, active, onClick }: { label: string; active: boolean; o
 }
 
 function DescIndicator({ text, onOpen }: { text: string; onOpen: () => void }) {
-  const [show, setShow] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   return (
-    <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }} onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}>
+    <span
+      ref={ref}
+      style={{ display: "inline-flex", alignItems: "center" }}
+      onMouseEnter={() => {
+        const r = ref.current?.getBoundingClientRect();
+        if (r) setPos({ top: r.top - 8, left: Math.min(r.left, window.innerWidth - 260) });
+      }}
+      onMouseLeave={() => setPos(null)}
+    >
       <button onClick={(e) => { e.stopPropagation(); onOpen(); }} title="Description"
         style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "inline-flex", color: "var(--soft)" }}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="11" y2="17" /></svg>
       </button>
-      {show && text.trim() && (
-        <span style={{ position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 40, width: 250, maxWidth: "72vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 12, padding: "11px 13px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto", boxShadow: "0 14px 34px rgba(23,21,15,.14)", pointerEvents: "none" }}>
+      {pos && text.trim() && createPortal(
+        <span style={{ position: "fixed", top: pos.top, left: pos.left, transform: "translateY(-100%)", zIndex: 9999, width: 250, maxWidth: "80vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 12, padding: "11px 13px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto", boxShadow: "0 14px 34px rgba(23,21,15,.14)", pointerEvents: "none" }}>
           {text}
-        </span>
+        </span>,
+        document.body
       )}
     </span>
   );
