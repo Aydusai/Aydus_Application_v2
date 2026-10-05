@@ -525,6 +525,25 @@ async function main() {
     console.log(`✓ Imported ${added} past weekly goal(s) for ${data.ownerEmail}`);
   }
 
+  // 12) One-time fix: Akshara's imported goals were all assigned by Ayushmaan,
+  // not self-assigned. Re-points any that went in as self-assigned.
+  const AKSHARA_FIX_MARK = "weeklygoals.fix_akshara_assigner_v1";
+  if (!(await prisma.auditLog.findFirst({ where: { action: AKSHARA_FIX_MARK } }))) {
+    const akshara = await prisma.user.findUnique({ where: { email: aksharaWeeklyGoals.ownerEmail }, select: { id: true } });
+    const ak = await prisma.user.findUnique({ where: { email: "ak@aydus.co" }, select: { id: true } });
+    let fixed = 0;
+    if (akshara && ak) {
+      const titles = aksharaWeeklyGoals.weeks.flatMap((w) => w.goals.map((g) => g.title));
+      const res = await prisma.task.updateMany({
+        where: { board: { type: "DEFAULT", ownerId: akshara.id }, isWeeklyGoal: true, createdById: akshara.id, title: { in: titles } },
+        data: { createdById: ak.id },
+      });
+      fixed = res.count;
+    }
+    await prisma.auditLog.create({ data: { action: AKSHARA_FIX_MARK, meta: JSON.stringify({ fixed }) } });
+    if (fixed) console.log(`✓ Set Ayushmaan as assigner on ${fixed} of Akshara's imported goal(s)`);
+  }
+
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }
 
