@@ -619,7 +619,8 @@ export function SidebarNav({
   // manage it aren't necessarily the people who manage employees or
   // permissions, and nesting it made it a click harder to find for them.
   const canEscalation = can(user, "escalation.manage");
-  const canWeeklyGoals = user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage");
+  // Everyone on staff has their own weekly goals; team access only widens whose.
+  const canWeeklyGoals = user.userType !== "EXTERNAL";
   // No shared boards — the Kanban section is just a link to their own board.
   // Other people's boards are reached from the board page's own switcher.
   const singleBoard = !!kanban.myBoard && kanban.sharedBoards.length === 0;

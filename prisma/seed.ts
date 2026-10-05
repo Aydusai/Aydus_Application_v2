@@ -549,6 +549,19 @@ async function main() {
     if (fixed) console.log(`✓ Set Ayushmaan as assigner on ${fixed} of Akshara's imported goal(s)`);
   }
 
+  // 13) One-time: probability moved from a 0–10 scale to a 0–1 chance. Runs
+  // after the imports above, which still carry 0–10 values, so both convert.
+  const PROB_MARK = "weeklygoals.probability_0_1_v1";
+  if (!(await prisma.auditLog.findFirst({ where: { action: PROB_MARK } }))) {
+    const withProb = await prisma.task.findMany({ where: { probability: { gt: 0 } }, select: { id: true, probability: true } });
+    for (const t of withProb) {
+      const p = Math.min(1, Math.round((t.probability / 10) * 10) / 10);
+      await prisma.task.update({ where: { id: t.id }, data: { probability: p } });
+    }
+    await prisma.auditLog.create({ data: { action: PROB_MARK, meta: JSON.stringify({ converted: withProb.length }) } });
+    console.log(`✓ Converted ${withProb.length} probability value(s) to a 0–1 scale`);
+  }
+
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }
 

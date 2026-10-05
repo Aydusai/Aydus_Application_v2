@@ -103,7 +103,7 @@ export const PERMISSIONS = [
 
   // Weekly Goals — the page under Dashboard where goals are set for anyone.
   // Covers weekly goals only; other tasks on someone's board stay theirs.
-  { key: "weeklygoals.manage", label: "Weekly Goals access", category: "Weekly Goals", description: "Open Weekly Goals in the menu and set, edit or remove weekly goals for anyone." },
+  { key: "weeklygoals.manage", label: "Team Weekly Goals access", category: "Weekly Goals", description: "See everyone's weekly goals and set, edit or remove them. Without it, people see and update only their own." },
 
   // Tickets — one gate. Everyone sees the tickets they raised and the ones
   // assigned to them; there's nothing else to grant separately.

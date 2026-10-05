@@ -25,6 +25,8 @@ export default async function KanbanPage({
       members: { select: { userId: true } },
       owner: { select: { id: true, name: true, email: true, userType: true, role: { select: { name: true } } } },
       tasks: {
+        // Weekly goals live on the Weekly Goals page and tickets on Tickets, not here.
+        where: { isWeeklyGoal: false, ticketId: null },
         orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
         // Filtered to this viewer — a star is personal.
         include: { stars: { where: { userId: user.id }, select: { userId: true } } },

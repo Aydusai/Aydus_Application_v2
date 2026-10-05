@@ -1605,7 +1605,11 @@ export async function addTaskAction(
   return { ok: true };
 }
 
-/** Add a company-assigned weekly goal to a board. weekOf is the ISO date of the Monday. */
+/** A weekly goal's probability: a 0–1 chance, to one decimal. */
+function clampProbability(v: number): number {
+  return Math.min(1, Math.max(0, Math.round((Number.isFinite(v) ? v : 0) * 10) / 10));
+}
+
 function _weekMonday(isoDate: string): string {
   const d = new Date(isoDate + "T00:00:00Z");
   const dow = d.getUTCDay();
@@ -1614,10 +1618,11 @@ function _weekMonday(isoDate: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Add a weekly goal to a board. Its week comes from the deadline, or from `weekOf` when there's none. */
 export async function addWeeklyGoalAction(
   boardId: string,
   title: string,
-  opts?: { deadline?: string; description?: string; probability?: number; campaignId?: string }
+  opts?: { deadline?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
@@ -1628,10 +1633,12 @@ export async function addWeeklyGoalAction(
   if (t.length > 300) return { ok: false, message: "That task is too long." };
 
   const deadline = opts?.deadline ? parseISODate(opts.deadline) : null;
-  const weekOf = opts?.deadline ? _weekMonday(opts.deadline) : null;
-  const probability = opts?.probability != null
-    ? Math.min(10, Math.max(0, Math.round(opts.probability * 2) / 2))
-    : 0;
+  // The deadline decides the week; without one, the week it was added to does.
+  const weekOf = opts?.deadline
+    ? _weekMonday(opts.deadline)
+    : opts?.weekOf && /^\d{4}-\d{2}-\d{2}$/.test(opts.weekOf) ? _weekMonday(opts.weekOf) : null;
+  if (!weekOf) return { ok: false, message: "Pick a week or a deadline." };
+  const probability = clampProbability(opts?.probability ?? 0);
 
   const last = await prisma.task.findFirst({
     where: { boardId, isWeeklyGoal: true },
@@ -1798,7 +1805,7 @@ export async function setTaskProbabilityAction(taskId: string, probability: numb
   if (!gate.ok) return gate;
   if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
 
-  const p = Math.min(10, Math.max(0, Math.round(probability * 2) / 2));
+  const p = clampProbability(probability);
   await prisma.task.update({ where: { id: taskId }, data: { probability: p } });
   revalidatePath("/kanban");
   return { ok: true };

@@ -80,6 +80,8 @@ export function DatePicker({
   onChange,
   align = "left",
   compact = false,
+  plain = false,
+  clearable = false,
   disabled = false,
 }: {
   value: string;
@@ -93,6 +95,10 @@ export function DatePicker({
   align?: "left" | "right";
   /** Boxed and small, for a table cell rather than a form field. */
   compact?: boolean;
+  /** Just the date as text (or "—"), no box or icon; one click opens the calendar. */
+  plain?: boolean;
+  /** Offer "Clear date" in the calendar. */
+  clearable?: boolean;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -172,7 +178,13 @@ export function DatePicker({
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
         style={
-          compact
+          plain
+            ? {
+                textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5,
+                color: value ? "var(--ink)" : "var(--faint)", background: "none", border: 0,
+                padding: "1px 0", cursor: disabled ? "default" : "pointer",
+              }
+            : compact
             ? {
                 width: "100%", textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 13,
                 color: value ? "var(--ink)" : "var(--faint)", background: "var(--paper)",
@@ -187,12 +199,14 @@ export function DatePicker({
               }
         }
       >
-        {value ? fmtNice(value) : compact ? "—" : "Select a date"}
-        <span style={{ position: "absolute", right: compact ? 6 : 2, top: compact ? 7 : 10, color: "var(--soft)" }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" />
-          </svg>
-        </span>
+        {value ? fmtNice(value) : compact || plain ? "—" : "Select a date"}
+        {!plain && (
+          <span style={{ position: "absolute", right: compact ? 6 : 2, top: compact ? 7 : 10, color: "var(--soft)" }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" />
+            </svg>
+          </span>
+        )}
       </button>
 
       {open && pos && typeof document !== "undefined" && createPortal(
@@ -242,6 +256,17 @@ export function DatePicker({
               );
             })}
           </div>
+          {clearable && value && (
+            <div style={{ marginTop: 10, textAlign: "right" }}>
+              <button
+                type="button"
+                onClick={() => { onChange(""); setOpen(false); }}
+                style={{ background: "none", border: 0, cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, color: "var(--soft)", textDecoration: "underline" }}
+              >
+                Clear date
+              </button>
+            </div>
+          )}
         </div>,
         document.body
       )}

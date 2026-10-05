@@ -45,14 +45,18 @@ function fmtDeadlineLabel(isoDate: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+// Weekly goals are simply done or not; anything short of Complete reads as Not done.
 const WG_STATUS_OPTIONS = [
-  { value: "NOT_STARTED", label: "Not started", tone: "blue" as const },
-  { value: "IN_PROGRESS", label: "In Progress", tone: "amber" as const },
-  { value: "COMPLETE", label: "Complete", tone: "green" as const },
+  { value: "NOT_STARTED", label: "Not done", tone: "blue" as const },
+  { value: "COMPLETE", label: "Done", tone: "green" as const },
 ];
 
-const COLUMN_WIDTHS = [260, 160, 140, 160, 160, 40];
-const HEADINGS = ["Task", "Assigned by", "Deadline", "Status", "Probability (0–10)", ""];
+/** Probability is a 0–1 chance, in steps of 0.1. */
+const clampProb = (v: number) => Math.min(1, Math.max(0, Math.round((Number.isFinite(v) ? v : 0) * 10) / 10));
+
+// The task column takes whatever the fixed ones leave — the title is what matters.
+const COLUMN_WIDTHS: (number | undefined)[] = [undefined, 130, 130, 120, 36];
+const HEADINGS = ["Task", "Deadline", "Status", "Probability (0–1)", ""];
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
@@ -60,20 +64,22 @@ export type Person = { key: string; label: string };
 export type PersonNote = { personId: string; personName: string; content: string; updatedAt: string | null; updatedBy: string | null };
 
 export function WeeklyGoalsPage({
-  people, selectedKey, boardId, tasks, note,
+  people, selectedKey, boardId, tasks, note, canPick,
 }: {
   people: Person[];
   selectedKey: string | null;
   boardId: string | null;
   tasks: BoardTask[];
   note?: PersonNote;
+  /** Team Weekly Goals access: choose whose goals to see. */
+  canPick: boolean;
 }) {
   const selected = people.find((p) => p.key === selectedKey) ?? null;
   return (
     <div className="full-bleed">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 22 }}>
         <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>Weekly Goals</h1>
-        <PersonPicker people={people} selected={selected} />
+        {canPick && <PersonPicker people={people} selected={selected} />}
       </div>
       {boardId && selected ? (
         <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit />
@@ -272,20 +278,18 @@ function WeeklyGoalsTable({
 
   const dropItem: React.CSSProperties = { display: "flex", alignItems: "center", gap: 9, width: "100%", background: "none", border: "none", cursor: "pointer", padding: "9px 14px", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)", textAlign: "left" };
 
-  const counts = {
-    ns: tasks.filter((t) => t.status === "NOT_STARTED").length,
-    ip: tasks.filter((t) => t.status === "IN_PROGRESS").length,
-    done: tasks.filter((t) => t.status === "COMPLETE").length,
-  };
+  const done = tasks.filter((t) => t.status === "COMPLETE").length;
+  const notDone = tasks.length - done;
+  const score = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
 
   return (
     <div>
       {/* All of this person's weekly goals, every week. */}
       <div style={{ display: "flex", marginBottom: 24, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
         {[
-          { label: "Not started", count: counts.ns, dot: "var(--soft)" },
-          { label: "In Progress", count: counts.ip, dot: "var(--accent, #4b3fd6)" },
-          { label: "Complete", count: counts.done, dot: "var(--ok, #2f9e6b)" },
+          { label: "Not done", count: String(notDone), dot: "var(--soft)" },
+          { label: "Done", count: String(done), dot: "var(--ok, #2f9e6b)" },
+          { label: "Weekly goals achievement score", count: `${score}%`, dot: "var(--accent, #4b3fd6)" },
         ].map((st, i) => (
           <div key={st.label} style={{ flex: 1, padding: "14px 20px", textAlign: "center", borderLeft: i > 0 ? "1px solid var(--line)" : "none" }}>
             <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{st.count}</div>
@@ -398,8 +402,8 @@ function WeeklyGoalsTable({
               )}
             </div>
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 900 }}>
-                <colgroup>{COLUMN_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+              <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 680 }}>
+                <colgroup>{COLUMN_WIDTHS.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
                 <thead>
                   <tr>
                     {HEADINGS.map((h, i) => (
@@ -504,7 +508,8 @@ function AddGoalRow({
 }) {
   const weekEnd = addDays(weekMonday, 5);
   const [title, setTitle] = useState("");
-  const [deadline, setDeadline] = useState(weekEnd);
+  // Optional — a goal with no deadline still belongs to this week.
+  const [deadline, setDeadline] = useState("");
   const [prob, setProb] = useState("0");
   const [err, setErr] = useState("");
   const [saving, startSave] = useTransition();
@@ -513,15 +518,14 @@ function AddGoalRow({
   function save() {
     const t = title.trim();
     if (!t) { setErr("Enter a task name."); titleRef.current?.focus(); return; }
-    if (!deadline) { setErr("Pick a deadline."); return; }
     if (saving) return;
     setErr("");
-    const probability = Math.min(10, Math.max(0, Math.round((parseFloat(prob) || 0) * 2) / 2));
+    const probability = clampProb(parseFloat(prob));
     startSave(async () => {
-      const res = await addWeeklyGoalAction(boardId, t, { deadline, probability });
+      const res = await addWeeklyGoalAction(boardId, t, { deadline: deadline || undefined, weekOf: weekMonday, probability });
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
       // Stays open for the next one; Escape or ✕ closes it.
-      setTitle(""); setProb("0");
+      setTitle(""); setProb("0"); setDeadline("");
       titleRef.current?.focus();
       onAdded();
     });
@@ -540,13 +544,12 @@ function AddGoalRow({
         <td style={{ ...cell, paddingLeft: 6 }}>
           <input ref={titleRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={onKey} placeholder="New goal…" disabled={saving} style={field} />
         </td>
-        <td style={cell}><span className="faint" style={{ fontSize: 12.5 }}>You</span></td>
         <td style={cell}>
           <input type="date" value={deadline} min={weekMonday} max={weekEnd} onChange={(e) => setDeadline(e.target.value)} onKeyDown={onKey} style={{ ...field, padding: "5px 6px" }} />
         </td>
-        <td style={cell}><span className="faint" style={{ fontSize: 13 }}>Not started</span></td>
+        <td style={cell}><span className="faint" style={{ fontSize: 13 }}>Not done</span></td>
         <td style={cell}>
-          <input type="number" min={0} max={10} step={0.5} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey} style={{ ...field, width: 70 }} />
+          <input type="number" min={0} max={1} step={0.1} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey} style={{ ...field, width: 70 }} />
         </td>
         <td style={{ ...cell, whiteSpace: "nowrap" }}>
           <button type="button" onClick={save} disabled={saving} title="Add (Enter)" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink)", fontSize: 15, padding: "0 4px" }}>✓</button>
@@ -613,7 +616,6 @@ function WGRow({
   onMove: (id: string, status: TaskStatus) => void; onRemove: (id: string) => void;
   onProbability: (id: string, p: number) => void; onDeadline: (id: string, date: string) => void;
 }) {
-  const [editingDeadline, setEditingDeadline] = useState(false);
   const [editingProb, setEditingProb] = useState(false);
   const [probDraft, setProbDraft] = useState(String(task.probability));
   const [confirming, setConfirming] = useState(false);
@@ -623,7 +625,7 @@ function WGRow({
   useEffect(() => { setProbDraft(String(task.probability)); }, [task.probability]);
 
   function commitProb() {
-    const n = Math.min(10, Math.max(0, Math.round((parseFloat(probDraft) || 0) * 2) / 2));
+    const n = clampProb(parseFloat(probDraft));
     if (isNaN(n)) { setProbDraft(String(task.probability)); return; }
     setProbDraft(String(n));
     if (n !== task.probability) onProbability(task.id, n);
@@ -672,32 +674,21 @@ function WGRow({
                 )}
               </span>
             )}
-            <button type="button" onClick={onOpenDetail} style={{ ...plain, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, textAlign: "left" }}>{task.title}</button>
-          </span>
-        </td>
-
-        <td style={{ ...cellSt, overflow: "hidden" }}>
-          <span className="faint" style={{ fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>
-            {task.assignedBy ?? (task.isSelfAssigned ? "Self Assigned" : "—")}
+            <button type="button" onClick={onOpenDetail} style={{ ...plain, flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "normal", wordBreak: "break-word" }}>{task.title}</button>
           </span>
         </td>
 
         <td style={cellSt}>
-          {editingDeadline && canEdit ? (
-            <DatePicker compact value={task.deadlineISO ?? ""} onChange={(v) => { setEditingDeadline(false); onDeadline(task.id, v); }} />
-          ) : (
-            <button type="button" disabled={!canEdit} onClick={() => setEditingDeadline(true)}
-              style={{ ...plain, color: task.deadline ? "var(--ink)" : "var(--faint)" }}>{task.deadline ?? "—"}</button>
-          )}
+          <DatePicker plain clearable value={task.deadlineISO ?? ""} disabled={!canEdit} onChange={(v) => onDeadline(task.id, v)} />
         </td>
 
         <td style={cellSt}>
-          <PillSelect value={task.status} options={WG_STATUS_OPTIONS} disabled={!canEdit} onChange={(v) => onMove(task.id, v as TaskStatus)} />
+          <PillSelect value={task.status === "COMPLETE" ? "COMPLETE" : "NOT_STARTED"} options={WG_STATUS_OPTIONS} disabled={!canEdit} onChange={(v) => onMove(task.id, v as TaskStatus)} />
         </td>
 
         <td style={cellSt}>
           {editingProb && canEdit ? (
-            <input type="number" autoFocus min={0} max={10} step={0.5} value={probDraft}
+            <input type="number" autoFocus min={0} max={1} step={0.1} value={probDraft}
               onChange={(e) => setProbDraft(e.target.value)}
               onBlur={() => { setEditingProb(false); commitProb(); }}
               onKeyDown={(e) => {

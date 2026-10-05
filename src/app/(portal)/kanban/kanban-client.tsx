@@ -89,8 +89,7 @@ export function BoardView({
   const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<BoardTask | null>(null);
   const [view, setView] = useState<"BOARD" | "LIST">("LIST");
-  const [filters, setFilters] = useState<{ starred: boolean; weekly: boolean; tickets: boolean; personal: boolean }>({ starred: false, weekly: false, tickets: false, personal: false });
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [starredOnly, setStarredOnly] = useState(false);
 
   useEffect(() => {
     try {
@@ -211,15 +210,7 @@ export function BoardView({
   }
 
   // Nothing ticked shows everything; ticking shows tasks that match any ticked option.
-  const filtering = filters.starred || filters.weekly || filters.tickets || filters.personal;
-  // Personal = tasks the board's owner put there themselves: no weekly goals,
-  // no tickets, nothing assigned by someone else.
-  const isPersonalTask = (t: BoardTask) => !t.isWeeklyGoal && !t.isTicket && !t.isAssigned;
-  const boardListTasks = filtering
-    ? tasks.filter((t) =>
-        (filters.starred && t.starred) || (filters.weekly && t.isWeeklyGoal) ||
-        (filters.tickets && !!t.isTicket) || (filters.personal && isPersonalTask(t)))
-    : tasks;
+  const boardListTasks = starredOnly ? tasks.filter((t) => t.starred) : tasks;
 
   const nsCount = tasks.filter((t) => t.status === "NOT_STARTED").length;
   const ipCount = tasks.filter((t) => t.status === "IN_PROGRESS").length;
@@ -235,30 +226,11 @@ export function BoardView({
           <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{boardName}</h1>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          {/* Filter: Starred / Weekly Goals */}
-          <div style={{ position: "relative" }}>
-            <button type="button" onClick={() => setFilterOpen((v) => !v)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "8px 16px", borderRadius: 999, cursor: "pointer", background: filtering ? "var(--ink)" : "var(--sheet)", color: filtering ? "var(--paper)" : "var(--ink)", border: filtering ? "1.5px solid var(--ink)" : "1.5px solid var(--line)" }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="7" y1="12" x2="17" y2="12" /><line x1="10" y1="17" x2="14" y2="17" /></svg>
-              Filter{filtering ? ` (${Object.values(filters).filter(Boolean).length})` : ""}
-            </button>
-            {filterOpen && (
-              <>
-                <div onClick={() => setFilterOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
-                <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 50, minWidth: 190, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
-                  {([["starred", "★ Starred"], ["personal", "Personal Tasks"], ["weekly", "Weekly Goals"], ["tickets", "Tickets"]] as const).map(([key, label]) => (
-                    <button key={key} type="button" onClick={() => setFilters((f) => ({ ...f, [key]: !f[key] }))}
-                      style={{ display: "flex", alignItems: "center", gap: 9, width: "100%", background: "none", border: "none", cursor: "pointer", padding: "9px 14px", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)", textAlign: "left" }}>
-                      <span style={{ width: 16, height: 16, borderRadius: 4, border: "1.5px solid var(--line)", background: filters[key] ? "var(--ink)" : "transparent", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                        {filters[key] && <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="var(--paper)" strokeWidth="2" strokeLinecap="round"><path d="M2 6l3 3 5-5" /></svg>}
-                      </span>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          {/* Starred only */}
+          <button type="button" onClick={() => setStarredOnly((v) => !v)} aria-pressed={starredOnly}
+            style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "8px 16px", borderRadius: 999, cursor: "pointer", background: starredOnly ? "#c99a17" : "var(--sheet)", color: starredOnly ? "#fff" : "var(--ink)", border: starredOnly ? "1.5px solid #c99a17" : "1.5px solid var(--line)" }}>
+            ★ Starred
+          </button>
 
           {/* Board / List — always visible */}
           <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden" }}>
