@@ -1,0 +1,108 @@
+{
+  "ownerEmail": "eveeka@aydus.co",
+  "assignedByEmail": "ak@aydus.co",
+  "weeks": [
+    {
+      "weekOf": "2026-09-28",
+      "goals": [
+        {
+          "title": "10 total accounts (atleast 2 brand posts) with account health >1500 for ig and >750 for tt approved by Deepak for Higgsfield",
+          "status": "IN_PROGRESS",
+          "description": "4 on ig and 0 on tt"
+        },
+        {
+          "title": "10 total accounts (atleast 2 brand posts) with account health >1500 for ig and >750 for tt approved by Deepak for Veed",
+          "status": "IN_PROGRESS",
+          "description": "2 on ig and 0 on tt"
+        },
+        {
+          "title": "All creators being 100% onboarded/Hygiene check",
+          "status": "NOT_STARTED"
+        },
+        {
+          "title": "Have every creator in the new payment structure - test phase, trial phase and core creators and their tracking on the campaign tracker",
+          "status": "NOT_STARTED"
+        }
+      ]
+    },
+    {
+      "weekOf": "2026-09-21",
+      "goals": [
+        {
+          "title": "Move all creators comms to discord",
+          "status": "COMPLETE"
+        },
+        {
+          "title": "Have every creator in the new payment structure - test phase, trial phase and core creators",
+          "status": "NOT_STARTED"
+        },
+        {
+          "title": "Approve all the videos for Higgs & Veed",
+          "status": "COMPLETE"
+        },
+        {
+          "title": "Make sure we are appropriately staffed (10 each) for all campaigns with account health metrics in check, ig>1000, tt>500, yt>1000",
+          "status": "NOT_STARTED",
+          "description": "Higgs: 10 ig accounts and 7 tiktok accounts :)\nVeed: 6 ig accounts and 4 tiktok accounts"
+        }
+      ]
+    },
+    {
+      "weekOf": "2026-09-14",
+      "goals": [
+        {
+          "title": "1M aggregated views",
+          "status": "NOT_STARTED",
+          "probability": 7,
+          "description": "700k minimum"
+        },
+        {
+          "title": "6 creators have account health >1000 across platforms",
+          "status": "NOT_STARTED",
+          "probability": 9,
+          "description": "5 creators minimum 1K account health"
+        },
+        {
+          "title": "Find all the accounts which are running for flo, musa, stardust across platforms and add them on a new shortmize collection Monday",
+          "status": "NOT_STARTED"
+        },
+        {
+          "title": "Send a creator weekly message in the group today",
+          "status": "NOT_STARTED"
+        }
+      ]
+    },
+    {
+      "weekOf": "2026-09-07",
+      "goals": [
+        {
+          "title": "Make a list of brand guidelines from the thread and main group",
+          "status": "COMPLETE"
+        },
+        {
+          "title": "2M views for Flo",
+          "status": "NOT_STARTED",
+          "probability": 3,
+          "description": "600k minimum\nGot 733k views"
+        },
+        {
+          "title": "Fire three underperforming creators",
+          "status": "COMPLETE"
+        },
+        {
+          "title": "Video approval system in action from Monday",
+          "status": "IN_PROGRESS",
+          "description": "Need to send the message"
+        },
+        {
+          "title": "Keep the group active and engaging",
+          "status": "COMPLETE"
+        },
+        {
+          "title": "Do one weekly comp 1M (add a gift worth $200)",
+          "status": "COMPLETE"
+        }
+      ]
+    }
+  ]
+}

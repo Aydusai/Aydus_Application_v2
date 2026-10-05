@@ -8,6 +8,7 @@ import { hashPassword, generateTempPassword } from "../src/lib/password";
 import higgsfieldImport from "./data/higgsfield-import.json";
 import sathyaWeeklyGoals from "./data/sathya-weekly-goals-import.json";
 import aksharaWeeklyGoals from "./data/akshara-weekly-goals-import.json";
+import eveekaWeeklyGoals from "./data/eveeka-weekly-goals-import.json";
 
 const prisma = new PrismaClient();
 
@@ -475,11 +476,12 @@ async function main() {
   type GoalImport = {
     ownerEmail: string;
     assignedByEmail: string | null;
-    weeks: { weekOf: string; goals: { title: string; status: string; deadline?: string; description?: string; assignedByEmail?: string | null }[] }[];
+    weeks: { weekOf: string; goals: { title: string; status: string; deadline?: string; description?: string; probability?: number; assignedByEmail?: string | null }[] }[];
   };
   const goalImports: { mark: string; data: GoalImport }[] = [
     { mark: "weeklygoals.import_sathya_aug_oct_2026_v1", data: sathyaWeeklyGoals as GoalImport },
     { mark: "weeklygoals.import_akshara_sep_2026_v1", data: aksharaWeeklyGoals as GoalImport },
+    { mark: "weeklygoals.import_eveeka_sep_2026_v1", data: eveekaWeeklyGoals as GoalImport },
   ];
   for (const { mark, data } of goalImports) {
     if (await prisma.auditLog.findFirst({ where: { action: mark } })) continue;
@@ -513,6 +515,7 @@ async function main() {
             boardId: board.id, isWeeklyGoal: true, weekOf: week.weekOf,
             title: g.title, description: g.description ?? null, status: g.status,
             deadline: g.deadline ? new Date(`${g.deadline}T00:00:00.000Z`) : null,
+            probability: g.probability ?? 0,
             createdById: await assignerId(g.assignedByEmail !== undefined ? g.assignedByEmail : data.assignedByEmail),
             order: order++,
           },
