@@ -47,7 +47,7 @@ function fmtDeadlineLabel(isoDate: string): string {
 
 // Weekly goals are simply done or not; anything short of Complete reads as Not done.
 const WG_STATUS_OPTIONS = [
-  { value: "NOT_STARTED", label: "Not done", tone: "blue" as const },
+  { value: "NOT_STARTED", label: "Not done", tone: "red" as const },
   { value: "COMPLETE", label: "Done", tone: "green" as const },
 ];
 
@@ -183,6 +183,10 @@ function WeeklyGoalsTable({
   const [weekDropOpen, setWeekDropOpen] = useState(false);
   const [creatingWeek, setCreatingWeek] = useState(false);
   const [addingWeek, setAddingWeek] = useState<string | null>(null);
+  // Weeks folded shut with the arrow beside their heading. All open by default.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleCollapsed = (week: string) =>
+    setCollapsed((prev) => { const next = new Set(prev); if (next.has(week)) next.delete(week); else next.add(week); return next; });
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [notepadOpen, setNotepadOpen] = useState(false);
 
@@ -384,15 +388,28 @@ function WeeklyGoalsTable({
         const weekTasks = grouped.get(weekKey) ?? [];
         const lbl = weekKey === "undated" ? "No week assigned" : weekLabel(weekKey);
         const canAddHere = canEdit && weekKey !== "undated";
+        const isCollapsed = collapsed.has(weekKey) && addingWeek !== weekKey;
         return (
           <div key={weekKey} style={{ marginBottom: 36 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-              <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--soft)" }}>Week: {lbl}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: isCollapsed ? 0 : 12 }}>
+              <button
+                type="button"
+                onClick={() => toggleCollapsed(weekKey)}
+                aria-expanded={!isCollapsed}
+                title={isCollapsed ? "Show this week" : "Hide this week"}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--soft)" }}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
+                  style={{ transform: isCollapsed ? "rotate(-90deg)" : "none", transition: "transform .15s" }}>
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+                <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: ".12em", textTransform: "uppercase" }}>Week: {lbl}</span>
+              </button>
               <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: "50%", background: "var(--line)", color: "var(--ink)", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{weekTasks.length}</span>
               {canAddHere && (
                 <button
                   type="button"
-                  onClick={() => setAddingWeek(weekKey)}
+                  onClick={() => { setAddingWeek(weekKey); setCollapsed((prev) => { const next = new Set(prev); next.delete(weekKey); return next; }); }}
                   title="Add a goal to this week"
                   aria-label="Add a goal to this week"
                   style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 21, lineHeight: 1, padding: "0 4px" }}
@@ -401,7 +418,7 @@ function WeeklyGoalsTable({
                 </button>
               )}
             </div>
-            <div style={{ overflowX: "auto" }}>
+            <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
               <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 680 }}>
                 <colgroup>{COLUMN_WIDTHS.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
                 <thead>
@@ -643,7 +660,6 @@ function WGRow({
     <>
       <tr
         draggable={canEdit}
-        className={task.status === "COMPLETE" ? "data-row-done" : ""}
         style={{ opacity: faded ? 0.35 : 1, ...dropLine }}
         onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
         onDragOver={(e) => { if (!wgDragId) return; e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); onDragOver(e.clientY > r.top + r.height / 2); }}
