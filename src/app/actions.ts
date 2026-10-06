@@ -1599,6 +1599,30 @@ export async function addTaskAction(
   await prisma.task.create({
     data: { boardId, title: t, status: st, deadline: due, order: (last?.order ?? 0) + 1, createdById: actor.id },
   });
+
+  // Added to someone else's personal board: tell them, as Add task on the Dashboard does.
+  if (access.board.type === "DEFAULT" && access.board.ownerId && access.board.ownerId !== actor.id) {
+    const owner = await prisma.user.findUnique({
+      where: { id: access.board.ownerId },
+      select: { id: true, name: true, email: true, status: true },
+    });
+    if (owner && owner.status === "ACTIVE") {
+      await notify([owner.id], `${actorLabel(actor)} assigned a task to you: “${t}”`, { href: "/kanban", exceptUserId: actor.id });
+      try {
+        await sendTaskAssignedEmail({
+          to: owner.email,
+          recipientName: owner.name,
+          actorName: actorLabel(actor),
+          title: t,
+          description: null,
+          deadline: due ? fmtDate(due) : null,
+        });
+      } catch (err) {
+        console.error("[tasks] assigned email failed", err);
+      }
+    }
+  }
+
   revalidatePath("/kanban");
   revalidatePath("/dashboard");
   return { ok: true };
