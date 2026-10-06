@@ -472,15 +472,6 @@ function WeeklyGoalsTable({
                   </tr>
                 </thead>
                 <tbody>
-                  {addingWeek === weekKey && (
-                    <AddGoalRow
-                      boardId={boardId}
-                      weekMonday={weekKey}
-                      hidden={hidden}
-                      onClose={() => setAddingWeek(null)}
-                      onAdded={refresh}
-                    />
-                  )}
                   {weekTasks.length === 0 && addingWeek !== weekKey && (
                     <tr><td colSpan={visibleCols.length} className="faint" style={{ padding: "14px 0", fontSize: 13.5 }}>No goals this week yet - use + to add one.</td></tr>
                   )}
@@ -496,6 +487,15 @@ function WeeklyGoalsTable({
                       onProbability={onProbability} onDeadline={onDeadline}
                     />
                   ))}
+                  {addingWeek === weekKey && (
+                    <AddGoalRow
+                      boardId={boardId}
+                      weekMonday={weekKey}
+                      hidden={hidden}
+                      onClose={() => setAddingWeek(null)}
+                      onAdded={refresh}
+                    />
+                  )}
                 </tbody>
               </table>
             </div>
@@ -559,6 +559,11 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
 
 // ── Inline add row ───────────────────────────────────────────────────────────
 
+/**
+ * A new goal, typed straight into a row that looks like the rest. Leaving the
+ * row with a name saves it; leaving it empty drops it. Enter saves and opens a
+ * fresh row for the next one; Esc cancels.
+ */
 function AddGoalRow({
   boardId, weekMonday, hidden, onClose, onAdded,
 }: {
@@ -568,59 +573,57 @@ function AddGoalRow({
   onClose: () => void;
   onAdded: () => void;
 }) {
-  const weekEnd = addDays(weekMonday, 5);
   const [title, setTitle] = useState("");
-  // Optional - a goal with no deadline still belongs to this week.
-  const [deadline, setDeadline] = useState("");
-  const [prob, setProb] = useState("0");
   const [err, setErr] = useState("");
   const [saving, startSave] = useTransition();
-  const titleRef = useRef<HTMLInputElement>(null);
+  const busy = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  function save() {
+  function commit(keepOpen: boolean) {
     const t = title.trim();
-    if (!t) { setErr("Enter a task name."); titleRef.current?.focus(); return; }
-    if (saving) return;
+    if (!t) { if (!keepOpen) onClose(); return; }
+    if (busy.current) return;
+    busy.current = true;
     setErr("");
-    const probability = clampProb(parseFloat(prob));
     startSave(async () => {
-      const res = await addWeeklyGoalAction(boardId, t, { deadline: deadline || undefined, weekOf: weekMonday, probability });
+      const res = await addWeeklyGoalAction(boardId, t, { weekOf: weekMonday, probability: 0 });
+      busy.current = false;
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
-      // Stays open for the next one; Escape or ✕ closes it.
-      setTitle(""); setProb("0"); setDeadline("");
-      titleRef.current?.focus();
+      setTitle("");
       onAdded();
+      if (keepOpen) inputRef.current?.focus(); else onClose();
     });
   }
 
-  const cell: React.CSSProperties = { padding: "9px 12px 9px 0", verticalAlign: "middle", borderBottom: "1px solid var(--line)" };
-  const field: React.CSSProperties = { width: "100%", boxSizing: "border-box", fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "6px 8px", borderRadius: 7, border: "1px solid var(--line)", background: "var(--paper)", color: "var(--ink)", outline: "none" };
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") { e.preventDefault(); save(); }
-    if (e.key === "Escape") onClose();
-  };
+  const cell: React.CSSProperties = { padding: "9px 12px 9px 0", fontSize: 13.5, verticalAlign: "middle", borderBottom: "1px solid var(--line)" };
+  const faint: React.CSSProperties = { color: "var(--faint)", fontFamily: "var(--font-sans)", fontSize: 13.5 };
 
   return (
     <>
-      <tr style={{ background: "var(--panel)" }}>
-        <td style={{ ...cell, paddingLeft: 6 }}>
-          <input ref={titleRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={onKey} placeholder="New goal…" disabled={saving} style={field} />
+      <tr>
+        <td style={cell}>
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ width: 13, flexShrink: 0 }} />
+            <input
+              ref={inputRef}
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onBlur={() => commit(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); commit(true); }
+                if (e.key === "Escape") { setTitle(""); onClose(); }
+              }}
+              placeholder="New goal"
+              disabled={saving}
+              style={{ flex: 1, minWidth: 0, fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5, padding: "1px 0", border: "none", outline: "none", background: "transparent", color: "var(--ink)" }}
+            />
+          </span>
         </td>
-        {!hidden.has("deadline") && (
-          <td style={cell}>
-            <input type="date" value={deadline} min={weekMonday} max={weekEnd} onChange={(e) => setDeadline(e.target.value)} onKeyDown={onKey} style={{ ...field, padding: "5px 6px" }} />
-          </td>
-        )}
-        {!hidden.has("status") && <td style={cell}><span className="faint" style={{ fontSize: 13 }}>Not done</span></td>}
-        {!hidden.has("prob") && (
-          <td style={cell}>
-            <input type="number" min={0} max={1} step={1} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey} style={{ ...field, width: 70 }} />
-          </td>
-        )}
-        <td style={{ ...cell, whiteSpace: "nowrap" }}>
-          <button type="button" onClick={save} disabled={saving} title="Add (Enter)" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink)", fontSize: 15, padding: "0 4px" }}>✓</button>
-          <button type="button" onClick={onClose} title="Cancel (Esc)" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 13, padding: "0 2px" }}>✕</button>
-        </td>
+        {!hidden.has("deadline") && <td style={cell}><span style={faint}>-</span></td>}
+        {!hidden.has("status") && <td style={cell}><span style={faint}>Not done</span></td>}
+        {!hidden.has("prob") && <td style={cell}><span style={faint}>0</span></td>}
+        <td style={cell} />
       </tr>
       {err && (
         <tr><td colSpan={COLUMNS.length - hidden.size} style={{ padding: "6px 0 10px", fontSize: 12.5, color: "var(--err)" }}>{err}</td></tr>
