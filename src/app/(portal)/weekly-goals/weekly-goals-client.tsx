@@ -56,8 +56,16 @@ const WG_STATUS_OPTIONS = [
 const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
 
 // The task column takes whatever the fixed ones leave - the title is what matters.
-const COLUMN_WIDTHS: (number | undefined)[] = [undefined, 130, 130, 120, 36];
-const HEADINGS = ["Task", "Deadline", "Status", "Probability", ""];
+type ColKey = "task" | "deadline" | "status" | "prob" | "actions";
+const COLUMNS: { key: ColKey; label: string; width?: number; hideable?: boolean }[] = [
+  { key: "task", label: "Task" },
+  { key: "deadline", label: "Deadline", width: 130, hideable: true },
+  { key: "status", label: "Status", width: 130, hideable: true },
+  { key: "prob", label: "Probability", width: 120, hideable: true },
+  { key: "actions", label: "", width: 36 },
+];
+const HIDDEN_KEY = "aydus.weeklyGoals.hiddenColumns";
+const WIDTHS_KEY = "aydus.weeklyGoals.columnWidths";
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
@@ -198,6 +206,60 @@ function WeeklyGoalsTable({
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [notepadOpen, setNotepadOpen] = useState(false);
 
+  // Column layout, remembered per browser: which are hidden, and dragged widths.
+  const [hidden, setHidden] = useState<Set<ColKey>>(new Set());
+  const [widths, setWidths] = useState<Partial<Record<ColKey, number>>>({});
+  const [colMenu, setColMenu] = useState<"closed" | "open" | "hide">("closed");
+  useEffect(() => {
+    try {
+      const h = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]") as ColKey[];
+      setHidden(new Set(h.filter((k) => COLUMNS.some((c) => c.key === k && c.hideable))));
+      setWidths(JSON.parse(localStorage.getItem(WIDTHS_KEY) || "{}"));
+    } catch { /* private browsing */ }
+  }, []);
+  function toggleHidden(key: ColKey) {
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next])); } catch { /* private browsing */ }
+      return next;
+    });
+  }
+  const visibleCols = COLUMNS.filter((c) => !hidden.has(c.key));
+  const widthOf = (c: (typeof COLUMNS)[number]) => widths[c.key] ?? c.width;
+  // Once the Task column has a dragged width every column is fixed, so the
+  // table is as wide as their sum (scrolling sideways if that's wider).
+  const fixedTotal = widths.task ? visibleCols.reduce((n, c) => n + (widthOf(c) ?? 0), 0) : null;
+
+  function startResize(e: React.MouseEvent, key: ColKey) {
+    e.preventDefault();
+    e.stopPropagation();
+    const row = (e.currentTarget as HTMLElement).closest("tr");
+    if (!row) return;
+    // Freeze every visible column at its current on-screen width first.
+    const measured: Partial<Record<ColKey, number>> = {};
+    Array.from(row.children).forEach((th, i) => {
+      const c = visibleCols[i];
+      if (c) measured[c.key] = Math.round((th as HTMLElement).getBoundingClientRect().width);
+    });
+    const startX = e.clientX;
+    const startW = measured[key] ?? 120;
+    let latest = { ...widths, ...measured };
+    const onMove = (ev: MouseEvent) => {
+      latest = { ...latest, [key]: Math.max(key === "task" ? 160 : 60, startW + ev.clientX - startX) };
+      setWidths(latest);
+    };
+    const onUp = () => {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      document.body.style.cursor = "";
+      try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(latest)); } catch { /* private browsing */ }
+    };
+    document.body.style.cursor = "col-resize";
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  }
+
   const grouped = new Map<string, BoardTask[]>();
   for (const t of tasks) {
     const key = t.weekOf ?? "undated";
@@ -322,8 +384,9 @@ function WeeklyGoalsTable({
         ))}
       </div>
 
-      {/* Week filter, with "Create a week" - and the person's notepad at the far end */}
+      {/* Week filter (with "Create a week"), column filter - and the notepad at the far end */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 22 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <div style={{ position: "relative", display: "inline-block" }}>
         <button
           type="button"
@@ -378,6 +441,44 @@ function WeeklyGoalsTable({
         )}
       </div>
 
+        {/* Column filter: Hide columns ▸ Deadline / Status / Probability */}
+        <div style={{ position: "relative" }}>
+          <button
+            type="button"
+            onClick={() => setColMenu((m) => (m === "closed" ? "open" : "closed"))}
+            title="Columns"
+            aria-label="Column options"
+            style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 38, height: 38, borderRadius: 999, cursor: "pointer", background: hidden.size ? "var(--ink)" : "var(--sheet)", color: hidden.size ? "var(--paper)" : "var(--ink)", border: hidden.size ? "1.5px solid var(--ink)" : "1.5px solid var(--line)" }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="7" y1="12" x2="17" y2="12" /><line x1="10" y1="17" x2="14" y2="17" /></svg>
+          </button>
+          {colMenu !== "closed" && (
+            <>
+              <div onClick={() => setColMenu("closed")} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
+              <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 50, minWidth: 190, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
+                <div
+                  onMouseEnter={() => setColMenu("hide")}
+                  style={{ position: "relative" }}
+                >
+                  <button type="button" onClick={() => setColMenu((m) => (m === "hide" ? "open" : "hide"))} style={{ ...dropItem, justifyContent: "space-between", background: colMenu === "hide" ? "var(--panel)" : "none" }}>
+                    <span>Hide columns{hidden.size ? ` (${hidden.size})` : ""}</span>
+                    <span style={{ color: "var(--soft)" }}>›</span>
+                  </button>
+                  {colMenu === "hide" && (
+                    <div style={{ position: "absolute", top: -6, left: "100%", marginLeft: 4, minWidth: 180, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
+                      {COLUMNS.filter((c) => c.hideable).map((c) => (
+                        <button key={c.key} type="button" onClick={() => toggleHidden(c.key)} style={dropItem} title={hidden.has(c.key) ? "Hidden - click to show" : "Shown - click to hide"}>
+                          <CheckBox checked={hidden.has(c.key)} /> {c.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
         {note && (
           <button
             type="button"
@@ -436,12 +537,23 @@ function WeeklyGoalsTable({
               )}
             </div>
             <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 680 }}>
-                <colgroup>{COLUMN_WIDTHS.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
+              <table style={{ width: fixedTotal ?? "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ? undefined : 560 }}>
+                <colgroup>{visibleCols.map((c) => { const w = widthOf(c); return <col key={c.key} style={w ? { width: w } : undefined} />; })}</colgroup>
                 <thead>
                   <tr>
-                    {HEADINGS.map((h, i) => (
-                      <th key={i} style={{ textAlign: "left", padding: "0 12px 10px 0", fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, whiteSpace: "nowrap", borderBottom: "1.5px solid var(--line)" }}>{h}</th>
+                    {visibleCols.map((c) => (
+                      <th key={c.key} style={{ position: "relative", textAlign: "left", padding: "0 12px 10px 0", fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", borderBottom: "1.5px solid var(--line)" }}>
+                        {c.label}
+                        {c.key !== "actions" && (
+                          <span
+                            onMouseDown={(e) => startResize(e, c.key)}
+                            title="Drag to resize"
+                            style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: 8, cursor: "col-resize", borderRight: "2px solid transparent" }}
+                            onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderRightColor = "var(--line)"; }}
+                            onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderRightColor = "transparent"; }}
+                          />
+                        )}
+                      </th>
                     ))}
                   </tr>
                 </thead>
@@ -450,15 +562,16 @@ function WeeklyGoalsTable({
                     <AddGoalRow
                       boardId={boardId}
                       weekMonday={weekKey}
+                      hidden={hidden}
                       onClose={() => setAddingWeek(null)}
                       onAdded={refresh}
                     />
                   )}
                   {weekTasks.length === 0 && addingWeek !== weekKey && (
-                    <tr><td colSpan={HEADINGS.length} className="faint" style={{ padding: "14px 0", fontSize: 13.5 }}>No goals this week yet - use + to add one.</td></tr>
+                    <tr><td colSpan={visibleCols.length} className="faint" style={{ padding: "14px 0", fontSize: 13.5 }}>No goals this week yet - use + to add one.</td></tr>
                   )}
                   {weekTasks.map((t, i) => (
-                    <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1}
+                    <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1} hidden={hidden}
                       wgDragId={dragId} wgOverId={overId} wgOverBelow={overBelow}
                       onDragStart={() => setDragId(t.id)}
                       onDragOver={(below) => { setOverId(t.id); setOverBelow(below); }}
@@ -533,10 +646,11 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
 // ── Inline add row ───────────────────────────────────────────────────────────
 
 function AddGoalRow({
-  boardId, weekMonday, onClose, onAdded,
+  boardId, weekMonday, hidden, onClose, onAdded,
 }: {
   boardId: string;
   weekMonday: string;
+  hidden: Set<ColKey>;
   onClose: () => void;
   onAdded: () => void;
 }) {
@@ -578,20 +692,24 @@ function AddGoalRow({
         <td style={{ ...cell, paddingLeft: 6 }}>
           <input ref={titleRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={onKey} placeholder="New goal…" disabled={saving} style={field} />
         </td>
-        <td style={cell}>
-          <input type="date" value={deadline} min={weekMonday} max={weekEnd} onChange={(e) => setDeadline(e.target.value)} onKeyDown={onKey} style={{ ...field, padding: "5px 6px" }} />
-        </td>
-        <td style={cell}><span className="faint" style={{ fontSize: 13 }}>Not done</span></td>
-        <td style={cell}>
-          <input type="number" min={0} max={1} step={1} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey} style={{ ...field, width: 70 }} />
-        </td>
+        {!hidden.has("deadline") && (
+          <td style={cell}>
+            <input type="date" value={deadline} min={weekMonday} max={weekEnd} onChange={(e) => setDeadline(e.target.value)} onKeyDown={onKey} style={{ ...field, padding: "5px 6px" }} />
+          </td>
+        )}
+        {!hidden.has("status") && <td style={cell}><span className="faint" style={{ fontSize: 13 }}>Not done</span></td>}
+        {!hidden.has("prob") && (
+          <td style={cell}>
+            <input type="number" min={0} max={1} step={1} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey} style={{ ...field, width: 70 }} />
+          </td>
+        )}
         <td style={{ ...cell, whiteSpace: "nowrap" }}>
           <button type="button" onClick={save} disabled={saving} title="Add (Enter)" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink)", fontSize: 15, padding: "0 4px" }}>✓</button>
           <button type="button" onClick={onClose} title="Cancel (Esc)" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 13, padding: "0 2px" }}>✕</button>
         </td>
       </tr>
       {err && (
-        <tr><td colSpan={HEADINGS.length} style={{ padding: "6px 0 10px", fontSize: 12.5, color: "var(--err)" }}>{err}</td></tr>
+        <tr><td colSpan={COLUMNS.length - hidden.size} style={{ padding: "6px 0 10px", fontSize: 12.5, color: "var(--err)" }}>{err}</td></tr>
       )}
     </>
   );
@@ -638,12 +756,12 @@ function WGDetailModal({
 // ── WG Row ────────────────────────────────────────────────────────────────────
 
 function WGRow({
-  task, canEdit, last,
+  task, canEdit, last, hidden,
   wgDragId, wgOverId, wgOverBelow,
   onDragStart, onDragOver, onDrop, onDragEnd,
   onOpenDetail, onMove, onRemove, onProbability, onDeadline,
 }: {
-  task: BoardTask; canEdit: boolean; last: boolean;
+  task: BoardTask; canEdit: boolean; last: boolean; hidden: Set<ColKey>;
   wgDragId: string | null; wgOverId: string | null; wgOverBelow: boolean;
   onDragStart: () => void; onDragOver: (below: boolean) => void; onDrop: () => void; onDragEnd: () => void;
   onOpenDetail: () => void;
@@ -711,14 +829,19 @@ function WGRow({
           </span>
         </td>
 
+        {!hidden.has("deadline") && (
         <td style={cellSt}>
           <DatePicker plain clearable value={task.deadlineISO ?? ""} disabled={!canEdit} onChange={(v) => onDeadline(task.id, v)} />
         </td>
+        )}
 
+        {!hidden.has("status") && (
         <td style={cellSt}>
           <PillSelect value={task.status} options={WG_STATUS_OPTIONS} disabled={!canEdit} onChange={(v) => onMove(task.id, v as TaskStatus)} />
         </td>
+        )}
 
+        {!hidden.has("prob") && (
         <td style={cellSt}>
           {editingProb && canEdit ? (
             <input type="number" autoFocus min={0} max={1} step={1} value={probDraft}
@@ -736,6 +859,7 @@ function WGRow({
             </button>
           )}
         </td>
+        )}
 
         <td style={cellSt}>
           {canEdit && <button type="button" onClick={() => setConfirming(true)} title="Delete goal" style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 13, padding: 0 }}>✕</button>}
