@@ -441,7 +441,10 @@ function WeeklyGoalsTable({
               {canAddHere && (
                 <button
                   type="button"
-                  onClick={() => { setAddingWeek(weekKey); setWeekOpen(weekKey, true); }}
+                  onClick={() => {
+                    if (addingWeek === weekKey) { setAddingWeek(null); return; }
+                    setAddingWeek(weekKey); setWeekOpen(weekKey, true);
+                  }}
                   title="Add a goal to this week"
                   aria-label="Add a goal to this week"
                   style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 21, lineHeight: 1, padding: "0 4px" }}
@@ -561,8 +564,9 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
 
 /**
  * A new goal, filled in straight in a row that looks like the rest: name,
- * deadline, status and probability. Clicking outside the row saves it if it
- * has a name and drops it if not; Enter saves and opens a fresh row; Esc cancels.
+ * deadline, status and probability. Clicking outside the row saves it once it
+ * has a name; an unnamed row just stays. Enter saves and opens a fresh row;
+ * Esc (or the week's + again) removes it.
  */
 function AddGoalRow({
   boardId, weekMonday, hidden, onClose, onAdded,
@@ -590,7 +594,7 @@ function AddGoalRow({
   function commit(keepOpen: boolean) {
     const { title: name, deadline: due, status: st, prob: p } = latest.current;
     const t = name.trim();
-    if (!t) { if (!keepOpen) onClose(); return; }
+    if (!t) return;
     if (busy.current) return;
     busy.current = true;
     setErr("");
