@@ -76,6 +76,14 @@ export default async function WeeklyGoals({ searchParams }: { searchParams: Prom
       boardId={board.id}
       tasks={tasks}
       canPick={isTeam}
+      title={chosen.id === user.id ? "Board" : `${(chosen.name?.trim() || chosen.email).split(/\s+/)[0]}’s Board`}
+      // Tasks for the same person: always your own; someone else's only with
+      // "View team boards" (or Super Admin), which is what their board needs.
+      tasksHref={
+        chosen.id === user.id ? "/kanban"
+          : user.role === "SUPER_ADMIN" || can(user, "kanban.view_team") ? (board.slug ? `/kanban/${board.slug}` : `/kanban?b=${board.id}`)
+          : null
+      }
       note={isTeam ? {
         personId: chosen.id,
         personName: chosen.name?.trim() || chosen.email,

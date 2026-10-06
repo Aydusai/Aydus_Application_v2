@@ -178,9 +178,9 @@ export function firstNameOf(u: { name?: string | null; email: string }): string 
   return local.charAt(0).toUpperCase() + local.slice(1);
 }
 
-/** The personal board name for a user, e.g. "Sathya's Kanban". */
+/** The personal board name for a user, e.g. "Sathya's Board". */
 export function defaultBoardName(u: { name?: string | null; email: string }): string {
-  return `${firstNameOf(u)}’s Kanban`;
+  return `${firstNameOf(u)}’s Board`;
 }
 
 /** Convert any text to a URL-safe slug (lowercase, hyphens, no special chars). */
@@ -250,7 +250,7 @@ export async function boardSwitcherOptions(
   ]);
 
   return [
-    ...(mine ? [{ id: mine.id, label: "Kanban Board (yours)", href: href(mine) }] : []),
+    ...(mine ? [{ id: mine.id, label: "Your board", href: href(mine) }] : []),
     ...shared.map((b) => ({ id: b.id, label: b.name, href: href(b) })),
     ...team
       .filter((b) => b.owner)
@@ -660,7 +660,7 @@ export function emailShell(heading: string, body: string, module?: string): stri
     `<tr><td style="padding:26px 36px 0;font-family:${sans};"><span style="font-size:11px;letter-spacing:2.6px;text-transform:uppercase;color:#8a8578;font-weight:700;">${eyebrow}</span></td></tr>` +
     '<tr><td style="padding:18px 36px 0;"><div style="height:1px;background:#e2ddd1;"></div></td></tr>' +
     `<tr><td style="padding:24px 36px 34px;"><h1 style="margin:0 0 18px;font-family:${serif};font-weight:500;font-size:28px;line-height:1.1;color:#17150f;">${esc(heading)}</h1>${body}</td></tr>` +
-    `<tr><td style="padding:16px 36px;border-top:1px solid #e2ddd1;font-family:${sans};"><span style="color:#b0aa9c;font-size:11.5px;">Sent automatically by the ${esc(COMPANY)} portal.</span></td></tr>` +
+    `<tr><td style="padding:16px 36px;border-top:1px solid #e2ddd1;font-family:${sans};"><span style="color:#b0aa9c;font-size:11.5px;">Sent automatically by ${esc(COMPANY)} TeamOS.</span></td></tr>` +
     "</table></td></tr></table></div>"
   );
 }
@@ -1024,13 +1024,13 @@ export async function decideLeaveRequest(args: {
 /** Invite to join the portal, with a one-time, expiring link. */
 export async function sendInviteEmail(to: string, inviteUrl: string, invitedBy: string, days: number) {
   const html = emailShell(
-    `You're invited to the ${COMPANY} portal`,
+    `You're invited to ${COMPANY} TeamOS`,
     `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi,</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(invitedBy)} has invited you to the ${COMPANY} team portal. Click below to fill in your details and choose a password. The link works once and expires in ${days} days.</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(invitedBy)} has invited you to ${COMPANY} TeamOS. Click below to fill in your details and choose a password. The link works once and expires in ${days} days.</p>` +
     `<p style="margin:0 0 8px;"><a href="${inviteUrl}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Set up my account</a></p>` +
     `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you weren't expecting this, you can ignore it.</p>`
   );
-  await sendMail({ to, subject: `You're invited to the ${COMPANY} portal`, html });
+  await sendMail({ to, subject: `You're invited to ${COMPANY} TeamOS`, html });
 }
 
 /** Password-reset email with a one-time, expiring link. */

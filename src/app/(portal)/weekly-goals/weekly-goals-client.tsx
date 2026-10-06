@@ -12,6 +12,7 @@ import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { PillSelect } from "../pill";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
+import { BoardModeSwitch } from "../board-mode-switch";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
 
@@ -64,7 +65,7 @@ export type Person = { key: string; label: string };
 export type PersonNote = { personId: string; personName: string; content: string; updatedAt: string | null; updatedBy: string | null };
 
 export function WeeklyGoalsPage({
-  people, selectedKey, boardId, tasks, note, canPick,
+  people, selectedKey, boardId, tasks, note, canPick, title = "Board", tasksHref = null,
 }: {
   people: Person[];
   selectedKey: string | null;
@@ -73,13 +74,20 @@ export function WeeklyGoalsPage({
   note?: PersonNote;
   /** Team Weekly Goals access: choose whose goals to see. */
   canPick: boolean;
+  /** "Board" for your own, "Akshara's Board" for someone else's. */
+  title?: string;
+  /** The same person's Tasks, for the Weekly goals | Tasks switch. Null hides it. */
+  tasksHref?: string | null;
 }) {
   const selected = people.find((p) => p.key === selectedKey) ?? null;
   return (
     <div className="full-bleed">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 22 }}>
-        <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>Weekly Goals</h1>
-        {canPick && <PersonPicker people={people} selected={selected} />}
+        <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{title}</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          {canPick && <PersonPicker people={people} selected={selected} />}
+          {tasksHref && <BoardModeSwitch mode="goals" goalsHref="#" tasksHref={tasksHref} />}
+        </div>
       </div>
       {boardId && selected ? (
         <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit />
@@ -184,9 +192,9 @@ function WeeklyGoalsTable({
   const [creatingWeek, setCreatingWeek] = useState(false);
   const [addingWeek, setAddingWeek] = useState<string | null>(null);
   // Weeks folded shut with the arrow beside their heading. All open by default.
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const toggleCollapsed = (week: string) =>
-    setCollapsed((prev) => { const next = new Set(prev); if (next.has(week)) next.delete(week); else next.add(week); return next; });
+  // Which weeks are open. Null until someone touches an arrow: then only the
+  // latest week is open, older ones folded.
+  const [opened, setOpened] = useState<Set<string> | null>(null);
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [notepadOpen, setNotepadOpen] = useState(false);
 
@@ -197,8 +205,15 @@ function WeeklyGoalsTable({
     grouped.get(key)!.push(t);
   }
   for (const w of extraWeeks) if (!grouped.has(w)) grouped.set(w, []);
+  // Within a week: earliest deadline first, no deadline last; ties keep their order.
+  for (const list of grouped.values()) {
+    list.sort((a, b) => (a.deadlineISO ?? "9999-99-99").localeCompare(b.deadlineISO ?? "9999-99-99"));
+  }
   // Latest week first; goals with no week sink to the bottom.
   const allWeeks = [...grouped.keys()].sort((a, b) => (a === "undated" ? 1 : b === "undated" ? -1 : b.localeCompare(a)));
+  const openWeeks = opened ?? new Set(allWeeks.slice(0, 1));
+  const setWeekOpen = (week: string, open: boolean) =>
+    setOpened(() => { const next = new Set(openWeeks); if (open) next.add(week); else next.delete(week); return next; });
   const activeWeeks = selectedWeeks ?? new Set(allWeeks);
   const allSelected = allWeeks.every((w) => activeWeeks.has(w));
 
@@ -390,13 +405,13 @@ function WeeklyGoalsTable({
         const weekTasks = grouped.get(weekKey) ?? [];
         const lbl = weekKey === "undated" ? "No week assigned" : weekLabel(weekKey);
         const canAddHere = canEdit && weekKey !== "undated";
-        const isCollapsed = collapsed.has(weekKey) && addingWeek !== weekKey;
+        const isCollapsed = !openWeeks.has(weekKey) && addingWeek !== weekKey;
         return (
           <div key={weekKey} style={{ marginBottom: 36 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: isCollapsed ? 0 : 12 }}>
               <button
                 type="button"
-                onClick={() => toggleCollapsed(weekKey)}
+                onClick={() => setWeekOpen(weekKey, isCollapsed)}
                 aria-expanded={!isCollapsed}
                 title={isCollapsed ? "Show this week" : "Hide this week"}
                 style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--soft)" }}
@@ -411,7 +426,7 @@ function WeeklyGoalsTable({
               {canAddHere && (
                 <button
                   type="button"
-                  onClick={() => { setAddingWeek(weekKey); setCollapsed((prev) => { const next = new Set(prev); next.delete(weekKey); return next; }); }}
+                  onClick={() => { setAddingWeek(weekKey); setWeekOpen(weekKey, true); }}
                   title="Add a goal to this week"
                   aria-label="Add a goal to this week"
                   style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 21, lineHeight: 1, padding: "0 4px" }}

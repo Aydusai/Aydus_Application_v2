@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition } from "react";
-import { createPortal } from "react-dom";
+import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { BoardModeSwitch } from "../board-mode-switch";
 import {
   addTaskAction, deleteTaskAction, moveTaskAction,
   setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction,
   toggleTaskStarAction, reorderTasksAction,
 } from "@/app/actions";
 
-import { TaskList, TaskTag, TASK_COLUMNS, type TaskStatus } from "../task-list";
+import { TaskList, type TaskStatus } from "../task-list";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
 
@@ -38,8 +38,6 @@ export interface BoardTask {
 
 export type Space = { id: string; label: string; kind: string };
 
-const COLUMNS = TASK_COLUMNS;
-const VIEW_KEY = "aydus.kanban.view";
 
 // ── Week helpers ──────────────────────────────────────────────────────────────
 
@@ -66,6 +64,7 @@ export function BoardView({
   canEdit,
   tasks: incoming,
   switcher = null,
+  goalsHref = null,
 }: {
   boardId: string;
   boardName: string;
@@ -75,6 +74,8 @@ export function BoardView({
   tasks: BoardTask[];
   /** Boards to jump to from the title - only for people with team access. */
   switcher?: { id: string; label: string; href: string }[] | null;
+  /** This person's Weekly goals, for the Weekly goals | Tasks switch. Null on shared boards. */
+  goalsHref?: string | null;
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
@@ -82,37 +83,14 @@ export function BoardView({
   const [drafts, setDrafts] = useState<Record<TaskStatus, string>>({ NOT_STARTED: "", IN_PROGRESS: "", COMPLETE: "" });
   const [dueDrafts, setDueDrafts] = useState<Record<TaskStatus, string>>({ NOT_STARTED: "", IN_PROGRESS: "", COMPLETE: "" });
   const [addingCol, setAddingCol] = useState<TaskStatus | null>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overCol, setOverCol] = useState<TaskStatus | null>(null);
   const [detail, setDetail] = useState<BoardTask | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editTitle, setEditTitle] = useState("");
-  const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<BoardTask | null>(null);
-  const [view, setView] = useState<"BOARD" | "LIST">("LIST");
   const [starredOnly, setStarredOnly] = useState(false);
 
-  useEffect(() => {
-    try {
-      const v = localStorage.getItem(VIEW_KEY);
-      if (v === "BOARD" || v === "LIST") setView(v as "BOARD" | "LIST");
-    } catch { /* private browsing */ }
-  }, []);
-
-  function chooseView(v: "BOARD" | "LIST") {
-    setView(v);
-    try { localStorage.setItem(VIEW_KEY, v); } catch { /* private browsing */ }
-  }
 
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.starred}:${t.description}:${t.deadlineISO}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!menuTaskId) return;
-    const close = () => setMenuTaskId(null);
-    document.addEventListener("click", close);
-    return () => document.removeEventListener("click", close);
-  }, [menuTaskId]);
 
   function commitAdd(status: TaskStatus, keepOpen: boolean) {
     const title = (drafts[status] || "").trim();
@@ -145,21 +123,6 @@ export function BoardView({
     );
   }
 
-  function startRename(t: BoardTask) { setEditingId(t.id); setEditTitle(t.title); }
-  function commitRename() {
-    const id = editingId;
-    if (!id) return;
-    const title = editTitle.trim();
-    setEditingId(null);
-    const orig = tasks.find((x) => x.id === id);
-    if (!title || (orig && orig.title === title)) return;
-    setTasks((prev) => prev.map((x) => (x.id === id ? { ...x, title } : x)));
-    startT(async () => {
-      const res = await renameTaskAction(id, title);
-      if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn't rename."); }
-      else router.refresh();
-    });
-  }
 
   // Optimistic star toggle
   function toggleStar(id: string) {
@@ -233,11 +196,7 @@ export function BoardView({
             ★ Starred
           </button>
 
-          {/* Board / List - always visible */}
-          <div style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden" }}>
-            <ViewTab label="Board" active={view === "BOARD"} onClick={() => chooseView("BOARD")} />
-            <ViewTab label="List" active={view === "LIST"} onClick={() => chooseView("LIST")} />
-          </div>
+          {goalsHref && <BoardModeSwitch mode="tasks" goalsHref={goalsHref} tasksHref="#" />}
         </div>
       </div>
 
@@ -277,7 +236,6 @@ export function BoardView({
   );
 
   function renderMainView(filteredTasks: BoardTask[]) {
-    if (view === "LIST") {
       return (
         <TaskList
           tasks={filteredTasks.map((t) => ({
@@ -300,103 +258,6 @@ export function BoardView({
           renderComposer={renderComposer}
         />
       );
-    }
-
-    // Board view
-    return (
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 18, alignItems: "start" }}>
-        {COLUMNS.map((col) => {
-          const colTasks = filteredTasks.filter((t) => t.status === col.id);
-          const isOver = Boolean(dragId && overCol === col.id);
-          return (
-            <div key={col.id} className="card"
-              onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overCol !== col.id) setOverCol(col.id); }}
-              onDrop={(e) => { if (!dragId) return; e.preventDefault(); const id = dragId; setOverCol(null); setDragId(null); if (id) moveTask(id, col.id); }}
-              style={{ background: isOver ? "var(--panel)" : "var(--sheet)", padding: "16px 14px", minHeight: 320, display: "flex", flexDirection: "column", boxShadow: isOver ? "inset 0 0 0 1.5px var(--soft)" : undefined, transition: "background .15s ease" }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: 12, marginBottom: 14, borderBottom: "1px solid var(--line)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: "50%", background: col.dot }} />
-                  <h3 style={{ fontSize: 15, fontWeight: 600 }}>{col.label}</h3>
-                  <span className="faint" style={{ fontSize: 13, fontWeight: 600 }}>{colTasks.length}</span>
-                </div>
-                {canEdit && (
-                  <button onClick={() => { setAddingCol((c) => (c === col.id ? null : col.id)); setDrafts((d) => ({ ...d, [col.id]: "" })); setDueDrafts((d) => ({ ...d, [col.id]: "" })); }}
-                    title="Add a task" style={{ background: "none", border: "none", cursor: "pointer", color: addingCol === col.id ? "var(--ink)" : "var(--soft)", fontSize: 20, lineHeight: 1, padding: "0 4px" }}>+</button>
-                )}
-              </div>
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
-                {renderComposer(col.id)}
-                {colTasks.length === 0 && addingCol !== col.id && (
-                  <div style={{ padding: "22px 12px", textAlign: "center", color: "var(--faint)", fontSize: 13, border: "1px dashed var(--line)", borderRadius: "var(--radius)" }}>Nothing here yet</div>
-                )}
-                {colTasks.map((t) => {
-                  const editing = editingId === t.id;
-                  const canTouch = canEdit || !!t.editable;
-                  // Ticket cards follow their ticket; they can still be starred.
-                  const ed = canTouch && !t.isTicket;
-                  return (
-                    <div key={t.id}
-                      draggable={ed && !editing}
-                      onDragStart={(e) => { if (!ed || editing) return; setDragId(t.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", t.id); } catch { /**/ } }}
-                      onDragEnd={() => { setDragId(null); setOverCol(null); }}
-                      onClick={() => { if (!editing) setDetail(t); }}
-                      style={{ background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, padding: "12px 12px", display: "flex", flexDirection: "column", gap: 8, cursor: ed && !editing ? "grab" : "default", opacity: dragId === t.id ? 0.4 : 1, transition: "opacity .12s ease" }}
-                    >
-                      <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-                        {canTouch && (
-                          <button type="button" onClick={(e) => { e.stopPropagation(); toggleStar(t.id); }} title={t.starred ? "Remove star" : "Add star"}
-                            style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: t.starred ? "#c99a17" : "var(--faint)", marginTop: 1 }}>
-                            {t.starred ? "★" : "☆"}
-                          </button>
-                        )}
-                        {!canTouch && t.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          {editing ? (
-                            <input autoFocus value={editTitle} size={Math.max(editTitle.length + 1, 3)}
-                              onChange={(e) => setEditTitle(e.target.value)}
-                              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitRename(); } if (e.key === "Escape") setEditingId(null); }}
-                              onBlur={commitRename} onClick={(e) => e.stopPropagation()} style={renameInput} />
-                          ) : (
-                            <div style={{ display: "flex", alignItems: "flex-start", gap: 5 }}>
-                              <span onClick={(e) => { if (ed) { e.stopPropagation(); startRename(t); } }}
-                                style={{ fontSize: 14, color: "var(--ink)", lineHeight: 1.4, flex: 1, wordBreak: "break-word", cursor: ed ? "text" : "default" }}>
-                                {t.title}
-                              </span>
-                              {t.isWeeklyGoal && <span style={{ marginTop: 1 }}><TaskTag kind="WG" /></span>}
-                              {t.isTicket && <span style={{ marginTop: 1 }}><TaskTag kind="T" /></span>}
-                            </div>
-                          )}
-                        </div>
-                        {ed && (
-                          <div style={{ position: "relative", flexShrink: 0 }}>
-                            <button onClick={(e) => { e.stopPropagation(); setMenuTaskId(menuTaskId === t.id ? null : t.id); }}
-                              title="Task options" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--faint)", fontSize: 16, lineHeight: 1, padding: "0 2px" }}>⋯</button>
-                            {menuTaskId === t.id && (
-                              <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: "100%", right: 0, marginTop: 6, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", zIndex: 30, minWidth: 140, overflow: "hidden" }}>
-                                <button onClick={() => { setMenuTaskId(null); setConfirming(t); }} style={{ ...menuItemStyle, color: "var(--err)" }}>Delete task</button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      {t.deadline && (
-                        <div className="faint" style={{ fontSize: 11.5, display: "flex", alignItems: "center", gap: 5 }}>
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-                          {t.deadline}
-                        </div>
-                      )}
-                      {t.assignedBy && <div className="faint" style={{ fontSize: 11.5 }}>Assigned by {t.assignedBy}</div>}
-                      {t.description && <DescIndicator text={t.description} onOpen={() => setDetail(t)} />}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    );
   }
 }
 
@@ -522,43 +383,7 @@ function BoardSwitcher({ title, boards, currentId }: { title: string; boards: { 
 
 // ── Shared UI ─────────────────────────────────────────────────────────────────
 
-function ViewTab({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={active}
-      style={{ border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600, padding: "8px 16px", background: active ? "var(--ink)" : "var(--sheet)", color: active ? "var(--paper)" : "var(--soft)" }}>
-      {label}
-    </button>
-  );
-}
 
-function DescIndicator({ text, onOpen }: { text: string; onOpen: () => void }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  return (
-    <span
-      ref={ref}
-      style={{ display: "inline-flex", alignItems: "center" }}
-      onMouseEnter={() => {
-        const r = ref.current?.getBoundingClientRect();
-        if (r) setPos({ top: r.top - 8, left: Math.min(r.left, window.innerWidth - 260) });
-      }}
-      onMouseLeave={() => setPos(null)}
-    >
-      <button onClick={(e) => { e.stopPropagation(); onOpen(); }} title="Description"
-        style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "inline-flex", color: "var(--soft)" }}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="11" y2="17" /></svg>
-      </button>
-      {pos && text.trim() && createPortal(
-        <span style={{ position: "fixed", top: pos.top, left: pos.left, transform: "translateY(-100%)", zIndex: 9999, width: 250, maxWidth: "80vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 12, padding: "11px 13px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto", boxShadow: "0 14px 34px rgba(23,21,15,.14)", pointerEvents: "none" }}>
-          {text}
-        </span>,
-        document.body
-      )}
-    </span>
-  );
-}
 
 const inlineInput: React.CSSProperties = { width: "100%", fontFamily: "var(--font-sans)", fontSize: 14, color: "var(--ink)", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" };
-const menuItemStyle: React.CSSProperties = { display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)" };
-const renameInput: React.CSSProperties = { maxWidth: "100%", fontFamily: "var(--font-sans)", fontSize: 14, color: "var(--ink)", padding: "4px 8px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" };
 const labelStyle: React.CSSProperties = { display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, marginBottom: 5 };

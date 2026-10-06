@@ -54,10 +54,10 @@ export default async function KanbanPage({
   if (board.slug) redirect(`/kanban/${board.slug}`);
 
   // Personal board names always reflect the owner's current name.
-  // Your own board is just "Kanban Board"; anyone else's carries their name.
+  // Your own is just "Board"; anyone else's carries their name.
   const displayName =
     board.type === "DEFAULT" && board.ownerId === user.id
-      ? "Kanban Board"
+      ? "Board"
       : board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name;
   const switcher = await boardSwitcherOptions(user);
 
@@ -98,6 +98,13 @@ export default async function KanbanPage({
       boardId={board.id}
       boardName={displayName}
       switcher={switcher}
+      goalsHref={
+        board.type !== "DEFAULT" ? null
+          : board.ownerId === user.id ? "/weekly-goals"
+          // Someone else's weekly goals need Team Weekly Goals access.
+          : isSuper || can(user, "weeklygoals.manage") ? `/weekly-goals?p=${encodeURIComponent(board.slug ?? board.ownerId ?? "")}`
+          : null
+      }
       isPersonal={board.type === "DEFAULT"}
       isMyOwnBoard={isMyOwnBoard}
       canEdit={canEdit}
