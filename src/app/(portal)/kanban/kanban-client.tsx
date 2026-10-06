@@ -82,9 +82,6 @@ export function BoardView({
   const router = useRouter();
   const [, startT] = useTransition();
   const [tasks, setTasks] = useState<BoardTask[]>(incoming);
-  const [drafts, setDrafts] = useState<Record<TaskStatus, string>>({ NOT_STARTED: "", IN_PROGRESS: "", COMPLETE: "" });
-  const [dueDrafts, setDueDrafts] = useState<Record<TaskStatus, string>>({ NOT_STARTED: "", IN_PROGRESS: "", COMPLETE: "" });
-  const [addingCol, setAddingCol] = useState<TaskStatus | null>(null);
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [confirming, setConfirming] = useState<BoardTask | null>(null);
   const [starredOnlyOwn, setStarredOnly] = useState(false);
@@ -95,37 +92,11 @@ export function BoardView({
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
-  function commitAdd(status: TaskStatus, keepOpen: boolean) {
-    const title = (drafts[status] || "").trim();
-    const due = dueDrafts[status] || "";
-    if (!keepOpen) setAddingCol(null);
-    if (!title) return;
-    setDrafts((d) => ({ ...d, [status]: "" }));
-    setDueDrafts((d) => ({ ...d, [status]: "" }));
-    startT(async () => {
-      const res = await addTaskAction(boardId, title, status, due);
-      if (!res.ok) {
-        setDrafts((d) => ({ ...d, [status]: title }));
-        setDueDrafts((d) => ({ ...d, [status]: due }));
-        alert(res.message || "Couldn't add that task.");
-      } else router.refresh();
-    });
+  async function addTask(title: string, status: TaskStatus, deadline: string) {
+    const res = await addTaskAction(boardId, title, status, deadline);
+    if (res.ok) router.refresh();
+    return res;
   }
-
-  function renderComposer(status: TaskStatus, row = false) {
-    if (!canEdit || addingCol !== status) return null;
-    const cancel = () => { setDrafts((d) => ({ ...d, [status]: "" })); setDueDrafts((d) => ({ ...d, [status]: "" })); setAddingCol(null); };
-    return (
-      <form onSubmit={(e) => { e.preventDefault(); commitAdd(status, true); }} onKeyDown={(e) => { if (e.key === "Escape") cancel(); }}
-        style={{ display: "flex", gap: 8, flexWrap: row ? "nowrap" : "wrap", padding: row ? "0 0 0 8px" : "0 14px 8px" }}>
-        <input autoFocus value={drafts[status]} onChange={(e) => setDrafts((d) => ({ ...d, [status]: e.target.value }))} placeholder="Task name" style={{ ...inlineInput, flex: 1 }} />
-        <input type="date" value={dueDrafts[status]} onChange={(e) => setDueDrafts((d) => ({ ...d, [status]: e.target.value }))} style={{ ...inlineInput, fontSize: 12.5, width: row ? 150 : undefined, flexShrink: 0 }} />
-        <button type="submit" style={{ ...inlineInput, width: "auto", background: "var(--ink)", color: "var(--paper)", cursor: "pointer" }}>Add</button>
-        <button type="button" onClick={cancel} style={{ ...inlineInput, width: "auto", cursor: "pointer" }}>✕</button>
-      </form>
-    );
-  }
-
 
   // Optimistic star toggle
   function toggleStar(id: string) {
@@ -257,8 +228,7 @@ export function BoardView({
           onToggleStar={toggleStar}
           onReorder={handleReorder}
           onDeadline={(id, date) => { startT(async () => { await setTaskDeadlineAction(id, date); router.refresh(); }); }}
-          onStartAdd={(status) => { setAddingCol(status); setDrafts((d) => ({ ...d, [status]: "" })); setDueDrafts((d) => ({ ...d, [status]: "" })); }}
-          renderComposer={renderComposer}
+          onAddTask={canEdit ? addTask : undefined}
         />
       );
   }
@@ -388,5 +358,4 @@ export function BoardSwitcher({ title, boards, currentId }: { title: string; boa
 
 
 
-const inlineInput: React.CSSProperties = { width: "100%", fontFamily: "var(--font-sans)", fontSize: 14, color: "var(--ink)", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none" };
 const labelStyle: React.CSSProperties = { display: "block", fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, marginBottom: 5 };

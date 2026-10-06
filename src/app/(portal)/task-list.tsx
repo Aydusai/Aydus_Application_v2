@@ -55,9 +55,8 @@ export function TaskList({
   onRemove,
   onToggleStar,
   onDeadline,
-  onStartAdd,
+  onAddTask,
   onReorder,
-  renderComposer,
 }: {
   tasks: ListTask[];
   canEdit?: boolean;
@@ -66,9 +65,9 @@ export function TaskList({
   onRemove?: (id: string) => void;
   onToggleStar?: (id: string) => void;
   onDeadline?: (id: string, date: string) => void;
-  onStartAdd?: (status: TaskStatus) => void;
+  /** Adds a task; the list draws its own new-task row. */
+  onAddTask?: (title: string, status: TaskStatus, deadline: string) => Promise<{ ok: boolean; message?: string }>;
   onReorder?: (status: TaskStatus, orderedIds: string[]) => void;
-  renderComposer?: (status: TaskStatus, row?: boolean) => React.ReactNode;
 }) {
   const [confirming, setConfirming] = useState<ListTask | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -80,7 +79,8 @@ export function TaskList({
   const sorted = [...tasks].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   const hasTags = tasks.some((t) => t.isWeeklyGoal || t.isTicket);
 
-  const showAdd = Boolean(canEdit && onStartAdd && renderComposer);
+  const showAdd = Boolean(canEdit && onAddTask);
+  const [adding, setAdding] = useState(false);
 
   if (sorted.length === 0 && !showAdd) {
     return (
@@ -130,7 +130,7 @@ export function TaskList({
                 <th key="add" style={{ ...thStyle, textAlign: "right", paddingRight: 4 }}>
                   <button
                     type="button"
-                    onClick={() => onStartAdd!("NOT_STARTED")}
+                    onClick={() => setAdding((v) => !v)}
                     title="Add a task"
                     style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 19, lineHeight: 1, padding: "0 4px" }}
                   >
@@ -144,14 +144,7 @@ export function TaskList({
           </tr>
         </thead>
         <tbody>
-          {/* Composer row for new NOT_STARTED tasks */}
-          {showAdd && renderComposer?.("NOT_STARTED", true) && (
-            <tr>
-              <td colSpan={HEADINGS.length} style={{ padding: "6px 0 6px", borderBottom: "1px solid var(--line)" }}>
-                {renderComposer!("NOT_STARTED", true)}
-              </td>
-            </tr>
-          )}
+          {showAdd && adding && <AddTaskRow onAdd={onAddTask!} onClose={() => setAdding(false)} />}
 
           {sorted.map((t, i) => {
             const firstDone = t.status === "COMPLETE" && (i === 0 || sorted[i - 1].status !== "COMPLETE");
@@ -391,6 +384,86 @@ export function TaskTag({ kind }: { kind: "WG" | "T" }) {
  * The description, shown on hover. Drawn on <body> at the icon's screen spot,
  * since the table cell it sits in hides anything that spills out of it.
  */
+/**
+ * A new task, filled in straight in a row that looks like the rest: name,
+ * deadline and status. Clicking outside the row saves it once it has a name;
+ * an unnamed row just stays. Enter saves and opens a fresh row; Esc (or + again)
+ * removes it.
+ */
+function AddTaskRow({
+  onAdd, onClose,
+}: {
+  onAdd: (title: string, status: TaskStatus, deadline: string) => Promise<{ ok: boolean; message?: string }>;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [status, setStatus] = useState<TaskStatus>("NOT_STARTED");
+  const [err, setErr] = useState("");
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const latest = useRef({ title, deadline, status });
+  latest.current = { title, deadline, status };
+
+  async function commit(keepOpen: boolean) {
+    const t = latest.current.title.trim();
+    if (!t || busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setErr("");
+    const res = await onAdd(t, latest.current.status, latest.current.deadline);
+    busy.current = false;
+    setSaving(false);
+    if (!res.ok) { setErr(res.message || "Couldn't add that task."); return; }
+    setTitle(""); setDeadline(""); setStatus("NOT_STARTED");
+    if (keepOpen) inputRef.current?.focus(); else onClose();
+  }
+
+  React.useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
+      void commit(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <>
+      <tr ref={rowRef} style={{ borderBottom: "1px solid var(--line)" }}>
+        <td style={td}>
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ width: 13, flexShrink: 0 }} />
+            <input
+              ref={inputRef}
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); void commit(true); }
+                if (e.key === "Escape") onClose();
+              }}
+              placeholder="New task"
+              disabled={saving}
+              style={{ ...plain, flex: 1, border: "none", outline: "none", background: "transparent", cursor: "text" }}
+            />
+          </span>
+        </td>
+        <td style={td}><span className="faint" style={{ fontSize: 13 }}>-</span></td>
+        <td style={td}><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>
+        <td style={td}><PillSelect value={status} options={STATUS_OPTIONS} onChange={(v) => setStatus(v as TaskStatus)} /></td>
+        <td style={td} />
+      </tr>
+      {err && (
+        <tr><td colSpan={HEADINGS.length} style={{ padding: "6px 0 10px", fontSize: 12.5, color: "var(--err)" }}>{err}</td></tr>
+      )}
+    </>
+  );
+}
+
 function DescHoverIcon({ text }: { text: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
