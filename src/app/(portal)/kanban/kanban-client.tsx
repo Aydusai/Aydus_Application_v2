@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { BoardModeSwitch } from "../board-mode-switch";
 import {
   addTaskAction, deleteTaskAction, moveTaskAction,
   setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction,
@@ -64,7 +63,8 @@ export function BoardView({
   canEdit,
   tasks: incoming,
   switcher = null,
-  goalsHref = null,
+  hideHeader = false,
+  starredOnly: starredOnlyProp,
 }: {
   boardId: string;
   boardName: string;
@@ -74,8 +74,10 @@ export function BoardView({
   tasks: BoardTask[];
   /** Boards to jump to from the title - only for people with team access. */
   switcher?: { id: string; label: string; href: string }[] | null;
-  /** This person's Weekly goals, for the Weekly goals | Tasks switch. Null on shared boards. */
-  goalsHref?: string | null;
+  /** Inside the person Board page, which draws the shared header itself. */
+  hideHeader?: boolean;
+  /** Controlled by that shared header's ★ Starred button. */
+  starredOnly?: boolean;
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
@@ -85,7 +87,8 @@ export function BoardView({
   const [addingCol, setAddingCol] = useState<TaskStatus | null>(null);
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [confirming, setConfirming] = useState<BoardTask | null>(null);
-  const [starredOnly, setStarredOnly] = useState(false);
+  const [starredOnlyOwn, setStarredOnly] = useState(false);
+  const starredOnly = starredOnlyProp ?? starredOnlyOwn;
 
 
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.starred}:${t.description}:${t.deadlineISO}`).join("|");
@@ -182,7 +185,8 @@ export function BoardView({
 
   return (
     <div className="full-bleed">
-      {/* Header */}
+      {/* Header (shared boards; the person Board page draws its own) */}
+      {!hideHeader && (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
         {switcher && switcher.length > 1 ? (
           <BoardSwitcher title={boardName} boards={switcher} currentId={boardId} />
@@ -195,10 +199,9 @@ export function BoardView({
             style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "8px 16px", borderRadius: 999, cursor: "pointer", background: starredOnly ? "#c99a17" : "var(--sheet)", color: starredOnly ? "#fff" : "var(--ink)", border: starredOnly ? "1.5px solid #c99a17" : "1.5px solid var(--line)" }}>
             ★ Starred
           </button>
-
-          {goalsHref && <BoardModeSwitch mode="tasks" goalsHref={goalsHref} tasksHref="#" />}
         </div>
       </div>
+      )}
 
       {/* Stat bar */}
       <div style={{ display: "flex", gap: 0, marginBottom: 24, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
@@ -324,7 +327,7 @@ function TaskDetailModal({
 
 // ── Board switcher (title dropdown) ───────────────────────────────────────────
 
-function BoardSwitcher({ title, boards, currentId }: { title: string; boards: { id: string; label: string; href: string }[]; currentId: string }) {
+export function BoardSwitcher({ title, boards, currentId }: { title: string; boards: { id: string; label: string; href: string }[]; currentId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

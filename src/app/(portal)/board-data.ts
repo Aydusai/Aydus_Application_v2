@@ -1,0 +1,114 @@
+import { can, boardSwitcherOptions, defaultBoardName, fmtDate, namesByIds, weekMondayOf, type SessionUser } from "@/lib/core";
+import { prisma } from "@/lib/prisma";
+import type { BoardTask } from "./kanban/kanban-client";
+import type { PersonNote } from "./weekly-goals/weekly-goals-client";
+
+/** Where a board lives: a person's board at /<slug>, a shared board at /kanban/<slug>. */
+export function boardPath(b: { id: string; slug: string | null; type: string }): string {
+  if (b.type === "DEFAULT") return b.slug ? `/${b.slug}` : `/kanban?b=${b.id}`;
+  return b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`;
+}
+
+/** Everything the Weekly goals half needs for one person's board. */
+export async function loadWeeklyGoals(
+  user: SessionUser,
+  person: { id: string; name: string | null; email: string },
+  boardId: string
+) {
+  const isTeam = user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage");
+  const [note, rows] = await Promise.all([
+    // The notepad is the team's notes about a person, so only team access sees it.
+    isTeam ? prisma.weeklyGoalNote.findUnique({ where: { userId: person.id } }) : Promise.resolve(null),
+    prisma.task.findMany({ where: { boardId, isWeeklyGoal: true }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] }),
+  ]);
+  const raisers = await namesByIds(rows.map((t) => t.createdById));
+
+  const tasks: BoardTask[] = rows.map((t) => ({
+    id: t.id,
+    title: t.title,
+    status: t.status as BoardTask["status"],
+    description: t.description,
+    deadline: t.deadline ? fmtDate(t.deadline) : null,
+    deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
+    assignedBy: t.createdById && t.createdById !== person.id ? raisers.get(t.createdById) ?? null : null,
+    isAssigned: !!t.createdById && t.createdById !== person.id,
+    starred: false,
+    probability: t.probability,
+    isWeeklyGoal: true,
+    weekOf: t.deadline ? weekMondayOf(t.deadline) : t.weekOf ?? null,
+    isSelfAssigned: !!t.createdById && t.createdById === person.id,
+    campaignId: t.weeklyGoalCampaignId ?? null,
+  }));
+
+  const personNote: PersonNote | undefined = isTeam
+    ? {
+        personId: person.id,
+        personName: person.name?.trim() || person.email,
+        content: note?.content ?? "",
+        updatedAt: note?.updatedAt.toISOString() ?? null,
+        updatedBy: note?.updatedByName ?? null,
+      }
+    : undefined;
+
+  return { boardId, tasks, note: personNote };
+}
+
+/** Everything the Tasks half needs for a board the caller may view (checked by the caller). */
+export async function loadBoardTasks(user: SessionUser, boardId: string) {
+  const board = await prisma.board.findUnique({
+    where: { id: boardId },
+    include: {
+      members: { select: { userId: true } },
+      owner: { select: { id: true, name: true, email: true, userType: true, role: { select: { name: true } } } },
+      tasks: {
+        // Weekly goals and tickets have their own pages.
+        where: { isWeeklyGoal: false, ticketId: null },
+        orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
+        include: { stars: { where: { userId: user.id }, select: { userId: true } } },
+      },
+    },
+  });
+  if (!board) return null;
+
+  const isSuper = user.role === "SUPER_ADMIN";
+  const isOwner = board.ownerId === user.id;
+  const own = board.type === "DEFAULT" ? isOwner : board.members.some((m) => m.userId === user.id);
+  // "View team boards" edits anyone's personal board (staff only), like its owner.
+  const viewsTeam =
+    board.type === "DEFAULT" && !!board.owner && board.owner.role.name !== "SUPER_ADMIN" &&
+    board.owner.userType === "EMPLOYEE" && can(user, "kanban.view_team");
+  const canEdit = isSuper || own || viewsTeam;
+  const selfId = board.type === "DEFAULT" ? board.ownerId : user.id;
+  const raisers = await namesByIds(board.tasks.map((t) => t.createdById));
+
+  const tasks: BoardTask[] = board.tasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    status: t.status as BoardTask["status"],
+    description: t.description,
+    deadline: t.deadline ? fmtDate(t.deadline) : null,
+    deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
+    assignedBy: t.createdById && (t.ticketId || t.createdById !== selfId) ? raisers.get(t.createdById) ?? null : null,
+    isAssigned: !!t.createdById && t.createdById !== selfId,
+    starred: t.stars.length > 0,
+    probability: t.probability,
+    isWeeklyGoal: t.isWeeklyGoal,
+    weekOf: t.weekOf ?? null,
+    isSelfAssigned: !!t.createdById && t.createdById === selfId,
+    campaignId: t.weeklyGoalCampaignId ?? null,
+    editable: canEdit || t.createdById === user.id,
+    isTicket: !!t.ticketId,
+  }));
+
+  return {
+    boardId: board.id,
+    boardName:
+      board.type === "DEFAULT" && isOwner ? "Board"
+        : board.type === "DEFAULT" && board.owner ? defaultBoardName(board.owner) : board.name,
+    switcher: await boardSwitcherOptions(user),
+    isPersonal: board.type === "DEFAULT",
+    isMyOwnBoard: board.type === "DEFAULT" && isOwner,
+    canEdit,
+    tasks,
+  };
+}

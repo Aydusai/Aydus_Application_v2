@@ -1408,9 +1408,9 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   // needs the create permission (see deleteBoardAction). Personal boards are
   // never "managed" - they have no member list to begin with.
   const canManage = board.type === "CUSTOM" && (isSuper || isMember);
-  // "View team boards" is look-only. Tasks a viewer put on someone's board stay
-  // theirs to change - that's the creator rule in taskEditAccess, not this.
-  return { board, canView, canEdit: isSuper || own, canManage };
+  // "View team boards" opens anyone's personal Board to edit as well as view:
+  // its tasks and its weekly goals.
+  return { board, canView, canEdit: isSuper || own || viewsTeam, canManage };
 }
 
 /** "Weekly Goals access": weekly goals on any staff member's personal board, nothing else. */

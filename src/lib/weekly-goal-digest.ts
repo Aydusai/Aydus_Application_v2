@@ -34,7 +34,7 @@ export async function sendDueWeeklyGoalDigests(): Promise<{ processed: number; s
         const addedBy =
           Array.from(new Set(goals.map((g) => (g.createdById ? names.get(g.createdById) : null)).filter(Boolean))).join(", ") ||
           "Someone";
-        const boardPath = board.slug ? `/kanban/${board.slug}` : `/kanban?b=${board.id}`;
+        const boardPath = board.slug ? `/${board.slug}` : `/kanban?b=${board.id}`;
         const n = goals.length;
 
         await notify([board.ownerId], `${addedBy} added ${n} weekly goal${n === 1 ? "" : "s"} for you`, { href: boardPath });

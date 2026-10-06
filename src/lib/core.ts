@@ -99,7 +99,7 @@ export const PERMISSIONS = [
   // board is trusted to keep it moving too, the same as a shared board's
   // members. Deleting the board itself is still out of reach: only its owner
   // and the Super Admin can do that.
-  { key: "kanban.view_team", label: "View team boards", category: "Kanban", description: "See everyone's personal boards, read-only. Tasks they put on a board themselves stay editable by them; everything else is the board owner's." },
+  { key: "kanban.view_team", label: "View team boards", category: "Kanban", description: "Open anyone's Board and edit it - their tasks and their weekly goals." },
 
   // Weekly Goals - the page under Dashboard where goals are set for anyone.
   // Covers weekly goals only; other tasks on someone's board stay theirs.
@@ -192,12 +192,18 @@ export function toSlug(text: string): string {
  * Find a unique board slug. Tries `base`, then `base-2`, `base-3`, …
  * Queries only boards that already start with `base` to keep it fast.
  */
+/** Page names a board slug must never take: a person's Board lives at /<slug>. */
+const RESERVED_SLUGS = [
+  "dashboard", "kanban", "weekly-goals", "sheets", "campaigns", "divisions", "tickets", "timeoff",
+  "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "api",
+];
+
 export async function uniqueBoardSlug(base: string): Promise<string> {
   const existing = await prisma.board.findMany({
     where: { slug: { startsWith: base } },
     select: { slug: true },
   });
-  const taken = new Set(existing.map((b) => b.slug));
+  const taken = new Set<string | null>([...existing.map((b) => b.slug), ...RESERVED_SLUGS]);
   if (!taken.has(base)) return base;
   for (let i = 2; i < 1000; i++) {
     const candidate = `${base}-${i}`;
@@ -229,7 +235,10 @@ export async function boardSwitcherOptions(
   user: SessionUser
 ): Promise<{ id: string; label: string; href: string }[] | null> {
   const isSuper = user.role === "SUPER_ADMIN";
-  if (!isSuper && !user.permissions.includes("kanban.view_team")) return null;
+  // Either team permission opens other people's Boards (each its own half).
+  if (!isSuper && !user.permissions.includes("kanban.view_team") && !user.permissions.includes("weeklygoals.manage")) return null;
+  // A person's Board lives at /<slug>; a shared board at /kanban/<slug>.
+  const personHref = (b: { id: string; slug: string | null }) => (b.slug ? `/${b.slug}` : `/kanban?b=${b.id}`);
   const href = (b: { id: string; slug: string | null }) => (b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`);
 
   const [mine, shared, team] = await Promise.all([
@@ -250,11 +259,11 @@ export async function boardSwitcherOptions(
   ]);
 
   return [
-    ...(mine ? [{ id: mine.id, label: "Your board", href: href(mine) }] : []),
+    ...(mine ? [{ id: mine.id, label: "Your board", href: personHref(mine) }] : []),
     ...shared.map((b) => ({ id: b.id, label: b.name, href: href(b) })),
     ...team
       .filter((b) => b.owner)
-      .map((b) => ({ id: b.id, label: defaultBoardName(b.owner!), href: href(b) }))
+      .map((b) => ({ id: b.id, label: defaultBoardName(b.owner!), href: personHref(b) }))
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
 }

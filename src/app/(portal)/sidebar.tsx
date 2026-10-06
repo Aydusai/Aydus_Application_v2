@@ -61,16 +61,6 @@ function IconDashboard({ className = "" }: { className?: string }) {
   );
 }
 
-function IconTarget({ className = "" }: { className?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="5" />
-      <circle cx="12" cy="12" r="1.3" fill="currentColor" />
-    </svg>
-  );
-}
-
 function IconAdmin({ className = "" }: { className?: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -185,6 +175,12 @@ function IconClose({ className = "" }: { className?: string }) {
     </svg>
   );
 }
+
+/** First path segments that are pages, not people's Boards. */
+const TOP_LEVEL_PAGES = new Set([
+  "dashboard", "kanban", "weekly-goals", "sheets", "campaigns", "divisions", "tickets", "timeoff",
+  "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite",
+]);
 
 const ticketBadge: React.CSSProperties = {
   marginLeft: "auto", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
@@ -619,6 +615,9 @@ export function SidebarNav({
   // manage it aren't necessarily the people who manage employees or
   // permissions, and nesting it made it a click harder to find for them.
   const canEscalation = can(user, "escalation.manage");
+  // A person's Board lives at /<firstname>: a one-segment path that isn't one of the app's own pages.
+  const myBoardHref = kanban.myBoard?.slug ? `/${kanban.myBoard.slug}` : "/kanban";
+  const onPersonBoard = /^\/[^/]+$/.test(pathname) && !TOP_LEVEL_PAGES.has(pathname.slice(1));
 
   const initials = (user.name || user.email || "U")
     .split(" ")
@@ -650,12 +649,12 @@ export function SidebarNav({
   type SearchHit = { key: string; label: string; sub?: string; href: string; icon: React.ReactNode };
   const searchIndex: SearchHit[] = [
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
-    ...(kanban.myBoard ? [{ key: "weekly-goals", label: "Weekly goals", sub: "Board", href: "/weekly-goals", icon: <IconTarget /> }] : []),
+
 
     ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: spaceHref(c), icon: <IconSheets /> })),
-    ...(kanban.myBoard ? [{ key: "my-board", label: "Tasks", sub: "Board", href: "/kanban", icon: <IconBoard /> }] : []),
+    ...(kanban.myBoard ? [{ key: "my-board", label: "Board", sub: "Weekly goals & tasks", href: myBoardHref, icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
-    ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: boardHref(b), icon: <IconBoard /> })),
+    ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
     ...visibleStandalone.map((i) => ({ key: i.key, label: i.label, href: i.href, icon: i.icon })),
     ...(canAdmin ? [{ key: "admin", label: "Administration", href: "/admin", icon: <IconAdmin /> }] : []),
   ];
@@ -772,10 +771,7 @@ export function SidebarNav({
         )}
         {/* Board: your weekly goals and tasks on one page (switch at its top right). */}
         {kanban.myBoard && (
-          <Link
-            href="/kanban"
-            className={`sidebar-link ${(pathname.startsWith("/weekly-goals") || (pathname.startsWith("/kanban") && !kanban.sharedBoards.some(isBoardActive))) ? "active" : ""}`}
-          >
+          <Link href={myBoardHref} className={`sidebar-link ${onPersonBoard ? "active" : ""}`}>
             <IconBoard />
             <span>Board</span>
           </Link>
@@ -1028,7 +1024,7 @@ export function SidebarNav({
           </Link>
         )}
         {kanbanTarget && (
-          <Link href={kanban.myBoard ? "/kanban" : boardHref(kanbanTarget)} title="Board" className={`sidebar-link icon-only ${pathname.startsWith("/kanban") || pathname.startsWith("/weekly-goals") ? "active" : ""}`}>
+          <Link href={kanban.myBoard ? myBoardHref : boardHref(kanbanTarget)} title="Board" className={`sidebar-link icon-only ${onPersonBoard || pathname.startsWith("/kanban") ? "active" : ""}`}>
             <IconBoard />
           </Link>
         )}

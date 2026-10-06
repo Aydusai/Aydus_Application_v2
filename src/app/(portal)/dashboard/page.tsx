@@ -77,7 +77,7 @@ export default async function DashboardPage() {
     { label: "Completed", count: countOf(weekly, "COMPLETE"), color: STATUS_COLORS.COMPLETE },
   ];
   const ticketCount = (status: string) => ticketGroups.find((g) => g.status === status)?._count._all ?? 0;
-  const boardHref = myBoard ? (myBoard.slug ? `/kanban/${myBoard.slug}` : `/kanban?b=${myBoard.id}`) : "/kanban";
+  const boardHref = myBoard?.slug ? `/${myBoard.slug}` : "/kanban";
 
   return (
     <div>

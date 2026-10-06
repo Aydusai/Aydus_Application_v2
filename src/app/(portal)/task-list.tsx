@@ -74,6 +74,8 @@ export function TaskList({
   const [dragId, setDragId] = useState<string | null>(null);
   const [overRowId, setOverRowId] = useState<string | null>(null);
   const [overBelow, setOverBelow] = useState(false);
+  // Completed tasks fold away under their own row, closed until opened.
+  const [showDone, setShowDone] = useState(false);
 
   const sorted = [...tasks].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   const hasTags = tasks.some((t) => t.isWeeklyGoal || t.isTicket);
@@ -152,12 +154,34 @@ export function TaskList({
           )}
 
           {sorted.map((t, i) => {
-            const isFirst = statusFirstId.has(t.id) && i > 0;
+            const firstDone = t.status === "COMPLETE" && (i === 0 || sorted[i - 1].status !== "COMPLETE");
+            const doneCount = sorted.filter((x) => x.status === "COMPLETE").length;
+            const toggleRow = firstDone ? (
+              <tr key="done-toggle">
+                <td colSpan={HEADINGS.length} style={{ padding: "14px 0 10px", borderTop: i > 0 ? "2px solid var(--line)" : undefined }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowDone((v) => !v)}
+                    aria-expanded={showDone}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--soft)", fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase" }}
+                  >
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
+                      style={{ transform: showDone ? "none" : "rotate(-90deg)", transition: "transform .15s" }}>
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                    Completed tasks ({doneCount})
+                  </button>
+                </td>
+              </tr>
+            ) : null;
+            if (t.status === "COMPLETE" && !showDone) return toggleRow;
+            const isFirst = statusFirstId.has(t.id) && i > 0 && !firstDone;
             const isOver = overRowId === t.id;
             const sameDrag = dragId ? (tasks.find((x) => x.id === dragId)?.status === t.status) : false;
             return (
+              <React.Fragment key={t.id}>
+              {toggleRow}
               <TaskRow
-                key={t.id}
                 task={t}
                 canEdit={(canEdit || !!t.editable) && !t.isTicket}
                 canStar={canEdit || !!t.editable}
@@ -178,6 +202,7 @@ export function TaskList({
                 onDrop={() => { handleDrop(t.id); handleDropEnd(); }}
                 onDragEnd={handleDropEnd}
               />
+              </React.Fragment>
             );
           })}
         </tbody>

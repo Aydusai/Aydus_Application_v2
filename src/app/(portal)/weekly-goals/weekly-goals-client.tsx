@@ -12,7 +12,6 @@ import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { PillSelect } from "../pill";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
-import { BoardModeSwitch } from "../board-mode-switch";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
 
@@ -69,96 +68,11 @@ const WIDTHS_KEY = "aydus.weeklyGoals.columnWidths";
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
-export type Person = { key: string; label: string };
 export type PersonNote = { personId: string; personName: string; content: string; updatedAt: string | null; updatedBy: string | null };
 
-export function WeeklyGoalsPage({
-  people, selectedKey, boardId, tasks, note, canPick, title = "Board", tasksHref = null,
-}: {
-  people: Person[];
-  selectedKey: string | null;
-  boardId: string | null;
-  tasks: BoardTask[];
-  note?: PersonNote;
-  /** Team Weekly Goals access: choose whose goals to see. */
-  canPick: boolean;
-  /** "Board" for your own, "Akshara's Board" for someone else's. */
-  title?: string;
-  /** The same person's Tasks, for the Weekly goals | Tasks switch. Null hides it. */
-  tasksHref?: string | null;
-}) {
-  const selected = people.find((p) => p.key === selectedKey) ?? null;
-  return (
-    <div className="full-bleed">
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 22 }}>
-        <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{title}</h1>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          {canPick && <PersonPicker people={people} selected={selected} />}
-          {tasksHref && <BoardModeSwitch mode="goals" goalsHref="#" tasksHref={tasksHref} />}
-        </div>
-      </div>
-      {boardId && selected ? (
-        <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit />
-      ) : (
-        <div className="card" style={{ padding: "48px 26px", textAlign: "center" }}>
-          <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>Pick a person to see and set their weekly goals.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PersonPicker({ people, selected }: { people: Person[]; selected: Person | null }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const shown = q ? people.filter((p) => p.label.toLowerCase().includes(q)) : people;
-
-  return (
-    <div style={{ position: "relative" }}>
-      <button
-        type="button"
-        onClick={() => { setOpen((v) => !v); setQuery(""); }}
-        style={{ display: "inline-flex", alignItems: "center", gap: 10, minWidth: 220, justifyContent: "space-between", fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: 600, padding: "10px 16px", borderRadius: 10, cursor: "pointer", background: "var(--sheet)", color: selected ? "var(--ink)" : "var(--soft)", border: "1.5px solid var(--line)" }}
-      >
-        {selected?.label ?? "Choose a person"}
-        <Chevron up={open} />
-      </button>
-      {open && (
-        <>
-          <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
-          <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 50, width: 280, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: 6 }}>
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search people…"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && shown[0]) { setOpen(false); router.push(`/weekly-goals?p=${encodeURIComponent(shown[0].key)}`); }
-                if (e.key === "Escape") setOpen(false);
-              }}
-              style={{ width: "100%", boxSizing: "border-box", fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none", marginBottom: 4 }}
-            />
-            <div style={{ maxHeight: 300, overflowY: "auto" }}>
-              {shown.length === 0 && <div className="faint" style={{ fontSize: 13, padding: "10px 10px" }}>No one matches.</div>}
-              {shown.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() => { setOpen(false); router.push(`/weekly-goals?p=${encodeURIComponent(p.key)}`); }}
-                  className="sidebar-search-hit"
-                  style={{ display: "block", width: "100%", textAlign: "left", background: p.key === selected?.key ? "var(--panel)" : "none", border: "none", cursor: "pointer", padding: "8px 10px", borderRadius: 7, fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)", fontWeight: p.key === selected?.key ? 600 : 400 }}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
+/** The Weekly goals half of a person's Board: content only, under the page's shared header. */
+export function WeeklyGoalsPage({ boardId, tasks, note }: { boardId: string; tasks: BoardTask[]; note?: PersonNote }) {
+  return <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit />;
 }
 
 function Chevron({ up }: { up: boolean }) {
