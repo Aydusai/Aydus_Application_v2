@@ -140,7 +140,7 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
       style={{
         background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14,
         padding: "16px 18px", cursor: "pointer", opacity: resolved ? 0.8 : 1,
-        boxShadow: expanded ? "0 8px 22px rgba(23,21,15,.07)" : "none", transition: "box-shadow .15s",
+        boxShadow: "none",
       }}
     >
       {/* Top: name + description | Resolve + ⋯ */}
@@ -217,7 +217,29 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
         )}
       </div>
 
-      {expanded && <TicketComments ticketId={ticket.id} comments={ticket.comments} canComment={ticket.canChange} />}
+      {expanded && (
+        <div onClick={(e) => { e.stopPropagation(); setExpanded(false); }} style={overlay}>
+          <div onClick={(e) => e.stopPropagation()} style={{ ...modal, cursor: "default" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 6 }}>
+              <h3 className="serif" style={{ fontSize: 20, margin: 0, wordBreak: "break-word" }}>{ticket.title}</h3>
+              <button onClick={() => setExpanded(false)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
+            </div>
+            {ticket.description && (
+              <div className="muted serif" style={{ fontSize: 15, whiteSpace: "pre-wrap", wordBreak: "break-word", marginBottom: 8 }}>{ticket.description}</div>
+            )}
+            <div className="faint" style={{ fontSize: 12.5 }}>
+              Raised by {ticket.raisedBy} · {ticket.raisedOn}{ticket.deadline ? ` · Due ${ticket.deadline}` : ""}{resolved ? " · Resolved" : ""}
+            </div>
+            {resolved && ticket.resolution && (
+              <div style={{ fontSize: 14, marginTop: 10, padding: "9px 12px", background: "var(--panel)", borderRadius: 8 }}>
+                <span className="faint" style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3 }}>Resolution</span>
+                <span className="serif" style={{ whiteSpace: "pre-wrap" }}>{ticket.resolution}</span>
+              </div>
+            )}
+            <TicketComments ticketId={ticket.id} comments={ticket.comments} canComment={ticket.canChange} />
+          </div>
+        </div>
+      )}
 
       {closing && <ResolveModal title={ticket.title} pending={pending} onCancel={() => setClosing(false)} onConfirm={close} />}
     </div>
@@ -264,6 +286,7 @@ function TicketComments({
       {canComment && (
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
           <textarea
+            autoFocus
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }}
