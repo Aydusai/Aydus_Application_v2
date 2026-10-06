@@ -212,6 +212,7 @@ export function DatePicker({
       {open && pos && typeof document !== "undefined" && createPortal(
         <div
           ref={panelRef}
+          data-datepicker-panel=""
           style={{
             position: "fixed", zIndex: 80, top: pos.top, left: pos.left,
             width: PANEL_WIDTH, maxWidth: "90vw",

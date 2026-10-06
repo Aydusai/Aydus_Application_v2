@@ -472,6 +472,15 @@ function WeeklyGoalsTable({
                   </tr>
                 </thead>
                 <tbody>
+                  {addingWeek === weekKey && (
+                    <AddGoalRow
+                      boardId={boardId}
+                      weekMonday={weekKey}
+                      hidden={hidden}
+                      onClose={() => setAddingWeek(null)}
+                      onAdded={refresh}
+                    />
+                  )}
                   {weekTasks.length === 0 && addingWeek !== weekKey && (
                     <tr><td colSpan={visibleCols.length} className="faint" style={{ padding: "14px 0", fontSize: 13.5 }}>No goals this week yet - use + to add one.</td></tr>
                   )}
@@ -487,15 +496,6 @@ function WeeklyGoalsTable({
                       onProbability={onProbability} onDeadline={onDeadline}
                     />
                   ))}
-                  {addingWeek === weekKey && (
-                    <AddGoalRow
-                      boardId={boardId}
-                      weekMonday={weekKey}
-                      hidden={hidden}
-                      onClose={() => setAddingWeek(null)}
-                      onAdded={refresh}
-                    />
-                  )}
                 </tbody>
               </table>
             </div>
@@ -560,9 +560,9 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
 // ── Inline add row ───────────────────────────────────────────────────────────
 
 /**
- * A new goal, typed straight into a row that looks like the rest. Leaving the
- * row with a name saves it; leaving it empty drops it. Enter saves and opens a
- * fresh row for the next one; Esc cancels.
+ * A new goal, filled in straight in a row that looks like the rest: name,
+ * deadline, status and probability. Clicking outside the row saves it if it
+ * has a name and drops it if not; Enter saves and opens a fresh row; Esc cancels.
  */
 function AddGoalRow({
   boardId, weekMonday, hidden, onClose, onAdded,
@@ -574,33 +574,58 @@ function AddGoalRow({
   onAdded: () => void;
 }) {
   const [title, setTitle] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [status, setStatus] = useState<TaskStatus>("NOT_STARTED");
+  const [prob, setProb] = useState("0");
   const [err, setErr] = useState("");
   const [saving, startSave] = useTransition();
   const busy = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+
+  // Latest values for the outside-click handler, which is set up once.
+  const latest = useRef({ title, deadline, status, prob });
+  latest.current = { title, deadline, status, prob };
 
   function commit(keepOpen: boolean) {
-    const t = title.trim();
+    const { title: name, deadline: due, status: st, prob: p } = latest.current;
+    const t = name.trim();
     if (!t) { if (!keepOpen) onClose(); return; }
     if (busy.current) return;
     busy.current = true;
     setErr("");
     startSave(async () => {
-      const res = await addWeeklyGoalAction(boardId, t, { weekOf: weekMonday, probability: 0 });
+      const res = await addWeeklyGoalAction(boardId, t, {
+        deadline: due || undefined, weekOf: weekMonday, probability: clampProb(parseFloat(p)), status: st,
+      });
       busy.current = false;
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
-      setTitle("");
+      setTitle(""); setDeadline(""); setStatus("NOT_STARTED"); setProb("0");
       onAdded();
       if (keepOpen) inputRef.current?.focus(); else onClose();
     });
   }
 
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
+      commit(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const cell: React.CSSProperties = { padding: "9px 12px 9px 0", fontSize: 13.5, verticalAlign: "middle", borderBottom: "1px solid var(--line)" };
-  const faint: React.CSSProperties = { color: "var(--faint)", fontFamily: "var(--font-sans)", fontSize: 13.5 };
+  const bare: React.CSSProperties = { fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5, padding: "1px 0", border: "none", outline: "none", background: "transparent", color: "var(--ink)" };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") { e.preventDefault(); commit(true); }
+    if (e.key === "Escape") onClose();
+  };
 
   return (
     <>
-      <tr>
+      <tr ref={rowRef}>
         <td style={cell}>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 13, flexShrink: 0 }} />
@@ -609,20 +634,25 @@ function AddGoalRow({
               autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              onBlur={() => commit(false)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); commit(true); }
-                if (e.key === "Escape") { setTitle(""); onClose(); }
-              }}
+              onKeyDown={onKey}
               placeholder="New goal"
               disabled={saving}
-              style={{ flex: 1, minWidth: 0, fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5, padding: "1px 0", border: "none", outline: "none", background: "transparent", color: "var(--ink)" }}
+              style={{ ...bare, flex: 1, minWidth: 0 }}
             />
           </span>
         </td>
-        {!hidden.has("deadline") && <td style={cell}><span style={faint}>-</span></td>}
-        {!hidden.has("status") && <td style={cell}><span style={faint}>Not done</span></td>}
-        {!hidden.has("prob") && <td style={cell}><span style={faint}>0</span></td>}
+        {!hidden.has("deadline") && (
+          <td style={cell}><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>
+        )}
+        {!hidden.has("status") && (
+          <td style={cell}><PillSelect value={status} options={WG_STATUS_OPTIONS} onChange={(v) => setStatus(v as TaskStatus)} /></td>
+        )}
+        {!hidden.has("prob") && (
+          <td style={cell}>
+            <input type="number" min={0} max={1} step={1} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey}
+              aria-label="Probability" style={{ ...bare, width: 60 }} />
+          </td>
+        )}
         <td style={cell} />
       </tr>
       {err && (

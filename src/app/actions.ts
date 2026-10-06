@@ -1645,7 +1645,7 @@ function _weekMonday(isoDate: string): string {
 export async function addWeeklyGoalAction(
   boardId: string,
   title: string,
-  opts?: { deadline?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string }
+  opts?: { deadline?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string; status?: string }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
@@ -1672,7 +1672,7 @@ export async function addWeeklyGoalAction(
   await touchWeeklyGoalDigest(boardId, actor.id);
   await prisma.task.create({
     data: {
-      boardId, title: t, status: "NOT_STARTED",
+      boardId, title: t, status: normalizeStatus(opts?.status ?? "") ?? "NOT_STARTED",
       isWeeklyGoal: true, weekOf,
       description: opts?.description?.trim() || null,
       deadline,
