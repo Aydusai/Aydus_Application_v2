@@ -565,7 +565,7 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
 /**
  * A new goal, filled in straight in a row that looks like the rest: name,
  * deadline, status and probability. Clicking outside the row saves it once it
- * has a name; an unnamed row just stays. Enter saves and opens a fresh row;
+ * has a name; an unnamed row just stays. Enter saves it too;
  * Esc (or the week's + again) removes it.
  */
 function AddGoalRow({
@@ -623,7 +623,7 @@ function AddGoalRow({
   const cell: React.CSSProperties = { padding: "9px 12px 9px 0", fontSize: 13.5, verticalAlign: "middle", borderBottom: "1px solid var(--line)" };
   const bare: React.CSSProperties = { fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5, padding: "1px 0", border: "none", outline: "none", background: "transparent", color: "var(--ink)" };
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") { e.preventDefault(); commit(true); }
+    if (e.key === "Enter") { e.preventDefault(); commit(false); }
     if (e.key === "Escape") onClose();
   };
 

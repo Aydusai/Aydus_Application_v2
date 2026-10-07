@@ -387,8 +387,7 @@ export function TaskTag({ kind }: { kind: "WG" | "T" }) {
 /**
  * A new task, filled in straight in a row that looks like the rest: name,
  * deadline and status. Clicking outside the row saves it once it has a name;
- * an unnamed row just stays. Enter saves and opens a fresh row; Esc (or + again)
- * removes it.
+ * an unnamed row just stays. Enter saves it too; Esc (or + again) removes it.
  */
 function AddTaskRow({
   onAdd, onClose,
@@ -443,7 +442,7 @@ function AddTaskRow({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); void commit(true); }
+                if (e.key === "Enter") { e.preventDefault(); void commit(false); }
                 if (e.key === "Escape") onClose();
               }}
               placeholder="New task"
