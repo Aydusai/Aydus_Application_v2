@@ -29,7 +29,6 @@ const ACTION_GROUPS: { key: ActionItem["group"]; label: string }[] = [
   { key: "week", label: "This week" },
   { key: "later", label: "Later" },
 ];
-const MAX_ACTIONS = 15;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -56,10 +55,7 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
   const [showLater, setShowLater] = useState(false);
 
   const count = (g: ActionItem["group"]) => items.filter((i) => i.group === g).length;
-  const urgent = items.filter((i) => i.group !== "later");
-  const shownUrgent = urgent.slice(0, MAX_ACTIONS);
   const later = items.filter((i) => i.group === "later");
-  const hiddenCount = urgent.length - shownUrgent.length;
   const hrefOf = (i: ActionItem) => `${boardHref}?view=${i.kind === "WG" ? "goals" : "tasks"}&focus=${i.id}`;
 
   const row = (i: ActionItem) => (
@@ -107,7 +103,7 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {ACTION_GROUPS.filter((g) => g.key !== "later").map((g) => {
-            const list = shownUrgent.filter((i) => i.group === g.key);
+            const list = items.filter((i) => i.group === g.key);
             if (list.length === 0) return null;
             return (
               <div key={g.key}>
@@ -118,9 +114,6 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
               </div>
             );
           })}
-          {hiddenCount > 0 && (
-            <Link href={boardHref} className="faint" style={{ fontSize: 12.5 }}>+ {hiddenCount} more on your Board</Link>
-          )}
           {later.length > 0 && (
             <div>
               <button
@@ -134,7 +127,7 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
                 </svg>
                 Later <span style={{ fontWeight: 400 }}>({later.length})</span>
               </button>
-              {showLater && later.slice(0, MAX_ACTIONS).map(row)}
+              {showLater && later.map(row)}
             </div>
           )}
         </div>
