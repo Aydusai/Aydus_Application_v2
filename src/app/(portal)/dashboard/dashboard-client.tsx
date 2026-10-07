@@ -3,17 +3,151 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { assignTaskAction } from "@/app/actions";
+import { assignTaskAction, moveTaskAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { MultiPicker, GoalGroups, type SpaceGoals } from "../sheets/goals-client";
 import { Toggle, Empty } from "../toggle";
-import { TaskList, type ListTask, type TaskStatus } from "../task-list";
+import { TaskList, TaskTag, type ListTask, type TaskStatus } from "../task-list";
 
 export type PickerOption = { id: string; label: string };
 
 export type { TaskStatus };
 
 export type MyTask = ListTask & { description: string | null };
+
+export type ActionItem = {
+  id: string;
+  title: string;
+  kind: "WG" | "T";
+  dueISO: string | null;
+  group: "overdue" | "today" | "week" | "later";
+};
+
+const ACTION_GROUPS: { key: ActionItem["group"]; label: string }[] = [
+  { key: "overdue", label: "Overdue" },
+  { key: "today", label: "Due today" },
+  { key: "week", label: "This week" },
+  { key: "later", label: "Later" },
+];
+const MAX_ACTIONS = 15;
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Today", "Tomorrow", "Thu" within the week ahead, else "12 Oct". */
+function dueLabel(dueISO: string, todayISO: string): string {
+  const d = new Date(dueISO + "T00:00:00Z");
+  const days = Math.round((d.getTime() - new Date(todayISO + "T00:00:00Z").getTime()) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days > 1 && days < 7) return DAYS[d.getUTCDay()];
+  return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
+}
+
+/**
+ * Your open weekly goals and tasks, most urgent first: overdue, due today, this
+ * week, then later (folded). Tick one to mark it done without leaving the page.
+ */
+export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[]; todayISO: string; boardHref: string }) {
+  const router = useRouter();
+  const [, startT] = useTransition();
+  const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
+  const [showLater, setShowLater] = useState(false);
+
+  const open = items.filter((i) => !doneIds.has(i.id));
+  const count = (g: ActionItem["group"]) => open.filter((i) => i.group === g).length;
+  const urgent = open.filter((i) => i.group !== "later");
+  const shownUrgent = urgent.slice(0, MAX_ACTIONS);
+  const later = open.filter((i) => i.group === "later");
+  const hiddenCount = urgent.length - shownUrgent.length;
+
+  function markDone(id: string) {
+    setDoneIds((prev) => new Set(prev).add(id));
+    startT(async () => {
+      const res = await moveTaskAction(id, "COMPLETE");
+      if (!res.ok) {
+        setDoneIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
+        alert(res.message || "Couldn’t mark that done.");
+      } else router.refresh();
+    });
+  }
+
+  const row = (i: ActionItem) => (
+    <div key={i.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--line)" }}>
+      <button
+        type="button"
+        onClick={() => markDone(i.id)}
+        title="Mark done"
+        aria-label={`Mark “${i.title}” done`}
+        style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 5, border: "1.5px solid var(--soft)", background: "transparent", cursor: "pointer", padding: 0 }}
+      />
+      <TaskTag kind={i.kind} />
+      <Link href={boardHref} style={{ flex: 1, minWidth: 0, color: "var(--ink)", textDecoration: "none", fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>
+        {i.title}
+      </Link>
+      {i.dueISO && (
+        <span style={{ flexShrink: 0, fontSize: 12.5, fontWeight: i.group === "overdue" || i.group === "today" ? 600 : 400, color: i.group === "overdue" ? "var(--err)" : i.group === "today" ? "var(--ink)" : "var(--soft)" }}>
+          {dueLabel(i.dueISO, todayISO)}
+        </span>
+      )}
+    </div>
+  );
+
+  const summary = [
+    count("overdue") ? `${count("overdue")} overdue` : null,
+    count("today") ? `${count("today")} due today` : null,
+    count("week") ? `${count("week")} this week` : null,
+  ].filter(Boolean).join(" · ");
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+          <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>Action items</div>
+          {summary && <span style={{ fontSize: 12.5, color: count("overdue") ? "var(--err)" : "var(--soft)" }}>{summary}</span>}
+        </div>
+        <Link href={boardHref} className="link" style={{ fontSize: 12.5 }}>See all on your Board</Link>
+      </div>
+
+      {open.length === 0 ? (
+        <p className="serif muted" style={{ fontSize: 15.5, margin: 0 }}>Nothing open. You’re all caught up.</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {ACTION_GROUPS.filter((g) => g.key !== "later").map((g) => {
+            const list = shownUrgent.filter((i) => i.group === g.key);
+            if (list.length === 0) return null;
+            return (
+              <div key={g.key}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: g.key === "overdue" ? "var(--err)" : "var(--soft)", marginBottom: 2 }}>
+                  {g.label} <span style={{ fontWeight: 400 }}>({count(g.key)})</span>
+                </div>
+                {list.map(row)}
+              </div>
+            );
+          })}
+          {hiddenCount > 0 && (
+            <Link href={boardHref} className="faint" style={{ fontSize: 12.5 }}>+ {hiddenCount} more on your Board</Link>
+          )}
+          {later.length > 0 && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowLater((v) => !v)}
+                aria-expanded={showLater}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 700, color: "var(--soft)", marginBottom: 2 }}
+              >
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" style={{ transform: showLater ? "none" : "rotate(-90deg)" }}>
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+                Later <span style={{ fontWeight: 400 }}>({later.length})</span>
+              </button>
+              {showLater && later.slice(0, MAX_ACTIONS).map(row)}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export type LeaveEntry = { id: string; name: string; when: string };
 

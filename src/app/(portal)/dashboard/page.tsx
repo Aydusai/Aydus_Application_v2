@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { OnLeaveToday, Birthdays, AssignTaskButton } from "./dashboard-client";
+import { OnLeaveToday, Birthdays, AssignTaskButton, ActionItems, type ActionItem } from "./dashboard-client";
 import { StatRingCard } from "./stat-ring";
 
 const STATUS_COLORS = { NOT_STARTED: "#9b968a", IN_PROGRESS: "#4b3fd6", COMPLETE: "#2f9e6b" };
@@ -19,7 +19,7 @@ export default async function DashboardPage() {
 
   const myBoard = await prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: user.id }, select: { id: true, slug: true } });
 
-  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people] = await Promise.all([
+  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
@@ -49,7 +49,42 @@ export default async function DashboardPage() {
       orderBy: { name: "asc" },
       select: { id: true, name: true, email: true },
     }),
+    // Action items: your open weekly goals and tasks (tickets live on Tickets).
+    myBoard
+      ? prisma.task.findMany({
+          where: { boardId: myBoard.id, ticketId: null, status: { not: "COMPLETE" } },
+          select: { id: true, title: true, isWeeklyGoal: true, deadline: true, weekOf: true },
+          take: 300,
+        })
+      : Promise.resolve([] as { id: string; title: string; isWeeklyGoal: boolean; deadline: Date | null; weekOf: string | null }[]),
   ]);
+
+  // Group them by urgency, in India time: overdue, today, this week (to Sunday), later.
+  const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+  const todayISO = istNow.toISOString().slice(0, 10);
+  const dow = istNow.getUTCDay();
+  const weekMonday = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate() + (dow === 0 ? -6 : 1 - dow))).toISOString().slice(0, 10);
+  const weekSunday = new Date(Date.parse(weekMonday + "T00:00:00Z") + 6 * 86400000).toISOString().slice(0, 10);
+  const groupOf = (dueISO: string | null, weekly: boolean, weekOf: string | null): ActionItem["group"] => {
+    if (dueISO) {
+      if (dueISO < todayISO) return "overdue";
+      if (dueISO === todayISO) return "today";
+      return dueISO <= weekSunday ? "week" : "later";
+    }
+    // A weekly goal with no deadline belongs to its week.
+    if (weekly && weekOf) return weekOf < weekMonday ? "overdue" : weekOf === weekMonday ? "week" : "later";
+    return "later";
+  };
+  const GROUP_ORDER = { overdue: 0, today: 1, week: 2, later: 3 } as const;
+  const actionItems: ActionItem[] = openItems
+    .map((t) => {
+      const dueISO = t.deadline ? t.deadline.toISOString().slice(0, 10) : null;
+      return { id: t.id, title: t.title, kind: (t.isWeeklyGoal ? "WG" : "T") as ActionItem["kind"], dueISO, group: groupOf(dueISO, t.isWeeklyGoal, t.weekOf) };
+    })
+    .sort((a, b) =>
+      GROUP_ORDER[a.group] - GROUP_ORDER[b.group] ||
+      (a.dueISO ?? "9999").localeCompare(b.dueISO ?? "9999") ||
+      a.title.localeCompare(b.title));
 
   // "Today" is India's today, not the server's. Upcoming = the next 30 days.
   const ist = new Date(Date.now() + 5.5 * 3600 * 1000);
@@ -98,6 +133,10 @@ export default async function DashboardPage() {
             { label: "Resolved", count: ticketCount("RESOLVED"), color: STATUS_COLORS.COMPLETE },
           ]}
         />
+      </div>
+
+      <div className="card" style={{ padding: "22px 22px 24px", marginBottom: 20 }}>
+        <ActionItems items={actionItems} todayISO={todayISO} boardHref={boardHref} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20, alignItems: "start" }}>
