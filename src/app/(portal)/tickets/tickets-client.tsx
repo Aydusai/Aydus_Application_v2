@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createTicketAction, setTicketStatusAction, deleteTicketAction, addTicketCommentAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
@@ -96,8 +96,19 @@ function TicketModal({ onClose }: { onClose: () => void }) {
 }
 
 /** Resolve/reopen inline - a ticket nobody can close isn't much use. */
-export function TicketRow({ ticket }: { ticket: TicketItem }) {
+export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem; highlighted?: boolean }) {
   const router = useRouter();
+  // Opened from the dashboard's Action items: scroll to it and flash it.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [flash, setFlash] = useState(highlighted);
+  useEffect(() => {
+    if (!highlighted) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    rowRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 2600);
+    return () => clearTimeout(t);
+  }, [highlighted]);
   const [pending, startT] = useTransition();
   const resolved = ticket.status === "RESOLVED";
 
@@ -136,9 +147,11 @@ export function TicketRow({ ticket }: { ticket: TicketItem }) {
 
   return (
     <div
+      ref={rowRef}
       onClick={() => setExpanded((v) => !v)}
       style={{
-        background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14,
+        transition: "background 1.2s ease",
+        background: flash ? "#fff1c2" : "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14,
         padding: "16px 18px", cursor: "pointer", opacity: resolved ? 0.8 : 1,
         boxShadow: "none",
       }}

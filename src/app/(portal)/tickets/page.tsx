@@ -15,7 +15,8 @@ const firstName = (u: { name: string | null; email: string }) => (u.name?.trim()
 const timeIST = (d: Date) =>
   d.toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).replace(" ", "").toLowerCase();
 
-export default async function TicketsPage() {
+export default async function TicketsPage({ searchParams }: { searchParams: Promise<{ focus?: string }> }) {
+  const { focus } = await searchParams;
   const user = await requireUser();
   if (user.userType === "EXTERNAL") redirect("/");
   const seesAll = user.role === "SUPER_ADMIN" || can(user, "tickets.view_all");
@@ -64,10 +65,10 @@ export default async function TicketsPage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 20, alignItems: "start" }}>
         <TicketColumn title="Open tickets" count={open.length} empty="Nothing open right now.">
-          {open.map((t) => <TicketRow key={t.id} ticket={t} />)}
+          {open.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
         </TicketColumn>
         <TicketColumn title="Closed tickets" count={closed.length} empty="No closed tickets yet.">
-          {closed.map((t) => <TicketRow key={t.id} ticket={t} />)}
+          {closed.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
         </TicketColumn>
       </div>
     </div>

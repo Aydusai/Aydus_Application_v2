@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, fmtDate } from "@/lib/core";
+import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { OnLeaveToday, Birthdays, AssignTaskButton, ActionItems, type ActionItem } from "./dashboard-client";
 import { StatRingCard } from "./stat-ring";
@@ -19,7 +19,9 @@ export default async function DashboardPage() {
 
   const myBoard = await prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: user.id }, select: { id: true, slug: true } });
 
-  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems] = await Promise.all([
+  const seesAllTickets = user.role === "SUPER_ADMIN" || can(user, "tickets.view_all");
+
+  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems, openTickets] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { name: true, email: true } } },
@@ -49,7 +51,7 @@ export default async function DashboardPage() {
       orderBy: { name: "asc" },
       select: { id: true, name: true, email: true },
     }),
-    // Action items: your open weekly goals and tasks (tickets live on Tickets).
+    // Action items: your open weekly goals and tasks...
     myBoard
       ? prisma.task.findMany({
           where: { boardId: myBoard.id, ticketId: null, status: { not: "COMPLETE" } },
@@ -57,6 +59,12 @@ export default async function DashboardPage() {
           take: 300,
         })
       : Promise.resolve([] as { id: string; title: string; isWeeklyGoal: boolean; deadline: Date | null; weekOf: string | null }[]),
+    // ...and the open tickets you can see: your own, or everyone's with "See all tickets".
+    prisma.ticket.findMany({
+      where: { status: "UNRESOLVED", ...(seesAllTickets ? {} : { raisedById: user.id }) },
+      select: { id: true, title: true, deadline: true },
+      take: 300,
+    }),
   ]);
 
   // Group them by urgency, in India time: overdue, today, this week (to Sunday), later.
@@ -76,11 +84,16 @@ export default async function DashboardPage() {
     return "later";
   };
   const GROUP_ORDER = { overdue: 0, today: 1, week: 2, later: 3 } as const;
-  const actionItems: ActionItem[] = openItems
-    .map((t) => {
+  const actionItems: ActionItem[] = [
+    ...openItems.map((t) => {
       const dueISO = t.deadline ? t.deadline.toISOString().slice(0, 10) : null;
       return { id: t.id, title: t.title, kind: (t.isWeeklyGoal ? "WG" : "T") as ActionItem["kind"], dueISO, group: groupOf(dueISO, t.isWeeklyGoal, t.weekOf) };
-    })
+    }),
+    ...openTickets.map((t) => {
+      const dueISO = t.deadline ? t.deadline.toISOString().slice(0, 10) : null;
+      return { id: t.id, title: t.title, kind: "TK" as const, dueISO, group: groupOf(dueISO, false, null) };
+    }),
+  ]
     .sort((a, b) =>
       GROUP_ORDER[a.group] - GROUP_ORDER[b.group] ||
       (a.dueISO ?? "9999").localeCompare(b.dueISO ?? "9999") ||

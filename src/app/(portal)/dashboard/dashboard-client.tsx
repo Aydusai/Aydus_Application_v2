@@ -18,7 +18,7 @@ export type MyTask = ListTask & { description: string | null };
 export type ActionItem = {
   id: string;
   title: string;
-  kind: "WG" | "T";
+  kind: "WG" | "T" | "TK";
   dueISO: string | null;
   group: "overdue" | "today" | "week" | "later";
 };
@@ -43,8 +43,9 @@ function dueLabel(dueISO: string, todayISO: string): string {
 }
 
 const KIND_DOT: Record<ActionItem["kind"], { color: string; label: string }> = {
-  WG: { color: "#4b3fd6", label: "Weekly goal" },
-  T: { color: "#2f80c9", label: "Task" },
+  WG: { color: "#e8891c", label: "Weekly goals" },
+  T: { color: "#2f80c9", label: "Tasks" },
+  TK: { color: "#d64545", label: "Tickets" },
 };
 
 /**
@@ -56,7 +57,8 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
 
   const count = (g: ActionItem["group"]) => items.filter((i) => i.group === g).length;
   const later = items.filter((i) => i.group === "later");
-  const hrefOf = (i: ActionItem) => `${boardHref}?view=${i.kind === "WG" ? "goals" : "tasks"}&focus=${i.id}`;
+  const hrefOf = (i: ActionItem) =>
+    i.kind === "TK" ? `/tickets?focus=${i.id}` : `${boardHref}?view=${i.kind === "WG" ? "goals" : "tasks"}&focus=${i.id}`;
 
   const row = (i: ActionItem) => (
     <Link
@@ -89,7 +91,7 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
           {summary && <span style={{ fontSize: 12.5, color: count("overdue") ? "var(--err)" : "var(--soft)" }}>{summary}</span>}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 12.5, color: "var(--soft)" }}>
-          {(["WG", "T"] as const).map((k) => (
+          {(["WG", "T", "TK"] as const).map((k) => (
             <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <span style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_DOT[k].color }} />
               {KIND_DOT[k].label}
