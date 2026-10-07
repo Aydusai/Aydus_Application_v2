@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   addWeeklyGoalAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction,
   setTaskDeadlineAction, renameTaskAction, reorderTasksAction, setTaskProbabilityAction,
-  saveWeeklyGoalNoteAction,
+  saveWeeklyGoalNoteAction, toggleTaskStarAction,
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
@@ -71,8 +71,10 @@ const WIDTHS_KEY = "aydus.weeklyGoals.columnWidths";
 export type PersonNote = { personId: string; personName: string; content: string; updatedAt: string | null; updatedBy: string | null };
 
 /** The Weekly goals half of a person's Board: content only, under the page's shared header. */
-export function WeeklyGoalsPage({ boardId, tasks, note }: { boardId: string; tasks: BoardTask[]; note?: PersonNote }) {
-  return <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit />;
+export function WeeklyGoalsPage({
+  boardId, tasks, note, focusId, starredOnly = false,
+}: { boardId: string; tasks: BoardTask[]; note?: PersonNote; focusId?: string | null; starredOnly?: boolean }) {
+  return <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit focusId={focusId ?? null} starredOnly={starredOnly} />;
 }
 
 function Chevron({ up }: { up: boolean }) {
@@ -94,17 +96,21 @@ function CheckBox({ checked }: { checked: boolean }) {
 // ── Table for one person ─────────────────────────────────────────────────────
 
 function WeeklyGoalsTable({
-  boardId, tasks: incoming, note, canEdit,
+  boardId, tasks: incoming, note, canEdit, focusId = null, starredOnly = false,
 }: {
   boardId: string;
   tasks: BoardTask[];
   note?: PersonNote;
   canEdit: boolean;
+  /** A goal to open, scroll to and flash (from Dashboard > Action items). */
+  focusId?: string | null;
+  /** The page header's ★ Starred: show only starred goals. */
+  starredOnly?: boolean;
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
   const [tasks, setTasks] = useState<BoardTask[]>(incoming);
-  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.description}:${t.deadlineISO}`).join("|");
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.description}:${t.deadlineISO}:${t.starred}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Weeks created from the dropdown that have no goals yet.
@@ -116,7 +122,11 @@ function WeeklyGoalsTable({
   // Weeks folded shut with the arrow beside their heading. All open by default.
   // Which weeks are open. Null until someone touches an arrow: then only the
   // latest week is open, older ones folded.
-  const [opened, setOpened] = useState<Set<string> | null>(null);
+  const [opened, setOpened] = useState<Set<string> | null>(() => {
+    // Arriving to a particular goal: open its week (the rest stay folded).
+    const f = focusId ? incoming.find((t) => t.id === focusId) : null;
+    return f ? new Set([f.weekOf ?? "undated"]) : null;
+  });
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [notepadOpen, setNotepadOpen] = useState(false);
 
@@ -175,7 +185,7 @@ function WeeklyGoalsTable({
   }
 
   const grouped = new Map<string, BoardTask[]>();
-  for (const t of tasks) {
+  for (const t of starredOnly ? tasks.filter((x) => x.starred) : tasks) {
     const key = t.weekOf ?? "undated";
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key)!.push(t);
@@ -224,6 +234,17 @@ function WeeklyGoalsTable({
   function onMove(id: string, status: TaskStatus) {
     patch(id, { status });
     run(() => moveTaskAction(id, status));
+  }
+  // A star is personal; flip it at once and put it back if the save fails.
+  function onToggleStar(id: string) {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
+    startT(async () => {
+      const res = await toggleTaskStarAction(id);
+      if (!res.ok) {
+        setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
+        alert(res.message || "Couldn't change the star.");
+      } else refresh();
+    });
   }
   function onRemove(id: string) {
     setTasks((prev) => prev.filter((t) => t.id !== id));
@@ -276,7 +297,6 @@ function WeeklyGoalsTable({
   const done = tasks.filter((t) => t.status === "COMPLETE").length;
   const inProgress = tasks.filter((t) => t.status === "IN_PROGRESS").length;
   const notDone = tasks.length - done - inProgress;
-  const score = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
 
   return (
     <div>
@@ -286,7 +306,6 @@ function WeeklyGoalsTable({
           { label: "Not done", count: String(notDone), dot: "#c0392b" },
           { label: "In progress", count: String(inProgress), dot: "#c99a17" },
           { label: "Done", count: String(done), dot: "var(--ok, #2f9e6b)" },
-          { label: "Weekly goals achievement score", count: `${score}%`, dot: "var(--accent, #4b3fd6)" },
         ].map((st, i) => (
           <div key={st.label} style={{ flex: 1, padding: "14px 20px", textAlign: "center", borderLeft: i > 0 ? "1px solid var(--line)" : "none" }}>
             <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{st.count}</div>
@@ -488,7 +507,7 @@ function WeeklyGoalsTable({
                     <tr><td colSpan={visibleCols.length} className="faint" style={{ padding: "14px 0", fontSize: 13.5 }}>No goals this week yet - use + to add one.</td></tr>
                   )}
                   {weekTasks.map((t, i) => (
-                    <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1} hidden={hidden}
+                    <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1} hidden={hidden} highlighted={t.id === focusId} onToggleStar={onToggleStar}
                       wgDragId={dragId} wgOverId={overId} wgOverBelow={overBelow}
                       onDragStart={() => setDragId(t.id)}
                       onDragOver={(below) => { setOverId(t.id); setOverBelow(below); }}
@@ -666,6 +685,20 @@ function AddGoalRow({
   );
 }
 
+/** Scroll a row into view and flash it briefly. */
+function useFlash(active: boolean) {
+  const ref = useRef<HTMLTableRowElement>(null);
+  const [on, setOn] = useState(active);
+  useEffect(() => {
+    if (!active) return;
+    ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setOn(true);
+    const t = setTimeout(() => setOn(false), 2600);
+    return () => clearTimeout(t);
+  }, [active]);
+  return { ref, on };
+}
+
 // ── Title & description ──────────────────────────────────────────────────────
 
 function WGDetailModal({
@@ -707,12 +740,13 @@ function WGDetailModal({
 // ── WG Row ────────────────────────────────────────────────────────────────────
 
 function WGRow({
-  task, canEdit, last, hidden,
+  task, canEdit, last, hidden, highlighted = false, onToggleStar,
   wgDragId, wgOverId, wgOverBelow,
   onDragStart, onDragOver, onDrop, onDragEnd,
   onOpenDetail, onMove, onRemove, onProbability, onDeadline,
 }: {
-  task: BoardTask; canEdit: boolean; last: boolean; hidden: Set<ColKey>;
+  task: BoardTask; canEdit: boolean; last: boolean; hidden: Set<ColKey>; highlighted?: boolean;
+  onToggleStar: (id: string) => void;
   wgDragId: string | null; wgOverId: string | null; wgOverBelow: boolean;
   onDragStart: () => void; onDragOver: (below: boolean) => void; onDrop: () => void; onDragEnd: () => void;
   onOpenDetail: () => void;
@@ -720,6 +754,7 @@ function WGRow({
   onProbability: (id: string, p: number) => void; onDeadline: (id: string, date: string) => void;
 }) {
   const [editingProb, setEditingProb] = useState(false);
+  const flash = useFlash(highlighted);
   const [probDraft, setProbDraft] = useState(String(task.probability));
   const [confirming, setConfirming] = useState(false);
   const [descPos, setDescPos] = useState<{ top: number; left: number } | null>(null);
@@ -745,8 +780,9 @@ function WGRow({
   return (
     <>
       <tr
+        ref={flash.ref}
         draggable={canEdit}
-        style={{ opacity: faded ? 0.35 : 1, ...dropLine }}
+        style={{ opacity: faded ? 0.35 : 1, ...dropLine, background: flash.on ? "#fff1c2" : undefined, transition: "background 1.2s ease" }}
         onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
         onDragOver={(e) => { if (!wgDragId) return; e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); onDragOver(e.clientY > r.top + r.height / 2); }}
         onDrop={(e) => { e.preventDefault(); onDrop(); }}
@@ -755,6 +791,14 @@ function WGRow({
         <td style={{ ...cellSt, overflow: "hidden" }}>
           <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
             {canEdit && <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, userSelect: "none" }}>⠿</span>}
+            <button
+              type="button"
+              onClick={() => onToggleStar(task.id)}
+              title={task.starred ? "Starred - click to remove" : "Add a star"}
+              style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: task.starred ? "#c99a17" : "var(--faint)" }}
+            >
+              {task.starred ? "★" : "☆"}
+            </button>
             {task.description && (
               <span
                 ref={descRef}

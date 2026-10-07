@@ -65,6 +65,7 @@ export function BoardView({
   switcher = null,
   hideHeader = false,
   starredOnly: starredOnlyProp,
+  focusId = null,
 }: {
   boardId: string;
   boardName: string;
@@ -78,6 +79,8 @@ export function BoardView({
   hideHeader?: boolean;
   /** Controlled by that shared header's ★ Starred button. */
   starredOnly?: boolean;
+  /** A task to scroll to and flash (from Dashboard > Action items). */
+  focusId?: string | null;
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
@@ -222,6 +225,7 @@ export function BoardView({
             description: t.description,
           }))}
           canEdit={canEdit}
+          focusId={focusId}
           onOpen={(id) => { const t = tasks.find((x) => x.id === id); if (t) setDetail(t); }}
           onMove={moveTask}
           onRemove={removeTask}

@@ -9,9 +9,15 @@ import { PersonBoard } from "./person-board";
  * page. Yours always. Someone else's: View team boards opens and edits both
  * halves; Team Weekly Goals access opens the weekly goals half (plus the notepad).
  */
-export default async function PersonBoardPage({ params }: { params: Promise<{ person: string }> }) {
+export default async function PersonBoardPage({
+  params, searchParams,
+}: {
+  params: Promise<{ person: string }>;
+  searchParams: Promise<{ view?: string; focus?: string }>;
+}) {
   const user = await requireUser();
   const { person } = await params;
+  const { view, focus } = await searchParams;
 
   const board = await prisma.board.findFirst({
     where: { slug: person, type: "DEFAULT" },
@@ -45,6 +51,8 @@ export default async function PersonBoardPage({ params }: { params: Promise<{ pe
   return (
     <PersonBoard
       title={isOwn ? "Board" : defaultBoardName(owner)}
+      initialMode={view === "goals" || view === "tasks" ? view : null}
+      focusId={focus ?? null}
       boardId={board.id}
       switcher={switcher}
       goals={goals}

@@ -56,6 +56,7 @@ export function TaskList({
   onToggleStar,
   onDeadline,
   onAddTask,
+  focusId = null,
   onReorder,
 }: {
   tasks: ListTask[];
@@ -65,6 +66,8 @@ export function TaskList({
   onRemove?: (id: string) => void;
   onToggleStar?: (id: string) => void;
   onDeadline?: (id: string, date: string) => void;
+  /** A task to scroll to and flash. */
+  focusId?: string | null;
   /** Adds a task; the list draws its own new-task row. */
   onAddTask?: (title: string, status: TaskStatus, deadline: string) => Promise<{ ok: boolean; message?: string }>;
   onReorder?: (status: TaskStatus, orderedIds: string[]) => void;
@@ -74,7 +77,7 @@ export function TaskList({
   const [overRowId, setOverRowId] = useState<string | null>(null);
   const [overBelow, setOverBelow] = useState(false);
   // Completed tasks fold away under their own row, closed until opened.
-  const [showDone, setShowDone] = useState(false);
+  const [showDone, setShowDone] = useState(() => !!focusId && tasks.some((t) => t.id === focusId && t.status === "COMPLETE"));
 
   const sorted = [...tasks].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   const hasTags = tasks.some((t) => t.isWeeklyGoal || t.isTicket);
@@ -178,6 +181,7 @@ export function TaskList({
                 task={t}
                 canEdit={(canEdit || !!t.editable) && !t.isTicket}
                 canStar={canEdit || !!t.editable}
+                highlighted={t.id === focusId}
                 hasTags={hasTags}
                 last={i === sorted.length - 1}
                 statusDivider={isFirst}
@@ -222,7 +226,7 @@ const thStyle: React.CSSProperties = {
 const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verticalAlign: "middle" };
 
 function TaskRow({
-  task, canEdit, canStar, hasTags, last, statusDivider, dragId, isOver, overBelow, canReorder,
+  task, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, dragId, isOver, overBelow, canReorder,
   onOpen, onMove, onToggleStar, onDeadline, onDelete,
   onDragStart, onDragOver, onDrop, onDragEnd,
 }: {
@@ -232,6 +236,8 @@ function TaskRow({
   canStar: boolean;
   /** Some row in this list carries a tag, so every row keeps a tag slot. */
   hasTags: boolean;
+  /** Scroll to this row and flash it. */
+  highlighted?: boolean;
   last: boolean;
   statusDivider: boolean;
   dragId: string | null;
@@ -253,6 +259,15 @@ function TaskRow({
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const done = task.status === "COMPLETE";
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const [flash, setFlash] = useState(highlighted);
+  React.useEffect(() => {
+    if (!highlighted) return;
+    rowRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 2600);
+    return () => clearTimeout(t);
+  }, [highlighted]);
   const faded = dragId === task.id;
 
   function openMenu() {
@@ -270,9 +285,10 @@ function TaskRow({
 
   return (
     <tr
+      ref={rowRef}
       draggable={canReorder}
       className={`data-row${done ? " data-row-done" : ""}`}
-      style={{ borderBottom: last ? "none" : "1px solid var(--line)", borderTop: topBorder, opacity: faded ? 0.35 : 1, ...dropLine }}
+      style={{ borderBottom: last ? "none" : "1px solid var(--line)", borderTop: topBorder, opacity: faded ? 0.35 : 1, ...dropLine, ...(flash ? { background: "#fff1c2" } : {}), transition: "background 1.2s ease" }}
       onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
       onDragOver={(e) => {
         if (!dragId) return;

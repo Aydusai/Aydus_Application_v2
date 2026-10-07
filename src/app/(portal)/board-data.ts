@@ -19,7 +19,11 @@ export async function loadWeeklyGoals(
   const [note, rows] = await Promise.all([
     // The notepad is the team's notes about a person, so only team access sees it.
     isTeam ? prisma.weeklyGoalNote.findUnique({ where: { userId: person.id } }) : Promise.resolve(null),
-    prisma.task.findMany({ where: { boardId, isWeeklyGoal: true }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] }),
+    prisma.task.findMany({
+      where: { boardId, isWeeklyGoal: true },
+      orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+      include: { stars: { where: { userId: user.id }, select: { userId: true } } },
+    }),
   ]);
   const raisers = await namesByIds(rows.map((t) => t.createdById));
 
@@ -32,7 +36,7 @@ export async function loadWeeklyGoals(
     deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
     assignedBy: t.createdById && t.createdById !== person.id ? raisers.get(t.createdById) ?? null : null,
     isAssigned: !!t.createdById && t.createdById !== person.id,
-    starred: false,
+    starred: t.stars.length > 0,
     probability: t.probability,
     isWeeklyGoal: true,
     weekOf: t.deadline ? weekMondayOf(t.deadline) : t.weekOf ?? null,
