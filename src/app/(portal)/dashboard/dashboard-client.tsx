@@ -144,6 +144,162 @@ export type LeaveEntry = { id: string; name: string; when: string };
  * Who's away, now or soon. Its own box beside the day's work, so it answers
  * "can I expect a reply from them" without being read as part of your own list.
  */
+// ── Alerts (leads only) ─────────────────────────────────────────────────────
+
+export type AlertItem = { id: string; title: string; kind: "WG" | "T"; dueISO: string; daysLate: number; href: string | null };
+export type AlertPerson = {
+  id: string;
+  name: string;
+  goalsHref: string | null;
+  onLeave: boolean;
+  overdue: AlertItem[];
+  today: AlertItem[];
+  goalsThisWeek: number;
+  lastWeek: { done: number; total: number };
+};
+
+/** Under half of last week's goals done counts as missed. */
+const missedLastWeek = (p: AlertPerson) => p.lastWeek.total > 0 && p.lastWeek.done / p.lastWeek.total < 0.5;
+
+/**
+ * Where the team needs a nudge: overdue work and untouched work due today,
+ * person by person, then who hasn't set this week's goals and who missed last week's.
+ */
+export function TeamAlerts({ people }: { people: AlertPerson[] }) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) => setOpen((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+
+  const overduePeople = people.filter((p) => p.overdue.length).sort((a, b) => b.overdue.length - a.overdue.length);
+  const todayPeople = people.filter((p) => p.today.length).sort((a, b) => b.today.length - a.today.length);
+  const noGoals = people.filter((p) => p.goalsThisWeek === 0);
+  const missed = people.filter(missedLastWeek);
+  const overdueCount = overduePeople.reduce((n, p) => n + p.overdue.length, 0);
+  const todayCount = todayPeople.reduce((n, p) => n + p.today.length, 0);
+
+  const summary = [
+    overdueCount ? `${overdueCount} overdue` : null,
+    todayCount ? `${todayCount} due today, not started` : null,
+    noGoals.length ? `${noGoals.length} without goals` : null,
+  ].filter(Boolean).join(" · ");
+
+  const sectionTitle = (label: string, n: number, color = "var(--soft)") => (
+    <div style={{ fontSize: 12, fontWeight: 700, color, marginBottom: 2 }}>
+      {label} <span style={{ fontWeight: 400 }}>({n})</span>
+    </div>
+  );
+  const leaveTag = (p: AlertPerson) =>
+    p.onLeave ? <span style={{ fontSize: 11, fontWeight: 600, color: "var(--soft)", background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 999, padding: "1px 8px", flexShrink: 0 }}>On leave</span> : null;
+
+  const itemRow = (i: AlertItem, late: boolean) => {
+    const inner = (
+      <>
+        <span title={KIND_DOT[i.kind].label} style={{ width: 8, height: 8, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
+        <span style={{ flexShrink: 0, fontSize: 12.5, color: late ? "var(--err)" : "var(--ink)", fontWeight: 600 }}>
+          {late ? `${i.daysLate}d late` : "Today"}
+        </span>
+      </>
+    );
+    const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, padding: "7px 6px 7px 26px", color: "var(--ink)", textDecoration: "none", borderRadius: 6 };
+    return i.href
+      ? <Link key={i.id} href={i.href} className="sidebar-search-hit" style={style}>{inner}</Link>
+      : <div key={i.id} style={style}>{inner}</div>;
+  };
+
+  const personGroup = (section: string, p: AlertPerson, items: AlertItem[], late: boolean) => {
+    const key = `${section}:${p.id}`;
+    const isOpen = open.has(key);
+    return (
+      <div key={key} style={{ borderTop: "1px solid var(--line)" }}>
+        <button
+          type="button"
+          onClick={() => toggle(key)}
+          aria-expanded={isOpen}
+          style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 6px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", textAlign: "left", color: "var(--ink)" }}
+        >
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, color: "var(--soft)", transform: isOpen ? "none" : "rotate(-90deg)" }}>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+          <span style={{ fontSize: 14, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
+          {leaveTag(p)}
+          <span style={{ flex: 1 }} />
+          <span style={{ fontSize: 12.5, color: late ? "var(--err)" : "var(--soft)", flexShrink: 0 }}>
+            {items.length} {late ? "overdue" : "due today"}{late ? ` · oldest ${items[0].daysLate}d` : ""}
+          </span>
+        </button>
+        {isOpen && <div style={{ paddingBottom: 6 }}>{items.map((i) => itemRow(i, late))}</div>}
+      </div>
+    );
+  };
+
+  const nameChip = (p: AlertPerson, extra?: string) => {
+    const label = (
+      <>
+        {p.name}{extra ? <span style={{ color: "var(--soft)", fontWeight: 400 }}> · {extra}</span> : null}
+        {p.onLeave ? <span style={{ color: "var(--soft)", fontWeight: 400 }}> · on leave</span> : null}
+      </>
+    );
+    const style: React.CSSProperties = { display: "inline-flex", alignItems: "center", fontSize: 13, fontWeight: 600, padding: "5px 12px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--sheet)", color: "var(--ink)", textDecoration: "none" };
+    return p.goalsHref
+      ? <Link key={p.id} href={p.goalsHref} style={style}>{label}</Link>
+      : <span key={p.id} style={style}>{label}</span>;
+  };
+
+  const allClear = !overduePeople.length && !todayPeople.length && !noGoals.length && !missed.length;
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+          <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>Alerts</div>
+          {summary && <span style={{ fontSize: 12.5, color: overdueCount ? "var(--err)" : "var(--soft)" }}>{summary}</span>}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 12.5, color: "var(--soft)" }}>
+          {(["WG", "T"] as const).map((k) => (
+            <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_DOT[k].color }} />
+              {KIND_DOT[k].label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {allClear ? (
+        <p className="serif muted" style={{ fontSize: 15.5, margin: 0 }}>All clear across the team.</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          {overduePeople.length > 0 && (
+            <div>
+              {sectionTitle("Overdue", overdueCount, "var(--err)")}
+              {overduePeople.map((p) => personGroup("overdue", p, p.overdue, true))}
+            </div>
+          )}
+          {todayPeople.length > 0 && (
+            <div>
+              {sectionTitle("Due today, not started", todayCount)}
+              {todayPeople.map((p) => personGroup("today", p, p.today, false))}
+            </div>
+          )}
+          {noGoals.length > 0 && (
+            <div>
+              {sectionTitle("No weekly goals this week", noGoals.length)}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>{noGoals.map((p) => nameChip(p))}</div>
+            </div>
+          )}
+          {missed.length > 0 && (
+            <div>
+              {sectionTitle("Missed last week (under half done)", missed.length)}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+                {missed.map((p) => nameChip(p, `${p.lastWeek.done} of ${p.lastWeek.total} done`))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function OnLeaveToday({ today, upcoming }: { today: LeaveEntry[]; upcoming: LeaveEntry[] }) {
   const [view, setView] = useState<"today" | "upcoming">("today");
   const shown = view === "today" ? today : upcoming;
