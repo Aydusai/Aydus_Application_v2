@@ -5,8 +5,6 @@ import { BoardView, BoardSwitcher, type BoardTask } from "../kanban/kanban-clien
 import { WeeklyGoalsPage, type PersonNote } from "../weekly-goals/weekly-goals-client";
 import { BoardModeSwitch, type BoardMode } from "../board-mode-switch";
 
-const MODE_KEY = "aydus.board.mode";
-
 type TasksView = {
   boardId: string;
   boardName: string;
@@ -35,26 +33,18 @@ export function PersonBoard({
   focusId?: string | null;
 }) {
   const [mode, setMode] = useState<BoardMode>(
-    initialMode === "tasks" && tasks ? "tasks" : initialMode === "goals" && goals ? "goals" : goals ? "goals" : "tasks"
+    // Opens on Tasks unless a link asks for Weekly goals.
+    initialMode === "goals" && goals ? "goals" : tasks ? "tasks" : "goals"
   );
   const [starredOnly, setStarredOnly] = useState(false);
 
   useEffect(() => {
     // Arrived by a link with ?view=/?focus=: honour it once, then tidy the address.
-    if (initialMode || focusId) {
-      window.history.replaceState(null, "", window.location.pathname);
-      return;
-    }
-    try {
-      const saved = localStorage.getItem(MODE_KEY);
-      if (saved === "goals" && goals) setMode("goals");
-      if (saved === "tasks" && tasks) setMode("tasks");
-    } catch { /* private browsing */ }
+    if (initialMode || focusId) window.history.replaceState(null, "", window.location.pathname);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function choose(m: BoardMode) {
     setMode(m);
-    try { localStorage.setItem(MODE_KEY, m); } catch { /* private browsing */ }
   }
 
   const showTasks = mode === "tasks" && tasks;
