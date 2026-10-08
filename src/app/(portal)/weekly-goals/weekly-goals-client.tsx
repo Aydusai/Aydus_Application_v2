@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   addWeeklyGoalAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction,
   setTaskDeadlineAction, renameTaskAction, reorderTasksAction, setTaskProbabilityAction,
-  saveWeeklyGoalNoteAction, toggleTaskStarAction,
+  saveWeeklyGoalNoteAction, toggleTaskStarAction, setTaskStartDateAction,
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
@@ -55,9 +55,10 @@ const WG_STATUS_OPTIONS = [
 const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
 
 // The task column takes whatever the fixed ones leave - the title is what matters.
-type ColKey = "task" | "deadline" | "status" | "prob" | "actions";
+type ColKey = "task" | "start" | "deadline" | "status" | "prob" | "actions";
 const COLUMNS: { key: ColKey; label: string; width?: number; hideable?: boolean }[] = [
   { key: "task", label: "Task" },
+  { key: "start", label: "Start date", width: 130, hideable: true },
   { key: "deadline", label: "Deadline", width: 130, hideable: true },
   { key: "status", label: "Status", width: 130, hideable: true },
   { key: "prob", label: "Probability", width: 120, hideable: true },
@@ -110,7 +111,7 @@ function WeeklyGoalsTable({
   const router = useRouter();
   const [, startT] = useTransition();
   const [tasks, setTasks] = useState<BoardTask[]>(incoming);
-  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.description}:${t.deadlineISO}:${t.starred}`).join("|");
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.starred}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Weeks created from the dropdown that have no goals yet.
@@ -257,6 +258,10 @@ function WeeklyGoalsTable({
   function onDeadline(id: string, date: string) {
     patch(id, { deadlineISO: date || null, deadline: date ? fmtDeadlineLabel(date) : null, ...(date ? { weekOf: toWeekMonday(date) } : {}) });
     run(() => setTaskDeadlineAction(id, date));
+  }
+  function onStartDate(id: string, date: string) {
+    patch(id, { startDateISO: date || null });
+    run(() => setTaskStartDateAction(id, date));
   }
   function onDetailSave(id: string, title: string, desc: string) {
     const before = tasks.find((t) => t.id === id);
@@ -515,7 +520,7 @@ function WeeklyGoalsTable({
                       onDragEnd={() => { setDragId(null); setOverId(null); }}
                       onOpenDetail={() => setDetail(t)}
                       onMove={onMove} onRemove={onRemove}
-                      onProbability={onProbability} onDeadline={onDeadline}
+                      onProbability={onProbability} onDeadline={onDeadline} onStartDate={onStartDate}
                     />
                   ))}
                 </tbody>
@@ -598,6 +603,7 @@ function AddGoalRow({
 }) {
   const [title, setTitle] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [start, setStart] = useState("");
   const [status, setStatus] = useState<TaskStatus>("NOT_STARTED");
   const [prob, setProb] = useState("0");
   const [err, setErr] = useState("");
@@ -607,11 +613,11 @@ function AddGoalRow({
   const rowRef = useRef<HTMLTableRowElement>(null);
 
   // Latest values for the outside-click handler, which is set up once.
-  const latest = useRef({ title, deadline, status, prob });
-  latest.current = { title, deadline, status, prob };
+  const latest = useRef({ title, deadline, start, status, prob });
+  latest.current = { title, deadline, start, status, prob };
 
   function commit(keepOpen: boolean) {
-    const { title: name, deadline: due, status: st, prob: p } = latest.current;
+    const { title: name, deadline: due, start: from, status: st, prob: p } = latest.current;
     const t = name.trim();
     if (!t) return;
     if (busy.current) return;
@@ -619,11 +625,11 @@ function AddGoalRow({
     setErr("");
     startSave(async () => {
       const res = await addWeeklyGoalAction(boardId, t, {
-        deadline: due || undefined, weekOf: weekMonday, probability: clampProb(parseFloat(p)), status: st,
+        deadline: due || undefined, startDate: from || undefined, weekOf: weekMonday, probability: clampProb(parseFloat(p)), status: st,
       });
       busy.current = false;
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
-      setTitle(""); setDeadline(""); setStatus("NOT_STARTED"); setProb("0");
+      setTitle(""); setDeadline(""); setStart(""); setStatus("NOT_STARTED"); setProb("0");
       onAdded();
       if (keepOpen) inputRef.current?.focus(); else onClose();
     });
@@ -664,6 +670,9 @@ function AddGoalRow({
             />
           </span>
         </td>
+        {!hidden.has("start") && (
+          <td style={cell}><DatePicker plain clearable value={start} onChange={setStart} /></td>
+        )}
         {!hidden.has("deadline") && (
           <td style={cell}><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>
         )}
@@ -743,7 +752,7 @@ function WGRow({
   task, canEdit, last, hidden, highlighted = false, onToggleStar,
   wgDragId, wgOverId, wgOverBelow,
   onDragStart, onDragOver, onDrop, onDragEnd,
-  onOpenDetail, onMove, onRemove, onProbability, onDeadline,
+  onOpenDetail, onMove, onRemove, onProbability, onDeadline, onStartDate,
 }: {
   task: BoardTask; canEdit: boolean; last: boolean; hidden: Set<ColKey>; highlighted?: boolean;
   onToggleStar: (id: string) => void;
@@ -752,6 +761,7 @@ function WGRow({
   onOpenDetail: () => void;
   onMove: (id: string, status: TaskStatus) => void; onRemove: (id: string) => void;
   onProbability: (id: string, p: number) => void; onDeadline: (id: string, date: string) => void;
+  onStartDate: (id: string, date: string) => void;
 }) {
   const [editingProb, setEditingProb] = useState(false);
   const flash = useFlash(highlighted);
@@ -823,6 +833,12 @@ function WGRow({
             <button type="button" onClick={onOpenDetail} style={{ ...plain, flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "normal", wordBreak: "break-word" }}>{task.title}</button>
           </span>
         </td>
+
+        {!hidden.has("start") && (
+        <td style={cellSt}>
+          <DatePicker plain clearable value={task.startDateISO ?? ""} disabled={!canEdit} onChange={(v) => onStartDate(task.id, v)} />
+        </td>
+        )}
 
         {!hidden.has("deadline") && (
         <td style={cellSt}>

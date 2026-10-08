@@ -34,6 +34,7 @@ export async function loadWeeklyGoals(
     description: t.description,
     deadline: t.deadline ? fmtDate(t.deadline) : null,
     deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
+    startDateISO: t.startDate ? t.startDate.toISOString().slice(0, 10) : null,
     assignedBy: t.createdById && t.createdById !== person.id ? raisers.get(t.createdById) ?? null : null,
     isAssigned: !!t.createdById && t.createdById !== person.id,
     starred: t.stars.length > 0,

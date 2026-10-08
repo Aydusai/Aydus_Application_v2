@@ -420,6 +420,8 @@ model Task {
   // Set when a task is raised from the Dashboard, which asks for one. Tasks
   // added directly on a board don't have deadlines.
   deadline    DateTime?
+  // When work on a weekly goal starts. Optional, and doesn't move its week.
+  startDate   DateTime?
   createdById String?
   createdAt   DateTime   @default(now())
   stars       TaskStar[]

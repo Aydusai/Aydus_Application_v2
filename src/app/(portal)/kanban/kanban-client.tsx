@@ -21,6 +21,8 @@ export interface BoardTask {
   description: string | null;
   deadline: string | null;
   deadlineISO: string | null;
+  /** Weekly goals only. */
+  startDateISO?: string | null;
   assignedBy: string | null;
   starred: boolean;
   isAssigned: boolean;

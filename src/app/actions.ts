@@ -1645,7 +1645,7 @@ function _weekMonday(isoDate: string): string {
 export async function addWeeklyGoalAction(
   boardId: string,
   title: string,
-  opts?: { deadline?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string; status?: string }
+  opts?: { deadline?: string; startDate?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string; status?: string }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
@@ -1676,6 +1676,7 @@ export async function addWeeklyGoalAction(
       isWeeklyGoal: true, weekOf,
       description: opts?.description?.trim() || null,
       deadline,
+      startDate: opts?.startDate ? parseISODate(opts.startDate) : null,
       probability,
       weeklyGoalCampaignId: opts?.campaignId || null,
       order: (last?.order ?? 0) + 1,
@@ -1718,6 +1719,17 @@ export async function setTaskDeadlineAction(taskId: string, deadline: string): P
   });
   revalidatePath("/kanban");
   revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** Set or clear a weekly goal's start date. Unlike the deadline, it leaves the week alone. */
+export async function setTaskStartDateAction(taskId: string, startDate: string): Promise<Result> {
+  const actor = await requireUser();
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  const raw = (startDate || "").trim();
+  await prisma.task.update({ where: { id: taskId }, data: { startDate: raw ? parseISODate(raw) : null } });
+  revalidatePath("/kanban");
   return { ok: true };
 }
 

@@ -182,7 +182,9 @@ export function DatePicker({
             ? {
                 textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5,
                 color: value ? "var(--ink)" : "var(--faint)", background: "none", border: 0,
-                padding: "1px 0", cursor: disabled ? "default" : "pointer",
+                // The whole cell is the target, not just the text or "-".
+                display: "block", width: "100%", padding: "10px 0", margin: "-9px 0",
+                cursor: disabled ? "default" : "pointer",
               }
             : compact
             ? {
