@@ -37,8 +37,8 @@ export default async function PortalLayout({ children }: { children: React.React
       select: { id: true, name: true, slug: true },
     }),
     // Personal boards belong to their owner alone - only the Super Admin and
-    // anyone holding "View team boards" sees the rest.
-    isSuper || user.permissions.includes("kanban.view_team")
+    // anyone holding "View team boards" or "Team Weekly Goals access" sees the rest.
+    isSuper || user.permissions.includes("kanban.view_team") || user.permissions.includes("weeklygoals.manage")
       ? prisma.board.findMany({
           where: {
             type: "DEFAULT",

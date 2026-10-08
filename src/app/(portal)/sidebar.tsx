@@ -364,7 +364,7 @@ type SharedBoardLink = { id: string; slug: string | null; name: string; canManag
 type KanbanData = {
   myBoard: BoardLink | null; // null for external logins (no personal board)
   sharedBoards: SharedBoardLink[];
-  teamBoards: BoardLink[];   // everyone else's personal boards - Super Admin only
+  teamBoards: BoardLink[];   // everyone else's Board - with "View team boards" or "Team Weekly Goals access"
 };
 
 export function SidebarNav({
@@ -405,6 +405,9 @@ export function SidebarNav({
   const [divisionsOpen, setDivisionsOpen] = useState(false);
   const [campaignsOpen, setCampaignsOpen] = useState(false);
   const [kanbanOpen, setKanbanOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [teamSearchOpen, setTeamSearchOpen] = useState(false);
+  const [teamSearch, setTeamSearch] = useState("");
 
   // Load persisted toggle states on first render
   useEffect(() => {
@@ -415,6 +418,7 @@ export function SidebarNav({
         if (typeof saved.divisions === "boolean") setDivisionsOpen(saved.divisions);
         if (typeof saved.campaigns === "boolean") setCampaignsOpen(saved.campaigns);
         if (typeof saved.kanban === "boolean") setKanbanOpen(saved.kanban);
+        if (typeof saved.team === "boolean") setTeamOpen(saved.team);
       }
     } catch { /* private browsing or invalid JSON */ }
   }, []);
@@ -447,6 +451,7 @@ export function SidebarNav({
   function toggleDivisions() { const v = !divisionsOpen; setDivisionsOpen(v); persistToggles({ divisions: v }); }
   function toggleCampaigns() { const v = !campaignsOpen; setCampaignsOpen(v); persistToggles({ campaigns: v }); }
   function toggleKanban() { const v = !kanbanOpen; setKanbanOpen(v); persistToggles({ kanban: v }); }
+  function toggleTeam() { const v = !teamOpen; setTeamOpen(v); persistToggles({ team: v }); }
 
   // Per-section search - any of these can run long, and scrolling to find
   // one name in a list of twenty isn't navigation.
@@ -618,6 +623,11 @@ export function SidebarNav({
   // A person's Board lives at /<firstname>: a one-segment path that isn't one of the app's own pages.
   const myBoardHref = kanban.myBoard?.slug ? `/${kanban.myBoard.slug}` : "/kanban";
   const onPersonBoard = /^\/[^/]+$/.test(pathname) && !TOP_LEVEL_PAGES.has(pathname.slice(1));
+  const teamBoardHref = (b: { id: string; slug: string | null }) => (b.slug ? `/${b.slug}` : boardHref(b));
+  const onTeamBoard = kanban.teamBoards.some((b) => pathname === teamBoardHref(b));
+  const visibleTeamBoards = teamSearch.trim()
+    ? kanban.teamBoards.filter((b) => b.name.toLowerCase().includes(teamSearch.trim().toLowerCase()))
+    : kanban.teamBoards;
 
   const initials = (user.name || user.email || "U")
     .split(" ")
@@ -771,10 +781,61 @@ export function SidebarNav({
         )}
         {/* Board: your weekly goals and tasks on one page (switch at its top right). */}
         {kanban.myBoard && (
-          <Link href={myBoardHref} className={`sidebar-link ${onPersonBoard ? "active" : ""}`}>
+          <Link href={myBoardHref} className={`sidebar-link ${onPersonBoard && !onTeamBoard ? "active" : ""}`}>
             <IconBoard />
             <span>Board</span>
           </Link>
+        )}
+
+        {/* Everyone else's Board, for "View team boards" / "Team Weekly Goals access". */}
+        {kanban.teamBoards.length > 0 && (
+          <>
+            <div style={{ display: "flex", alignItems: "center" }}>
+              <button
+                onClick={toggleTeam}
+                className="sidebar-link"
+                style={{ flex: 1, background: "none", border: "none", cursor: "pointer", textAlign: "left", color: "var(--soft)" }}
+              >
+                <Chevron color="var(--ink)" rotate={teamOpen ? 0 : -90} />
+                <span>Team boards ({kanban.teamBoards.length})</span>
+              </button>
+              {kanban.teamBoards.length > 4 && (
+                <button
+                  onClick={() => { const next = !teamSearchOpen; setTeamSearchOpen(next); if (!next) setTeamSearch(""); setTeamOpen(true); persistToggles({ team: true }); }}
+                  title="Search team boards"
+                  style={{ ...sectionIconBtn, color: teamSearchOpen ? "var(--ink)" : "var(--soft)", marginRight: 10 }}
+                >
+                  <IconSearch />
+                </button>
+              )}
+            </div>
+            {teamOpen && teamSearchOpen && (
+              <div style={{ padding: "2px 14px 8px 30px" }}>
+                <input
+                  autoFocus
+                  value={teamSearch}
+                  onChange={(e) => setTeamSearch(e.target.value)}
+                  placeholder="Search team boards…"
+                  style={{ width: "100%", fontFamily: "var(--font-sans)", fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--sheet)", outline: "none" }}
+                />
+              </div>
+            )}
+            {teamOpen && teamSearch.trim() && visibleTeamBoards.length === 0 && (
+              <div className="faint" style={{ fontSize: 12.5, padding: "6px 14px 6px 30px" }}>No board matches &ldquo;{teamSearch.trim()}&rdquo;.</div>
+            )}
+            {teamOpen &&
+              visibleTeamBoards.map((bd) => (
+                <Link
+                  key={bd.id}
+                  href={teamBoardHref(bd)}
+                  className={`sidebar-link ${pathname === teamBoardHref(bd) ? "active" : ""}`}
+                  style={{ paddingLeft: 30 }}
+                >
+                  <IconBoard />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
+                </Link>
+              ))}
+          </>
         )}
 
         {/* Shared boards stay listed, for their members. */}
