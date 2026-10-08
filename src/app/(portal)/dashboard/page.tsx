@@ -136,7 +136,7 @@ export default async function DashboardPage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "stretch", marginBottom: 20 }}>
         <StatRingCard title="Tasks" href={boardHref} segments={statusSegments(false)} empty="No tasks on your board yet." />
-        <StatRingCard title="Weekly Goals" href={boardHref} segments={statusSegments(true)} empty="No weekly goals yet." />
+        <StatRingCard title="Weekly Goals" href={myBoard?.slug ? `${boardHref}?view=goals` : boardHref} segments={statusSegments(true)} empty="No weekly goals yet." />
         <StatRingCard
           title="Tickets"
           href="/tickets"
