@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { SessionUser } from "@/lib/core";
 import { spaceHref } from "@/lib/space-url";
-import { createCampaignAction, reorderCampaignsAction, setSidebarOrderAction } from "@/app/actions";
+import { createCampaignAction, reorderCampaignsAction, setSidebarOrderAction, setMyDesignationAction } from "@/app/actions";
 import { CampaignMembersModal } from "./campaign-members";
 import { BoardMembersModal } from "./board-members";
 import { Chevron } from "./chevron";
@@ -373,6 +373,7 @@ export function SidebarNav({
   canCreateCampaign = false,
   kanban,
   sidebarLinkOrder = null,
+  designation = null,
   openTicketCount = 0,
 }: {
   user: SessionUser;
@@ -381,6 +382,8 @@ export function SidebarNav({
   kanban: KanbanData;
   /** "tickets,timeoff,docs,escalation" from User.sidebarLinkOrder, or null for nobody's touched it. */
   sidebarLinkOrder?: string | null;
+  /** The person's own job title; falls back to their role until set. */
+  designation?: string | null;
   /** Open tickets assigned to this person, shown in red beside "Raise ticket". */
   openTicketCount?: number;
 }) {
@@ -1029,9 +1032,7 @@ export function SidebarNav({
             <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {user.name || user.email}
             </div>
-            <div className="faint" style={{ fontSize: 10.5, letterSpacing: "0.06em", textTransform: "uppercase", marginTop: 2 }}>
-              {user.roleLabel}
-            </div>
+            <DesignationEditor initial={designation} fallback={user.roleLabel} />
           </div>
           <button
             onClick={() => signOut({ callbackUrl: "/login" })}
@@ -1190,5 +1191,55 @@ export function SidebarNav({
         <BoardMembersModal board={boardMembersFor} canDelete={user.role === "SUPER_ADMIN"} onClose={() => setBoardMembersFor(null)} />
       )}
     </>
+  );
+}
+
+/** The line under your name: your designation, click to edit. Enter or click away saves, Esc cancels. */
+function DesignationEditor({ initial, fallback }: { initial: string | null; fallback: string }) {
+  const [value, setValue] = useState(initial ?? "");
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [, startSave] = useTransition();
+  const line: React.CSSProperties = { fontSize: 10.5, letterSpacing: "0.06em", textTransform: "uppercase", marginTop: 2 };
+
+  function save() {
+    setEditing(false);
+    const next = draft.trim().replace(/\s+/g, " ");
+    if (next === value) return;
+    const before = value;
+    setValue(next);
+    startSave(async () => {
+      const res = await setMyDesignationAction(next);
+      if (!res.ok) { setValue(before); alert(res.message || "Couldn't save your designation."); }
+    });
+  }
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={draft}
+        maxLength={60}
+        placeholder="Your designation"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); save(); }
+          if (e.key === "Escape") setEditing(false);
+        }}
+        style={{ ...line, textTransform: "none", letterSpacing: 0, fontSize: 12, width: "100%", boxSizing: "border-box", fontFamily: "var(--font-sans)", padding: "2px 6px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--sheet)", color: "var(--ink)", outline: "none" }}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => { setDraft(value); setEditing(true); }}
+      title="Edit your designation"
+      className="faint"
+      style={{ ...line, display: "block", maxWidth: "100%", background: "none", border: "none", padding: 0, cursor: "text", fontFamily: "var(--font-sans)", textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+    >
+      {value || fallback}
+    </button>
   );
 }

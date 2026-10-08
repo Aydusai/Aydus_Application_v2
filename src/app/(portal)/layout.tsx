@@ -21,7 +21,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread, openTickets] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
-      select: { mustChangePassword: true, status: true, sidebarLinkOrder: true },
+      select: { mustChangePassword: true, status: true, sidebarLinkOrder: true, designation: true },
     }),
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
@@ -108,6 +108,7 @@ export default async function PortalLayout({ children }: { children: React.React
         canCreateCampaign={canCreateCampaign}
         kanban={kanban}
         sidebarLinkOrder={account?.sidebarLinkOrder ?? null}
+        designation={account?.designation ?? null}
         openTicketCount={openTickets}
       />
       <div className="portal-content">

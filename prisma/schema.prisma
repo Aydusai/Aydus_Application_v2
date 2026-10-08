@@ -30,6 +30,8 @@ model User {
   // "EMPLOYEE" (staff, gets a personal board + default perms) or "EXTERNAL"
   // (client/contractor login — no personal board, no permissions until granted).
   userType           String  @default("EMPLOYEE")
+  // Job title the person sets themselves, shown under their name in the sidebar.
+  designation        String?
 
   // The order this person has dragged the sidebar's Time Off / Raise ticket /
   // Slack escalation / Knowledge Base links into — comma-separated keys, e.g.

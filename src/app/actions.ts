@@ -1044,6 +1044,15 @@ export async function setSidebarOrderAction(order: string[]): Promise<Result> {
   return { ok: true };
 }
 
+/** Your own designation (job title), edited from the sidebar. Blank clears it. */
+export async function setMyDesignationAction(designation: string): Promise<Result> {
+  const actor = await requireUser();
+  const clean = (designation || "").trim().replace(/\s+/g, " ");
+  if (clean.length > 60) return { ok: false, message: "Keep it under 60 characters." };
+  await prisma.user.update({ where: { id: actor.id }, data: { designation: clean || null } });
+  return { ok: true };
+}
+
 // -- Campaign members --
 
 export async function listCampaignPeopleAction(
