@@ -440,6 +440,9 @@ function AddTaskRow({
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
       if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
+      // Nothing entered at all: just close. Anything filled in keeps the row.
+      const v = latest.current;
+      if (!v.title.trim() && !v.deadline && v.status === "NOT_STARTED") { onClose(); return; }
       void commit(false);
     };
     document.addEventListener("mousedown", onDown);

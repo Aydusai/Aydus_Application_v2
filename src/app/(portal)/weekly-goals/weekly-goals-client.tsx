@@ -56,12 +56,12 @@ const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
 
 // The task column takes whatever the fixed ones leave - the title is what matters.
 type ColKey = "task" | "start" | "deadline" | "status" | "prob" | "actions";
-const COLUMNS: { key: ColKey; label: string; width?: number; hideable?: boolean }[] = [
+const COLUMNS: { key: ColKey; label: string; header?: string; width?: number; hideable?: boolean }[] = [
   { key: "task", label: "Task" },
   { key: "start", label: "Start date", width: 130, hideable: true },
   { key: "deadline", label: "Deadline", width: 130, hideable: true },
   { key: "status", label: "Status", width: 130, hideable: true },
-  { key: "prob", label: "Probability", width: 120, hideable: true },
+  { key: "prob", label: "Probability", header: "P", width: 70, hideable: true },
   { key: "actions", label: "", width: 36 },
 ];
 const HIDDEN_KEY = "aydus.weeklyGoals.hiddenColumns";
@@ -483,8 +483,8 @@ function WeeklyGoalsTable({
                 <thead>
                   <tr>
                     {visibleCols.map((c) => (
-                      <th key={c.key} style={{ position: "relative", textAlign: "left", padding: "0 12px 10px 0", fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", borderBottom: "1.5px solid var(--line)" }}>
-                        {c.label}
+                      <th key={c.key} title={c.header ? c.label : undefined} style={{ position: "relative", textAlign: "left", padding: "0 12px 10px 0", fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", borderBottom: "1.5px solid var(--line)" }}>
+                        {c.header ?? c.label}
                         {c.key !== "actions" && (
                           <span
                             onMouseDown={(e) => startResize(e, c.key)}
@@ -639,6 +639,9 @@ function AddGoalRow({
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
       if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
+      // Nothing entered at all: just close. Anything filled in keeps the row.
+      const v = latest.current;
+      if (!v.title.trim() && !v.deadline && !v.start && v.status === "NOT_STARTED" && (v.prob === "0" || !v.prob.trim())) { onClose(); return; }
       commit(false);
     };
     document.addEventListener("mousedown", onDown);
