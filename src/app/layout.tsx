@@ -16,7 +16,7 @@ const sans = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Aydus TeamOS",
+  title: "Team Aydus",
   description: "Aydus internal portal",
 };
 
