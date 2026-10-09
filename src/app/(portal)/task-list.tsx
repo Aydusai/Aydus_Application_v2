@@ -7,6 +7,7 @@ import { DatePicker } from "./timeoff/timeoff-client";
 import { PillSelect, type PillOption } from "./pill";
 import { StatusPill, PriorityPill, useListEditors, useStatuses, usePriorities } from "./status-list";
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "./table-columns";
+import { SelectionBar, RowCheckbox } from "./selection-bar";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -112,6 +113,11 @@ export function TaskList({
 }) {
   const layout = useColumnLayout("aydus.tasks", COLUMNS);
   const listEditors = useListEditors();
+  // Rows ticked for the bottom bar; anything no longer listed drops out.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggleSelect = (id: string) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const selectedIds = [...selected].filter((id) => tasks.some((t) => t.id === id));
+  const clearSelection = () => setSelected(new Set());
   const { cols, fixedTotal } = layout;
   const [confirming, setConfirming] = useState<ListTask | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -177,7 +183,7 @@ export function TaskList({
         </div>
       )}
       <div style={{ overflowX: "auto" }}>
-      <table className="board-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 640 }}>
+      <table className={`board-table${selectedIds.length ? " selecting" : ""}`} style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 640 }}>
         <ColumnHeads
           layout={layout}
           extra={{
@@ -228,6 +234,8 @@ export function TaskList({
               {toggleRow}
               <TaskRow
                 task={t}
+                selected={selected.has(t.id)}
+                onSelect={(canEdit || !!t.editable) && !t.isTicket ? () => toggleSelect(t.id) : undefined}
                 cols={cols}
                 canEdit={(canEdit || !!t.editable) && !t.isTicket}
                 canStar={canEdit || !!t.editable}
@@ -261,6 +269,19 @@ export function TaskList({
       </table>
       </div>
 
+      <SelectionBar
+        count={selectedIds.length}
+        noun="task"
+        onClear={clearSelection}
+        onStatus={onStatus ? (sid) => selectedIds.forEach((id) => onStatus(id, sid)) : undefined}
+        onPriority={onPriority ? (pid) => selectedIds.forEach((id) => onPriority(id, pid)) : undefined}
+        onStartDate={onStartDate ? (d) => selectedIds.forEach((id) => onStartDate(id, d)) : undefined}
+        onDeadline={onDeadline ? (d) => selectedIds.forEach((id) => onDeadline(id, d)) : undefined}
+        moveLabel="Move to Goals"
+        onMove={onMoveToGoals ? () => { selectedIds.forEach(onMoveToGoals); clearSelection(); } : undefined}
+        onDelete={onRemove ? () => { selectedIds.forEach(onRemove); clearSelection(); } : undefined}
+      />
+
       {confirming && (
         <ConfirmDialog
           title="Delete this task?"
@@ -282,12 +303,14 @@ const thStyle: React.CSSProperties = {
 const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verticalAlign: "middle" };
 
 function TaskRow({
-  task, cols, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, dragId, isOver, overBelow, canReorder,
+  task, cols, selected = false, onSelect, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, dragId, isOver, overBelow, canReorder,
   onOpen, onMove, onToggleStar, onRename, onDeadline, onStartDate, onStatus, onPriority, onDelete, onMoveToGoals,
   onDragStart, onDragOver, onDrop, onDragEnd,
 }: {
   task: ListTask;
   cols: ColKey[];
+  selected?: boolean;
+  onSelect?: () => void;
   canEdit: boolean;
   /** Stars are personal, so a locked row (a ticket) can still be starred. */
   canStar: boolean;
@@ -352,7 +375,7 @@ function TaskRow({
     <tr
       ref={rowRef}
       draggable={canReorder}
-      className={`data-row${done ? " data-row-done" : ""}`}
+      className={`data-row board-row${done ? " data-row-done" : ""}${selected ? " is-selected" : ""}`}
       style={{ borderBottom: last ? "none" : "1px solid var(--line)", borderTop: topBorder, opacity: faded ? 0.35 : 1, ...dropLine, ...(flash ? { background: "#fff1c2" } : {}), transition: "background 1.2s ease" }}
       onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
       onDragOver={(e) => {
@@ -370,8 +393,9 @@ function TaskRow({
       <td data-col="task" style={{ ...td, overflow: "hidden", cursor: onOpen ? "pointer" : undefined }} onClick={() => onOpen?.(task.id)} title={onOpen ? "Open task" : undefined}>
         <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           {canReorder && (
-            <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
+            <span className="row-hover" title="Drag to reorder" onClick={(e) => e.stopPropagation()} style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
           )}
+          {onSelect && <RowCheckbox checked={selected} onChange={onSelect} />}
           {/* Same-width slot on every row, tagged or not, so stars and titles line up. */}
           {hasTags && (
             <span style={{ width: 28, flexShrink: 0, display: "inline-flex" }}>
@@ -438,7 +462,7 @@ function TaskRow({
       <td style={td}>
         {canEdit && onDelete && (
           <>
-            <button ref={menuBtnRef} type="button" onClick={openMenu} title="Task options"
+            <button ref={menuBtnRef} className="row-hover" type="button" onClick={openMenu} title="Task options"
               style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}>
               ⋯
             </button>

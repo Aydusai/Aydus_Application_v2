@@ -478,3 +478,14 @@ button.sidebar-link.active {
 @media (max-width: 868px) {
   .board-head, .board-sticky { position: static; }
 }
+
+/* Board rows: a light tint under the pointer; the drag handle, select box and
+   ⋯ show on hover (select boxes stay up while anything is selected). */
+.board-row td { transition: background-color .12s ease; }
+.board-row:hover td { background-color: rgba(23, 21, 15, .035); }
+.board-row.is-selected td { background-color: rgba(75, 63, 214, .07); }
+.board-row .row-hover, .board-row .row-select { visibility: hidden; }
+.board-row:hover .row-hover, .board-row:hover .row-select,
+.board-row.is-selected .row-select, .board-table.selecting .row-select,
+.board-row .row-hover:focus-visible, .board-row .row-select:focus-visible { visibility: visible; }
+@media (hover: none) { .board-row .row-hover, .board-row .row-select { visibility: visible; } }

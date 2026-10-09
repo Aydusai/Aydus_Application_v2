@@ -17,6 +17,7 @@ import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "../
 const DEFAULT_GOAL_STATUS = "wg-not-done";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 import { InlineTitle, NewRowMenu } from "../task-list";
+import { SelectionBar, RowCheckbox } from "../selection-bar";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
 
@@ -227,6 +228,12 @@ function WeeklyGoalsTable({
     setTasks((prev) => prev.filter((t) => t.id !== id));
     run(() => deleteTaskAction(id));
   }
+
+  // Rows ticked for the bottom bar; anything no longer on the Board drops out.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggleSelect = (id: string) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const selectedIds = [...selected].filter((id) => tasks.some((t) => t.id === id));
+  const clearSelection = () => setSelected(new Set());
   function onProbability(id: string, p: number) {
     patch(id, { probability: p });
     run(() => setTaskProbabilityAction(id, p));
@@ -281,6 +288,20 @@ function WeeklyGoalsTable({
 
   return (
     <div>
+      {canEdit && (
+        <SelectionBar
+          count={selectedIds.length}
+          noun="goal"
+          onClear={clearSelection}
+          onStatus={(sid) => selectedIds.forEach((id) => onStatus(id, sid))}
+          onPriority={(pid) => selectedIds.forEach((id) => onPriority(id, pid))}
+          onStartDate={(d) => selectedIds.forEach((id) => onStartDate(id, d))}
+          onDeadline={(d) => selectedIds.forEach((id) => onDeadline(id, d))}
+          moveLabel="Move to Tasks"
+          onMove={() => { selectedIds.forEach(onMoveToTasks); clearSelection(); }}
+          onDelete={() => { selectedIds.forEach(onRemove); clearSelection(); }}
+        />
+      )}
       {/* Counts and toolbar stay put while the weeks scroll. */}
       <div className="board-sticky">
       {/* All of this person's weekly goals, every week. */}
@@ -421,7 +442,7 @@ function WeeklyGoalsTable({
               )}
             </div>
             <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
-              <table className="board-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 560 }}>
+              <table className={`board-table${selectedIds.length ? " selecting" : ""}`} style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 560 }}>
                 <ColumnHeads layout={layout} />
                 <tbody>
                   {addingWeek === weekKey && (
@@ -438,6 +459,7 @@ function WeeklyGoalsTable({
                   )}
                   {weekTasks.map((t, i) => (
                     <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1} cols={cols} highlighted={t.id === focusId} onToggleStar={onToggleStar}
+                      selected={selected.has(t.id)} onSelect={() => toggleSelect(t.id)}
                       wgDragId={dragId} wgOverId={overId} wgOverBelow={overBelow}
                       onDragStart={() => setDragId(t.id)}
                       onDragOver={(below) => { setOverId(t.id); setOverBelow(below); }}
@@ -687,13 +709,14 @@ function WGDetailModal({
 // ── WG Row ────────────────────────────────────────────────────────────────────
 
 function WGRow({
-  task, canEdit, last, cols, highlighted = false, onToggleStar,
+  task, canEdit, last, cols, highlighted = false, onToggleStar, selected = false, onSelect,
   wgDragId, wgOverId, wgOverBelow,
   onDragStart, onDragOver, onDrop, onDragEnd,
   onOpenDetail, onStatus, onPriority, onRename, onRemove, onMoveToTasks, onProbability, onDeadline, onStartDate,
 }: {
   task: BoardTask; canEdit: boolean; last: boolean; cols: ColKey[]; highlighted?: boolean;
   onToggleStar: (id: string) => void;
+  selected?: boolean; onSelect?: () => void;
   wgDragId: string | null; wgOverId: string | null; wgOverBelow: boolean;
   onDragStart: () => void; onDragOver: (below: boolean) => void; onDrop: () => void; onDragEnd: () => void;
   onOpenDetail: () => void;
@@ -735,6 +758,7 @@ function WGRow({
     <>
       <tr
         ref={flash.ref}
+        className={`board-row${selected ? " is-selected" : ""}`}
         draggable={canEdit}
         style={{ opacity: faded ? 0.35 : 1, ...dropLine, background: flash.on ? "#fff1c2" : undefined, transition: "background 1.2s ease" }}
         onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
@@ -746,7 +770,8 @@ function WGRow({
         {k === "task" && (
         <td data-col="task" style={{ ...cellSt, overflow: "hidden", cursor: "pointer" }} onClick={onOpenDetail} title="Open goal">
           <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-            {canEdit && <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, userSelect: "none" }}>⠿</span>}
+            {canEdit && <span className="row-hover" title="Drag to reorder" onClick={(e) => e.stopPropagation()} style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, userSelect: "none" }}>⠿</span>}
+            {canEdit && onSelect && <RowCheckbox checked={selected} onChange={onSelect} />}
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onToggleStar(task.id); }}
@@ -830,7 +855,7 @@ function WGRow({
         {k === "actions" && (
         <td style={cellSt}>
           {canEdit && (
-            <button ref={menuBtnRef} type="button" onClick={openMenu} title="Goal options" aria-label="Goal options"
+            <button ref={menuBtnRef} className="row-hover" type="button" onClick={openMenu} title="Goal options" aria-label="Goal options"
               style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}>⋯</button>
           )}
           {menuPos && createPortal(
