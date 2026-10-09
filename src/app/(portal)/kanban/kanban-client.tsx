@@ -11,7 +11,6 @@ import {
 import { TaskList, type TaskStatus, type NewTask } from "../task-list";
 import { StatusProvider, type StatusItem } from "../status-list";
 import { ConfirmDialog } from "../confirm";
-import { DatePicker } from "../timeoff/timeoff-client";
 
 export type { TaskStatus };
 
@@ -44,22 +43,6 @@ export interface BoardTask {
 
 export type Space = { id: string; label: string; kind: string };
 
-
-// ── Week helpers ──────────────────────────────────────────────────────────────
-
-function toWeekMonday(isoDate: string): string {
-  const d = new Date(isoDate + "T00:00:00Z");
-  const dow = d.getUTCDay();
-  const offset = dow === 0 ? -6 : 1 - dow;
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
-}
-
-function fmtDeadlineLabel(isoDate: string): string {
-  const d = new Date(isoDate + "T00:00:00Z");
-  const M = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  return `${d.getUTCDate()} ${M[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -308,21 +291,16 @@ function TaskDetailModal({
   const [pending, startT] = useTransition();
   const [title, setTitle] = useState(task.title);
   const [desc, setDesc] = useState(task.description ?? "");
-  const [due, setDue] = useState(task.deadlineISO ?? "");
 
   function save() {
     const trimmed = title.trim() || task.title;
-    const deadlineLabel = due ? fmtDeadlineLabel(due) : null;
-    // Optimistic update - closes immediately, cards update live
-    onUpdate(task.id, {
-      title: trimmed, description: desc || null, deadlineISO: due || null, deadline: deadlineLabel,
-      ...(task.isWeeklyGoal && due ? { weekOf: toWeekMonday(due) } : {}),
-    });
+    // Optimistic update - closes immediately, rows update live. The deadline
+    // lives in its own column, so it isn't edited here.
+    onUpdate(task.id, { title: trimmed, description: desc || null });
     onClose();
     startT(async () => {
       const saves: Promise<unknown>[] = [
         setTaskDescriptionAction(task.id, desc),
-        setTaskDeadlineAction(task.id, due),
       ];
       if (trimmed !== task.title) saves.push(renameTaskAction(task.id, trimmed));
       await Promise.all(saves);
@@ -344,10 +322,6 @@ function TaskDetailModal({
         <textarea value={desc} onChange={(e) => setDesc(e.target.value)} disabled={!canEdit || pending}
           placeholder={canEdit ? "Add a description…" : "No description."} rows={5}
           style={{ width: "100%", resize: "vertical", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.6, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--paper)", color: "var(--ink)", outline: "none", boxSizing: "border-box" }} />
-        <div style={{ marginTop: 14 }}>
-          <label style={labelStyle}>Deadline</label>
-          <DatePicker value={due} onChange={(v) => setDue(v)} disabled={!canEdit || pending} />
-        </div>
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 22 }}>
           <button onClick={onClose} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--sheet)", cursor: "pointer", color: "var(--soft)" }}>Cancel</button>
           {canEdit && <button onClick={save} disabled={pending} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--ink)", color: "var(--paper)", cursor: "pointer", opacity: pending ? 0.6 : 1 }}>Save</button>}
