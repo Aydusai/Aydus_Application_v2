@@ -73,6 +73,7 @@ export function TaskList({
   onRemove,
   onMoveToGoals,
   onToggleStar,
+  onRename,
   onDeadline,
   onStartDate,
   onStatus,
@@ -90,6 +91,8 @@ export function TaskList({
   /** "Move to Goals" in a row's ⋯ menu. */
   onMoveToGoals?: (id: string) => void;
   onToggleStar?: (id: string) => void;
+  /** Rename in place by clicking a title. */
+  onRename?: (id: string, title: string) => void;
   onDeadline?: (id: string, date: string) => void;
   onStartDate?: (id: string, date: string) => void;
   /** A status picked from the shared task list (inside a StatusProvider). */
@@ -227,6 +230,7 @@ export function TaskList({
                 onOpen={onOpen}
                 onMove={onMove}
                 onToggleStar={onToggleStar}
+                onRename={onRename}
                 onDeadline={onDeadline}
                 onStartDate={onStartDate}
                 onStatus={onStatus}
@@ -266,7 +270,7 @@ const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verti
 
 function TaskRow({
   task, cols, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, dragId, isOver, overBelow, canReorder,
-  onOpen, onMove, onToggleStar, onDeadline, onStartDate, onStatus, onPriority, onDelete, onMoveToGoals,
+  onOpen, onMove, onToggleStar, onRename, onDeadline, onStartDate, onStatus, onPriority, onDelete, onMoveToGoals,
   onDragStart, onDragOver, onDrop, onDragEnd,
 }: {
   task: ListTask;
@@ -287,6 +291,7 @@ function TaskRow({
   onOpen?: (id: string) => void;
   onMove?: (id: string, status: TaskStatus) => void;
   onToggleStar?: (id: string) => void;
+  onRename?: (id: string, title: string) => void;
   onDeadline?: (id: string, date: string) => void;
   onStartDate?: (id: string, date: string) => void;
   onStatus?: (id: string, statusId: string) => void;
@@ -349,7 +354,7 @@ function TaskRow({
       {cols.map((k) => (<React.Fragment key={k}>
       {/* Grip handle - only shown when reordering is possible */}
       {k === "task" && (
-      <td style={{ ...td, overflow: "hidden" }}>
+      <td style={{ ...td, overflow: "hidden", cursor: onOpen ? "pointer" : undefined }} onClick={() => onOpen?.(task.id)} title={onOpen ? "Open task" : undefined}>
         <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           {canReorder && (
             <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
@@ -363,7 +368,7 @@ function TaskRow({
           {canStar && onToggleStar && (
             <button
               type="button"
-              onClick={() => onToggleStar(task.id)}
+              onClick={(e) => { e.stopPropagation(); onToggleStar(task.id); }}
               title={task.starred ? "Starred - click to remove" : "Add a star"}
               style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: task.starred ? "#c99a17" : "var(--faint)" }}
             >
@@ -372,14 +377,7 @@ function TaskRow({
           )}
           {!canStar && task.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
           {task.description && <DescHoverIcon text={task.description} />}
-          <button
-            type="button"
-            onClick={() => onOpen?.(task.id)}
-            title={onOpen ? "Open task" : undefined}
-            style={{ ...plain, minWidth: 0, flex: 1, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: onOpen ? "pointer" : "default" }}
-          >
-            {task.title}
-          </button>
+          <InlineTitle title={task.title} canEdit={canEdit} onRename={onRename ? (t) => onRename(task.id, t) : undefined} />
         </span>
       </td>
       )}
@@ -617,4 +615,53 @@ function menuItem(color: string): React.CSSProperties {
     display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
     cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color,
   };
+}
+
+/**
+ * A row's title: click the words to edit them in place (Enter or click away
+ * saves, Esc cancels). Clicks on the rest of the cell fall through to the
+ * row, which opens the popup.
+ */
+export function InlineTitle({ title, canEdit, onRename, wrap = false }: {
+  title: string; canEdit: boolean; onRename?: (title: string) => void; wrap?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(title);
+  const editable = canEdit && !!onRename;
+
+  function done(save: boolean) {
+    setEditing(false);
+    const t = draft.trim();
+    if (save && t && t !== title) onRename?.(t);
+  }
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={draft}
+        maxLength={300}
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => done(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); done(true); }
+          if (e.key === "Escape") { setDraft(title); done(false); }
+        }}
+        style={{ ...plain, cursor: "text", flex: 1, minWidth: 80, padding: "1px 6px", margin: "-2px 0 -2px -7px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--sheet)", outline: "none" }}
+      />
+    );
+  }
+  return (
+    <span
+      onClick={editable ? (e) => { e.stopPropagation(); setDraft(title); setEditing(true); } : undefined}
+      title={editable ? "Click to rename" : undefined}
+      style={{
+        ...plain, display: "inline", minWidth: 0, cursor: editable ? "text" : "pointer",
+        ...(wrap ? { whiteSpace: "normal", wordBreak: "break-word" } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
+      }}
+    >
+      {title}
+    </span>
+  );
 }

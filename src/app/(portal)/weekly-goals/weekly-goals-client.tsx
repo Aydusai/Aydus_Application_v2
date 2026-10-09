@@ -16,6 +16,7 @@ import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "../
 
 const DEFAULT_GOAL_STATUS = "wg-not-done";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
+import { InlineTitle } from "../task-list";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
 
@@ -196,6 +197,10 @@ function WeeklyGoalsTable({
     if (!st) return;
     patch(id, { status: st.category, goalStatusId: st.id });
     run(() => setGoalStatusAction(id, statusId));
+  }
+  function onRename(id: string, title: string) {
+    patch(id, { title });
+    run(() => renameTaskAction(id, title));
   }
   function onPriority(id: string, priorityId: string) {
     patch(id, { priorityId });
@@ -435,7 +440,7 @@ function WeeklyGoalsTable({
                       onDrop={() => handleDrop(weekKey, t.id)}
                       onDragEnd={() => { setDragId(null); setOverId(null); }}
                       onOpenDetail={() => setDetail(t)}
-                      onStatus={onStatus} onPriority={onPriority} onRemove={onRemove} onMoveToTasks={onMoveToTasks}
+                      onStatus={onStatus} onPriority={onPriority} onRename={onRename} onRemove={onRemove} onMoveToTasks={onMoveToTasks}
                       onProbability={onProbability} onDeadline={onDeadline} onStartDate={onStartDate}
                     />
                   ))}
@@ -681,14 +686,14 @@ function WGRow({
   task, canEdit, last, cols, highlighted = false, onToggleStar,
   wgDragId, wgOverId, wgOverBelow,
   onDragStart, onDragOver, onDrop, onDragEnd,
-  onOpenDetail, onStatus, onPriority, onRemove, onMoveToTasks, onProbability, onDeadline, onStartDate,
+  onOpenDetail, onStatus, onPriority, onRename, onRemove, onMoveToTasks, onProbability, onDeadline, onStartDate,
 }: {
   task: BoardTask; canEdit: boolean; last: boolean; cols: ColKey[]; highlighted?: boolean;
   onToggleStar: (id: string) => void;
   wgDragId: string | null; wgOverId: string | null; wgOverBelow: boolean;
   onDragStart: () => void; onDragOver: (below: boolean) => void; onDrop: () => void; onDragEnd: () => void;
   onOpenDetail: () => void;
-  onStatus: (id: string, statusId: string) => void; onPriority: (id: string, priorityId: string) => void; onRemove: (id: string) => void; onMoveToTasks: (id: string) => void;
+  onStatus: (id: string, statusId: string) => void; onPriority: (id: string, priorityId: string) => void; onRename: (id: string, title: string) => void; onRemove: (id: string) => void; onMoveToTasks: (id: string) => void;
   onProbability: (id: string, p: number) => void; onDeadline: (id: string, date: string) => void;
   onStartDate: (id: string, date: string) => void;
 }) {
@@ -735,12 +740,12 @@ function WGRow({
       >
         {cols.map((k) => (<Fragment key={k}>
         {k === "task" && (
-        <td style={{ ...cellSt, overflow: "hidden" }}>
+        <td style={{ ...cellSt, overflow: "hidden", cursor: "pointer" }} onClick={onOpenDetail} title="Open goal">
           <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
             {canEdit && <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, userSelect: "none" }}>⠿</span>}
             <button
               type="button"
-              onClick={() => onToggleStar(task.id)}
+              onClick={(e) => { e.stopPropagation(); onToggleStar(task.id); }}
               title={task.starred ? "Starred - click to remove" : "Add a star"}
               style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: task.starred ? "#c99a17" : "var(--faint)" }}
             >
@@ -767,7 +772,7 @@ function WGRow({
                 )}
               </span>
             )}
-            <button type="button" onClick={onOpenDetail} style={{ ...plain, flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "normal", wordBreak: "break-word" }}>{task.title}</button>
+            <InlineTitle title={task.title} canEdit={canEdit} onRename={(t) => onRename(task.id, t)} wrap />
           </span>
         </td>
         )}

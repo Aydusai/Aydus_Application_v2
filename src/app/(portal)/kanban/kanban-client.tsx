@@ -287,6 +287,7 @@ export function BoardView({
             patch(id, { status: st.category, goalStatusId: st.id });
             save(() => setGoalStatusAction(id, statusId));
           }}
+          onRename={(id, title) => { patch(id, { title }); save(() => renameTaskAction(id, title)); }}
           onPriority={(id, priorityId) => { patch(id, { priorityId }); save(() => setTaskPriorityAction(id, priorityId)); }}
           onAddTask={canEdit ? addTask : undefined}
           columnsMenu
