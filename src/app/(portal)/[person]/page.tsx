@@ -56,7 +56,7 @@ export default async function PersonBoardPage({
       boardId={board.id}
       switcher={switcher}
       goals={goals}
-      tasks={tasks && { boardId: tasks.boardId, boardName: tasks.boardName, isPersonal: tasks.isPersonal, isMyOwnBoard: tasks.isMyOwnBoard, canEdit: tasks.canEdit, tasks: tasks.tasks }}
+      tasks={tasks && { boardId: tasks.boardId, boardName: tasks.boardName, isPersonal: tasks.isPersonal, isMyOwnBoard: tasks.isMyOwnBoard, canEdit: tasks.canEdit, tasks: tasks.tasks, statuses: tasks.statuses, canEditStatuses: tasks.canEditStatuses, priorities: tasks.priorities }}
     />
   );
 }

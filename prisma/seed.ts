@@ -581,6 +581,9 @@ async function main() {
     });
   }
 
+  // Low priority went from teal to green; move it over unless someone recoloured it.
+  await prisma.goalStatus.updateMany({ where: { id: "prio-low", tone: "teal" }, data: { tone: "green" } });
+
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }
 

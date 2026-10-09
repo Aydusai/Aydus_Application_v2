@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ConfirmDialog } from "./confirm";
 import { DatePicker } from "./timeoff/timeoff-client";
 import { PillSelect, type PillOption } from "./pill";
-import { StatusPill, PriorityPill, useStatuses, usePriorities } from "./status-list";
+import { StatusPill, PriorityPill, EditListLink, useStatuses, usePriorities } from "./status-list";
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "./table-columns";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
@@ -55,11 +55,11 @@ export type ListTask = {
 type ColKey = "task" | "assigned" | "start" | "deadline" | "status" | "priority" | "actions";
 const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "task", label: "Task" },
-  { key: "assigned", label: "Assigned", width: 150, hideable: true },
-  { key: "start", label: "Start date", width: 130, hideable: true },
-  { key: "deadline", label: "Deadline", width: 130, hideable: true },
-  { key: "status", label: "Status", width: 140, hideable: true },
-  { key: "priority", label: "Priority", width: 120, hideable: true },
+  { key: "assigned", label: "Assigned", width: 130, hideable: true },
+  { key: "start", label: "Start date", width: 115, hideable: true },
+  { key: "deadline", label: "Deadline", width: 115, hideable: true },
+  { key: "status", label: "Status", width: 125, hideable: true },
+  { key: "priority", label: "Priority", width: 100, hideable: true },
   { key: "actions", label: "", width: 44, fixed: true },
 ];
 
@@ -161,11 +161,12 @@ export function TaskList({
           <ColumnsButton layout={layout} />
         </div>
       )}
-      <table style={{ width: fixedTotal ?? "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ? undefined : 640 }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 640 }}>
         <ColumnHeads
           layout={layout}
-          extra={showAdd ? {
-            actions: (
+          extra={{
+            priority: <>Priority<EditListLink kind="priority" /></>,
+            ...(showAdd ? { actions: (
               <span style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button
                   type="button"
@@ -176,8 +177,8 @@ export function TaskList({
                   +
                 </button>
               </span>
-            ),
-          } : undefined}
+            ) } : {}),
+          }}
         />
         <tbody>
           {showAdd && adding && <AddTaskRow cols={cols} onAdd={onAddTask!} onClose={() => setAdding(false)} />}

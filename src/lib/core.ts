@@ -148,7 +148,7 @@ export const GOAL_STATUS_BUILTINS = [
   { id: "prio-urgent", scope: "PRIORITY", label: "Urgent", tone: "red", category: "NOT_STARTED", order: 0 },
   { id: "prio-high", scope: "PRIORITY", label: "High", tone: "orange", category: "NOT_STARTED", order: 1 },
   { id: "prio-normal", scope: "PRIORITY", label: "Normal", tone: "blue", category: "NOT_STARTED", order: 2 },
-  { id: "prio-low", scope: "PRIORITY", label: "Low", tone: "teal", category: "NOT_STARTED", order: 3 },
+  { id: "prio-low", scope: "PRIORITY", label: "Low", tone: "green", category: "NOT_STARTED", order: 3 },
 ] as const;
 export type StatusScope = "GOAL" | "TASK" | "PRIORITY";
 export const DEFAULT_PRIORITY_ID = "prio-normal";

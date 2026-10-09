@@ -11,7 +11,7 @@ import {
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { StatusProvider, StatusPill, PriorityPill, useStatuses, usePriorities, type StatusItem } from "../status-list";
+import { StatusProvider, StatusPill, PriorityPill, EditListLink, useStatuses, usePriorities, type StatusItem } from "../status-list";
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "../table-columns";
 
 const DEFAULT_GOAL_STATUS = "wg-not-done";
@@ -56,10 +56,10 @@ const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
 type ColKey = "task" | "start" | "deadline" | "status" | "priority" | "prob" | "actions";
 const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "task", label: "Task" },
-  { key: "start", label: "Start date", width: 130, hideable: true },
-  { key: "deadline", label: "Deadline", width: 130, hideable: true },
-  { key: "status", label: "Status", width: 130, hideable: true },
-  { key: "priority", label: "Priority", width: 120, hideable: true },
+  { key: "start", label: "Start date", width: 115, hideable: true },
+  { key: "deadline", label: "Deadline", width: 115, hideable: true },
+  { key: "status", label: "Status", width: 120, hideable: true },
+  { key: "priority", label: "Priority", width: 100, hideable: true },
   { key: "prob", label: "Probability", header: "P", width: 70, hideable: true },
   { key: "actions", label: "", width: 36, fixed: true },
 ];
@@ -412,8 +412,8 @@ function WeeklyGoalsTable({
               )}
             </div>
             <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
-              <table style={{ width: fixedTotal ?? "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ? undefined : 560 }}>
-                <ColumnHeads layout={layout} />
+              <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 560 }}>
+                <ColumnHeads layout={layout} extra={{ priority: <>Priority<EditListLink kind="priority" /></> }} />
                 <tbody>
                   {addingWeek === weekKey && (
                     <AddGoalRow

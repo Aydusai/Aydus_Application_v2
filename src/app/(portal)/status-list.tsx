@@ -56,9 +56,54 @@ export function StatusPill(props: { value: string; disabled?: boolean; onChange:
   return <ListPill ctx={useStatuses()} {...props} />;
 }
 
-/** The priority pill: Urgent / High / Normal / Low by default, editable like statuses. */
-export function PriorityPill(props: { value: string; disabled?: boolean; onChange: (id: string) => void }) {
-  return <ListPill ctx={usePriorities()} {...props} />;
+/** Bright dot colours for each pill tone. */
+const DOT: Record<string, string> = {
+  red: "#d64545", orange: "#e8891c", amber: "#d9a21b", blue: "#2f80c9", green: "#3a9d5d", teal: "#1f9e8a", purple: "#7b5cc4",
+};
+
+/**
+ * Priority as a row of outlined circles, one per priority (Urgent, High,
+ * Normal, Low by default); the chosen one is filled. Hover shows its name.
+ */
+export function PriorityPill({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (id: string) => void }) {
+  const { statuses } = usePriorities();
+  return (
+    <span role="radiogroup" aria-label="Priority" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      {statuses.map((p) => {
+        const on = p.id === value;
+        const c = DOT[p.tone] ?? DOT.blue;
+        return (
+          <button
+            key={p.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={p.label}
+            title={p.label}
+            disabled={disabled}
+            onClick={() => !on && onChange(p.id)}
+            style={{
+              width: 14, height: 14, borderRadius: "50%", padding: 0, flexShrink: 0,
+              border: `2px solid ${c}`, background: on ? c : "transparent",
+              cursor: disabled ? "default" : "pointer", opacity: disabled && !on ? 0.45 : 1,
+            }}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+/** A small "Edit" link for a list's column header, for those who may change the list. */
+export function EditListLink({ kind }: { kind: "priority" | "status" }) {
+  const ctx = kind === "priority" ? usePriorities() : useStatuses();
+  if (!ctx.options.some((o) => o.value === EDIT_STATUSES)) return null;
+  return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); ctx.openEditor(); }} title={kind === "priority" ? "Edit priorities" : "Edit statuses"}
+      style={{ marginLeft: 6, background: "none", border: 0, padding: 0, cursor: "pointer", color: "var(--faint)", fontSize: 11, letterSpacing: 0, textTransform: "none", fontWeight: 600 }}>
+      Edit
+    </button>
+  );
 }
 
 /** Rename, recolour, add or remove statuses. Saved for every Board at once. */

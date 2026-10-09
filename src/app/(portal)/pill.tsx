@@ -57,29 +57,32 @@ export function PillSelect({
     );
   }
 
+  // The pill is drawn from the current label alone, so it's only as wide as
+  // that; the real <select> sits invisibly on top to keep the browser's own
+  // dropdown (a visible select would size itself to its longest option).
   return (
-    <span style={{ position: "relative", display: "inline-block", width: "fit-content", maxWidth: "100%" }} title={current?.label ?? value}>
+    <span
+      title={current?.label ?? value}
+      style={{
+        position: "relative", display: "inline-flex", alignItems: "center", width: "fit-content", maxWidth: "100%",
+        fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600, color: tone.fg, background: tone.bg,
+        borderRadius: 999, padding: "4px 22px 4px 9px", cursor: "pointer",
+      }}
+    >
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 190 }}>{current?.label ?? value}</span>
+      <span style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
+        <Chevron color={tone.fg} />
+      </span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        style={{
-          appearance: "none", WebkitAppearance: "none", MozAppearance: "none",
-          fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
-          color: tone.fg, background: tone.bg, border: "none", borderRadius: 999,
-          padding: "4px 25px 4px 9px", outline: "none", cursor: "pointer",
-          // A long option label (e.g. "Strategist/Manager Finalised") would
-          // otherwise widen the pill past its column and bleed into the next
-          // one - capped and ellipsised instead, full text still on hover.
-          maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-        }}
+        aria-label={current?.label ?? "Choose"}
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: 0, fontSize: 12 }}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value} style={{ color: "#000", background: "#fff" }}>{o.label}</option>
         ))}
       </select>
-      <span style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
-        <Chevron color={tone.fg} />
-      </span>
     </span>
   );
 }

@@ -12,6 +12,9 @@ type TasksView = {
   isMyOwnBoard: boolean;
   canEdit: boolean;
   tasks: BoardTask[];
+  statuses: GoalStatus[];
+  canEditStatuses: boolean;
+  priorities: GoalStatus[];
 };
 
 /**
