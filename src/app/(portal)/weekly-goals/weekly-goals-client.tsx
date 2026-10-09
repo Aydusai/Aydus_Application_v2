@@ -441,7 +441,7 @@ function WeeklyGoalsTable({
                 </button>
               )}
             </div>
-            <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
+            <div className="board-scroll" style={{ display: isCollapsed ? "none" : undefined }}>
               <table className={`board-table${selectedIds.length ? " selecting" : ""}`} style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 560 }}>
                 <ColumnHeads layout={layout} />
                 <tbody>
@@ -768,10 +768,15 @@ function WGRow({
       >
         {cols.map((k) => (<Fragment key={k}>
         {k === "task" && (
-        <td data-col="task" style={{ ...cellSt, overflow: "hidden", cursor: "pointer" }} onClick={onOpenDetail} title="Open goal">
-          <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-            {canEdit && <span className="row-hover" title="Drag to reorder" onClick={(e) => e.stopPropagation()} style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, userSelect: "none" }}>⠿</span>}
-            {canEdit && onSelect && <RowCheckbox checked={selected} onChange={onSelect} />}
+        <td data-col="task" style={{ ...cellSt, position: "relative", cursor: "pointer" }} onClick={onOpenDetail} title="Open goal">
+          {/* Handle and select box sit in the gutter left of the table. */}
+          {canEdit && (
+            <span className="row-gutter" onClick={(e) => e.stopPropagation()}>
+              <span className="row-hover" title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", fontSize: 13, userSelect: "none" }}>⠿</span>
+              {onSelect && <RowCheckbox checked={selected} onChange={onSelect} />}
+            </span>
+          )}
+          <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, overflow: "hidden" }}>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onToggleStar(task.id); }}

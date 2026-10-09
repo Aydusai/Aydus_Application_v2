@@ -489,3 +489,13 @@ button.sidebar-link.active {
 .board-row.is-selected .row-select, .board-table.selecting .row-select,
 .board-row .row-hover:focus-visible, .board-row .row-select:focus-visible { visibility: visible; }
 @media (hover: none) { .board-row .row-hover, .board-row .row-select { visibility: visible; } }
+
+/* The table's scroll box reaches into the page margin so the row gutter
+   (drag handle + select box, left of the Task column) isn't clipped. */
+.board-scroll { overflow-x: auto; padding-left: 40px; margin-left: -40px; }
+.row-gutter { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); margin-right: 8px; display: inline-flex; align-items: center; gap: 7px; }
+/* Phones have no page margin to spare, so no gutter: no drag or bulk select there. */
+@media (max-width: 868px) {
+  .board-scroll { padding-left: 0; margin-left: 0; }
+  .row-gutter { display: none; }
+}

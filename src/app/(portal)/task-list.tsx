@@ -182,7 +182,7 @@ export function TaskList({
           )}
         </div>
       )}
-      <div style={{ overflowX: "auto" }}>
+      <div className="board-scroll">
       <table className={`board-table${selectedIds.length ? " selecting" : ""}`} style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 640 }}>
         <ColumnHeads
           layout={layout}
@@ -390,12 +390,17 @@ function TaskRow({
       {cols.map((k) => (<React.Fragment key={k}>
       {/* Grip handle - only shown when reordering is possible */}
       {k === "task" && (
-      <td data-col="task" style={{ ...td, overflow: "hidden", cursor: onOpen ? "pointer" : undefined }} onClick={() => onOpen?.(task.id)} title={onOpen ? "Open task" : undefined}>
-        <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-          {canReorder && (
-            <span className="row-hover" title="Drag to reorder" onClick={(e) => e.stopPropagation()} style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
-          )}
-          {onSelect && <RowCheckbox checked={selected} onChange={onSelect} />}
+      <td data-col="task" style={{ ...td, position: "relative", cursor: onOpen ? "pointer" : undefined }} onClick={() => onOpen?.(task.id)} title={onOpen ? "Open task" : undefined}>
+        {/* Handle and select box sit in the gutter left of the table. */}
+        {(canReorder || onSelect) && (
+          <span className="row-gutter" onClick={(e) => e.stopPropagation()}>
+            {canReorder
+              ? <span className="row-hover" title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
+              : <span style={{ width: 8 }} />}
+            {onSelect && <RowCheckbox checked={selected} onChange={onSelect} />}
+          </span>
+        )}
+        <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, overflow: "hidden" }}>
           {/* Same-width slot on every row, tagged or not, so stars and titles line up. */}
           {hasTags && (
             <span style={{ width: 28, flexShrink: 0, display: "inline-flex" }}>
