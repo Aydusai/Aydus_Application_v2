@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * Column layout shared by the Board's tables (Tasks and Weekly goals): drag a
@@ -164,22 +165,32 @@ export function ColumnHeads<K extends string>({ layout, extra }: {
 /** The round filter button: Hide columns ▸ each hideable column. */
 export function ColumnsButton<K extends string>({ layout }: { layout: ColumnLayout<K> }) {
   const [menu, setMenu] = useState<"closed" | "open" | "hide">("closed");
+  // Drawn on <body> at the button's spot, so a scrolling table can't clip it.
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const n = layout.hidden.size;
+  function toggle() {
+    if (menu !== "closed") { setMenu("closed"); return; }
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 6, left: r.left });
+    setMenu("open");
+  }
   return (
     <div style={{ position: "relative" }}>
       <button
+        ref={btnRef}
         type="button"
-        onClick={() => setMenu((m) => (m === "closed" ? "open" : "closed"))}
+        onClick={toggle}
         title="Columns"
         aria-label="Column options"
         style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 38, height: 38, borderRadius: 999, cursor: "pointer", background: n ? "var(--ink)" : "var(--sheet)", color: n ? "var(--paper)" : "var(--ink)", border: n ? "1.5px solid var(--ink)" : "1.5px solid var(--line)" }}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="7" y1="12" x2="17" y2="12" /><line x1="10" y1="17" x2="14" y2="17" /></svg>
       </button>
-      {menu !== "closed" && (
+      {menu !== "closed" && pos && createPortal(
         <>
-          <div onClick={() => setMenu("closed")} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
-          <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 50, minWidth: 190, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
+          <div onClick={() => setMenu("closed")} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 190, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
             <div onMouseEnter={() => setMenu("hide")} style={{ position: "relative" }}>
               <button type="button" onClick={() => setMenu((m) => (m === "hide" ? "open" : "hide"))} style={{ ...dropItem, justifyContent: "space-between", background: menu === "hide" ? "var(--panel)" : "none" }}>
                 <span>Hide columns{n ? ` (${n})` : ""}</span>
@@ -196,7 +207,8 @@ export function ColumnsButton<K extends string>({ layout }: { layout: ColumnLayo
               )}
             </div>
           </div>
-        </>
+        </>,
+        document.body
       )}
     </div>
   );
