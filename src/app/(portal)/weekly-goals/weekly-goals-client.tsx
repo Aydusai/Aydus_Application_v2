@@ -418,7 +418,7 @@ function WeeklyGoalsTable({
               )}
             </div>
             <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 560 }}>
+              <table className="board-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 560 }}>
                 <ColumnHeads layout={layout} />
                 <tbody>
                   {addingWeek === weekKey && (
@@ -585,7 +585,7 @@ function AddGoalRow({
       <tr ref={rowRef}>
         {cols.map((k) => (<Fragment key={k}>
         {k === "task" && (
-        <td style={cell}>
+        <td data-col="task" style={cell}>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 13, flexShrink: 0 }} />
             <input
@@ -741,7 +741,7 @@ function WGRow({
       >
         {cols.map((k) => (<Fragment key={k}>
         {k === "task" && (
-        <td style={{ ...cellSt, overflow: "hidden", cursor: "pointer" }} onClick={onOpenDetail} title="Open goal">
+        <td data-col="task" style={{ ...cellSt, overflow: "hidden", cursor: "pointer" }} onClick={onOpenDetail} title="Open goal">
           <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
             {canEdit && <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, userSelect: "none" }}>⠿</span>}
             <button

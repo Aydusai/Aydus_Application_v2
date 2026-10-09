@@ -165,7 +165,7 @@ export function TaskList({
           <ColumnsButton layout={layout} editItems={listEditors} />
         </div>
       )}
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 640 }}>
+      <table className="board-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 640 }}>
         <ColumnHeads
           layout={layout}
           extra={{
@@ -354,7 +354,7 @@ function TaskRow({
       {cols.map((k) => (<React.Fragment key={k}>
       {/* Grip handle - only shown when reordering is possible */}
       {k === "task" && (
-      <td style={{ ...td, overflow: "hidden", cursor: onOpen ? "pointer" : undefined }} onClick={() => onOpen?.(task.id)} title={onOpen ? "Open task" : undefined}>
+      <td data-col="task" style={{ ...td, overflow: "hidden", cursor: onOpen ? "pointer" : undefined }} onClick={() => onOpen?.(task.id)} title={onOpen ? "Open task" : undefined}>
         <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           {canReorder && (
             <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
@@ -536,7 +536,7 @@ function AddTaskRow({
       <tr ref={rowRef} style={{ borderBottom: "1px solid var(--line)" }}>
         {cols.map((k) => (<React.Fragment key={k}>
         {k === "task" && (
-        <td style={td}>
+        <td data-col="task" style={td}>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 13, flexShrink: 0 }} />
             <input

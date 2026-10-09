@@ -127,6 +127,7 @@ export function ColumnHeads<K extends string>({ layout, extra }: {
           {layout.visibleCols.map((c) => (
             <th
               key={c.key}
+              data-col={c.key}
               title={c.fixed ? undefined : `${c.label} - drag to move`}
               draggable={!c.fixed}
               onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.key); setDragging(c.key); }}
