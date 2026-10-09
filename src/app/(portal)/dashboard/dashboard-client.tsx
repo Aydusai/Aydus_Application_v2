@@ -154,7 +154,6 @@ export type AlertPerson = {
   onLeave: boolean;
   overdue: AlertItem[];
   today: AlertItem[];
-  goalsThisWeek: number;
   lastWeek: { done: number; total: number };
 };
 
@@ -163,7 +162,7 @@ const missedLastWeek = (p: AlertPerson) => p.lastWeek.total > 0 && p.lastWeek.do
 
 /**
  * Where the team needs a nudge: overdue work and untouched work due today,
- * person by person, then who hasn't set this week's goals and who missed last week's.
+ * person by person, then who missed last week's goals.
  */
 export function TeamAlerts({ people }: { people: AlertPerson[] }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -171,7 +170,6 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
 
   const overduePeople = people.filter((p) => p.overdue.length).sort((a, b) => b.overdue.length - a.overdue.length);
   const todayPeople = people.filter((p) => p.today.length).sort((a, b) => b.today.length - a.today.length);
-  const noGoals = people.filter((p) => p.goalsThisWeek === 0);
   const missed = people.filter(missedLastWeek);
   const overdueCount = overduePeople.reduce((n, p) => n + p.overdue.length, 0);
   const todayCount = todayPeople.reduce((n, p) => n + p.today.length, 0);
@@ -179,7 +177,6 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
   const summary = [
     overdueCount ? `${overdueCount} overdue` : null,
     todayCount ? `${todayCount} due today, not started` : null,
-    noGoals.length ? `${noGoals.length} without goals` : null,
   ].filter(Boolean).join(" · ");
 
   const sectionTitle = (label: string, n: number, color = "var(--soft)") => (
@@ -245,7 +242,7 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
       : <span key={p.id} style={style}>{label}</span>;
   };
 
-  const allClear = !overduePeople.length && !todayPeople.length && !noGoals.length && !missed.length;
+  const allClear = !overduePeople.length && !todayPeople.length && !missed.length;
 
   return (
     <div>
@@ -278,12 +275,6 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
             <div>
               {sectionTitle("Due today, not started", todayCount)}
               {todayPeople.map((p) => personGroup("today", p, p.today, false))}
-            </div>
-          )}
-          {noGoals.length > 0 && (
-            <div>
-              {sectionTitle("No weekly goals this week", noGoals.length)}
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>{noGoals.map((p) => nameChip(p))}</div>
             </div>
           )}
           {missed.length > 0 && (

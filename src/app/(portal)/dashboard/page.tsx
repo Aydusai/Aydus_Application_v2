@@ -149,8 +149,8 @@ export default async function DashboardPage() {
               { status: { not: "COMPLETE" }, deadline: { lte: todayStart } },
               // ...or a weekly goal from a past week with no deadline...
               { status: { not: "COMPLETE" }, isWeeklyGoal: true, deadline: null, weekOf: { lt: weekMonday } },
-              // ...plus this week's and last week's goals, for the goal-setting checks.
-              { isWeeklyGoal: true, weekOf: { in: [weekMonday, lastMonday] } },
+              // ...plus last week's goals, for "missed last week".
+              { isWeeklyGoal: true, weekOf: lastMonday },
             ],
           },
           select: { id: true, title: true, status: true, isWeeklyGoal: true, deadline: true, weekOf: true },
@@ -191,7 +191,6 @@ export default async function DashboardPage() {
           onLeave: onLeave.has(b.owner!.id),
           overdue,
           today,
-          goalsThisWeek: b.tasks.filter((t) => t.isWeeklyGoal && t.weekOf === weekMonday).length,
           lastWeek: { done: lastWeek.filter((t) => t.status === "COMPLETE").length, total: lastWeek.length },
         };
       })

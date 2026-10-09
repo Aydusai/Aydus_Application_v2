@@ -174,6 +174,25 @@ export function BoardView({
   const ipCount = tasks.filter((t) => t.status === "IN_PROGRESS").length;
   const doneCount = tasks.filter((t) => t.status === "COMPLETE").length;
 
+  // Counts by state; on the Board page they stay put with the toolbar.
+  const statBar = (
+      <div style={{ display: "flex", gap: 0, marginBottom: 24, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
+        {[
+          { label: "Not started", count: nsCount, dot: "var(--soft)" },
+          { label: "In Progress",  count: ipCount, dot: "var(--accent, #4b3fd6)" },
+          { label: "Complete",     count: doneCount, dot: "var(--ok, #2f9e6b)" },
+        ].map((s, i) => (
+          <div key={s.label} style={{ flex: 1, padding: "14px 20px", textAlign: "center", borderLeft: i > 0 ? "1px solid var(--line)" : "none" }}>
+            <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{s.count}</div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 4 }}>
+              <span style={{ width: 7, height: 7, borderRadius: "50%", background: s.dot, flexShrink: 0 }} />
+              <span style={{ fontSize: 11.5, color: "var(--soft)", fontWeight: 600, letterSpacing: ".05em" }}>{s.label}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+  );
+
   return (
     <div className="full-bleed">
       {/* Header (shared boards; the person Board page draws its own) */}
@@ -193,23 +212,6 @@ export function BoardView({
         </div>
       </div>
       )}
-
-      {/* Stat bar */}
-      <div style={{ display: "flex", gap: 0, marginBottom: 24, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
-        {[
-          { label: "Not started", count: nsCount, dot: "var(--soft)" },
-          { label: "In Progress",  count: ipCount, dot: "var(--accent, #4b3fd6)" },
-          { label: "Complete",     count: doneCount, dot: "var(--ok, #2f9e6b)" },
-        ].map((s, i) => (
-          <div key={s.label} style={{ flex: 1, padding: "14px 20px", textAlign: "center", borderLeft: i > 0 ? "1px solid var(--line)" : "none" }}>
-            <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{s.count}</div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 4 }}>
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: s.dot, flexShrink: 0 }} />
-              <span style={{ fontSize: 11.5, color: "var(--soft)", fontWeight: 600, letterSpacing: ".05em" }}>{s.label}</span>
-            </div>
-          </div>
-        ))}
-      </div>
 
       <StatusProvider scope="TASK" statuses={statuses} canEdit={canEditStatuses}>
         <StatusProvider scope="PRIORITY" statuses={priorities} canEdit={canEditStatuses}>
@@ -274,6 +276,7 @@ export function BoardView({
           onPriority={(id, priorityId) => { patch(id, { priorityId }); save(() => setTaskPriorityAction(id, priorityId)); }}
           onAddTask={canEdit ? addTask : undefined}
           columnsMenu
+          header={statBar}
         />
       );
   }

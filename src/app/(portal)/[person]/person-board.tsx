@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BoardView, BoardSwitcher, type BoardTask } from "../kanban/kanban-client";
 import { WeeklyGoalsPage, type PersonNote, type GoalStatus } from "../weekly-goals/weekly-goals-client";
 import { BoardModeSwitch, type BoardMode } from "../board-mode-switch";
@@ -53,9 +53,20 @@ export function PersonBoard({
   const showTasks = mode === "tasks" && tasks;
   const showStarred = showTasks || (mode === "goals" && goals);
 
+  // The title row sticks under the top bar; the counts and toolbar stick under it.
+  const headRef = useRef<HTMLDivElement>(null);
+  const [headH, setHeadH] = useState(0);
+  useEffect(() => {
+    const el = headRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeadH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <div className="full-bleed">
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 22 }}>
+    <div className="full-bleed" style={{ ["--board-head-h" as string]: `${headH}px` }}>
+      <div ref={headRef} className="board-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", paddingBottom: 22 }}>
         {switcher && switcher.length > 1 ? (
           <BoardSwitcher title={title} boards={switcher} currentId={boardId} />
         ) : (

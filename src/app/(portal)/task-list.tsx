@@ -80,6 +80,7 @@ export function TaskList({
   onPriority,
   onAddTask,
   columnsMenu = false,
+  header,
   focusId = null,
   onReorder,
 }: {
@@ -101,6 +102,8 @@ export function TaskList({
   onPriority?: (id: string, priorityId: string) => void;
   /** Show the Hide columns button above the table. */
   columnsMenu?: boolean;
+  /** Shown above the toolbar; both stay put while the rows scroll (Board page). */
+  header?: React.ReactNode;
   /** A task to scroll to and flash. */
   focusId?: string | null;
   /** Adds a task; the list draws its own new-task row. */
@@ -125,8 +128,11 @@ export function TaskList({
 
   if (sorted.length === 0 && !showAdd) {
     return (
-      <div className="card" style={{ padding: "38px 26px", textAlign: "center" }}>
-        <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>Nothing on this board yet.</p>
+      <div>
+        {header}
+        <div className="card" style={{ padding: "38px 26px", textAlign: "center" }}>
+          <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>Nothing on this board yet.</p>
+        </div>
       </div>
     );
   }
@@ -159,12 +165,18 @@ export function TaskList({
   }
 
   return (
-    <div style={{ overflowX: "auto" }}>
-      {columnsMenu && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-          <ColumnsButton layout={layout} editItems={listEditors} />
+    <div>
+      {(header || columnsMenu) && (
+        <div className={header ? "board-sticky" : undefined}>
+          {header}
+          {columnsMenu && (
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
+              <ColumnsButton layout={layout} editItems={listEditors} />
+            </div>
+          )}
         </div>
       )}
+      <div style={{ overflowX: "auto" }}>
       <table className="board-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 640 }}>
         <ColumnHeads
           layout={layout}
@@ -247,6 +259,7 @@ export function TaskList({
           })}
         </tbody>
       </table>
+      </div>
 
       {confirming && (
         <ConfirmDialog

@@ -281,6 +281,8 @@ function WeeklyGoalsTable({
 
   return (
     <div>
+      {/* Counts and toolbar stay put while the weeks scroll. */}
+      <div className="board-sticky">
       {/* All of this person's weekly goals, every week. */}
       <div style={{ display: "flex", marginBottom: 24, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
         {[
@@ -367,6 +369,7 @@ function WeeklyGoalsTable({
             Notepad{note.content.trim() ? " •" : ""}
           </button>
         )}
+      </div>
       </div>
 
       {notepadOpen && note && <NotepadModal note={note} onClose={() => setNotepadOpen(false)} />}

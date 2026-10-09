@@ -472,3 +472,12 @@ button.sidebar-link.active {
 .board-table td:not([data-col="task"]):not([colspan]) { text-align: center !important; }
 .board-table td:not([data-col="task"]):not([colspan]) > * { margin-left: auto; margin-right: auto; }
 .board-table td:not([data-col="task"]):not([colspan]) button { text-align: center !important; }
+
+/* Board page: the title row, then the counts and toolbar, stay put under the
+   top bar while the table scrolls beneath. --board-head-h is the title row's
+   height, measured by the page. Phones scroll it all, to keep the table room. */
+.board-head { position: sticky; top: 48px; z-index: 22; background: var(--sheet); }
+.board-sticky { position: sticky; top: calc(48px + var(--board-head-h, 0px)); z-index: 21; background: var(--sheet); display: flow-root; }
+@media (max-width: 868px) {
+  .board-head, .board-sticky { position: static; }
+}

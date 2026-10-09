@@ -106,7 +106,7 @@ export const PERMISSIONS = [
   { key: "weeklygoals.manage", label: "Team Weekly Goals access", category: "Weekly Goals", description: "See everyone's weekly goals and set, edit or remove them. Without it, people see and update only their own." },
 
   // Dashboard - off for everyone; turned on per person for leads.
-  { key: "dashboard.alerts", label: "Team alerts", category: "Dashboard", description: "See the Alerts card on the Dashboard: overdue and due-today work across everyone's Boards, who hasn't set this week's goals, and who missed last week's." },
+  { key: "dashboard.alerts", label: "Team alerts", category: "Dashboard", description: "See the Alerts card on the Dashboard: overdue and due-today work across everyone's Boards, and who missed last week's goals." },
 
   // Tickets - everyone raises and sees their own; this one widens it to all.
   { key: "tickets.view_all", label: "See all tickets", category: "Tickets", description: "See every ticket anyone raises, and resolve or comment on them. Without it, people see only the tickets they raised. Everyone can raise tickets." },
