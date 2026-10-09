@@ -259,7 +259,6 @@ function TaskRow({
   onDrop: () => void;
   onDragEnd: () => void;
 }) {
-  const [editingDeadline, setEditingDeadline] = useState(false);
   const [menu, setMenu] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -346,14 +345,8 @@ function TaskRow({
       </td>
 
       <td style={td}>
-        {editingDeadline && canEdit && onDeadline ? (
-          <DatePicker compact value={task.deadlineISO ?? ""} onChange={(v) => { setEditingDeadline(false); onDeadline(task.id, v); }} />
-        ) : (
-          <button type="button" disabled={!canEdit || !onDeadline} onClick={() => setEditingDeadline(true)}
-            style={{ ...plain, width: "100%", textAlign: "left", color: task.deadline ? "var(--ink)" : "var(--faint)" }}>
-            {task.deadline ?? "-"}
-          </button>
-        )}
+        {/* Same as weekly goals: click anywhere in the cell for the calendar. */}
+        <DatePicker plain clearable value={task.deadlineISO ?? ""} disabled={!canEdit || !onDeadline} onChange={(v) => onDeadline?.(task.id, v)} />
       </td>
 
       <td style={td}>

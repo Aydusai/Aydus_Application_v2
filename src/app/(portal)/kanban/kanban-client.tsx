@@ -246,7 +246,15 @@ export function BoardView({
           onMoveToGoals={isPersonal ? moveToGoals : undefined}
           onToggleStar={toggleStar}
           onReorder={handleReorder}
-          onDeadline={(id, date) => { startT(async () => { await setTaskDeadlineAction(id, date); router.refresh(); }); }}
+          onDeadline={(id, date) => {
+            // Show the new date at once; the server's label replaces it on refresh.
+            setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, deadlineISO: date || null, deadline: date || null } : t)));
+            startT(async () => {
+              const res = await setTaskDeadlineAction(id, date);
+              if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn't change the deadline."); }
+              router.refresh();
+            });
+          }}
           onAddTask={canEdit ? addTask : undefined}
         />
       );
