@@ -64,7 +64,7 @@ export function PillSelect({
     <span
       title={current?.label ?? value}
       style={{
-        position: "relative", display: "inline-flex", alignItems: "center", width: "fit-content", maxWidth: "100%",
+        position: "relative", display: "inline-flex", alignItems: "center", width: "fit-content", maxWidth: "100%", textAlign: "left",
         fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600, color: tone.fg, background: tone.bg,
         borderRadius: 999, padding: "4px 22px 4px 9px", cursor: "pointer",
       }}

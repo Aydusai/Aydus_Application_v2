@@ -466,9 +466,10 @@ button.sidebar-link.active {
 }
 
 
-/* Board tables (Tasks, Weekly goals): every column but Task is centred, heading
-   and values alike. Full-width rows (colspan) keep their own alignment. */
-.board-table th:not([data-col="task"]),
+/* Board tables (Tasks, Weekly goals): every heading is centred over its column,
+   and so is every value but the task titles. Full-width rows (colspan) keep
+   their own alignment. */
+.board-table th,
 .board-table td:not([data-col="task"]):not([colspan]) { text-align: center !important; }
 .board-table td:not([data-col="task"]):not([colspan]) > * { margin-left: auto; margin-right: auto; }
 .board-table td:not([data-col="task"]):not([colspan]) button { text-align: center !important; }
