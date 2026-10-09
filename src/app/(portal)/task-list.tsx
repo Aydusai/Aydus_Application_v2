@@ -534,7 +534,7 @@ function AddTaskRow({
   React.useEffect(() => {
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
-      if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
+      if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel], [data-new-row-menu]")) return;
       // Nothing entered at all: just close. Anything filled in keeps the row.
       const v = latest.current;
       if (!v.title.trim() && !v.deadline && !v.start && v.status === "NOT_STARTED" && v.statusId === defaultStatusId && v.priorityId === defaultPriorityId) { onClose(); return; }
@@ -581,7 +581,7 @@ function AddTaskRow({
         {k === "priority" && (
           <td style={td}>{defaultPriorityId ? <PriorityPill value={priorityId} onChange={setPriorityId} /> : null}</td>
         )}
-        {k === "actions" && <td style={td} />}
+        {k === "actions" && <td style={td}><NewRowMenu onDiscard={onClose} /></td>}
         </React.Fragment>))}
       </tr>
       {err && (
@@ -676,5 +676,29 @@ export function InlineTitle({ title, canEdit, onRename, wrap = false }: {
     >
       {title}
     </span>
+  );
+}
+
+/** The ⋯ on a new, unsaved row: Discard. Its menu counts as part of the row. */
+export function NewRowMenu({ onDiscard }: { onDiscard: () => void }) {
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const ref = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={ref} type="button" title="Row options" aria-label="Row options"
+        onClick={() => { const r = ref.current?.getBoundingClientRect(); if (r) setPos({ top: r.bottom + 6, left: Math.max(8, r.right - 150) }); }}
+        style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}>
+        ⋯
+      </button>
+      {pos && createPortal(
+        <div data-new-row-menu>
+          <div onClick={() => setPos(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
+            <button type="button" onClick={() => { setPos(null); onDiscard(); }} style={menuItem("var(--err)")}>Discard</button>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
   );
 }

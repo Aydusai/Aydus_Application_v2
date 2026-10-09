@@ -16,7 +16,7 @@ import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "../
 
 const DEFAULT_GOAL_STATUS = "wg-not-done";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
-import { InlineTitle } from "../task-list";
+import { InlineTitle, NewRowMenu } from "../task-list";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
 
@@ -566,7 +566,7 @@ function AddGoalRow({
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
-      if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
+      if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel], [data-new-row-menu]")) return;
       // Nothing entered at all: just close. Anything filled in keeps the row.
       const v = latest.current;
       if (!v.title.trim() && !v.deadline && !v.start && v.status === DEFAULT_GOAL_STATUS && v.priority === defaultPriority && (v.prob === "0" || !v.prob.trim())) { onClose(); return; }
@@ -622,7 +622,7 @@ function AddGoalRow({
               aria-label="Probability" style={{ ...bare, width: 60 }} />
           </td>
         )}
-        {k === "actions" && <td style={cell} />}
+        {k === "actions" && <td style={cell}><NewRowMenu onDiscard={onClose} /></td>}
         </Fragment>))}
       </tr>
       {err && (
