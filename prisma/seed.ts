@@ -572,12 +572,12 @@ async function main() {
     console.log(`✓ Probability set to 0/1 (${up.count} to 1, ${down.count} to 0)`);
   }
 
-  // The three built-in weekly-goal statuses. Created once; later renames stick.
+  // The built-in statuses for goals and tasks. Created once; later renames stick.
   for (const s of GOAL_STATUS_BUILTINS) {
     await prisma.goalStatus.upsert({
       where: { id: s.id },
       update: {},
-      create: { id: s.id, label: s.label, tone: s.tone, category: s.category, order: s.order, builtIn: true },
+      create: { id: s.id, scope: s.scope, label: s.label, tone: s.tone, category: s.category, order: s.order, builtIn: true },
     });
   }
 

@@ -1,17 +1,20 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition, createContext, useContext } from "react";
+import { Fragment, useState, useEffect, useRef, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   addWeeklyGoalAction, deleteTaskAction, setTaskDescriptionAction,
   setTaskDeadlineAction, renameTaskAction, reorderTasksAction, setTaskProbabilityAction,
   saveWeeklyGoalNoteAction, toggleTaskStarAction, setTaskStartDateAction,
-  setGoalStatusAction, saveGoalStatusesAction, setTaskIsGoalAction,
+  setGoalStatusAction, setTaskIsGoalAction, setTaskPriorityAction,
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { PillSelect, TONE, type PillOption, type Tone } from "../pill";
+import { StatusProvider, StatusPill, PriorityPill, useStatuses, usePriorities, type StatusItem } from "../status-list";
+import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "../table-columns";
+
+const DEFAULT_GOAL_STATUS = "wg-not-done";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
@@ -46,125 +49,40 @@ function fmtDeadlineLabel(isoDate: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-// ── Statuses: one list shared by every Board ────────────────────────────────
-
-export type GoalStatus = { id: string; label: string; tone: string; category: TaskStatus; builtIn: boolean };
-const EDIT_STATUSES = "__edit_statuses";
-const DEFAULT_STATUS_ID = "wg-not-done";
-const CATEGORY_LABEL: Record<TaskStatus, string> = { NOT_STARTED: "Not done", IN_PROGRESS: "In progress", COMPLETE: "Done" };
-
-type StatusCtx = { statuses: GoalStatus[]; options: PillOption[]; openEditor: () => void };
-const StatusContext = createContext<StatusCtx>({ statuses: [], options: [], openEditor: () => {} });
-
-/** The status pill: the shared list, plus "Edit statuses…" for team access. */
-function StatusPill({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (id: string) => void }) {
-  const { options, openEditor } = useContext(StatusContext);
-  return (
-    <PillSelect value={value} options={options} disabled={disabled}
-      onChange={(v) => (v === EDIT_STATUSES ? openEditor() : onChange(v))} />
-  );
-}
-
 /** Probability is 0 or 1. */
 const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
 
 // The task column takes whatever the fixed ones leave - the title is what matters.
-type ColKey = "task" | "start" | "deadline" | "status" | "prob" | "actions";
-const COLUMNS: { key: ColKey; label: string; header?: string; width?: number; hideable?: boolean }[] = [
+type ColKey = "task" | "start" | "deadline" | "status" | "priority" | "prob" | "actions";
+const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "task", label: "Task" },
   { key: "start", label: "Start date", width: 130, hideable: true },
   { key: "deadline", label: "Deadline", width: 130, hideable: true },
   { key: "status", label: "Status", width: 130, hideable: true },
+  { key: "priority", label: "Priority", width: 120, hideable: true },
   { key: "prob", label: "Probability", header: "P", width: 70, hideable: true },
-  { key: "actions", label: "", width: 36 },
+  { key: "actions", label: "", width: 36, fixed: true },
 ];
-const HIDDEN_KEY = "aydus.weeklyGoals.hiddenColumns";
-const WIDTHS_KEY = "aydus.weeklyGoals.columnWidths";
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
+export type GoalStatus = StatusItem;
 export type PersonNote = { personId: string; personName: string; content: string; updatedAt: string | null; updatedBy: string | null };
 
 /** The Weekly goals half of a person's Board: content only, under the page's shared header. */
 export function WeeklyGoalsPage({
-  boardId, tasks, note, focusId, starredOnly = false, statuses, canEditStatuses = false,
+  boardId, tasks, note, focusId, starredOnly = false, statuses, canEditStatuses = false, priorities = [], canEditPriorities = false,
 }: {
   boardId: string; tasks: BoardTask[]; note?: PersonNote; focusId?: string | null; starredOnly?: boolean;
-  statuses: GoalStatus[]; canEditStatuses?: boolean;
+  statuses: StatusItem[]; canEditStatuses?: boolean;
+  priorities?: StatusItem[]; canEditPriorities?: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
-  const options: PillOption[] = [
-    ...statuses.map((st) => ({ value: st.id, label: st.label, tone: (st.tone in TONE ? st.tone : "blue") as Tone })),
-    ...(canEditStatuses ? [{ value: EDIT_STATUSES, label: "Edit statuses…", tone: "blue" as Tone }] : []),
-  ];
   return (
-    <StatusContext.Provider value={{ statuses, options, openEditor: () => setEditing(true) }}>
-      <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit focusId={focusId ?? null} starredOnly={starredOnly} />
-      {editing && <StatusEditor statuses={statuses} onClose={() => setEditing(false)} />}
-    </StatusContext.Provider>
-  );
-}
-
-/** Rename, recolour, add or remove statuses. Saved for every Board at once. */
-function StatusEditor({ statuses, onClose }: { statuses: GoalStatus[]; onClose: () => void }) {
-  const router = useRouter();
-  type Row = { key: string; id?: string; label: string; tone: string; category: TaskStatus; builtIn: boolean; deleted?: boolean };
-  const [rows, setRows] = useState<Row[]>(statuses.map((st) => ({ key: st.id, ...st })));
-  const [err, setErr] = useState("");
-  const [saving, startSave] = useTransition();
-  const set = (key: string, u: Partial<Row>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...u } : r)));
-
-  function save() {
-    setErr("");
-    startSave(async () => {
-      const res = await saveGoalStatusesAction(rows.map((r) => ({ id: r.id, label: r.label, tone: r.tone, category: r.category, deleted: r.deleted })));
-      if (!res.ok) { setErr(res.message || "Couldn't save the statuses."); return; }
-      router.refresh();
-      onClose();
-    });
-  }
-
-  const input: React.CSSProperties = { fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", color: "var(--ink)", outline: "none" };
-  return createPortal(
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(23,21,15,.35)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)", maxHeight: "85vh", overflowY: "auto", background: "var(--sheet)", borderRadius: 14, border: "1px solid var(--line)", boxShadow: "0 24px 60px rgba(23,21,15,.25)", padding: "22px 22px 18px" }}>
-        <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>Weekly goal statuses</h2>
-        <p className="faint" style={{ margin: "0 0 16px", fontSize: 13 }}>Changes apply to every Board. &ldquo;Counts as&rdquo; decides where a status lands in the Not done / In progress / Done totals.</p>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {rows.filter((r) => !r.deleted).map((r) => (
-            <div key={r.key} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <input value={r.label} maxLength={40} onChange={(e) => set(r.key, { label: e.target.value })} placeholder="Status name" style={{ ...input, flex: "1 1 160px", minWidth: 0 }} />
-              <div style={{ display: "flex", gap: 4 }} role="radiogroup" aria-label="Colour">
-                {(Object.keys(TONE) as Tone[]).map((tn) => (
-                  <button key={tn} type="button" title={tn} aria-checked={r.tone === tn} role="radio" onClick={() => set(r.key, { tone: tn })}
-                    style={{ width: 20, height: 20, borderRadius: "50%", cursor: "pointer", background: TONE[tn].bg, border: r.tone === tn ? `2px solid ${TONE[tn].fg}` : "1px solid var(--line)" }} />
-                ))}
-              </div>
-              <select value={r.category} disabled={r.builtIn} onChange={(e) => set(r.key, { category: e.target.value as TaskStatus })}
-                title={r.builtIn ? "Built-in statuses always count the same" : "Counts as"} style={{ ...input, padding: "6px 8px" }}>
-                {(Object.keys(CATEGORY_LABEL) as TaskStatus[]).map((c) => <option key={c} value={c}>Counts as {CATEGORY_LABEL[c]}</option>)}
-              </select>
-              <button type="button" disabled={r.builtIn} onClick={() => (r.id ? set(r.key, { deleted: true }) : setRows((prev) => prev.filter((x) => x.key !== r.key)))}
-                title={r.builtIn ? "Built-in statuses can be renamed but not removed" : "Remove status"}
-                style={{ background: "none", border: 0, cursor: r.builtIn ? "default" : "pointer", color: r.builtIn ? "transparent" : "var(--faint)", fontSize: 13, padding: "0 4px" }}>✕</button>
-            </div>
-          ))}
-        </div>
-        <button type="button" onClick={() => setRows((prev) => [...prev, { key: `new-${Date.now()}`, label: "", tone: "blue", category: "IN_PROGRESS", builtIn: false }])}
-          style={{ marginTop: 12, background: "none", border: 0, cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 13.5, fontWeight: 600, color: "var(--ink)", padding: 0 }}>
-          + Add status
-        </button>
-        {rows.some((r) => r.deleted) && (
-          <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>Goals on a removed status go back to the built-in status for what it counted as.</p>
-        )}
-        {err && <p style={{ color: "var(--err)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
-          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving} style={{ padding: "8px 16px", fontSize: 13 }}>Cancel</button>
-          <button type="button" className="btn" onClick={save} disabled={saving} style={{ padding: "8px 18px", fontSize: 13 }}>{saving ? "Saving…" : "Save"}</button>
-        </div>
-      </div>
-    </div>,
-    document.body
+    <StatusProvider scope="GOAL" statuses={statuses} canEdit={canEditStatuses}>
+      <StatusProvider scope="PRIORITY" statuses={priorities} canEdit={canEditPriorities}>
+        <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit focusId={focusId ?? null} starredOnly={starredOnly} />
+      </StatusProvider>
+    </StatusProvider>
   );
 }
 
@@ -201,7 +119,7 @@ function WeeklyGoalsTable({
   const router = useRouter();
   const [, startT] = useTransition();
   const [tasks, setTasks] = useState<BoardTask[]>(incoming);
-  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.goalStatusId}:${t.starred}`).join("|");
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.goalStatusId}:${t.priorityId}:${t.starred}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Weeks created from the dropdown that have no goals yet.
@@ -221,59 +139,9 @@ function WeeklyGoalsTable({
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [notepadOpen, setNotepadOpen] = useState(false);
 
-  // Column layout, remembered per browser: which are hidden, and dragged widths.
-  const [hidden, setHidden] = useState<Set<ColKey>>(new Set());
-  const [widths, setWidths] = useState<Partial<Record<ColKey, number>>>({});
-  const [colMenu, setColMenu] = useState<"closed" | "open" | "hide">("closed");
-  useEffect(() => {
-    try {
-      const h = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]") as ColKey[];
-      setHidden(new Set(h.filter((k) => COLUMNS.some((c) => c.key === k && c.hideable))));
-      setWidths(JSON.parse(localStorage.getItem(WIDTHS_KEY) || "{}"));
-    } catch { /* private browsing */ }
-  }, []);
-  function toggleHidden(key: ColKey) {
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
-      try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next])); } catch { /* private browsing */ }
-      return next;
-    });
-  }
-  const visibleCols = COLUMNS.filter((c) => !hidden.has(c.key));
-  const widthOf = (c: (typeof COLUMNS)[number]) => widths[c.key] ?? c.width;
-  // Once the Task column has a dragged width every column is fixed, so the
-  // table is as wide as their sum (scrolling sideways if that's wider).
-  const fixedTotal = widths.task ? visibleCols.reduce((n, c) => n + (widthOf(c) ?? 0), 0) : null;
-
-  function startResize(e: React.MouseEvent, key: ColKey) {
-    e.preventDefault();
-    e.stopPropagation();
-    const row = (e.currentTarget as HTMLElement).closest("tr");
-    if (!row) return;
-    // Freeze every visible column at its current on-screen width first.
-    const measured: Partial<Record<ColKey, number>> = {};
-    Array.from(row.children).forEach((th, i) => {
-      const c = visibleCols[i];
-      if (c) measured[c.key] = Math.round((th as HTMLElement).getBoundingClientRect().width);
-    });
-    const startX = e.clientX;
-    const startW = measured[key] ?? 120;
-    let latest = { ...widths, ...measured };
-    const onMove = (ev: MouseEvent) => {
-      latest = { ...latest, [key]: Math.max(key === "task" ? 160 : 60, startW + ev.clientX - startX) };
-      setWidths(latest);
-    };
-    const onUp = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-      document.body.style.cursor = "";
-      try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(latest)); } catch { /* private browsing */ }
-    };
-    document.body.style.cursor = "col-resize";
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-  }
+  // Column layout, remembered per browser: hidden, widths and order.
+  const layout = useColumnLayout("aydus.weeklyGoals", COLUMNS);
+  const { visibleCols, cols, fixedTotal } = layout;
 
   const grouped = new Map<string, BoardTask[]>();
   for (const t of starredOnly ? tasks.filter((x) => x.starred) : tasks) {
@@ -322,12 +190,16 @@ function WeeklyGoalsTable({
       refresh();
     });
 
-  const { statuses } = useContext(StatusContext);
+  const { statuses } = useStatuses();
   function onStatus(id: string, statusId: string) {
     const st = statuses.find((x) => x.id === statusId);
     if (!st) return;
     patch(id, { status: st.category, goalStatusId: st.id });
     run(() => setGoalStatusAction(id, statusId));
+  }
+  function onPriority(id: string, priorityId: string) {
+    patch(id, { priorityId });
+    run(() => setTaskPriorityAction(id, priorityId));
   }
   // Off to the Tasks half of the same Board.
   function onMoveToTasks(id: string) {
@@ -477,43 +349,7 @@ function WeeklyGoalsTable({
         )}
       </div>
 
-        {/* Column filter: Hide columns ▸ Deadline / Status / Probability */}
-        <div style={{ position: "relative" }}>
-          <button
-            type="button"
-            onClick={() => setColMenu((m) => (m === "closed" ? "open" : "closed"))}
-            title="Columns"
-            aria-label="Column options"
-            style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 38, height: 38, borderRadius: 999, cursor: "pointer", background: hidden.size ? "var(--ink)" : "var(--sheet)", color: hidden.size ? "var(--paper)" : "var(--ink)", border: hidden.size ? "1.5px solid var(--ink)" : "1.5px solid var(--line)" }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="7" y1="12" x2="17" y2="12" /><line x1="10" y1="17" x2="14" y2="17" /></svg>
-          </button>
-          {colMenu !== "closed" && (
-            <>
-              <div onClick={() => setColMenu("closed")} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
-              <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 50, minWidth: 190, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
-                <div
-                  onMouseEnter={() => setColMenu("hide")}
-                  style={{ position: "relative" }}
-                >
-                  <button type="button" onClick={() => setColMenu((m) => (m === "hide" ? "open" : "hide"))} style={{ ...dropItem, justifyContent: "space-between", background: colMenu === "hide" ? "var(--panel)" : "none" }}>
-                    <span>Hide columns{hidden.size ? ` (${hidden.size})` : ""}</span>
-                    <span style={{ color: "var(--soft)" }}>›</span>
-                  </button>
-                  {colMenu === "hide" && (
-                    <div style={{ position: "absolute", top: -6, left: "100%", marginLeft: 4, minWidth: 180, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
-                      {COLUMNS.filter((c) => c.hideable).map((c) => (
-                        <button key={c.key} type="button" onClick={() => toggleHidden(c.key)} style={dropItem} title={hidden.has(c.key) ? "Hidden - click to show" : "Shown - click to hide"}>
-                          <CheckBox checked={hidden.has(c.key)} /> {c.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
+        <ColumnsButton layout={layout} />
       </div>
         {note && (
           <button
@@ -577,31 +413,13 @@ function WeeklyGoalsTable({
             </div>
             <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
               <table style={{ width: fixedTotal ?? "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ? undefined : 560 }}>
-                <colgroup>{visibleCols.map((c) => { const w = widthOf(c); return <col key={c.key} style={w ? { width: w } : undefined} />; })}</colgroup>
-                <thead>
-                  <tr>
-                    {visibleCols.map((c) => (
-                      <th key={c.key} title={c.header ? c.label : undefined} style={{ position: "relative", textAlign: "left", padding: "0 12px 10px 0", fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", borderBottom: "1.5px solid var(--line)" }}>
-                        {c.header ?? c.label}
-                        {c.key !== "actions" && (
-                          <span
-                            onMouseDown={(e) => startResize(e, c.key)}
-                            title="Drag to resize"
-                            style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: 8, cursor: "col-resize", borderRight: "2px solid transparent" }}
-                            onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderRightColor = "var(--line)"; }}
-                            onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderRightColor = "transparent"; }}
-                          />
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
+                <ColumnHeads layout={layout} />
                 <tbody>
                   {addingWeek === weekKey && (
                     <AddGoalRow
                       boardId={boardId}
                       weekMonday={weekKey}
-                      hidden={hidden}
+                      cols={cols}
                       onClose={() => setAddingWeek(null)}
                       onAdded={refresh}
                     />
@@ -610,14 +428,14 @@ function WeeklyGoalsTable({
                     <tr><td colSpan={visibleCols.length} className="faint" style={{ padding: "14px 0", fontSize: 13.5 }}>No goals this week yet - use + to add one.</td></tr>
                   )}
                   {weekTasks.map((t, i) => (
-                    <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1} hidden={hidden} highlighted={t.id === focusId} onToggleStar={onToggleStar}
+                    <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1} cols={cols} highlighted={t.id === focusId} onToggleStar={onToggleStar}
                       wgDragId={dragId} wgOverId={overId} wgOverBelow={overBelow}
                       onDragStart={() => setDragId(t.id)}
                       onDragOver={(below) => { setOverId(t.id); setOverBelow(below); }}
                       onDrop={() => handleDrop(weekKey, t.id)}
                       onDragEnd={() => { setDragId(null); setOverId(null); }}
                       onOpenDetail={() => setDetail(t)}
-                      onStatus={onStatus} onRemove={onRemove} onMoveToTasks={onMoveToTasks}
+                      onStatus={onStatus} onPriority={onPriority} onRemove={onRemove} onMoveToTasks={onMoveToTasks}
                       onProbability={onProbability} onDeadline={onDeadline} onStartDate={onStartDate}
                     />
                   ))}
@@ -691,18 +509,21 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
  * Esc (or the week's + again) removes it.
  */
 function AddGoalRow({
-  boardId, weekMonday, hidden, onClose, onAdded,
+  boardId, weekMonday, cols, onClose, onAdded,
 }: {
   boardId: string;
   weekMonday: string;
-  hidden: Set<ColKey>;
+  cols: ColKey[];
   onClose: () => void;
   onAdded: () => void;
 }) {
   const [title, setTitle] = useState("");
   const [deadline, setDeadline] = useState("");
   const [start, setStart] = useState("");
-  const [status, setStatus] = useState<string>(DEFAULT_STATUS_ID);
+  const [status, setStatus] = useState<string>(DEFAULT_GOAL_STATUS);
+  const { statuses: priorities } = usePriorities();
+  const defaultPriority = priorities.find((x) => x.id === "prio-normal")?.id ?? priorities[0]?.id ?? "";
+  const [priority, setPriority] = useState(defaultPriority);
   const [prob, setProb] = useState("0");
   const [err, setErr] = useState("");
   const [saving, startSave] = useTransition();
@@ -711,11 +532,11 @@ function AddGoalRow({
   const rowRef = useRef<HTMLTableRowElement>(null);
 
   // Latest values for the outside-click handler, which is set up once.
-  const latest = useRef({ title, deadline, start, status, prob });
-  latest.current = { title, deadline, start, status, prob };
+  const latest = useRef({ title, deadline, start, status, prob, priority });
+  latest.current = { title, deadline, start, status, prob, priority };
 
   function commit(keepOpen: boolean) {
-    const { title: name, deadline: due, start: from, status: st, prob: p } = latest.current;
+    const { title: name, deadline: due, start: from, status: st, prob: p, priority: pr } = latest.current;
     const t = name.trim();
     if (!t) return;
     if (busy.current) return;
@@ -723,11 +544,11 @@ function AddGoalRow({
     setErr("");
     startSave(async () => {
       const res = await addWeeklyGoalAction(boardId, t, {
-        deadline: due || undefined, startDate: from || undefined, weekOf: weekMonday, probability: clampProb(parseFloat(p)), statusId: st,
+        deadline: due || undefined, startDate: from || undefined, weekOf: weekMonday, probability: clampProb(parseFloat(p)), statusId: st, priorityId: pr || undefined,
       });
       busy.current = false;
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
-      setTitle(""); setDeadline(""); setStart(""); setStatus(DEFAULT_STATUS_ID); setProb("0");
+      setTitle(""); setDeadline(""); setStart(""); setStatus(DEFAULT_GOAL_STATUS); setProb("0"); setPriority(defaultPriority);
       onAdded();
       if (keepOpen) inputRef.current?.focus(); else onClose();
     });
@@ -739,7 +560,7 @@ function AddGoalRow({
       if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
       // Nothing entered at all: just close. Anything filled in keeps the row.
       const v = latest.current;
-      if (!v.title.trim() && !v.deadline && !v.start && v.status === DEFAULT_STATUS_ID && (v.prob === "0" || !v.prob.trim())) { onClose(); return; }
+      if (!v.title.trim() && !v.deadline && !v.start && v.status === DEFAULT_GOAL_STATUS && v.priority === defaultPriority && (v.prob === "0" || !v.prob.trim())) { onClose(); return; }
       commit(false);
     };
     document.addEventListener("mousedown", onDown);
@@ -756,6 +577,8 @@ function AddGoalRow({
   return (
     <>
       <tr ref={rowRef}>
+        {cols.map((k) => (<Fragment key={k}>
+        {k === "task" && (
         <td style={cell}>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 13, flexShrink: 0 }} />
@@ -771,25 +594,30 @@ function AddGoalRow({
             />
           </span>
         </td>
-        {!hidden.has("start") && (
+        )}
+        {k === "start" && (
           <td style={cell}><DatePicker plain clearable value={start} onChange={setStart} /></td>
         )}
-        {!hidden.has("deadline") && (
+        {k === "deadline" && (
           <td style={cell}><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>
         )}
-        {!hidden.has("status") && (
+        {k === "status" && (
           <td style={cell}><StatusPill value={status} onChange={setStatus} /></td>
         )}
-        {!hidden.has("prob") && (
+        {k === "priority" && (
+          <td style={cell}>{defaultPriority ? <PriorityPill value={priority} onChange={setPriority} /> : null}</td>
+        )}
+        {k === "prob" && (
           <td style={cell}>
             <input type="number" min={0} max={1} step={1} value={prob} onChange={(e) => setProb(e.target.value)} onKeyDown={onKey}
               aria-label="Probability" style={{ ...bare, width: 60 }} />
           </td>
         )}
-        <td style={cell} />
+        {k === "actions" && <td style={cell} />}
+        </Fragment>))}
       </tr>
       {err && (
-        <tr><td colSpan={COLUMNS.length - hidden.size} style={{ padding: "6px 0 10px", fontSize: 12.5, color: "var(--err)" }}>{err}</td></tr>
+        <tr><td colSpan={cols.length} style={{ padding: "6px 0 10px", fontSize: 12.5, color: "var(--err)" }}>{err}</td></tr>
       )}
     </>
   );
@@ -850,17 +678,17 @@ function WGDetailModal({
 // ── WG Row ────────────────────────────────────────────────────────────────────
 
 function WGRow({
-  task, canEdit, last, hidden, highlighted = false, onToggleStar,
+  task, canEdit, last, cols, highlighted = false, onToggleStar,
   wgDragId, wgOverId, wgOverBelow,
   onDragStart, onDragOver, onDrop, onDragEnd,
-  onOpenDetail, onStatus, onRemove, onMoveToTasks, onProbability, onDeadline, onStartDate,
+  onOpenDetail, onStatus, onPriority, onRemove, onMoveToTasks, onProbability, onDeadline, onStartDate,
 }: {
-  task: BoardTask; canEdit: boolean; last: boolean; hidden: Set<ColKey>; highlighted?: boolean;
+  task: BoardTask; canEdit: boolean; last: boolean; cols: ColKey[]; highlighted?: boolean;
   onToggleStar: (id: string) => void;
   wgDragId: string | null; wgOverId: string | null; wgOverBelow: boolean;
   onDragStart: () => void; onDragOver: (below: boolean) => void; onDrop: () => void; onDragEnd: () => void;
   onOpenDetail: () => void;
-  onStatus: (id: string, statusId: string) => void; onRemove: (id: string) => void; onMoveToTasks: (id: string) => void;
+  onStatus: (id: string, statusId: string) => void; onPriority: (id: string, priorityId: string) => void; onRemove: (id: string) => void; onMoveToTasks: (id: string) => void;
   onProbability: (id: string, p: number) => void; onDeadline: (id: string, date: string) => void;
   onStartDate: (id: string, date: string) => void;
 }) {
@@ -905,6 +733,8 @@ function WGRow({
         onDrop={(e) => { e.preventDefault(); onDrop(); }}
         onDragEnd={onDragEnd}
       >
+        {cols.map((k) => (<Fragment key={k}>
+        {k === "task" && (
         <td style={{ ...cellSt, overflow: "hidden" }}>
           <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
             {canEdit && <span title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", flexShrink: 0, fontSize: 13, userSelect: "none" }}>⠿</span>}
@@ -940,26 +770,35 @@ function WGRow({
             <button type="button" onClick={onOpenDetail} style={{ ...plain, flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "normal", wordBreak: "break-word" }}>{task.title}</button>
           </span>
         </td>
+        )}
 
-        {!hidden.has("start") && (
+        {k === "start" && (
         <td style={cellSt}>
           <DatePicker plain clearable value={task.startDateISO ?? ""} disabled={!canEdit} onChange={(v) => onStartDate(task.id, v)} />
         </td>
         )}
 
-        {!hidden.has("deadline") && (
+        {k === "deadline" && (
         <td style={cellSt}>
           <DatePicker plain clearable value={task.deadlineISO ?? ""} disabled={!canEdit} onChange={(v) => onDeadline(task.id, v)} />
         </td>
         )}
 
-        {!hidden.has("status") && (
+        {k === "status" && (
         <td style={cellSt}>
-          <StatusPill value={task.goalStatusId ?? DEFAULT_STATUS_ID} disabled={!canEdit} onChange={(v) => onStatus(task.id, v)} />
+          <StatusPill value={task.goalStatusId ?? DEFAULT_GOAL_STATUS} disabled={!canEdit} onChange={(v) => onStatus(task.id, v)} />
         </td>
         )}
 
-        {!hidden.has("prob") && (
+        {k === "priority" && (
+        <td style={cellSt}>
+          {task.priorityId
+            ? <PriorityPill value={task.priorityId} disabled={!canEdit} onChange={(v) => onPriority(task.id, v)} />
+            : <span className="faint" style={{ fontSize: 13 }}>-</span>}
+        </td>
+        )}
+
+        {k === "prob" && (
         <td style={cellSt}>
           {editingProb && canEdit ? (
             <input type="number" autoFocus min={0} max={1} step={1} value={probDraft}
@@ -979,6 +818,7 @@ function WGRow({
         </td>
         )}
 
+        {k === "actions" && (
         <td style={cellSt}>
           {canEdit && (
             <button ref={menuBtnRef} type="button" onClick={openMenu} title="Goal options" aria-label="Goal options"
@@ -995,6 +835,8 @@ function WGRow({
             document.body
           )}
         </td>
+        )}
+        </Fragment>))}
       </tr>
 
       {confirming && createPortal(

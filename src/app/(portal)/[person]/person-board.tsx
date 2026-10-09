@@ -25,7 +25,7 @@ export function PersonBoard({
   title: string;
   boardId: string;
   switcher: { id: string; label: string; href: string }[] | null;
-  goals: { boardId: string; tasks: BoardTask[]; note?: PersonNote; statuses: GoalStatus[]; canEditStatuses: boolean } | null;
+  goals: { boardId: string; tasks: BoardTask[]; note?: PersonNote; statuses: GoalStatus[]; canEditStatuses: boolean; priorities: GoalStatus[]; canEditPriorities: boolean } | null;
   tasks: TasksView | null;
   /** ?view= from a link (e.g. Dashboard > Action items); beats the remembered half. */
   initialMode?: BoardMode | null;
@@ -71,7 +71,7 @@ export function PersonBoard({
 
       {showTasks
         ? <BoardView {...tasks} hideHeader starredOnly={starredOnly} focusId={focusId} />
-        : goals && <WeeklyGoalsPage boardId={goals.boardId} tasks={goals.tasks} note={goals.note} statuses={goals.statuses} canEditStatuses={goals.canEditStatuses} focusId={focusId} starredOnly={starredOnly} />}
+        : goals && <WeeklyGoalsPage boardId={goals.boardId} tasks={goals.tasks} note={goals.note} statuses={goals.statuses} canEditStatuses={goals.canEditStatuses} priorities={goals.priorities} canEditPriorities={goals.canEditPriorities} focusId={focusId} starredOnly={starredOnly} />}
     </div>
   );
 }

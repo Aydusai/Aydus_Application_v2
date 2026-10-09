@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import {
   addTaskAction, deleteTaskAction, moveTaskAction, setTaskIsGoalAction,
   setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction,
-  toggleTaskStarAction, reorderTasksAction,
+  toggleTaskStarAction, reorderTasksAction, setTaskStartDateAction, setGoalStatusAction, setTaskPriorityAction,
 } from "@/app/actions";
 
-import { TaskList, type TaskStatus } from "../task-list";
+import { TaskList, type TaskStatus, type NewTask } from "../task-list";
+import { StatusProvider, type StatusItem } from "../status-list";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
 
@@ -23,8 +24,10 @@ export interface BoardTask {
   deadlineISO: string | null;
   /** Weekly goals only. */
   startDateISO?: string | null;
-  /** Weekly goals only: the status picked from the shared list. */
+  /** The status picked from the shared list (goals and tasks each have one). */
   goalStatusId?: string;
+  /** From the shared priority list. */
+  priorityId?: string;
   assignedBy: string | null;
   starred: boolean;
   isAssigned: boolean;
@@ -70,6 +73,9 @@ export function BoardView({
   hideHeader = false,
   starredOnly: starredOnlyProp,
   focusId = null,
+  statuses = [],
+  canEditStatuses = false,
+  priorities = [],
 }: {
   boardId: string;
   boardName: string;
@@ -85,6 +91,11 @@ export function BoardView({
   starredOnly?: boolean;
   /** A task to scroll to and flash (from Dashboard > Action items). */
   focusId?: string | null;
+  /** The shared task status list, and whether this viewer may edit it. */
+  statuses?: StatusItem[];
+  canEditStatuses?: boolean;
+  /** The shared priority list (edited by the same people). */
+  priorities?: StatusItem[];
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
@@ -95,12 +106,21 @@ export function BoardView({
   const starredOnly = starredOnlyProp ?? starredOnlyOwn;
 
 
-  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.starred}:${t.description}:${t.deadlineISO}`).join("|");
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.starred}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.goalStatusId}:${t.priorityId}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const patch = (id: string, u: Partial<BoardTask>) => setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...u } : t)));
+  // Change one thing at once on screen; put it back if the save fails.
+  function save(fn: () => Promise<{ ok: boolean; message?: string }>) {
+    startT(async () => {
+      const res = await fn();
+      if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn't save that."); }
+      router.refresh();
+    });
+  }
 
-  async function addTask(title: string, status: TaskStatus, deadline: string) {
-    const res = await addTaskAction(boardId, title, status, deadline);
+  async function addTask(n: NewTask) {
+    const res = await addTaskAction(boardId, n.title, n.status, n.deadline, { startDate: n.startDate, statusId: n.statusId, priorityId: n.priorityId });
     if (res.ok) router.refresh();
     return res;
   }
@@ -208,7 +228,11 @@ export function BoardView({
         ))}
       </div>
 
-      {renderMainView(boardListTasks)}
+      <StatusProvider scope="TASK" statuses={statuses} canEdit={canEditStatuses}>
+        <StatusProvider scope="PRIORITY" statuses={priorities} canEdit={canEditStatuses}>
+          {renderMainView(boardListTasks)}
+        </StatusProvider>
+      </StatusProvider>
 
       {detail && (
         <TaskDetailModal
@@ -231,7 +255,8 @@ export function BoardView({
         <TaskList
           tasks={filteredTasks.map((t) => ({
             id: t.id, title: t.title, status: t.status,
-            deadline: t.deadline, deadlineISO: t.deadlineISO,
+            deadline: t.deadline, deadlineISO: t.deadlineISO, startDateISO: t.startDateISO,
+            goalStatusId: t.goalStatusId, priorityId: t.priorityId,
             assignedBy: t.assignedBy, starred: t.starred,
             isWeeklyGoal: t.isWeeklyGoal,
             isTicket: t.isTicket,
@@ -255,7 +280,16 @@ export function BoardView({
               router.refresh();
             });
           }}
+          onStartDate={(id, date) => { patch(id, { startDateISO: date || null }); save(() => setTaskStartDateAction(id, date)); }}
+          onStatus={(id, statusId) => {
+            const st = statuses.find((x) => x.id === statusId);
+            if (!st) return;
+            patch(id, { status: st.category, goalStatusId: st.id });
+            save(() => setGoalStatusAction(id, statusId));
+          }}
+          onPriority={(id, priorityId) => { patch(id, { priorityId }); save(() => setTaskPriorityAction(id, priorityId)); }}
           onAddTask={canEdit ? addTask : undefined}
+          columnsMenu
         />
       );
   }

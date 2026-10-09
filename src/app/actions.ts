@@ -1589,17 +1589,21 @@ export async function addTaskAction(
   boardId: string,
   title: string,
   status: string,
-  deadline?: string
+  deadline?: string,
+  opts?: { startDate?: string; statusId?: string; priorityId?: string }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
   if (!access || !access.canEdit) return { ok: false, message: "You can’t add tasks to this board." };
+  // A status from the shared task list decides the state it counts as.
+  const picked = opts?.statusId ? await prisma.goalStatus.findFirst({ where: { id: opts.statusId, scope: "TASK" } }) : null;
 
   const t = (title || "").trim();
   if (!t) return { ok: false, message: "Enter a task." };
   if (t.length > 300) return { ok: false, message: "That task is too long." };
-  const st = normalizeStatus(status) ?? "NOT_STARTED";
+  const st = (picked ? normalizeStatus(picked.category) : null) ?? normalizeStatus(status) ?? "NOT_STARTED";
   const due = deadline?.trim() ? parseISODate(deadline.trim()) : null;
+  const start = opts?.startDate?.trim() ? parseISODate(opts.startDate.trim()) : null;
 
   const last = await prisma.task.findFirst({
     where: { boardId, status: st },
@@ -1607,7 +1611,10 @@ export async function addTaskAction(
     select: { order: true },
   });
   await prisma.task.create({
-    data: { boardId, title: t, status: st, deadline: due, order: (last?.order ?? 0) + 1, createdById: actor.id },
+    data: {
+      boardId, title: t, status: st, goalStatusId: picked?.id ?? null, priorityId: await priorityOrNull(opts?.priorityId),
+      deadline: due, startDate: start, order: (last?.order ?? 0) + 1, createdById: actor.id,
+    },
   });
 
   // Added to someone else's personal board: tell them, as Add task on the Dashboard does.
@@ -1643,6 +1650,13 @@ function clampProbability(v: number): number {
   return Number.isFinite(v) && v >= 0.5 ? 1 : 0;
 }
 
+/** A priority id that exists, or null (shows as Normal). */
+async function priorityOrNull(id?: string): Promise<string | null> {
+  if (!id) return null;
+  const p = await prisma.goalStatus.findFirst({ where: { id, scope: "PRIORITY" }, select: { id: true } });
+  return p?.id ?? null;
+}
+
 function _weekMonday(isoDate: string): string {
   const d = new Date(isoDate + "T00:00:00Z");
   const dow = d.getUTCDay();
@@ -1655,7 +1669,7 @@ function _weekMonday(isoDate: string): string {
 export async function addWeeklyGoalAction(
   boardId: string,
   title: string,
-  opts?: { deadline?: string; startDate?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string; status?: string; statusId?: string }
+  opts?: { deadline?: string; startDate?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string; status?: string; statusId?: string; priorityId?: string }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
@@ -1679,7 +1693,7 @@ export async function addWeeklyGoalAction(
     select: { order: true },
   });
   // A status from the shared list decides the state it counts as.
-  const picked = opts?.statusId ? await prisma.goalStatus.findUnique({ where: { id: opts.statusId } }) : null;
+  const picked = opts?.statusId ? await prisma.goalStatus.findFirst({ where: { id: opts.statusId, scope: "GOAL" } }) : null;
   // Before the create, so the digest's `since` can't land after the new goal.
   await touchWeeklyGoalDigest(boardId, actor.id);
   await prisma.task.create({
@@ -1687,6 +1701,7 @@ export async function addWeeklyGoalAction(
       boardId, title: t,
       status: (picked ? normalizeStatus(picked.category) : null) ?? normalizeStatus(opts?.status ?? "") ?? "NOT_STARTED",
       goalStatusId: picked?.id ?? null,
+      priorityId: await priorityOrNull(opts?.priorityId),
       isWeeklyGoal: true, weekOf,
       description: opts?.description?.trim() || null,
       deadline,
@@ -1736,7 +1751,7 @@ export async function setTaskDeadlineAction(taskId: string, deadline: string): P
   return { ok: true };
 }
 
-/** Set or clear a weekly goal's start date. Unlike the deadline, it leaves the week alone. */
+/** Set or clear a goal's or task's start date. Unlike the deadline, it leaves a goal's week alone. */
 export async function setTaskStartDateAction(taskId: string, startDate: string): Promise<Result> {
   const actor = await requireUser();
   const gate = await taskEditAccess(actor, taskId);
@@ -1827,7 +1842,7 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
   return { ok: true };
 }
 
-/** Set a weekly goal's status from the shared list; its state follows the status. */
+/** Set a goal's or task's status from its shared list; its state follows the status. */
 export async function setGoalStatusAction(taskId: string, statusId: string): Promise<Result> {
   const actor = await requireUser();
   const gate = await taskEditAccess(actor, taskId);
@@ -1835,6 +1850,8 @@ export async function setGoalStatusAction(taskId: string, statusId: string): Pro
   const s = await prisma.goalStatus.findUnique({ where: { id: statusId } });
   const st = s ? normalizeStatus(s.category) : null;
   if (!s || !st) return { ok: false, message: "That status no longer exists." };
+  // Goals pick from the goal list, tasks from the task list.
+  if (s.scope !== (gate.task.isWeeklyGoal ? "GOAL" : "TASK")) return { ok: false, message: "That status belongs to the other list." };
   if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   await prisma.task.update({ where: { id: taskId }, data: { status: st, goalStatusId: s.id } });
   revalidatePath("/kanban");
@@ -1842,15 +1859,19 @@ export async function setGoalStatusAction(taskId: string, statusId: string): Pro
 }
 
 /**
- * Save the shared weekly-goal status list in one go: renames, colours, what
- * each counts as, new ones (no id) and removals. Changes show on every Board.
- * The three built-in statuses can be renamed and recoloured, never removed or re-counted.
+ * Save one shared status list (weekly goals or tasks) in one go: renames,
+ * colours, what each counts as, new ones (no id) and removals. Changes show on
+ * every Board. Built-in statuses can be renamed and recoloured, never removed or re-counted.
  */
-export async function saveGoalStatusesAction(
+export async function saveStatusListAction(
+  scope: "GOAL" | "TASK" | "PRIORITY",
   list: { id?: string; label: string; tone: string; category: string; deleted?: boolean }[]
 ): Promise<Result> {
   const actor = await requireUser();
-  if (!canManageWeeklyGoals(actor)) return { ok: false, message: "Only Team Weekly Goals access can edit statuses." };
+  if (scope !== "GOAL" && scope !== "TASK" && scope !== "PRIORITY") return { ok: false, message: "Unknown list." };
+  // Priorities don't count towards anything; they all sit under one state.
+  if (scope === "PRIORITY") list = list.map((i) => ({ ...i, category: "NOT_STARTED" }));
+  if (!canEditStatusList(actor, scope)) return { ok: false, message: "You can't edit these statuses." };
   const TONES = ["green", "red", "amber", "orange", "blue", "teal", "purple"];
 
   for (const item of list) {
@@ -1861,18 +1882,19 @@ export async function saveGoalStatusesAction(
     if (!normalizeStatus(item.category)) return { ok: false, message: "Pick what each status counts as." };
     if (!TONES.includes(item.tone)) return { ok: false, message: "Pick a colour for each status." };
   }
-  const existing = await prisma.goalStatus.findMany();
-  if (existing.length === 0) {
-    // First edit before the seed ran: lay down the built-ins so ids line up.
-    await prisma.goalStatus.createMany({ data: GOAL_STATUS_BUILTINS.map((s) => ({ ...s, builtIn: true })), skipDuplicates: true });
-  }
-  const byId = new Map((await prisma.goalStatus.findMany()).map((s) => [s.id, s]));
+  // First edit before the seed ran: lay down the built-ins so ids line up.
+  await prisma.goalStatus.createMany({
+    data: GOAL_STATUS_BUILTINS.filter((b) => b.scope === scope).map((b) => ({ ...b, builtIn: true })),
+    skipDuplicates: true,
+  });
+  const byId = new Map((await prisma.goalStatus.findMany({ where: { scope } })).map((st) => [st.id, st]));
 
   let order = 0;
   for (const item of list) {
     const row = item.id ? byId.get(item.id) : undefined;
+    if (item.id && !row) continue; // not in this list
     if (item.deleted) {
-      // Goals on a removed status fall back to the built-in for their state.
+      // Items on a removed status fall back to the built-in for their state.
       if (row && !row.builtIn) await prisma.goalStatus.delete({ where: { id: row.id } });
       continue;
     }
@@ -1880,14 +1902,32 @@ export async function saveGoalStatusesAction(
     if (row) {
       const category = row.builtIn ? row.category : item.category;
       await prisma.goalStatus.update({ where: { id: row.id }, data: { label, tone: item.tone, category, order } });
-      // Re-counting a custom status moves its goals with it.
+      // Re-counting a custom status moves its items with it.
       if (category !== row.category) await prisma.task.updateMany({ where: { goalStatusId: row.id }, data: { status: category } });
     } else {
-      await prisma.goalStatus.create({ data: { label, tone: item.tone, category: item.category, order } });
+      await prisma.goalStatus.create({ data: { scope, label, tone: item.tone, category: item.category, order } });
     }
     order += 1;
   }
   revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Goal statuses: Team Weekly Goals access. Task statuses and priorities: that or "View team boards". */
+function canEditStatusList(actor: { role: string; permissions: string[] }, scope: "GOAL" | "TASK" | "PRIORITY"): boolean {
+  if (canManageWeeklyGoals(actor)) return true;
+  return scope !== "GOAL" && actor.permissions.includes("kanban.view_team");
+}
+
+/** Set a goal's or task's priority from the shared list. */
+export async function setTaskPriorityAction(taskId: string, priorityId: string): Promise<Result> {
+  const actor = await requireUser();
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  const p = await prisma.goalStatus.findFirst({ where: { id: priorityId, scope: "PRIORITY" } });
+  if (!p) return { ok: false, message: "That priority no longer exists." };
+  await prisma.task.update({ where: { id: taskId }, data: { priorityId: p.id } });
+  revalidatePath("/kanban");
   return { ok: true };
 }
 

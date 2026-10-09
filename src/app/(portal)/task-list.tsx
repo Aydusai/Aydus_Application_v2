@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { ConfirmDialog } from "./confirm";
 import { DatePicker } from "./timeoff/timeoff-client";
 import { PillSelect, type PillOption } from "./pill";
+import { StatusPill, PriorityPill, useStatuses, usePriorities } from "./status-list";
+import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "./table-columns";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -34,6 +36,10 @@ export type ListTask = {
   status: TaskStatus;
   deadline: string | null;
   deadlineISO?: string | null;
+  startDateISO?: string | null;
+  /** The status picked from the shared task list, when the Board has one. */
+  goalStatusId?: string;
+  priorityId?: string;
   assignedBy: string | null;
   assignedTo?: string | null;
   starred: boolean;
@@ -44,8 +50,20 @@ export type ListTask = {
   description?: string | null;
 };
 
-const HEADINGS = ["Task", "Assigned", "Deadline", "Status", ""];
-const COLUMN_WIDTHS = [360, 160, 150, 150, 60];
+// Resizable, movable and hideable, like the Weekly goals table. The task column
+// takes whatever the others leave.
+type ColKey = "task" | "assigned" | "start" | "deadline" | "status" | "priority" | "actions";
+const COLUMNS: ColumnDef<ColKey>[] = [
+  { key: "task", label: "Task" },
+  { key: "assigned", label: "Assigned", width: 150, hideable: true },
+  { key: "start", label: "Start date", width: 130, hideable: true },
+  { key: "deadline", label: "Deadline", width: 130, hideable: true },
+  { key: "status", label: "Status", width: 140, hideable: true },
+  { key: "priority", label: "Priority", width: 120, hideable: true },
+  { key: "actions", label: "", width: 44, fixed: true },
+];
+
+export type NewTask = { title: string; status: TaskStatus; deadline: string; startDate: string; statusId?: string; priorityId?: string };
 
 export function TaskList({
   tasks,
@@ -56,7 +74,11 @@ export function TaskList({
   onMoveToGoals,
   onToggleStar,
   onDeadline,
+  onStartDate,
+  onStatus,
+  onPriority,
   onAddTask,
+  columnsMenu = false,
   focusId = null,
   onReorder,
 }: {
@@ -69,12 +91,21 @@ export function TaskList({
   onMoveToGoals?: (id: string) => void;
   onToggleStar?: (id: string) => void;
   onDeadline?: (id: string, date: string) => void;
+  onStartDate?: (id: string, date: string) => void;
+  /** A status picked from the shared task list (inside a StatusProvider). */
+  onStatus?: (id: string, statusId: string) => void;
+  /** A priority from the shared list (inside a PRIORITY StatusProvider). */
+  onPriority?: (id: string, priorityId: string) => void;
+  /** Show the Hide columns button above the table. */
+  columnsMenu?: boolean;
   /** A task to scroll to and flash. */
   focusId?: string | null;
   /** Adds a task; the list draws its own new-task row. */
-  onAddTask?: (title: string, status: TaskStatus, deadline: string) => Promise<{ ok: boolean; message?: string }>;
+  onAddTask?: (task: NewTask) => Promise<{ ok: boolean; message?: string }>;
   onReorder?: (status: TaskStatus, orderedIds: string[]) => void;
 }) {
+  const layout = useColumnLayout("aydus.tasks", COLUMNS);
+  const { cols, fixedTotal } = layout;
   const [confirming, setConfirming] = useState<ListTask | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overRowId, setOverRowId] = useState<string | null>(null);
@@ -125,39 +156,38 @@ export function TaskList({
 
   return (
     <div style={{ overflowX: "auto" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 700 }}>
-        <colgroup>
-          {COLUMN_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}
-        </colgroup>
-        <thead>
-          <tr>
-            {HEADINGS.map((label, i) =>
-              i === HEADINGS.length - 1 && showAdd ? (
-                <th key="add" style={{ ...thStyle, textAlign: "right", paddingRight: 4 }}>
-                  <button
-                    type="button"
-                    onClick={() => setAdding((v) => !v)}
-                    title="Add a task"
-                    style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 19, lineHeight: 1, padding: "0 4px" }}
-                  >
-                    +
-                  </button>
-                </th>
-              ) : (
-                <th key={label || i} style={thStyle}>{label}</th>
-              )
-            )}
-          </tr>
-        </thead>
+      {columnsMenu && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
+          <ColumnsButton layout={layout} />
+        </div>
+      )}
+      <table style={{ width: fixedTotal ?? "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ? undefined : 640 }}>
+        <ColumnHeads
+          layout={layout}
+          extra={showAdd ? {
+            actions: (
+              <span style={{ display: "flex", justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  onClick={() => setAdding((v) => !v)}
+                  title="Add a task"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 19, lineHeight: 1, padding: "0 4px" }}
+                >
+                  +
+                </button>
+              </span>
+            ),
+          } : undefined}
+        />
         <tbody>
-          {showAdd && adding && <AddTaskRow onAdd={onAddTask!} onClose={() => setAdding(false)} />}
+          {showAdd && adding && <AddTaskRow cols={cols} onAdd={onAddTask!} onClose={() => setAdding(false)} />}
 
           {sorted.map((t, i) => {
             const firstDone = t.status === "COMPLETE" && (i === 0 || sorted[i - 1].status !== "COMPLETE");
             const doneCount = sorted.filter((x) => x.status === "COMPLETE").length;
             const toggleRow = firstDone ? (
               <tr key="done-toggle">
-                <td colSpan={HEADINGS.length} style={{ padding: "14px 0 10px", borderTop: i > 0 ? "2px solid var(--line)" : undefined }}>
+                <td colSpan={cols.length} style={{ padding: "14px 0 10px", borderTop: i > 0 ? "2px solid var(--line)" : undefined }}>
                   <button
                     type="button"
                     onClick={() => setShowDone((v) => !v)}
@@ -182,6 +212,7 @@ export function TaskList({
               {toggleRow}
               <TaskRow
                 task={t}
+                cols={cols}
                 canEdit={(canEdit || !!t.editable) && !t.isTicket}
                 canStar={canEdit || !!t.editable}
                 highlighted={t.id === focusId}
@@ -196,6 +227,9 @@ export function TaskList({
                 onMove={onMove}
                 onToggleStar={onToggleStar}
                 onDeadline={onDeadline}
+                onStartDate={onStartDate}
+                onStatus={onStatus}
+                onPriority={onPriority}
                 onDelete={onRemove ? () => setConfirming(t) : undefined}
                 onMoveToGoals={onMoveToGoals && !t.isWeeklyGoal && !t.isTicket ? () => onMoveToGoals(t.id) : undefined}
                 onDragStart={() => setDragId(t.id)}
@@ -230,11 +264,12 @@ const thStyle: React.CSSProperties = {
 const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verticalAlign: "middle" };
 
 function TaskRow({
-  task, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, dragId, isOver, overBelow, canReorder,
-  onOpen, onMove, onToggleStar, onDeadline, onDelete, onMoveToGoals,
+  task, cols, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, dragId, isOver, overBelow, canReorder,
+  onOpen, onMove, onToggleStar, onDeadline, onStartDate, onStatus, onPriority, onDelete, onMoveToGoals,
   onDragStart, onDragOver, onDrop, onDragEnd,
 }: {
   task: ListTask;
+  cols: ColKey[];
   canEdit: boolean;
   /** Stars are personal, so a locked row (a ticket) can still be starred. */
   canStar: boolean;
@@ -252,6 +287,9 @@ function TaskRow({
   onMove?: (id: string, status: TaskStatus) => void;
   onToggleStar?: (id: string) => void;
   onDeadline?: (id: string, date: string) => void;
+  onStartDate?: (id: string, date: string) => void;
+  onStatus?: (id: string, statusId: string) => void;
+  onPriority?: (id: string, priorityId: string) => void;
   onDelete?: () => void;
   onMoveToGoals?: () => void;
   onDragStart: () => void;
@@ -259,6 +297,10 @@ function TaskRow({
   onDrop: () => void;
   onDragEnd: () => void;
 }) {
+  const { statuses } = useStatuses();
+  // Inside a Board the shared status list drives the pill; elsewhere, the three states.
+  const useList = statuses.length > 0 && !!onStatus && !!task.goalStatusId;
+  const { statuses: priorities } = usePriorities();
   const [menu, setMenu] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -303,7 +345,9 @@ function TaskRow({
       onDrop={(e) => { e.preventDefault(); onDrop(); }}
       onDragEnd={onDragEnd}
     >
+      {cols.map((k) => (<React.Fragment key={k}>
       {/* Grip handle - only shown when reordering is possible */}
+      {k === "task" && (
       <td style={{ ...td, overflow: "hidden" }}>
         <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           {canReorder && (
@@ -337,22 +381,48 @@ function TaskRow({
           </button>
         </span>
       </td>
+      )}
 
+      {k === "assigned" && (
       <td style={{ ...td, overflow: "hidden" }}>
         <span className="faint" style={{ fontSize: 13, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {task.assignedTo ?? task.assignedBy ?? "-"}
         </span>
       </td>
+      )}
 
+      {k === "start" && (
+      <td style={td}>
+        <DatePicker plain clearable value={task.startDateISO ?? ""} disabled={!canEdit || !onStartDate} onChange={(v) => onStartDate?.(task.id, v)} />
+      </td>
+      )}
+
+      {k === "deadline" && (
       <td style={td}>
         {/* Same as weekly goals: click anywhere in the cell for the calendar. */}
         <DatePicker plain clearable value={task.deadlineISO ?? ""} disabled={!canEdit || !onDeadline} onChange={(v) => onDeadline?.(task.id, v)} />
       </td>
+      )}
 
+      {k === "status" && (
       <td style={td}>
-        <PillSelect value={task.status} options={STATUS_OPTIONS} disabled={!canEdit || !onMove} onChange={(v) => onMove?.(task.id, v as TaskStatus)} />
+        {useList ? (
+          <StatusPill value={task.goalStatusId!} disabled={!canEdit} onChange={(v) => onStatus?.(task.id, v)} />
+        ) : (
+          <PillSelect value={task.status} options={STATUS_OPTIONS} disabled={!canEdit || !onMove} onChange={(v) => onMove?.(task.id, v as TaskStatus)} />
+        )}
       </td>
+      )}
 
+      {k === "priority" && (
+      <td style={td}>
+        {priorities.length > 0 && task.priorityId
+          ? <PriorityPill value={task.priorityId} disabled={!canEdit || !onPriority} onChange={(v) => onPriority?.(task.id, v)} />
+          : <span className="faint" style={{ fontSize: 13 }}>-</span>}
+      </td>
+      )}
+
+      {k === "actions" && (
       <td style={td}>
         {canEdit && onDelete && (
           <>
@@ -375,6 +445,8 @@ function TaskRow({
           </>
         )}
       </td>
+      )}
+      </React.Fragment>))}
     </tr>
   );
 }
@@ -406,21 +478,30 @@ export function TaskTag({ kind }: { kind: "WG" | "T" }) {
  * an unnamed row just stays. Enter saves it too; Esc (or + again) removes it.
  */
 function AddTaskRow({
-  onAdd, onClose,
+  cols, onAdd, onClose,
 }: {
-  onAdd: (title: string, status: TaskStatus, deadline: string) => Promise<{ ok: boolean; message?: string }>;
+  cols: ColKey[];
+  onAdd: (task: NewTask) => Promise<{ ok: boolean; message?: string }>;
   onClose: () => void;
 }) {
+  const { statuses } = useStatuses();
+  // The first "Not started" in the shared list, when the Board has one.
+  const defaultStatusId = statuses.find((x) => x.builtIn && x.category === "NOT_STARTED")?.id ?? "";
   const [title, setTitle] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [start, setStart] = useState("");
   const [status, setStatus] = useState<TaskStatus>("NOT_STARTED");
+  const [statusId, setStatusId] = useState(defaultStatusId);
+  const { statuses: priorities } = usePriorities();
+  const defaultPriorityId = priorities.find((x) => x.id === "prio-normal")?.id ?? priorities[0]?.id ?? "";
+  const [priorityId, setPriorityId] = useState(defaultPriorityId);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLTableRowElement>(null);
-  const latest = useRef({ title, deadline, status });
-  latest.current = { title, deadline, status };
+  const latest = useRef({ title, deadline, start, status, statusId, priorityId });
+  latest.current = { title, deadline, start, status, statusId, priorityId };
 
   async function commit(keepOpen: boolean) {
     const t = latest.current.title.trim();
@@ -428,11 +509,13 @@ function AddTaskRow({
     busy.current = true;
     setSaving(true);
     setErr("");
-    const res = await onAdd(t, latest.current.status, latest.current.deadline);
+    const v = latest.current;
+    const picked = statuses.find((x) => x.id === v.statusId);
+    const res = await onAdd({ title: t, status: picked?.category ?? v.status, deadline: v.deadline, startDate: v.start, statusId: picked?.id, priorityId: v.priorityId || undefined });
     busy.current = false;
     setSaving(false);
     if (!res.ok) { setErr(res.message || "Couldn't add that task."); return; }
-    setTitle(""); setDeadline(""); setStatus("NOT_STARTED");
+    setTitle(""); setDeadline(""); setStart(""); setStatus("NOT_STARTED"); setStatusId(defaultStatusId); setPriorityId(defaultPriorityId);
     if (keepOpen) inputRef.current?.focus(); else onClose();
   }
 
@@ -442,7 +525,7 @@ function AddTaskRow({
       if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
       // Nothing entered at all: just close. Anything filled in keeps the row.
       const v = latest.current;
-      if (!v.title.trim() && !v.deadline && v.status === "NOT_STARTED") { onClose(); return; }
+      if (!v.title.trim() && !v.deadline && !v.start && v.status === "NOT_STARTED" && v.statusId === defaultStatusId && v.priorityId === defaultPriorityId) { onClose(); return; }
       void commit(false);
     };
     document.addEventListener("mousedown", onDown);
@@ -452,6 +535,8 @@ function AddTaskRow({
   return (
     <>
       <tr ref={rowRef} style={{ borderBottom: "1px solid var(--line)" }}>
+        {cols.map((k) => (<React.Fragment key={k}>
+        {k === "task" && (
         <td style={td}>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 13, flexShrink: 0 }} />
@@ -470,13 +555,25 @@ function AddTaskRow({
             />
           </span>
         </td>
-        <td style={td}><span className="faint" style={{ fontSize: 13 }}>-</span></td>
-        <td style={td}><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>
-        <td style={td}><PillSelect value={status} options={STATUS_OPTIONS} onChange={(v) => setStatus(v as TaskStatus)} /></td>
-        <td style={td} />
+        )}
+        {k === "assigned" && <td style={td}><span className="faint" style={{ fontSize: 13 }}>-</span></td>}
+        {k === "start" && <td style={td}><DatePicker plain clearable value={start} onChange={setStart} /></td>}
+        {k === "deadline" && <td style={td}><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>}
+        {k === "status" && (
+          <td style={td}>
+            {defaultStatusId
+              ? <StatusPill value={statusId} onChange={setStatusId} />
+              : <PillSelect value={status} options={STATUS_OPTIONS} onChange={(v) => setStatus(v as TaskStatus)} />}
+          </td>
+        )}
+        {k === "priority" && (
+          <td style={td}>{defaultPriorityId ? <PriorityPill value={priorityId} onChange={setPriorityId} /> : null}</td>
+        )}
+        {k === "actions" && <td style={td} />}
+        </React.Fragment>))}
       </tr>
       {err && (
-        <tr><td colSpan={HEADINGS.length} style={{ padding: "6px 0 10px", fontSize: 12.5, color: "var(--err)" }}>{err}</td></tr>
+        <tr><td colSpan={cols.length} style={{ padding: "6px 0 10px", fontSize: 12.5, color: "var(--err)" }}>{err}</td></tr>
       )}
     </>
   );

@@ -137,18 +137,35 @@ export const PERMISSIONS = [
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
 
-/** The weekly-goal statuses every Board starts with, one per task state. */
+/** The statuses every Board starts with, one per task state, for goals and for tasks. */
 export const GOAL_STATUS_BUILTINS = [
-  { id: "wg-not-done", label: "Not done", tone: "red", category: "NOT_STARTED", order: 0 },
-  { id: "wg-in-progress", label: "In progress", tone: "amber", category: "IN_PROGRESS", order: 1 },
-  { id: "wg-done", label: "Done", tone: "green", category: "COMPLETE", order: 2 },
+  { id: "wg-not-done", scope: "GOAL", label: "Not done", tone: "red", category: "NOT_STARTED", order: 0 },
+  { id: "wg-in-progress", scope: "GOAL", label: "In progress", tone: "amber", category: "IN_PROGRESS", order: 1 },
+  { id: "wg-done", scope: "GOAL", label: "Done", tone: "green", category: "COMPLETE", order: 2 },
+  { id: "task-not-started", scope: "TASK", label: "Not started", tone: "blue", category: "NOT_STARTED", order: 0 },
+  { id: "task-in-progress", scope: "TASK", label: "In Progress", tone: "amber", category: "IN_PROGRESS", order: 1 },
+  { id: "task-complete", scope: "TASK", label: "Complete", tone: "green", category: "COMPLETE", order: 2 },
+  { id: "prio-urgent", scope: "PRIORITY", label: "Urgent", tone: "red", category: "NOT_STARTED", order: 0 },
+  { id: "prio-high", scope: "PRIORITY", label: "High", tone: "orange", category: "NOT_STARTED", order: 1 },
+  { id: "prio-normal", scope: "PRIORITY", label: "Normal", tone: "blue", category: "NOT_STARTED", order: 2 },
+  { id: "prio-low", scope: "PRIORITY", label: "Low", tone: "teal", category: "NOT_STARTED", order: 3 },
 ] as const;
+export type StatusScope = "GOAL" | "TASK" | "PRIORITY";
+export const DEFAULT_PRIORITY_ID = "prio-normal";
+
+/** Which priority an item shows: its own while it still exists, else Normal. */
+export function priorityIdFor(t: { priorityId: string | null }, priorities: GoalStatusItem[]): string {
+  if (t.priorityId && priorities.some((p) => p.id === t.priorityId)) return t.priorityId;
+  return priorities.find((p) => p.id === DEFAULT_PRIORITY_ID)?.id ?? priorities[0]?.id ?? "";
+}
 export type GoalStatusItem = { id: string; label: string; tone: string; category: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE"; builtIn: boolean };
 
-/** The shared status list, in order; falls back to the built-ins before the seed has run. */
-export async function loadGoalStatuses(): Promise<GoalStatusItem[]> {
-  const rows = await prisma.goalStatus.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }] });
-  if (rows.length === 0) return GOAL_STATUS_BUILTINS.map((s) => ({ ...s, builtIn: true }));
+/** One shared status list, in order; falls back to the built-ins before the seed has run. */
+export async function loadGoalStatuses(scope: StatusScope = "GOAL"): Promise<GoalStatusItem[]> {
+  const rows = await prisma.goalStatus.findMany({ where: { scope }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] });
+  if (rows.length === 0) {
+    return GOAL_STATUS_BUILTINS.filter((s) => s.scope === scope).map((s) => ({ id: s.id, label: s.label, tone: s.tone, category: s.category, builtIn: true }));
+  }
   return rows.map((r) => ({ id: r.id, label: r.label, tone: r.tone, category: r.category as GoalStatusItem["category"], builtIn: r.builtIn }));
 }
 
@@ -156,7 +173,7 @@ export async function loadGoalStatuses(): Promise<GoalStatusItem[]> {
 export function goalStatusIdFor(t: { goalStatusId: string | null; status: string }, statuses: GoalStatusItem[]): string {
   const own = t.goalStatusId ? statuses.find((s) => s.id === t.goalStatusId) : null;
   if (own && own.category === t.status) return own.id;
-  return statuses.find((s) => s.builtIn && s.category === t.status)?.id ?? GOAL_STATUS_BUILTINS.find((s) => s.category === t.status)?.id ?? "wg-not-done";
+  return statuses.find((s) => s.builtIn && s.category === t.status)?.id ?? statuses.find((s) => s.category === t.status)?.id ?? statuses[0]?.id ?? "";
 }
 
 export const ROLES = [

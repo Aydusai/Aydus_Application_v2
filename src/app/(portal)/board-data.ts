@@ -1,4 +1,4 @@
-import { can, boardSwitcherOptions, defaultBoardName, fmtDate, namesByIds, weekMondayOf, loadGoalStatuses, goalStatusIdFor, type SessionUser } from "@/lib/core";
+import { can, boardSwitcherOptions, defaultBoardName, fmtDate, namesByIds, weekMondayOf, loadGoalStatuses, goalStatusIdFor, priorityIdFor, type SessionUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import type { BoardTask } from "./kanban/kanban-client";
 import type { PersonNote } from "./weekly-goals/weekly-goals-client";
@@ -16,7 +16,7 @@ export async function loadWeeklyGoals(
   boardId: string
 ) {
   const isTeam = user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage");
-  const [note, rows, statuses] = await Promise.all([
+  const [note, rows, statuses, priorities] = await Promise.all([
     // The notepad is the team's notes about a person, so only team access sees it.
     isTeam ? prisma.weeklyGoalNote.findUnique({ where: { userId: person.id } }) : Promise.resolve(null),
     prisma.task.findMany({
@@ -24,7 +24,8 @@ export async function loadWeeklyGoals(
       orderBy: [{ order: "asc" }, { createdAt: "asc" }],
       include: { stars: { where: { userId: user.id }, select: { userId: true } } },
     }),
-    loadGoalStatuses(),
+    loadGoalStatuses("GOAL"),
+    loadGoalStatuses("PRIORITY"),
   ]);
   const raisers = await namesByIds(rows.map((t) => t.createdById));
 
@@ -37,6 +38,7 @@ export async function loadWeeklyGoals(
     deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
     startDateISO: t.startDate ? t.startDate.toISOString().slice(0, 10) : null,
     goalStatusId: goalStatusIdFor(t, statuses),
+    priorityId: priorityIdFor(t, priorities),
     assignedBy: t.createdById && t.createdById !== person.id ? raisers.get(t.createdById) ?? null : null,
     isAssigned: !!t.createdById && t.createdById !== person.id,
     starred: t.stars.length > 0,
@@ -58,7 +60,8 @@ export async function loadWeeklyGoals(
     : undefined;
 
   // The status list is shared by every Board, so only team access edits it.
-  return { boardId, tasks, note: personNote, statuses, canEditStatuses: isTeam };
+  const canEditPriorities = isTeam || can(user, "kanban.view_team");
+  return { boardId, tasks, note: personNote, statuses, canEditStatuses: isTeam, priorities, canEditPriorities };
 }
 
 /** Everything the Tasks half needs for a board the caller may view (checked by the caller). */
@@ -77,6 +80,7 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
     },
   });
   if (!board) return null;
+  const [statuses, priorities] = await Promise.all([loadGoalStatuses("TASK"), loadGoalStatuses("PRIORITY")]);
 
   const isSuper = user.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === user.id;
@@ -96,6 +100,9 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
     description: t.description,
     deadline: t.deadline ? fmtDate(t.deadline) : null,
     deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
+    startDateISO: t.startDate ? t.startDate.toISOString().slice(0, 10) : null,
+    goalStatusId: goalStatusIdFor(t, statuses),
+    priorityId: priorityIdFor(t, priorities),
     assignedBy: t.createdById && (t.ticketId || t.createdById !== selfId) ? raisers.get(t.createdById) ?? null : null,
     isAssigned: !!t.createdById && t.createdById !== selfId,
     starred: t.stars.length > 0,
@@ -118,5 +125,9 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
     isMyOwnBoard: board.type === "DEFAULT" && isOwner,
     canEdit,
     tasks,
+    statuses,
+    // The task status list is shared by every Board.
+    canEditStatuses: isSuper || can(user, "weeklygoals.manage") || can(user, "kanban.view_team"),
+    priorities,
   };
 }
