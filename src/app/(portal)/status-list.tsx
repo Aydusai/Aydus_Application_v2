@@ -84,25 +84,14 @@ export function PriorityPill({ value, disabled, onChange }: { value: string; dis
   );
 }
 
-/**
- * A Status or Priority column heading. For those who may change the list,
- * clicking it opens the editor; for everyone else it's plain text.
- */
-export function ListHeading({ kind, label }: { kind: "priority" | "status"; label: string }) {
-  const ctx = kind === "priority" ? usePriorities() : useStatuses();
-  if (!ctx.canEdit) return <>{label}</>;
-  return (
-    <span
-      role="button"
-      tabIndex={0}
-      onClick={(e) => { e.stopPropagation(); ctx.openEditor(); }}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.openEditor(); } }}
-      title={kind === "priority" ? "Click to edit priorities" : "Click to edit statuses"}
-      style={{ cursor: "pointer" }}
-    >
-      {label}
-    </span>
-  );
+/** "Edit columns" entries for the column menu: the lists this viewer may change. */
+export function useListEditors(): { label: string; onClick: () => void }[] {
+  const statuses = useStatuses();
+  const priorities = usePriorities();
+  return [
+    ...(statuses.canEdit ? [{ label: "Status", onClick: statuses.openEditor }] : []),
+    ...(priorities.canEdit ? [{ label: "Priority", onClick: priorities.openEditor }] : []),
+  ];
 }
 
 /** Rename, recolour, add or remove statuses. Saved for every Board at once. */

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ConfirmDialog } from "./confirm";
 import { DatePicker } from "./timeoff/timeoff-client";
 import { PillSelect, type PillOption } from "./pill";
-import { StatusPill, PriorityPill, ListHeading, useStatuses, usePriorities } from "./status-list";
+import { StatusPill, PriorityPill, useListEditors, useStatuses, usePriorities } from "./status-list";
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "./table-columns";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
@@ -108,6 +108,7 @@ export function TaskList({
   onReorder?: (status: TaskStatus, orderedIds: string[]) => void;
 }) {
   const layout = useColumnLayout("aydus.tasks", COLUMNS);
+  const listEditors = useListEditors();
   const { cols, fixedTotal } = layout;
   const [confirming, setConfirming] = useState<ListTask | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -161,15 +162,13 @@ export function TaskList({
     <div style={{ overflowX: "auto" }}>
       {columnsMenu && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-          <ColumnsButton layout={layout} />
+          <ColumnsButton layout={layout} editItems={listEditors} />
         </div>
       )}
       <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 640 }}>
         <ColumnHeads
           layout={layout}
           extra={{
-            status: <ListHeading kind="status" label="Status" />,
-            priority: <ListHeading kind="priority" label="Priority" />,
             ...(showAdd ? { actions: (
               <span style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button

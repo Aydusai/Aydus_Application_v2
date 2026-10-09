@@ -163,8 +163,12 @@ export function ColumnHeads<K extends string>({ layout, extra }: {
 }
 
 /** The round filter button: Hide columns ▸ each hideable column. */
-export function ColumnsButton<K extends string>({ layout }: { layout: ColumnLayout<K> }) {
-  const [menu, setMenu] = useState<"closed" | "open" | "hide">("closed");
+export function ColumnsButton<K extends string>({ layout, editItems = [] }: {
+  layout: ColumnLayout<K>;
+  /** "Edit columns ▸ Status / Priority": lists this viewer may change. */
+  editItems?: { label: string; onClick: () => void }[];
+}) {
+  const [menu, setMenu] = useState<"closed" | "open" | "hide" | "edit">("closed");
   // Drawn on <body> at the button's spot, so a scrolling table can't clip it.
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -206,6 +210,23 @@ export function ColumnsButton<K extends string>({ layout }: { layout: ColumnLayo
                 </div>
               )}
             </div>
+            {editItems.length > 0 && (
+              <div onMouseEnter={() => setMenu("edit")} style={{ position: "relative" }}>
+                <button type="button" onClick={() => setMenu((m) => (m === "edit" ? "open" : "edit"))} style={{ ...dropItem, justifyContent: "space-between", background: menu === "edit" ? "var(--panel)" : "none" }}>
+                  <span>Edit columns</span>
+                  <span style={{ color: "var(--soft)" }}>›</span>
+                </button>
+                {menu === "edit" && (
+                  <div style={{ position: "absolute", top: -6, left: "100%", marginLeft: 4, minWidth: 160, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
+                    {editItems.map((it) => (
+                      <button key={it.label} type="button" onClick={() => { setMenu("closed"); it.onClick(); }} style={dropItem}>
+                        {it.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </>,
         document.body

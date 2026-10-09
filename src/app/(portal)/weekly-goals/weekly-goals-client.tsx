@@ -11,7 +11,7 @@ import {
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { StatusProvider, StatusPill, PriorityPill, ListHeading, useStatuses, usePriorities, type StatusItem } from "../status-list";
+import { StatusProvider, StatusPill, PriorityPill, useListEditors, useStatuses, usePriorities, type StatusItem } from "../status-list";
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "../table-columns";
 
 const DEFAULT_GOAL_STATUS = "wg-not-done";
@@ -142,6 +142,7 @@ function WeeklyGoalsTable({
 
   // Column layout, remembered per browser: hidden, widths and order.
   const layout = useColumnLayout("aydus.weeklyGoals", COLUMNS);
+  const listEditors = useListEditors();
   const { visibleCols, cols, fixedTotal } = layout;
 
   const grouped = new Map<string, BoardTask[]>();
@@ -354,7 +355,7 @@ function WeeklyGoalsTable({
         )}
       </div>
 
-        <ColumnsButton layout={layout} />
+        <ColumnsButton layout={layout} editItems={listEditors} />
       </div>
         {note && (
           <button
@@ -418,7 +419,7 @@ function WeeklyGoalsTable({
             </div>
             <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
               <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 560 }}>
-                <ColumnHeads layout={layout} extra={{ status: <ListHeading kind="status" label="Status" />, priority: <ListHeading kind="priority" label="Priority" /> }} />
+                <ColumnHeads layout={layout} />
                 <tbody>
                   {addingWeek === weekKey && (
                     <AddGoalRow
