@@ -15,11 +15,10 @@ import type { TaskStatus } from "./task-list";
 export type StatusScope = "GOAL" | "TASK" | "PRIORITY";
 export type StatusItem = { id: string; label: string; tone: string; category: TaskStatus; builtIn: boolean };
 
-const EDIT_STATUSES = "__edit_statuses";
 const CATEGORY_LABEL: Record<TaskStatus, string> = { NOT_STARTED: "Not done", IN_PROGRESS: "In progress", COMPLETE: "Done" };
 
-type Ctx = { statuses: StatusItem[]; options: PillOption[]; openEditor: () => void };
-const empty: Ctx = { statuses: [], options: [], openEditor: () => {} };
+type Ctx = { statuses: StatusItem[]; options: PillOption[]; canEdit: boolean; openEditor: () => void };
+const empty: Ctx = { statuses: [], options: [], canEdit: false, openEditor: () => {} };
 const StatusContext = createContext<Ctx>(empty);
 const PriorityContext = createContext<Ctx>(empty);
 
@@ -31,29 +30,20 @@ export function StatusProvider({ scope, statuses, canEdit, children }: {
   scope: StatusScope; statuses: StatusItem[]; canEdit: boolean; children: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
-  const options: PillOption[] = [
-    ...statuses.map((st) => ({ value: st.id, label: st.label, tone: (st.tone in TONE ? st.tone : "blue") as Tone })),
-    ...(canEdit ? [{ value: EDIT_STATUSES, label: scope === "PRIORITY" ? "Edit priorities…" : "Edit statuses…", tone: "blue" as Tone }] : []),
-  ];
+  // The list only; editing opens from the column heading (see ListHeading).
+  const options: PillOption[] = statuses.map((st) => ({ value: st.id, label: st.label, tone: (st.tone in TONE ? st.tone : "blue") as Tone }));
   const Context = scope === "PRIORITY" ? PriorityContext : StatusContext;
   return (
-    <Context.Provider value={{ statuses, options, openEditor: () => setEditing(true) }}>
+    <Context.Provider value={{ statuses, options, canEdit, openEditor: () => setEditing(true) }}>
       {children}
       {editing && <StatusEditor scope={scope} statuses={statuses} onClose={() => setEditing(false)} />}
     </Context.Provider>
   );
 }
 
-function ListPill({ ctx, value, disabled, onChange }: { ctx: Ctx; value: string; disabled?: boolean; onChange: (id: string) => void }) {
-  return (
-    <PillSelect value={value} options={ctx.options} disabled={disabled}
-      onChange={(v) => (v === EDIT_STATUSES ? ctx.openEditor() : onChange(v))} />
-  );
-}
-
-/** The status pill: the shared list, plus "Edit statuses…" for those who may change it. */
-export function StatusPill(props: { value: string; disabled?: boolean; onChange: (id: string) => void }) {
-  return <ListPill ctx={useStatuses()} {...props} />;
+/** The status pill: the shared list. */
+export function StatusPill({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (id: string) => void }) {
+  return <PillSelect value={value} options={useStatuses().options} disabled={disabled} onChange={onChange} />;
 }
 
 /** Bright dot colours for each pill tone. */
@@ -94,15 +84,24 @@ export function PriorityPill({ value, disabled, onChange }: { value: string; dis
   );
 }
 
-/** A small "Edit" link for a list's column header, for those who may change the list. */
-export function EditListLink({ kind }: { kind: "priority" | "status" }) {
+/**
+ * A Status or Priority column heading. For those who may change the list,
+ * clicking it opens the editor; for everyone else it's plain text.
+ */
+export function ListHeading({ kind, label }: { kind: "priority" | "status"; label: string }) {
   const ctx = kind === "priority" ? usePriorities() : useStatuses();
-  if (!ctx.options.some((o) => o.value === EDIT_STATUSES)) return null;
+  if (!ctx.canEdit) return <>{label}</>;
   return (
-    <button type="button" onClick={(e) => { e.stopPropagation(); ctx.openEditor(); }} title={kind === "priority" ? "Edit priorities" : "Edit statuses"}
-      style={{ marginLeft: 6, background: "none", border: 0, padding: 0, cursor: "pointer", color: "var(--faint)", fontSize: 11, letterSpacing: 0, textTransform: "none", fontWeight: 600 }}>
-      Edit
-    </button>
+    <span
+      role="button"
+      tabIndex={0}
+      onClick={(e) => { e.stopPropagation(); ctx.openEditor(); }}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.openEditor(); } }}
+      title={kind === "priority" ? "Click to edit priorities" : "Click to edit statuses"}
+      style={{ cursor: "pointer" }}
+    >
+      {label}
+    </span>
   );
 }
 

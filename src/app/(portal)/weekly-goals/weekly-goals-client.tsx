@@ -11,7 +11,7 @@ import {
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { StatusProvider, StatusPill, PriorityPill, EditListLink, useStatuses, usePriorities, type StatusItem } from "../status-list";
+import { StatusProvider, StatusPill, PriorityPill, ListHeading, useStatuses, usePriorities, type StatusItem } from "../status-list";
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "../table-columns";
 
 const DEFAULT_GOAL_STATUS = "wg-not-done";
@@ -418,7 +418,7 @@ function WeeklyGoalsTable({
             </div>
             <div style={{ overflowX: "auto", display: isCollapsed ? "none" : undefined }}>
               <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: fixedTotal ?? 560 }}>
-                <ColumnHeads layout={layout} extra={{ priority: <>Priority<EditListLink kind="priority" /></> }} />
+                <ColumnHeads layout={layout} extra={{ status: <ListHeading kind="status" label="Status" />, priority: <ListHeading kind="priority" label="Priority" /> }} />
                 <tbody>
                   {addingWeek === weekKey && (
                     <AddGoalRow

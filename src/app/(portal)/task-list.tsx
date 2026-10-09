@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ConfirmDialog } from "./confirm";
 import { DatePicker } from "./timeoff/timeoff-client";
 import { PillSelect, type PillOption } from "./pill";
-import { StatusPill, PriorityPill, EditListLink, useStatuses, usePriorities } from "./status-list";
+import { StatusPill, PriorityPill, ListHeading, useStatuses, usePriorities } from "./status-list";
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "./table-columns";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
@@ -168,7 +168,8 @@ export function TaskList({
         <ColumnHeads
           layout={layout}
           extra={{
-            priority: <>Priority<EditListLink kind="priority" /></>,
+            status: <ListHeading kind="status" label="Status" />,
+            priority: <ListHeading kind="priority" label="Priority" />,
             ...(showAdd ? { actions: (
               <span style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button
