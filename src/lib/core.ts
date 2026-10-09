@@ -137,6 +137,28 @@ export const PERMISSIONS = [
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
 
+/** The weekly-goal statuses every Board starts with, one per task state. */
+export const GOAL_STATUS_BUILTINS = [
+  { id: "wg-not-done", label: "Not done", tone: "red", category: "NOT_STARTED", order: 0 },
+  { id: "wg-in-progress", label: "In progress", tone: "amber", category: "IN_PROGRESS", order: 1 },
+  { id: "wg-done", label: "Done", tone: "green", category: "COMPLETE", order: 2 },
+] as const;
+export type GoalStatusItem = { id: string; label: string; tone: string; category: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE"; builtIn: boolean };
+
+/** The shared status list, in order; falls back to the built-ins before the seed has run. */
+export async function loadGoalStatuses(): Promise<GoalStatusItem[]> {
+  const rows = await prisma.goalStatus.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }] });
+  if (rows.length === 0) return GOAL_STATUS_BUILTINS.map((s) => ({ ...s, builtIn: true }));
+  return rows.map((r) => ({ id: r.id, label: r.label, tone: r.tone, category: r.category as GoalStatusItem["category"], builtIn: r.builtIn }));
+}
+
+/** Which status a goal shows: its own pick while that still matches its state, else the state's built-in. */
+export function goalStatusIdFor(t: { goalStatusId: string | null; status: string }, statuses: GoalStatusItem[]): string {
+  const own = t.goalStatusId ? statuses.find((s) => s.id === t.goalStatusId) : null;
+  if (own && own.category === t.status) return own.id;
+  return statuses.find((s) => s.builtIn && s.category === t.status)?.id ?? GOAL_STATUS_BUILTINS.find((s) => s.category === t.status)?.id ?? "wg-not-done";
+}
+
 export const ROLES = [
   { name: "SUPER_ADMIN", label: "Super Admin", isSystem: true, description: "Admin account with full control." },
   { name: "EMPLOYEE", label: "Employee", isSystem: true, description: "Standard employee. Features enabled via Admin panel." },

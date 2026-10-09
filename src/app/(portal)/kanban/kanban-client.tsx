@@ -3,7 +3,7 @@
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  addTaskAction, deleteTaskAction, moveTaskAction,
+  addTaskAction, deleteTaskAction, moveTaskAction, setTaskIsGoalAction,
   setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction,
   toggleTaskStarAction, reorderTasksAction,
 } from "@/app/actions";
@@ -23,6 +23,8 @@ export interface BoardTask {
   deadlineISO: string | null;
   /** Weekly goals only. */
   startDateISO?: string | null;
+  /** Weekly goals only: the status picked from the shared list. */
+  goalStatusId?: string;
   assignedBy: string | null;
   starred: boolean;
   isAssigned: boolean;
@@ -120,6 +122,16 @@ export function BoardView({
     startT(async () => {
       const res = await deleteTaskAction(id);
       if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn't remove that task."); }
+      else router.refresh();
+    });
+  }
+
+  // Over to the Weekly goals half of the same Board.
+  function moveToGoals(id: string) {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    startT(async () => {
+      const res = await setTaskIsGoalAction(id, true);
+      if (!res.ok) { setTasks(incoming); alert(res.message || "Couldn't move that task."); }
       else router.refresh();
     });
   }
@@ -231,6 +243,7 @@ export function BoardView({
           onOpen={(id) => { const t = tasks.find((x) => x.id === id); if (t) setDetail(t); }}
           onMove={moveTask}
           onRemove={removeTask}
+          onMoveToGoals={isPersonal ? moveToGoals : undefined}
           onToggleStar={toggleStar}
           onReorder={handleReorder}
           onDeadline={(id, date) => { startT(async () => { await setTaskDeadlineAction(id, date); router.refresh(); }); }}

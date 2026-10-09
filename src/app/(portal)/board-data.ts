@@ -1,4 +1,4 @@
-import { can, boardSwitcherOptions, defaultBoardName, fmtDate, namesByIds, weekMondayOf, type SessionUser } from "@/lib/core";
+import { can, boardSwitcherOptions, defaultBoardName, fmtDate, namesByIds, weekMondayOf, loadGoalStatuses, goalStatusIdFor, type SessionUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import type { BoardTask } from "./kanban/kanban-client";
 import type { PersonNote } from "./weekly-goals/weekly-goals-client";
@@ -16,7 +16,7 @@ export async function loadWeeklyGoals(
   boardId: string
 ) {
   const isTeam = user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage");
-  const [note, rows] = await Promise.all([
+  const [note, rows, statuses] = await Promise.all([
     // The notepad is the team's notes about a person, so only team access sees it.
     isTeam ? prisma.weeklyGoalNote.findUnique({ where: { userId: person.id } }) : Promise.resolve(null),
     prisma.task.findMany({
@@ -24,6 +24,7 @@ export async function loadWeeklyGoals(
       orderBy: [{ order: "asc" }, { createdAt: "asc" }],
       include: { stars: { where: { userId: user.id }, select: { userId: true } } },
     }),
+    loadGoalStatuses(),
   ]);
   const raisers = await namesByIds(rows.map((t) => t.createdById));
 
@@ -35,6 +36,7 @@ export async function loadWeeklyGoals(
     deadline: t.deadline ? fmtDate(t.deadline) : null,
     deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
     startDateISO: t.startDate ? t.startDate.toISOString().slice(0, 10) : null,
+    goalStatusId: goalStatusIdFor(t, statuses),
     assignedBy: t.createdById && t.createdById !== person.id ? raisers.get(t.createdById) ?? null : null,
     isAssigned: !!t.createdById && t.createdById !== person.id,
     starred: t.stars.length > 0,
@@ -55,7 +57,8 @@ export async function loadWeeklyGoals(
       }
     : undefined;
 
-  return { boardId, tasks, note: personNote };
+  // The status list is shared by every Board, so only team access edits it.
+  return { boardId, tasks, note: personNote, statuses, canEditStatuses: isTeam };
 }
 
 /** Everything the Tasks half needs for a board the caller may view (checked by the caller). */

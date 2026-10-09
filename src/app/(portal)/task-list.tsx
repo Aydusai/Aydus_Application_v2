@@ -53,6 +53,7 @@ export function TaskList({
   onOpen,
   onMove,
   onRemove,
+  onMoveToGoals,
   onToggleStar,
   onDeadline,
   onAddTask,
@@ -64,6 +65,8 @@ export function TaskList({
   onOpen?: (id: string) => void;
   onMove?: (id: string, status: TaskStatus) => void;
   onRemove?: (id: string) => void;
+  /** "Move to Goals" in a row's ⋯ menu. */
+  onMoveToGoals?: (id: string) => void;
   onToggleStar?: (id: string) => void;
   onDeadline?: (id: string, date: string) => void;
   /** A task to scroll to and flash. */
@@ -194,6 +197,7 @@ export function TaskList({
                 onToggleStar={onToggleStar}
                 onDeadline={onDeadline}
                 onDelete={onRemove ? () => setConfirming(t) : undefined}
+                onMoveToGoals={onMoveToGoals && !t.isWeeklyGoal && !t.isTicket ? () => onMoveToGoals(t.id) : undefined}
                 onDragStart={() => setDragId(t.id)}
                 onDragOver={(below) => { setOverRowId(t.id); setOverBelow(below); }}
                 onDrop={() => { handleDrop(t.id); handleDropEnd(); }}
@@ -227,7 +231,7 @@ const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verti
 
 function TaskRow({
   task, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, dragId, isOver, overBelow, canReorder,
-  onOpen, onMove, onToggleStar, onDeadline, onDelete,
+  onOpen, onMove, onToggleStar, onDeadline, onDelete, onMoveToGoals,
   onDragStart, onDragOver, onDrop, onDragEnd,
 }: {
   task: ListTask;
@@ -249,6 +253,7 @@ function TaskRow({
   onToggleStar?: (id: string) => void;
   onDeadline?: (id: string, date: string) => void;
   onDelete?: () => void;
+  onMoveToGoals?: () => void;
   onDragStart: () => void;
   onDragOver: (below: boolean) => void;
   onDrop: () => void;
@@ -366,8 +371,10 @@ function TaskRow({
               <>
                 <div onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
                 <div style={{ position: "fixed", top: menuPos.top, left: menuPos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
-                  <button type="button" onClick={() => { setMenu(false); onOpen?.(task.id); }} style={menuItem("var(--ink)")}>Open task</button>
-                  <button type="button" onClick={() => { setMenu(false); onDelete(); }} style={menuItem("var(--err)")}>Delete task</button>
+                  {onMoveToGoals && (
+                    <button type="button" onClick={() => { setMenu(false); onMoveToGoals(); }} style={menuItem("var(--ink)")}>Move to Goals</button>
+                  )}
+                  <button type="button" onClick={() => { setMenu(false); onDelete(); }} style={menuItem("var(--err)")}>Delete Task</button>
                 </div>
               </>,
               document.body

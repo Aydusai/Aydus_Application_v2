@@ -3,7 +3,7 @@
  * Idempotent - safe to run repeatedly (upserts). Run: `npm run db:seed`.
  */
 import { PrismaClient } from "@prisma/client";
-import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName } from "../src/lib/core";
+import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName, GOAL_STATUS_BUILTINS } from "../src/lib/core";
 import { hashPassword, generateTempPassword } from "../src/lib/password";
 import higgsfieldImport from "./data/higgsfield-import.json";
 import sathyaWeeklyGoals from "./data/sathya-weekly-goals-import.json";
@@ -570,6 +570,15 @@ async function main() {
     const down = await prisma.task.updateMany({ where: { probability: { gt: 0, lt: 0.5 } }, data: { probability: 0 } });
     await prisma.auditLog.create({ data: { action: PROB01_MARK, meta: JSON.stringify({ toOne: up.count, toZero: down.count }) } });
     console.log(`✓ Probability set to 0/1 (${up.count} to 1, ${down.count} to 0)`);
+  }
+
+  // The three built-in weekly-goal statuses. Created once; later renames stick.
+  for (const s of GOAL_STATUS_BUILTINS) {
+    await prisma.goalStatus.upsert({
+      where: { id: s.id },
+      update: {},
+      create: { id: s.id, label: s.label, tone: s.tone, category: s.category, order: s.order, builtIn: true },
+    });
   }
 
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);

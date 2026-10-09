@@ -1,16 +1,17 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
-  addWeeklyGoalAction, deleteTaskAction, moveTaskAction, setTaskDescriptionAction,
+  addWeeklyGoalAction, deleteTaskAction, setTaskDescriptionAction,
   setTaskDeadlineAction, renameTaskAction, reorderTasksAction, setTaskProbabilityAction,
   saveWeeklyGoalNoteAction, toggleTaskStarAction, setTaskStartDateAction,
+  setGoalStatusAction, saveGoalStatusesAction, setTaskIsGoalAction,
 } from "@/app/actions";
 import { ConfirmDialog } from "../confirm";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { PillSelect } from "../pill";
+import { PillSelect, TONE, type PillOption, type Tone } from "../pill";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
@@ -45,11 +46,24 @@ function fmtDeadlineLabel(isoDate: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-const WG_STATUS_OPTIONS = [
-  { value: "NOT_STARTED", label: "Not done", tone: "red" as const },
-  { value: "IN_PROGRESS", label: "In progress", tone: "amber" as const },
-  { value: "COMPLETE", label: "Done", tone: "green" as const },
-];
+// ── Statuses: one list shared by every Board ────────────────────────────────
+
+export type GoalStatus = { id: string; label: string; tone: string; category: TaskStatus; builtIn: boolean };
+const EDIT_STATUSES = "__edit_statuses";
+const DEFAULT_STATUS_ID = "wg-not-done";
+const CATEGORY_LABEL: Record<TaskStatus, string> = { NOT_STARTED: "Not done", IN_PROGRESS: "In progress", COMPLETE: "Done" };
+
+type StatusCtx = { statuses: GoalStatus[]; options: PillOption[]; openEditor: () => void };
+const StatusContext = createContext<StatusCtx>({ statuses: [], options: [], openEditor: () => {} });
+
+/** The status pill: the shared list, plus "Edit statuses…" for team access. */
+function StatusPill({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (id: string) => void }) {
+  const { options, openEditor } = useContext(StatusContext);
+  return (
+    <PillSelect value={value} options={options} disabled={disabled}
+      onChange={(v) => (v === EDIT_STATUSES ? openEditor() : onChange(v))} />
+  );
+}
 
 /** Probability is 0 or 1. */
 const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
@@ -73,9 +87,85 @@ export type PersonNote = { personId: string; personName: string; content: string
 
 /** The Weekly goals half of a person's Board: content only, under the page's shared header. */
 export function WeeklyGoalsPage({
-  boardId, tasks, note, focusId, starredOnly = false,
-}: { boardId: string; tasks: BoardTask[]; note?: PersonNote; focusId?: string | null; starredOnly?: boolean }) {
-  return <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit focusId={focusId ?? null} starredOnly={starredOnly} />;
+  boardId, tasks, note, focusId, starredOnly = false, statuses, canEditStatuses = false,
+}: {
+  boardId: string; tasks: BoardTask[]; note?: PersonNote; focusId?: string | null; starredOnly?: boolean;
+  statuses: GoalStatus[]; canEditStatuses?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const options: PillOption[] = [
+    ...statuses.map((st) => ({ value: st.id, label: st.label, tone: (st.tone in TONE ? st.tone : "blue") as Tone })),
+    ...(canEditStatuses ? [{ value: EDIT_STATUSES, label: "Edit statuses…", tone: "blue" as Tone }] : []),
+  ];
+  return (
+    <StatusContext.Provider value={{ statuses, options, openEditor: () => setEditing(true) }}>
+      <WeeklyGoalsTable key={boardId} boardId={boardId} tasks={tasks} note={note} canEdit focusId={focusId ?? null} starredOnly={starredOnly} />
+      {editing && <StatusEditor statuses={statuses} onClose={() => setEditing(false)} />}
+    </StatusContext.Provider>
+  );
+}
+
+/** Rename, recolour, add or remove statuses. Saved for every Board at once. */
+function StatusEditor({ statuses, onClose }: { statuses: GoalStatus[]; onClose: () => void }) {
+  const router = useRouter();
+  type Row = { key: string; id?: string; label: string; tone: string; category: TaskStatus; builtIn: boolean; deleted?: boolean };
+  const [rows, setRows] = useState<Row[]>(statuses.map((st) => ({ key: st.id, ...st })));
+  const [err, setErr] = useState("");
+  const [saving, startSave] = useTransition();
+  const set = (key: string, u: Partial<Row>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...u } : r)));
+
+  function save() {
+    setErr("");
+    startSave(async () => {
+      const res = await saveGoalStatusesAction(rows.map((r) => ({ id: r.id, label: r.label, tone: r.tone, category: r.category, deleted: r.deleted })));
+      if (!res.ok) { setErr(res.message || "Couldn't save the statuses."); return; }
+      router.refresh();
+      onClose();
+    });
+  }
+
+  const input: React.CSSProperties = { fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", color: "var(--ink)", outline: "none" };
+  return createPortal(
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(23,21,15,.35)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)", maxHeight: "85vh", overflowY: "auto", background: "var(--sheet)", borderRadius: 14, border: "1px solid var(--line)", boxShadow: "0 24px 60px rgba(23,21,15,.25)", padding: "22px 22px 18px" }}>
+        <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>Weekly goal statuses</h2>
+        <p className="faint" style={{ margin: "0 0 16px", fontSize: 13 }}>Changes apply to every Board. &ldquo;Counts as&rdquo; decides where a status lands in the Not done / In progress / Done totals.</p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {rows.filter((r) => !r.deleted).map((r) => (
+            <div key={r.key} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <input value={r.label} maxLength={40} onChange={(e) => set(r.key, { label: e.target.value })} placeholder="Status name" style={{ ...input, flex: "1 1 160px", minWidth: 0 }} />
+              <div style={{ display: "flex", gap: 4 }} role="radiogroup" aria-label="Colour">
+                {(Object.keys(TONE) as Tone[]).map((tn) => (
+                  <button key={tn} type="button" title={tn} aria-checked={r.tone === tn} role="radio" onClick={() => set(r.key, { tone: tn })}
+                    style={{ width: 20, height: 20, borderRadius: "50%", cursor: "pointer", background: TONE[tn].bg, border: r.tone === tn ? `2px solid ${TONE[tn].fg}` : "1px solid var(--line)" }} />
+                ))}
+              </div>
+              <select value={r.category} disabled={r.builtIn} onChange={(e) => set(r.key, { category: e.target.value as TaskStatus })}
+                title={r.builtIn ? "Built-in statuses always count the same" : "Counts as"} style={{ ...input, padding: "6px 8px" }}>
+                {(Object.keys(CATEGORY_LABEL) as TaskStatus[]).map((c) => <option key={c} value={c}>Counts as {CATEGORY_LABEL[c]}</option>)}
+              </select>
+              <button type="button" disabled={r.builtIn} onClick={() => (r.id ? set(r.key, { deleted: true }) : setRows((prev) => prev.filter((x) => x.key !== r.key)))}
+                title={r.builtIn ? "Built-in statuses can be renamed but not removed" : "Remove status"}
+                style={{ background: "none", border: 0, cursor: r.builtIn ? "default" : "pointer", color: r.builtIn ? "transparent" : "var(--faint)", fontSize: 13, padding: "0 4px" }}>✕</button>
+            </div>
+          ))}
+        </div>
+        <button type="button" onClick={() => setRows((prev) => [...prev, { key: `new-${Date.now()}`, label: "", tone: "blue", category: "IN_PROGRESS", builtIn: false }])}
+          style={{ marginTop: 12, background: "none", border: 0, cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 13.5, fontWeight: 600, color: "var(--ink)", padding: 0 }}>
+          + Add status
+        </button>
+        {rows.some((r) => r.deleted) && (
+          <p className="faint" style={{ fontSize: 12.5, margin: "10px 0 0" }}>Goals on a removed status go back to the built-in status for what it counted as.</p>
+        )}
+        {err && <p style={{ color: "var(--err)", fontSize: 13, margin: "10px 0 0" }}>{err}</p>}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving} style={{ padding: "8px 16px", fontSize: 13 }}>Cancel</button>
+          <button type="button" className="btn" onClick={save} disabled={saving} style={{ padding: "8px 18px", fontSize: 13 }}>{saving ? "Saving…" : "Save"}</button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
 }
 
 function Chevron({ up }: { up: boolean }) {
@@ -111,7 +201,7 @@ function WeeklyGoalsTable({
   const router = useRouter();
   const [, startT] = useTransition();
   const [tasks, setTasks] = useState<BoardTask[]>(incoming);
-  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.starred}`).join("|");
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.goalStatusId}:${t.starred}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Weeks created from the dropdown that have no goals yet.
@@ -232,9 +322,17 @@ function WeeklyGoalsTable({
       refresh();
     });
 
-  function onMove(id: string, status: TaskStatus) {
-    patch(id, { status });
-    run(() => moveTaskAction(id, status));
+  const { statuses } = useContext(StatusContext);
+  function onStatus(id: string, statusId: string) {
+    const st = statuses.find((x) => x.id === statusId);
+    if (!st) return;
+    patch(id, { status: st.category, goalStatusId: st.id });
+    run(() => setGoalStatusAction(id, statusId));
+  }
+  // Off to the Tasks half of the same Board.
+  function onMoveToTasks(id: string) {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    run(() => setTaskIsGoalAction(id, false));
   }
   // A star is personal; flip it at once and put it back if the save fails.
   function onToggleStar(id: string) {
@@ -519,7 +617,7 @@ function WeeklyGoalsTable({
                       onDrop={() => handleDrop(weekKey, t.id)}
                       onDragEnd={() => { setDragId(null); setOverId(null); }}
                       onOpenDetail={() => setDetail(t)}
-                      onMove={onMove} onRemove={onRemove}
+                      onStatus={onStatus} onRemove={onRemove} onMoveToTasks={onMoveToTasks}
                       onProbability={onProbability} onDeadline={onDeadline} onStartDate={onStartDate}
                     />
                   ))}
@@ -604,7 +702,7 @@ function AddGoalRow({
   const [title, setTitle] = useState("");
   const [deadline, setDeadline] = useState("");
   const [start, setStart] = useState("");
-  const [status, setStatus] = useState<TaskStatus>("NOT_STARTED");
+  const [status, setStatus] = useState<string>(DEFAULT_STATUS_ID);
   const [prob, setProb] = useState("0");
   const [err, setErr] = useState("");
   const [saving, startSave] = useTransition();
@@ -625,11 +723,11 @@ function AddGoalRow({
     setErr("");
     startSave(async () => {
       const res = await addWeeklyGoalAction(boardId, t, {
-        deadline: due || undefined, startDate: from || undefined, weekOf: weekMonday, probability: clampProb(parseFloat(p)), status: st,
+        deadline: due || undefined, startDate: from || undefined, weekOf: weekMonday, probability: clampProb(parseFloat(p)), statusId: st,
       });
       busy.current = false;
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
-      setTitle(""); setDeadline(""); setStart(""); setStatus("NOT_STARTED"); setProb("0");
+      setTitle(""); setDeadline(""); setStart(""); setStatus(DEFAULT_STATUS_ID); setProb("0");
       onAdded();
       if (keepOpen) inputRef.current?.focus(); else onClose();
     });
@@ -641,7 +739,7 @@ function AddGoalRow({
       if (rowRef.current?.contains(t) || t.closest?.("[data-datepicker-panel]")) return;
       // Nothing entered at all: just close. Anything filled in keeps the row.
       const v = latest.current;
-      if (!v.title.trim() && !v.deadline && !v.start && v.status === "NOT_STARTED" && (v.prob === "0" || !v.prob.trim())) { onClose(); return; }
+      if (!v.title.trim() && !v.deadline && !v.start && v.status === DEFAULT_STATUS_ID && (v.prob === "0" || !v.prob.trim())) { onClose(); return; }
       commit(false);
     };
     document.addEventListener("mousedown", onDown);
@@ -680,7 +778,7 @@ function AddGoalRow({
           <td style={cell}><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>
         )}
         {!hidden.has("status") && (
-          <td style={cell}><PillSelect value={status} options={WG_STATUS_OPTIONS} onChange={(v) => setStatus(v as TaskStatus)} /></td>
+          <td style={cell}><StatusPill value={status} onChange={setStatus} /></td>
         )}
         {!hidden.has("prob") && (
           <td style={cell}>
@@ -755,14 +853,14 @@ function WGRow({
   task, canEdit, last, hidden, highlighted = false, onToggleStar,
   wgDragId, wgOverId, wgOverBelow,
   onDragStart, onDragOver, onDrop, onDragEnd,
-  onOpenDetail, onMove, onRemove, onProbability, onDeadline, onStartDate,
+  onOpenDetail, onStatus, onRemove, onMoveToTasks, onProbability, onDeadline, onStartDate,
 }: {
   task: BoardTask; canEdit: boolean; last: boolean; hidden: Set<ColKey>; highlighted?: boolean;
   onToggleStar: (id: string) => void;
   wgDragId: string | null; wgOverId: string | null; wgOverBelow: boolean;
   onDragStart: () => void; onDragOver: (below: boolean) => void; onDrop: () => void; onDragEnd: () => void;
   onOpenDetail: () => void;
-  onMove: (id: string, status: TaskStatus) => void; onRemove: (id: string) => void;
+  onStatus: (id: string, statusId: string) => void; onRemove: (id: string) => void; onMoveToTasks: (id: string) => void;
   onProbability: (id: string, p: number) => void; onDeadline: (id: string, date: string) => void;
   onStartDate: (id: string, date: string) => void;
 }) {
@@ -770,6 +868,12 @@ function WGRow({
   const flash = useFlash(highlighted);
   const [probDraft, setProbDraft] = useState(String(task.probability));
   const [confirming, setConfirming] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  function openMenu() {
+    const r = menuBtnRef.current?.getBoundingClientRect();
+    if (r) setMenuPos({ top: r.bottom + 6, left: Math.max(8, r.right - 160) });
+  }
   const [descPos, setDescPos] = useState<{ top: number; left: number } | null>(null);
   const descRef = useRef<HTMLSpanElement>(null);
 
@@ -851,7 +955,7 @@ function WGRow({
 
         {!hidden.has("status") && (
         <td style={cellSt}>
-          <PillSelect value={task.status} options={WG_STATUS_OPTIONS} disabled={!canEdit} onChange={(v) => onMove(task.id, v as TaskStatus)} />
+          <StatusPill value={task.goalStatusId ?? DEFAULT_STATUS_ID} disabled={!canEdit} onChange={(v) => onStatus(task.id, v)} />
         </td>
         )}
 
@@ -876,7 +980,20 @@ function WGRow({
         )}
 
         <td style={cellSt}>
-          {canEdit && <button type="button" onClick={() => setConfirming(true)} title="Delete goal" style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 13, padding: 0 }}>✕</button>}
+          {canEdit && (
+            <button ref={menuBtnRef} type="button" onClick={openMenu} title="Goal options" aria-label="Goal options"
+              style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 15, padding: 0, lineHeight: 1 }}>⋯</button>
+          )}
+          {menuPos && createPortal(
+            <>
+              <div onClick={() => setMenuPos(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+              <div style={{ position: "fixed", top: menuPos.top, left: menuPos.left, zIndex: 80, minWidth: 160, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
+                <button type="button" onClick={() => { setMenuPos(null); onMoveToTasks(task.id); }} style={menuItem("var(--ink)")}>Move to Tasks</button>
+                <button type="button" onClick={() => { setMenuPos(null); setConfirming(true); }} style={menuItem("var(--err)")}>Delete Goal</button>
+              </div>
+            </>,
+            document.body
+          )}
         </td>
       </tr>
 
@@ -890,3 +1007,8 @@ function WGRow({
   );
 }
 
+
+const menuItem = (color: string): React.CSSProperties => ({
+  display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer",
+  padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color,
+});

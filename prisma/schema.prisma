@@ -424,6 +424,10 @@ model Task {
   deadline    DateTime?
   // When work on a weekly goal starts. Optional, and doesn't move its week.
   startDate   DateTime?
+  // The weekly-goal status picked from the shared list. `status` above keeps
+  // what it counts as, so totals and alerts don't need to know the list.
+  goalStatusId String?
+  goalStatus   GoalStatus? @relation(fields: [goalStatusId], references: [id], onDelete: SetNull)
   createdById String?
   createdAt   DateTime   @default(now())
   stars       TaskStar[]
@@ -434,6 +438,19 @@ model Task {
 
   @@index([boardId])
   @@index([ticketId])
+}
+
+// The weekly-goal status list, shared by every Board. Each one counts as one of
+// the three task states; the three built-in ones can be renamed but not removed.
+model GoalStatus {
+  id        String   @id @default(cuid())
+  label     String
+  tone      String   @default("blue") // a pill colour from TONE
+  category  String   // NOT_STARTED | IN_PROGRESS | COMPLETE
+  order     Int      @default(0)
+  builtIn   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  tasks     Task[]
 }
 
 // A task someone has starred, mirroring GoalStar: per-person, not a flag on

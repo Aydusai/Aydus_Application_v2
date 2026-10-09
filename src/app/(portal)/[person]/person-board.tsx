@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BoardView, BoardSwitcher, type BoardTask } from "../kanban/kanban-client";
-import { WeeklyGoalsPage, type PersonNote } from "../weekly-goals/weekly-goals-client";
+import { WeeklyGoalsPage, type PersonNote, type GoalStatus } from "../weekly-goals/weekly-goals-client";
 import { BoardModeSwitch, type BoardMode } from "../board-mode-switch";
 
 type TasksView = {
@@ -25,7 +25,7 @@ export function PersonBoard({
   title: string;
   boardId: string;
   switcher: { id: string; label: string; href: string }[] | null;
-  goals: { boardId: string; tasks: BoardTask[]; note?: PersonNote } | null;
+  goals: { boardId: string; tasks: BoardTask[]; note?: PersonNote; statuses: GoalStatus[]; canEditStatuses: boolean } | null;
   tasks: TasksView | null;
   /** ?view= from a link (e.g. Dashboard > Action items); beats the remembered half. */
   initialMode?: BoardMode | null;
@@ -71,7 +71,7 @@ export function PersonBoard({
 
       {showTasks
         ? <BoardView {...tasks} hideHeader starredOnly={starredOnly} focusId={focusId} />
-        : goals && <WeeklyGoalsPage boardId={goals.boardId} tasks={goals.tasks} note={goals.note} focusId={focusId} starredOnly={starredOnly} />}
+        : goals && <WeeklyGoalsPage boardId={goals.boardId} tasks={goals.tasks} note={goals.note} statuses={goals.statuses} canEditStatuses={goals.canEditStatuses} focusId={focusId} starredOnly={starredOnly} />}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   requireUser,
   can,
   audit,
+  GOAL_STATUS_BUILTINS,
   parseISODate,
   countWorkingDays,
   getBalance,
@@ -1654,7 +1655,7 @@ function _weekMonday(isoDate: string): string {
 export async function addWeeklyGoalAction(
   boardId: string,
   title: string,
-  opts?: { deadline?: string; startDate?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string; status?: string }
+  opts?: { deadline?: string; startDate?: string; weekOf?: string; description?: string; probability?: number; campaignId?: string; status?: string; statusId?: string }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
@@ -1677,11 +1678,15 @@ export async function addWeeklyGoalAction(
     orderBy: { order: "desc" },
     select: { order: true },
   });
+  // A status from the shared list decides the state it counts as.
+  const picked = opts?.statusId ? await prisma.goalStatus.findUnique({ where: { id: opts.statusId } }) : null;
   // Before the create, so the digest's `since` can't land after the new goal.
   await touchWeeklyGoalDigest(boardId, actor.id);
   await prisma.task.create({
     data: {
-      boardId, title: t, status: normalizeStatus(opts?.status ?? "") ?? "NOT_STARTED",
+      boardId, title: t,
+      status: (picked ? normalizeStatus(picked.category) : null) ?? normalizeStatus(opts?.status ?? "") ?? "NOT_STARTED",
+      goalStatusId: picked?.id ?? null,
       isWeeklyGoal: true, weekOf,
       description: opts?.description?.trim() || null,
       deadline,
@@ -1815,9 +1820,108 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
   });
   await prisma.task.update({
     where: { id: taskId },
-    data: { status: st, order: (last?.order ?? 0) + 1 },
+    // A plain state change drops any custom weekly-goal status.
+    data: { status: st, order: (last?.order ?? 0) + 1, goalStatusId: null },
   });
   revalidatePath("/kanban");
+  return { ok: true };
+}
+
+/** Set a weekly goal's status from the shared list; its state follows the status. */
+export async function setGoalStatusAction(taskId: string, statusId: string): Promise<Result> {
+  const actor = await requireUser();
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  const s = await prisma.goalStatus.findUnique({ where: { id: statusId } });
+  const st = s ? normalizeStatus(s.category) : null;
+  if (!s || !st) return { ok: false, message: "That status no longer exists." };
+  if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
+  await prisma.task.update({ where: { id: taskId }, data: { status: st, goalStatusId: s.id } });
+  revalidatePath("/kanban");
+  return { ok: true };
+}
+
+/**
+ * Save the shared weekly-goal status list in one go: renames, colours, what
+ * each counts as, new ones (no id) and removals. Changes show on every Board.
+ * The three built-in statuses can be renamed and recoloured, never removed or re-counted.
+ */
+export async function saveGoalStatusesAction(
+  list: { id?: string; label: string; tone: string; category: string; deleted?: boolean }[]
+): Promise<Result> {
+  const actor = await requireUser();
+  if (!canManageWeeklyGoals(actor)) return { ok: false, message: "Only Team Weekly Goals access can edit statuses." };
+  const TONES = ["green", "red", "amber", "orange", "blue", "teal", "purple"];
+
+  for (const item of list) {
+    if (item.deleted) continue;
+    const label = (item.label || "").trim();
+    if (!label) return { ok: false, message: "Every status needs a name." };
+    if (label.length > 40) return { ok: false, message: "Keep status names under 40 characters." };
+    if (!normalizeStatus(item.category)) return { ok: false, message: "Pick what each status counts as." };
+    if (!TONES.includes(item.tone)) return { ok: false, message: "Pick a colour for each status." };
+  }
+  const existing = await prisma.goalStatus.findMany();
+  if (existing.length === 0) {
+    // First edit before the seed ran: lay down the built-ins so ids line up.
+    await prisma.goalStatus.createMany({ data: GOAL_STATUS_BUILTINS.map((s) => ({ ...s, builtIn: true })), skipDuplicates: true });
+  }
+  const byId = new Map((await prisma.goalStatus.findMany()).map((s) => [s.id, s]));
+
+  let order = 0;
+  for (const item of list) {
+    const row = item.id ? byId.get(item.id) : undefined;
+    if (item.deleted) {
+      // Goals on a removed status fall back to the built-in for their state.
+      if (row && !row.builtIn) await prisma.goalStatus.delete({ where: { id: row.id } });
+      continue;
+    }
+    const label = item.label.trim();
+    if (row) {
+      const category = row.builtIn ? row.category : item.category;
+      await prisma.goalStatus.update({ where: { id: row.id }, data: { label, tone: item.tone, category, order } });
+      // Re-counting a custom status moves its goals with it.
+      if (category !== row.category) await prisma.task.updateMany({ where: { goalStatusId: row.id }, data: { status: category } });
+    } else {
+      await prisma.goalStatus.create({ data: { label, tone: item.tone, category: item.category, order } });
+    }
+    order += 1;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Turn a task into a weekly goal on the same Board, or a weekly goal back into a task. */
+export async function setTaskIsGoalAction(taskId: string, toGoal: boolean): Promise<Result> {
+  const actor = await requireUser();
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, deadline: true, isWeeklyGoal: true, board: { select: { type: true } } } });
+  if (!task) return { ok: false, message: "Task not found." };
+  // Only a person's own Board has a Weekly goals half.
+  if (toGoal && task.board.type !== "DEFAULT") return { ok: false, message: "Only tasks on a person's Board can become weekly goals." };
+  if (task.isWeeklyGoal === toGoal) return { ok: true };
+
+  const last = await prisma.task.findFirst({
+    where: { boardId: task.boardId, isWeeklyGoal: toGoal },
+    orderBy: { order: "desc" },
+    select: { order: true },
+  });
+  // A goal needs a week: its deadline's, or this week (India time) without one.
+  const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  const weekOf = _weekMonday(task.deadline ? task.deadline.toISOString().slice(0, 10) : todayIST);
+  await touchWeeklyGoalDigest(task.boardId, actor.id);
+  await prisma.task.update({
+    where: { id: taskId },
+    data: {
+      isWeeklyGoal: toGoal,
+      goalStatusId: null,
+      order: (last?.order ?? 0) + 1,
+      ...(toGoal ? { weekOf } : {}),
+    },
+  });
+  revalidatePath("/kanban");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 
