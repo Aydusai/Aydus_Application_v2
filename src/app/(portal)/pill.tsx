@@ -57,9 +57,9 @@ export function PillSelect({
     );
   }
 
-  // The pill is drawn from the current label alone, so it's only as wide as
-  // that; the real <select> sits invisibly on top to keep the browser's own
-  // dropdown (a visible select would size itself to its longest option).
+  // The pill is drawn by hand, sized to the longest option so every pill in a
+  // column matches; the real <select> sits invisibly on top to keep the
+  // browser's own dropdown.
   return (
     <span
       title={current?.label ?? value}
@@ -69,7 +69,17 @@ export function PillSelect({
         borderRadius: 999, padding: "4px 22px 4px 9px", cursor: "pointer",
       }}
     >
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 190 }}>{current?.label ?? value}</span>
+      {/* Every option stacked in one grid cell, only the current one visible:
+          all pills in a column come out as wide as the longest option. */}
+      <span style={{ display: "inline-grid", maxWidth: 190 }}>
+        {options.map((o) => (
+          <span key={o.value} aria-hidden={o.value !== value}
+            style={{ gridArea: "1 / 1", visibility: o.value === value ? "visible" : "hidden", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {o.label}
+          </span>
+        ))}
+        {!current && <span style={{ gridArea: "1 / 1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</span>}
+      </span>
       <span style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
         <Chevron color={tone.fg} />
       </span>
