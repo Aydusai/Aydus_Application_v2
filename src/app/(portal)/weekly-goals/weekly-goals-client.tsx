@@ -153,6 +153,12 @@ function WeeklyGoalsTable({
     grouped.get(key)!.push(t);
   }
   for (const w of extraWeeks) if (!grouped.has(w)) grouped.set(w, []);
+  // This week is always there (India time), so a new goal is one + away even
+  // on a Board with no weeks yet.
+  if (canEdit && !starredOnly) {
+    const thisWeek = toWeekMonday(new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10));
+    if (!grouped.has(thisWeek)) grouped.set(thisWeek, []);
+  }
   // Within a week: earliest deadline first, no deadline last; ties keep their order.
   for (const list of grouped.values()) {
     list.sort((a, b) => (a.deadlineISO ?? "9999-99-99").localeCompare(b.deadlineISO ?? "9999-99-99"));
