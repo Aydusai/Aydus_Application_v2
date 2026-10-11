@@ -180,8 +180,7 @@ export function DatePicker({
         style={
           plain
             ? {
-                // A date reads from the left; an empty cell's "-" sits in the middle.
-                textAlign: value ? "left" : "center", fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5,
+                textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5,
                 color: value ? "var(--ink)" : "var(--faint)", background: "none", border: 0,
                 // The whole cell is the target, not just the text or "-".
                 display: "block", width: "100%", padding: "10px 0", margin: "-9px 0",

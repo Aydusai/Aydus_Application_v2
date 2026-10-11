@@ -380,7 +380,7 @@ function TaskRow({
       {k === "assigned" && (
       <td style={{ ...td, overflow: "hidden" }}>
         {task.assignedBy
-          ? <PersonAvatar name={task.assignedBy} />
+          ? <span style={{ display: "flex", justifyContent: "center" }}><PersonAvatar name={task.assignedBy} /></span>
           : <span className="faint" style={{ fontSize: 13 }}>-</span>}
       </td>
       )}

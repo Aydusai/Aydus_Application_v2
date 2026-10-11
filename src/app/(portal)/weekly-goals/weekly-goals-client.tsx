@@ -837,7 +837,7 @@ function WGRow({
         {k === "assigned" && (
         <td style={cellSt}>
           {task.assignedBy
-            ? <PersonAvatar name={task.assignedBy} />
+            ? <span style={{ display: "flex", justifyContent: "center" }}><PersonAvatar name={task.assignedBy} /></span>
             : <span className="faint" style={{ fontSize: 13 }}>-</span>}
         </td>
         )}
