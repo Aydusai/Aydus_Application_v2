@@ -403,7 +403,7 @@ function SearchSelect({
           style={{
             position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", padding: 6,
+            boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6,
           }}
         >
           <input
@@ -448,10 +448,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 70,
+  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 70,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {
+  animation: "ui-sheet-in .3s var(--ease-out)",
   background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
   padding: "24px 24px", width: "100%", maxWidth: 480, maxHeight: "88vh", overflowY: "auto",
 };
@@ -519,7 +520,7 @@ function PersonFilter({
           style={{
             position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", padding: 6,
+            boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6,
           }}
         >
           <input

@@ -220,7 +220,7 @@ export function DatePicker({
             position: "fixed", zIndex: 80, top: pos.top, left: pos.left,
             width: PANEL_WIDTH, maxWidth: "90vw",
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14, padding: 16,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)",
+            boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
@@ -383,7 +383,7 @@ function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; mo
             position: "absolute", right: 0, top: "calc(100% + 8px)", zIndex: 30,
             width: 310, maxWidth: "78vw", background: "var(--sheet)",
             border: "1px solid var(--line)", borderRadius: 12, padding: "14px 16px",
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", textAlign: "left",
+            boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", textAlign: "left",
           }}
         >
           <div style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 10 }}>

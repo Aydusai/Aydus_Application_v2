@@ -34,7 +34,7 @@ export function ConfirmDialog({
     <div
       onClick={onCancel}
       style={{
-        position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 80,
+        position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 80,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
       }}
     >
@@ -43,6 +43,7 @@ export function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         style={{
+          animation: "ui-sheet-in .3s var(--ease-out)",
           background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
           padding: "24px 24px 20px", width: "100%", maxWidth: 400,
           // Explicit rather than inherited - this dialog gets mounted inside

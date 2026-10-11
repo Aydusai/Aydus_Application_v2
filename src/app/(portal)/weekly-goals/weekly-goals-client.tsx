@@ -347,7 +347,7 @@ function WeeklyGoalsTable({
         {weekDropOpen && (
           <>
             <div onClick={() => setWeekDropOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
-            <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 50, minWidth: 240, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", overflow: "hidden", padding: "6px 0" }}>
+            <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 50, minWidth: 240, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", overflow: "hidden", padding: "6px 0" }}>
               {allWeeks.length > 0 && (
                 <button type="button" onClick={() => setSelectedWeeks(allSelected ? new Set() : null)} style={{ ...dropItem, fontWeight: 700, borderBottom: "1px solid var(--line)" }}>
                   <CheckBox checked={allSelected} /> Select All
@@ -513,8 +513,8 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
 
   return (
     <>
-      <div onClick={() => { if (!dirty || confirm("Discard your changes to the note?")) onClose(); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)" }} />
-      <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(680px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "26px 28px 22px", boxShadow: "0 28px 64px rgba(23,21,15,.22)" }}>
+      <div onClick={() => { if (!dirty || confirm("Discard your changes to the note?")) onClose(); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)", animation: "ui-scrim-in .2s ease" }} />
+      <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(680px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "26px 28px 22px", boxShadow: "0 28px 64px rgba(23,21,15,.22)", animation: "ui-sheet-in .3s var(--ease-out)" }}>
         <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>Notepad - {note.personName}</h2>
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>{edited}</p>
         <textarea
@@ -686,8 +686,8 @@ function WGDetailModal({
 
   return (
     <>
-      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)" }} />
-      <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(540px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "28px 28px 24px", boxShadow: "0 28px 64px rgba(23,21,15,.22)" }}>
+      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)", animation: "ui-scrim-in .2s ease" }} />
+      <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(540px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "28px 28px 24px", boxShadow: "0 28px 64px rgba(23,21,15,.22)", animation: "ui-sheet-in .3s var(--ease-out)" }}>
         <div style={{ marginBottom: 18 }}>
           {canEdit
             ? <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: "100%", boxSizing: "border-box", fontSize: 20, fontWeight: 700, fontFamily: "var(--font-sans)", background: "none", border: "none", borderBottom: "1.5px solid var(--line)", padding: "2px 0 4px", color: "var(--ink)", outline: "none" }} />
@@ -794,7 +794,7 @@ function WGRow({
                   <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="11" y2="17" />
                 </svg>
                 {descPos && createPortal(
-                  <span style={{ position: "fixed", top: descPos.top, left: descPos.left, transform: "translateY(-100%)", zIndex: 9999, width: 240, maxWidth: "80vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 180, overflow: "auto", boxShadow: "0 12px 28px rgba(23,21,15,.14)", pointerEvents: "none" }}>
+                  <span style={{ position: "fixed", top: descPos.top, left: descPos.left, transform: "translateY(-100%)", zIndex: 9999, width: 240, maxWidth: "80vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 180, overflow: "auto", boxShadow: "0 12px 28px rgba(23,21,15,.14)", animation: "ui-fade-in .12s ease", pointerEvents: "none" }}>
                     {task.description}
                   </span>,
                   document.body
@@ -853,7 +853,7 @@ function WGRow({
           {menuPos && createPortal(
             <>
               <div onClick={() => setMenuPos(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-              <div style={{ position: "fixed", top: menuPos.top, left: menuPos.left, zIndex: 80, minWidth: 160, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
+              <div style={{ position: "fixed", top: menuPos.top, left: menuPos.left, zIndex: 80, minWidth: 160, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", overflow: "hidden" }}>
                 <button type="button" onClick={() => { setMenuPos(null); onMoveToTasks(task.id); }} style={menuItem("var(--ink)")}>Move to Tasks</button>
                 <button type="button" onClick={() => { setMenuPos(null); setConfirming(true); }} style={menuItem("var(--err)")}>Delete Goal</button>
               </div>

@@ -106,7 +106,7 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
           style={{
             position: "absolute", top: "calc(100% + 8px)", right: 0, width: 320, maxWidth: "calc(100vw - 32px)",
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12,
-            boxShadow: "0 18px 44px rgba(23,21,15,.16)", zIndex: 60, overflow: "hidden",
+            boxShadow: "0 18px 44px rgba(23,21,15,.16)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", zIndex: 60, overflow: "hidden",
           }}
         >
           <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>

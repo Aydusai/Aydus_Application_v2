@@ -192,7 +192,7 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
               {menuOpen && (
                 <>
                   <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
-                  <div style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 41, minWidth: 140, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
+                  <div style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 41, minWidth: 140, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", overflow: "hidden" }}>
                     <button
                       type="button"
                       onClick={() => { setMenuOpen(false); remove(); }}
@@ -390,10 +390,11 @@ function Labeled({ label, children }: { label: string; children: React.ReactNode
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 60,
+  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {
+  animation: "ui-sheet-in .3s var(--ease-out)",
   background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
   padding: "24px 24px", width: "100%", maxWidth: 520, maxHeight: "88vh", overflowY: "auto",
 };

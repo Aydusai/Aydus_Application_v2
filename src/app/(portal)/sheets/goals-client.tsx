@@ -591,7 +591,7 @@ function SpaceGoalRow({
                 style={{
                   ...menuAt, minWidth: 150,
                   background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-                  boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden", display: "block",
+                  boxShadow: "0 12px 30px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", overflow: "hidden", display: "block",
                 }}
               >
                 <button type="button" onClick={() => { setMenu(false); setFullEdit(true); }} style={menuItem("var(--ink)")}>
@@ -1042,7 +1042,7 @@ function GoalTableRow({
               style={{
                 ...menuAt, minWidth: 150,
                 background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-                boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden", display: "block",
+                boxShadow: "0 12px 30px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", overflow: "hidden", display: "block",
               }}
             >
               <button type="button" onClick={() => { setMenu(false); setFullEdit(true); }} style={menuItem("var(--ink)")}>
@@ -1131,7 +1131,7 @@ function DescPreview({ text, onOpen }: { text: string; onOpen: () => void }) {
             border: "1px solid var(--line)", borderRadius: 12, padding: "11px 13px",
             fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.5,
             whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto",
-            boxShadow: "0 14px 34px rgba(23,21,15,.14)", pointerEvents: "none",
+            boxShadow: "0 14px 34px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", pointerEvents: "none",
           }}
         >
           {text}
@@ -1335,7 +1335,7 @@ function OwnerEditor({
       style={{
         ...at, minWidth: 200,
         background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-        boxShadow: "0 18px 44px rgba(23,21,15,.14)", padding: 6, maxHeight: 232, overflowY: "auto",
+        boxShadow: "0 18px 44px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6, maxHeight: 232, overflowY: "auto",
       }}
     >
       {people.length === 0 && (
@@ -2195,7 +2195,7 @@ export function MultiPicker({
             position: "fixed", zIndex: 1000,
             top: dropPos.top, left: dropPos.left, width: dropPos.width,
             background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.14)", padding: 6,
+            boxShadow: "0 18px 44px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6,
           }}
         >
           <input
@@ -2358,10 +2358,11 @@ function menuItem(color: string): React.CSSProperties {
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 60,
+  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {
+  animation: "ui-sheet-in .3s var(--ease-out)",
   background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
   padding: "24px 24px", width: "100%", maxWidth: 520, maxHeight: "88vh", overflowY: "auto",
 };

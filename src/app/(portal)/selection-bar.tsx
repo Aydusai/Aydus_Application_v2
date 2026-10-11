@@ -44,6 +44,7 @@ export function SelectionBar({
   const pop: React.CSSProperties = {
     position: "absolute", bottom: "calc(100% + 10px)", left: 0, minWidth: 200, background: "var(--sheet)", color: "var(--ink)",
     border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.2)", padding: "6px 0", zIndex: 2,
+    animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "bottom left",
   };
   const item: React.CSSProperties = {
     display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: "none", border: "none",
@@ -58,7 +59,7 @@ export function SelectionBar({
   return createPortal(
     <div data-datepicker-panel style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 78, maxWidth: "calc(100vw - 24px)" }}>
       {open && <div onClick={() => setOpen(null)} style={{ position: "fixed", inset: 0, zIndex: 0 }} />}
-      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", background: "#1d1c19", borderRadius: 14, padding: 8, boxShadow: "0 18px 44px rgba(0,0,0,.32)" }}>
+      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", background: "rgba(29,28,25,.86)", backdropFilter: "blur(20px) saturate(180%)", WebkitBackdropFilter: "blur(20px) saturate(180%)", borderTop: "1px solid rgba(255,255,255,.14)", borderRadius: 14, padding: 8, boxShadow: "0 18px 44px rgba(0,0,0,.32)", animation: "ui-rise-in .3s var(--ease-out)" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 10, border: "1px solid rgba(255,255,255,.22)", borderRadius: 9, padding: "7px 12px", color: "#f3f1ea", fontFamily: "var(--font-sans)", fontSize: 13.5, marginRight: 6 }}>
           {count} {count === 1 ? noun : `${noun}s`} selected
           <button type="button" onClick={onClear} title="Clear selection" aria-label="Clear selection" style={{ background: "none", border: 0, cursor: "pointer", color: "#f3f1ea", fontSize: 14, padding: 0, lineHeight: 1 }}>✕</button>

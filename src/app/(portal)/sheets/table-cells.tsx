@@ -89,7 +89,7 @@ export function TextCell({
               width: 260, maxWidth: "70vw", background: "var(--sheet)", color: "var(--ink)",
               border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px",
               fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word",
-              maxHeight: 220, overflowY: "auto", boxShadow: "0 14px 34px rgba(23,21,15,.14)",
+              maxHeight: 220, overflowY: "auto", boxShadow: "0 14px 34px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center",
               pointerEvents: "none",
             }}
           >

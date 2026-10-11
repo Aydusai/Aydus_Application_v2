@@ -473,8 +473,8 @@ button.sidebar-link.active {
 /* Board page: the title row, then the counts and toolbar, stay put under the
    top bar while the table scrolls beneath. --board-head-h is the title row's
    height, measured by the page. Phones scroll it all, to keep the table room. */
-.board-head { position: sticky; top: 48px; z-index: 22; background: var(--sheet); }
-.board-sticky { position: sticky; top: calc(48px + var(--board-head-h, 0px)); z-index: 21; background: var(--sheet); display: flow-root; }
+.board-head { position: sticky; top: 48px; z-index: 22; }
+.board-sticky { position: sticky; top: calc(48px + var(--board-head-h, 0px)); z-index: 21; display: flow-root; }
 @media (max-width: 868px) {
   .board-head, .board-sticky { position: static; }
 }
@@ -498,4 +498,71 @@ button.sidebar-link.active {
 @media (max-width: 868px) {
   .board-scroll { padding-left: 0; margin-left: 0; }
   .row-gutter { display: none; }
+}
+
+
+/* ══ Motion, materials and feel (after Apple's interface guidelines) ══════════
+   One house style: critically damped (no bounce), fast, and anchored to what
+   triggered it. Keyframes use the standalone `scale`/`translate` properties so
+   they never fight an element's own `transform`. */
+
+:root {
+  --ease-out: cubic-bezier(.32, .72, 0, 1);   /* spring-like settle, no overshoot */
+  --glass: color-mix(in srgb, var(--sheet) 78%, transparent);
+  --glass-filter: blur(20px) saturate(180%);
+}
+
+/* Popovers and menus grow out of their trigger. */
+@keyframes ui-pop-in { from { opacity: 0; scale: .96; translate: 0 -4px; } }
+/* Dialogs settle in over a dimming scrim. */
+@keyframes ui-sheet-in { from { opacity: 0; scale: .965; translate: 0 8px; } }
+@keyframes ui-scrim-in { from { opacity: 0; } }
+/* Bars that live at the bottom rise from the bottom. */
+@keyframes ui-rise-in { from { opacity: 0; translate: 0 14px; scale: .98; } }
+@keyframes ui-fade-in { from { opacity: 0; } }
+
+/* Response: feedback on press, not on release. */
+button:not(:disabled):active, .btn:not(:disabled):active, [role="button"]:active, .sidebar-link:active { scale: .97; }
+.board-table td button:not(:disabled):active { scale: .99; }   /* wide cell buttons barely move */
+
+/* Materials: the top bar and the Board's pinned header are frosted glass the
+   content scrolls under, not opaque strips. */
+.portal-topbar { background: transparent; }
+.portal-topbar::before, .board-head::before, .board-sticky::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+}
+.board-head::before { inset: 0 -40px; }
+.board-sticky::before { inset: 0 -40px; }
+/* Scroll edge: a soft fade where the table meets the pinned header, not a hard line. */
+.board-sticky::after {
+  content: ""; position: absolute; left: -40px; right: -40px; bottom: -12px; height: 12px; pointer-events: none;
+  background: linear-gradient(var(--glass), transparent);
+}
+
+/* Typography: tighter tracking as type grows; body stays near 0. */
+h1 { letter-spacing: -0.022em; line-height: 1.08; }
+h2 { letter-spacing: -0.015em; line-height: 1.2; }
+h3 { letter-spacing: -0.01em; line-height: 1.3; }
+
+/* Keyboard focus is always visible. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Reduced motion: gentle cross-fades instead of scale/slide; no press squash. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes ui-pop-in { from { opacity: 0; } }
+  @keyframes ui-sheet-in { from { opacity: 0; } }
+  @keyframes ui-rise-in { from { opacity: 0; } }
+  button:not(:disabled):active, .btn:not(:disabled):active, [role="button"]:active, .sidebar-link:active { scale: none; }
+  .board-row td { transition: none; }
+}
+/* Reduced transparency: solid chrome. */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--sheet); --glass-filter: none; }
+}
+/* More contrast: solid chrome with a defined edge. */
+@media (prefers-contrast: more) {
+  :root { --glass: var(--sheet); --glass-filter: none; --line: #9e9889; --faint: #6f6a5f; }
+  .board-sticky { border-bottom: 1px solid var(--ink); }
 }

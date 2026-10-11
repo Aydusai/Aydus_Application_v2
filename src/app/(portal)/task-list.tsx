@@ -457,7 +457,7 @@ function TaskRow({
             {menu && menuPos && createPortal(
               <>
                 <div onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-                <div style={{ position: "fixed", top: menuPos.top, left: menuPos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
+                <div style={{ position: "fixed", top: menuPos.top, left: menuPos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", overflow: "hidden" }}>
                   {onMoveToGoals && (
                     <button type="button" onClick={() => { setMenu(false); onMoveToGoals(); }} style={menuItem("var(--ink)")}>Move to Goals</button>
                   )}
@@ -617,7 +617,7 @@ function DescHoverIcon({ text }: { text: string }) {
         <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="16" y2="12" /><line x1="4" y1="17" x2="11" y2="17" />
       </svg>
       {pos && createPortal(
-        <span style={{ position: "fixed", top: pos.top, left: pos.left, transform: "translateY(-100%)", zIndex: 9999, width: 240, maxWidth: "80vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto", boxShadow: "0 12px 28px rgba(23,21,15,.14)", pointerEvents: "none" }}>
+        <span style={{ position: "fixed", top: pos.top, left: pos.left, transform: "translateY(-100%)", zIndex: 9999, width: 240, maxWidth: "80vw", background: "var(--sheet)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto", boxShadow: "0 12px 28px rgba(23,21,15,.14)", animation: "ui-fade-in .12s ease", pointerEvents: "none" }}>
           {text}
         </span>,
         document.body
@@ -702,7 +702,7 @@ export function NewRowMenu({ onDiscard }: { onDiscard: () => void }) {
       {pos && createPortal(
         <div data-new-row-menu>
           <div onClick={() => setPos(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-          <div style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", overflow: "hidden" }}>
+          <div style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", overflow: "hidden" }}>
             <button type="button" onClick={() => { setPos(null); onDiscard(); }} style={menuItem("var(--err)")}>Discard</button>
           </div>
         </div>,

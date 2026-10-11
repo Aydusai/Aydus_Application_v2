@@ -329,10 +329,11 @@ function AccessSelect({ value, onChange }: { value: OrgAccess; onChange: (v: Org
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", zIndex: 70,
+  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 70,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {
+  animation: "ui-sheet-in .3s var(--ease-out)",
   background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
   padding: "24px 24px", width: "100%", maxWidth: 480, maxHeight: "88vh", overflowY: "auto",
 };

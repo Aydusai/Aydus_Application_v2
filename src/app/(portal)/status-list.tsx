@@ -90,7 +90,7 @@ export function PriorityPill({ value, disabled, onChange }: { value: string; dis
       {pos && createPortal(
         <div data-new-row-menu data-datepicker-panel onClick={(e) => e.stopPropagation()}>
           <div onClick={() => setPos(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-          <div role="menu" style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", padding: "4px 0" }}>
+          <div role="menu" style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: "4px 0" }}>
             {statuses.map((p) => (
               <button
                 key={p.id}
@@ -145,8 +145,8 @@ function StatusEditor({ scope, statuses, onClose }: { scope: StatusScope; status
 
   const input: React.CSSProperties = { fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", color: "var(--ink)", outline: "none" };
   return createPortal(
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(23,21,15,.35)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)", maxHeight: "85vh", overflowY: "auto", background: "var(--sheet)", borderRadius: 14, border: "1px solid var(--line)", boxShadow: "0 24px 60px rgba(23,21,15,.25)", padding: "22px 22px 18px" }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(23,21,15,.35)", animation: "ui-scrim-in .2s ease", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)", maxHeight: "85vh", overflowY: "auto", background: "var(--sheet)", borderRadius: 14, border: "1px solid var(--line)", boxShadow: "0 24px 60px rgba(23,21,15,.25)", animation: "ui-sheet-in .3s var(--ease-out)", padding: "22px 22px 18px" }}>
         <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>{isPriority ? "Priorities" : scope === "GOAL" ? "Weekly goal statuses" : "Task statuses"}</h2>
         <p className="faint" style={{ margin: "0 0 16px", fontSize: 13 }}>
           {isPriority

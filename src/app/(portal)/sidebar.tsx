@@ -739,7 +739,7 @@ export function SidebarNav({
             style={{
               position: "absolute", left: 16, right: 16, top: "calc(100% - 2px)", zIndex: 30,
               background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-              boxShadow: "0 18px 44px rgba(23,21,15,.14)", padding: 6, maxHeight: 320, overflowY: "auto",
+              boxShadow: "0 18px 44px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6, maxHeight: 320, overflowY: "auto",
             }}
           >
             {globalMatches.length === 0 ? (
