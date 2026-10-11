@@ -55,13 +55,12 @@ function fmtDeadlineLabel(isoDate: string): string {
 const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
 
 // The task column takes whatever the fixed ones leave - the title is what matters.
-type ColKey = "task" | "start" | "deadline" | "status" | "priority" | "prob" | "actions";
+type ColKey = "task" | "start" | "deadline" | "status" | "prob" | "actions";
 const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "task", label: "Task" },
   { key: "start", label: "Start date", width: 115, hideable: true },
   { key: "deadline", label: "Deadline", width: 115, hideable: true },
   { key: "status", label: "Status", width: 120, hideable: true },
-  { key: "priority", label: "Priority", width: 100, hideable: true },
   { key: "prob", label: "Probability", header: "P", width: 70, hideable: true },
   { key: "actions", label: "", width: 36, fixed: true },
 ];
@@ -618,7 +617,7 @@ function AddGoalRow({
         {k === "task" && (
         <td data-col="task" style={cell}>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ width: 13, flexShrink: 0 }} />
+            {defaultPriority ? <PriorityPill value={priority} onChange={setPriority} /> : <span style={{ width: 15, flexShrink: 0 }} />}
             <input
               ref={inputRef}
               autoFocus
@@ -640,9 +639,6 @@ function AddGoalRow({
         )}
         {k === "status" && (
           <td style={cell}><StatusPill value={status} onChange={setStatus} /></td>
-        )}
-        {k === "priority" && (
-          <td style={cell}>{defaultPriority ? <PriorityPill value={priority} onChange={setPriority} /> : null}</td>
         )}
         {k === "prob" && (
           <td style={cell}>
@@ -783,14 +779,7 @@ function WGRow({
             </span>
           )}
           <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, overflow: "hidden" }}>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onToggleStar(task.id); }}
-              title={task.starred ? "Starred - click to remove" : "Add a star"}
-              style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: task.starred ? "#c99a17" : "var(--faint)" }}
-            >
-              {task.starred ? "★" : "☆"}
-            </button>
+            {task.priorityId && <PriorityPill value={task.priorityId} disabled={!canEdit} onChange={(v) => onPriority(task.id, v)} />}
             {task.description && (
               <span
                 ref={descRef}
@@ -832,14 +821,6 @@ function WGRow({
         {k === "status" && (
         <td style={cellSt}>
           <StatusPill value={task.goalStatusId ?? DEFAULT_GOAL_STATUS} disabled={!canEdit} onChange={(v) => onStatus(task.id, v)} />
-        </td>
-        )}
-
-        {k === "priority" && (
-        <td style={cellSt}>
-          {task.priorityId
-            ? <PriorityPill value={task.priorityId} disabled={!canEdit} onChange={(v) => onPriority(task.id, v)} />
-            : <span className="faint" style={{ fontSize: 13 }}>-</span>}
         </td>
         )}
 

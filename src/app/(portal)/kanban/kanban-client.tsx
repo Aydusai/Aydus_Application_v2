@@ -54,7 +54,6 @@ export function BoardView({
   tasks: incoming,
   switcher = null,
   hideHeader = false,
-  starredOnly: starredOnlyProp,
   focusId = null,
   statuses = [],
   canEditStatuses = false,
@@ -70,8 +69,6 @@ export function BoardView({
   switcher?: { id: string; label: string; href: string }[] | null;
   /** Inside the person Board page, which draws the shared header itself. */
   hideHeader?: boolean;
-  /** Controlled by that shared header's ★ Starred button. */
-  starredOnly?: boolean;
   /** A task to scroll to and flash (from Dashboard > Action items). */
   focusId?: string | null;
   /** The shared task status list, and whether this viewer may edit it. */
@@ -85,8 +82,6 @@ export function BoardView({
   const [tasks, setTasks] = useState<BoardTask[]>(incoming);
   const [detail, setDetail] = useState<BoardTask | null>(null);
   const [confirming, setConfirming] = useState<BoardTask | null>(null);
-  const [starredOnlyOwn, setStarredOnly] = useState(false);
-  const starredOnly = starredOnlyProp ?? starredOnlyOwn;
 
 
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.campaignId}:${t.starred}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.goalStatusId}:${t.priorityId}`).join("|");
@@ -168,7 +163,7 @@ export function BoardView({
   }
 
   // Nothing ticked shows everything; ticking shows tasks that match any ticked option.
-  const boardListTasks = starredOnly ? tasks.filter((t) => t.starred) : tasks;
+  const boardListTasks = tasks;
 
   const nsCount = tasks.filter((t) => t.status === "NOT_STARTED").length;
   const ipCount = tasks.filter((t) => t.status === "IN_PROGRESS").length;
@@ -204,11 +199,6 @@ export function BoardView({
           <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{boardName}</h1>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          {/* Starred only */}
-          <button type="button" onClick={() => setStarredOnly((v) => !v)} aria-pressed={starredOnly}
-            style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "8px 16px", borderRadius: 999, cursor: "pointer", background: starredOnly ? "#c99a17" : "var(--sheet)", color: starredOnly ? "#fff" : "var(--ink)", border: starredOnly ? "1.5px solid #c99a17" : "1.5px solid var(--line)" }}>
-            ★ Starred
-          </button>
         </div>
       </div>
       )}

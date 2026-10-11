@@ -583,6 +583,8 @@ async function main() {
 
   // Low priority went from teal to green; move it over unless someone recoloured it.
   await prisma.goalStatus.updateMany({ where: { id: "prio-low", tone: "teal" }, data: { tone: "green" } });
+  // Normal priority went from blue to grey, likewise.
+  await prisma.goalStatus.updateMany({ where: { id: "prio-normal", tone: "blue" }, data: { tone: "grey" } });
 
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }

@@ -18,7 +18,7 @@ type TasksView = {
 };
 
 /**
- * A person's Board: one header (title + who, Starred, Weekly goals | Tasks)
+ * A person's Board: one header (title + who, Tasks | Weekly goals)
  * over whichever half is chosen. Same address either way; the half you last
  * used is remembered. A half you can't open for this person isn't offered.
  */
@@ -39,7 +39,6 @@ export function PersonBoard({
     // Opens on Tasks unless a link asks for Weekly goals.
     initialMode === "goals" && goals ? "goals" : tasks ? "tasks" : "goals"
   );
-  const [starredOnly, setStarredOnly] = useState(false);
 
   useEffect(() => {
     // Arrived by a link with ?view=/?focus=: honour it once, then tidy the address.
@@ -51,7 +50,6 @@ export function PersonBoard({
   }
 
   const showTasks = mode === "tasks" && tasks;
-  const showStarred = showTasks || (mode === "goals" && goals);
 
   // The title row sticks under the top bar; the counts and toolbar stick under it.
   const headRef = useRef<HTMLDivElement>(null);
@@ -73,19 +71,13 @@ export function PersonBoard({
           <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", margin: 0 }}>{title}</h1>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          {showStarred && (
-            <button type="button" onClick={() => setStarredOnly((v) => !v)} aria-pressed={starredOnly}
-              style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "8px 16px", borderRadius: 999, cursor: "pointer", background: starredOnly ? "#c99a17" : "var(--sheet)", color: starredOnly ? "#fff" : "var(--ink)", border: starredOnly ? "1.5px solid #c99a17" : "1.5px solid var(--line)" }}>
-              ★ Starred
-            </button>
-          )}
           {goals && tasks && <BoardModeSwitch mode={mode} onChange={choose} />}
         </div>
       </div>
 
       {showTasks
-        ? <BoardView {...tasks} hideHeader starredOnly={starredOnly} focusId={focusId} />
-        : goals && <WeeklyGoalsPage boardId={goals.boardId} tasks={goals.tasks} note={goals.note} statuses={goals.statuses} canEditStatuses={goals.canEditStatuses} priorities={goals.priorities} canEditPriorities={goals.canEditPriorities} focusId={focusId} starredOnly={starredOnly} />}
+        ? <BoardView {...tasks} hideHeader focusId={focusId} />
+        : goals && <WeeklyGoalsPage boardId={goals.boardId} tasks={goals.tasks} note={goals.note} statuses={goals.statuses} canEditStatuses={goals.canEditStatuses} priorities={goals.priorities} canEditPriorities={goals.canEditPriorities} focusId={focusId} />}
     </div>
   );
 }

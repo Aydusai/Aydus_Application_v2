@@ -17,6 +17,7 @@ export const TONE = {
   blue:   { bg: "#d6e4f7", fg: "#2f4f8a" },
   teal:   { bg: "#c9ece4", fg: "#1f6b5c" },
   purple: { bg: "#e3d9f7", fg: "#5b3f96" },
+  grey:   { bg: "#e8e5de", fg: "#5f5b52" },
 } as const;
 
 export type Tone = keyof typeof TONE;

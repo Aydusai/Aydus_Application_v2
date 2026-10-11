@@ -53,14 +53,13 @@ export type ListTask = {
 
 // Resizable, movable and hideable, like the Weekly goals table. The task column
 // takes whatever the others leave.
-type ColKey = "task" | "assigned" | "start" | "deadline" | "status" | "priority" | "actions";
+type ColKey = "task" | "assigned" | "start" | "deadline" | "status" | "actions";
 const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "task", label: "Task" },
   { key: "assigned", label: "Assigned", width: 130, hideable: true },
   { key: "start", label: "Start date", width: 115, hideable: true },
   { key: "deadline", label: "Deadline", width: 115, hideable: true },
   { key: "status", label: "Status", width: 125, hideable: true },
-  { key: "priority", label: "Priority", width: 100, hideable: true },
   { key: "actions", label: "", width: 44, fixed: true },
 ];
 
@@ -407,17 +406,9 @@ function TaskRow({
               {task.isWeeklyGoal ? <TaskTag kind="WG" /> : task.isTicket ? <TaskTag kind="T" /> : null}
             </span>
           )}
-          {canStar && onToggleStar && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onToggleStar(task.id); }}
-              title={task.starred ? "Starred - click to remove" : "Add a star"}
-              style={{ background: "none", border: 0, cursor: "pointer", padding: 0, flexShrink: 0, fontSize: 14, lineHeight: 1, color: task.starred ? "#c99a17" : "var(--faint)" }}
-            >
-              {task.starred ? "★" : "☆"}
-            </button>
+          {priorities.length > 0 && task.priorityId && (
+            <PriorityPill value={task.priorityId} disabled={!canEdit || !onPriority} onChange={(v) => onPriority?.(task.id, v)} />
           )}
-          {!canStar && task.starred && <span style={{ color: "#c99a17", flexShrink: 0, fontSize: 14 }}>★</span>}
           {task.description && <DescHoverIcon text={task.description} />}
           <InlineTitle title={task.title} canEdit={canEdit} onRename={onRename ? (t) => onRename(task.id, t) : undefined} />
         </span>
@@ -452,14 +443,6 @@ function TaskRow({
         ) : (
           <PillSelect value={task.status} options={STATUS_OPTIONS} disabled={!canEdit || !onMove} onChange={(v) => onMove?.(task.id, v as TaskStatus)} />
         )}
-      </td>
-      )}
-
-      {k === "priority" && (
-      <td style={td}>
-        {priorities.length > 0 && task.priorityId
-          ? <PriorityPill value={task.priorityId} disabled={!canEdit || !onPriority} onChange={(v) => onPriority?.(task.id, v)} />
-          : <span className="faint" style={{ fontSize: 13 }}>-</span>}
       </td>
       )}
 
@@ -580,7 +563,7 @@ function AddTaskRow({
         {k === "task" && (
         <td data-col="task" style={td}>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ width: 13, flexShrink: 0 }} />
+            {defaultPriorityId ? <PriorityPill value={priorityId} onChange={setPriorityId} /> : <span style={{ width: 15, flexShrink: 0 }} />}
             <input
               ref={inputRef}
               autoFocus
@@ -606,9 +589,6 @@ function AddTaskRow({
               ? <StatusPill value={statusId} onChange={setStatusId} />
               : <PillSelect value={status} options={STATUS_OPTIONS} onChange={(v) => setStatus(v as TaskStatus)} />}
           </td>
-        )}
-        {k === "priority" && (
-          <td style={td}>{defaultPriorityId ? <PriorityPill value={priorityId} onChange={setPriorityId} /> : null}</td>
         )}
         {k === "actions" && <td style={td}><NewRowMenu onDiscard={onClose} /></td>}
         </React.Fragment>))}

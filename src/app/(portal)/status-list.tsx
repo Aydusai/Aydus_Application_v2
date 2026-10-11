@@ -48,7 +48,7 @@ export function StatusPill({ value, disabled, onChange }: { value: string; disab
 
 /** Bright dot colours for each pill tone. */
 const DOT: Record<string, string> = {
-  red: "#d64545", orange: "#e8891c", amber: "#d9a21b", blue: "#2f80c9", green: "#3a9d5d", teal: "#1f9e8a", purple: "#7b5cc4",
+  red: "#d64545", orange: "#e8891c", amber: "#d9a21b", blue: "#2f80c9", green: "#3a9d5d", teal: "#1f9e8a", purple: "#7b5cc4", grey: "#9b968a",
 };
 
 /** A small flag; `faint` draws it as a light outline (Normal, so the rest stand out). */

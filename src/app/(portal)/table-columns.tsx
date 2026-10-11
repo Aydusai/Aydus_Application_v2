@@ -196,21 +196,6 @@ export function ColumnsButton<K extends string>({ layout, editItems = [] }: {
         <>
           <div onClick={() => setMenu("closed")} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
           <div style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 190, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
-            <div onMouseEnter={() => setMenu("hide")} style={{ position: "relative" }}>
-              <button type="button" onClick={() => setMenu((m) => (m === "hide" ? "open" : "hide"))} style={{ ...dropItem, justifyContent: "space-between", background: menu === "hide" ? "var(--panel)" : "none" }}>
-                <span>Hide columns{n ? ` (${n})` : ""}</span>
-                <span style={{ color: "var(--soft)" }}>›</span>
-              </button>
-              {menu === "hide" && (
-                <div style={{ position: "absolute", top: -6, left: "100%", marginLeft: 4, minWidth: 180, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
-                  {layout.columns.filter((c) => c.hideable).map((c) => (
-                    <button key={c.key} type="button" onClick={() => layout.toggleHidden(c.key)} style={dropItem} title={layout.hidden.has(c.key) ? "Hidden - click to show" : "Shown - click to hide"}>
-                      <CheckBox checked={layout.hidden.has(c.key)} /> {c.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
             {editItems.length > 0 && (
               <div onMouseEnter={() => setMenu("edit")} style={{ position: "relative" }}>
                 <button type="button" onClick={() => setMenu((m) => (m === "edit" ? "open" : "edit"))} style={{ ...dropItem, justifyContent: "space-between", background: menu === "edit" ? "var(--panel)" : "none" }}>
@@ -228,6 +213,21 @@ export function ColumnsButton<K extends string>({ layout, editItems = [] }: {
                 )}
               </div>
             )}
+            <div onMouseEnter={() => setMenu("hide")} style={{ position: "relative" }}>
+              <button type="button" onClick={() => setMenu((m) => (m === "hide" ? "open" : "hide"))} style={{ ...dropItem, justifyContent: "space-between", background: menu === "hide" ? "var(--panel)" : "none" }}>
+                <span>Hide columns{n ? ` (${n})` : ""}</span>
+                <span style={{ color: "var(--soft)" }}>›</span>
+              </button>
+              {menu === "hide" && (
+                <div style={{ position: "absolute", top: -6, left: "100%", marginLeft: 4, minWidth: 180, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "0 14px 34px rgba(23,21,15,.14)", padding: "6px 0" }}>
+                  {layout.columns.filter((c) => c.hideable).map((c) => (
+                    <button key={c.key} type="button" onClick={() => layout.toggleHidden(c.key)} style={dropItem} title={layout.hidden.has(c.key) ? "Hidden - click to show" : "Shown - click to hide"}>
+                      <CheckBox checked={layout.hidden.has(c.key)} /> {c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </>,
         document.body

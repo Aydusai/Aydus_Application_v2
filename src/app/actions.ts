@@ -1872,7 +1872,7 @@ export async function saveStatusListAction(
   // Priorities don't count towards anything; they all sit under one state.
   if (scope === "PRIORITY") list = list.map((i) => ({ ...i, category: "NOT_STARTED" }));
   if (!canEditStatusList(actor, scope)) return { ok: false, message: "You can't edit these statuses." };
-  const TONES = ["green", "red", "amber", "orange", "blue", "teal", "purple"];
+  const TONES = ["green", "red", "amber", "orange", "blue", "teal", "purple", "grey"];
 
   for (const item of list) {
     if (item.deleted) continue;
