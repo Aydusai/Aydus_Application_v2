@@ -51,36 +51,64 @@ const DOT: Record<string, string> = {
   red: "#d64545", orange: "#e8891c", amber: "#d9a21b", blue: "#2f80c9", green: "#3a9d5d", teal: "#1f9e8a", purple: "#7b5cc4",
 };
 
+/** A small flag; `faint` draws it as a light outline (Normal, so the rest stand out). */
+function Flag({ color, faint = false, size = 15 }: { color: string; faint?: boolean; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0, display: "block" }}>
+      <path d="M5 21V4" stroke={faint ? "var(--faint)" : color} strokeWidth="2" strokeLinecap="round" />
+      <path d="M5 4h11l-2 4 2 4H5z" fill={faint ? "none" : color} stroke={faint ? "var(--faint)" : color} strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /**
- * Priority as a row of outlined circles, one per priority (Urgent, High,
- * Normal, Low by default); the chosen one is filled. Hover shows its name.
+ * Priority as one flag in the priority's colour (Normal faint, so Urgent and
+ * High catch the eye). Click it for the list, each with its flag and name.
  */
 export function PriorityPill({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (id: string) => void }) {
   const { statuses } = usePriorities();
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const current = statuses.find((p) => p.id === value);
+  const colorOf = (tone: string) => DOT[tone] ?? DOT.blue;
+  const isNormal = (id: string) => id === "prio-normal";
   return (
-    <span role="radiogroup" aria-label="Priority" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-      {statuses.map((p) => {
-        const on = p.id === value;
-        const c = DOT[p.tone] ?? DOT.blue;
-        return (
-          <button
-            key={p.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            aria-label={p.label}
-            title={p.label}
-            disabled={disabled}
-            onClick={() => !on && onChange(p.id)}
-            style={{
-              width: 14, height: 14, borderRadius: "50%", padding: 0, flexShrink: 0,
-              border: `2px solid ${c}`, background: on ? c : "transparent",
-              cursor: disabled ? "default" : "pointer", opacity: disabled && !on ? 0.45 : 1,
-            }}
-          />
-        );
-      })}
-    </span>
+    <>
+      <button
+        type="button"
+        disabled={disabled}
+        title={current ? `Priority: ${current.label}` : "Priority"}
+        aria-label={current ? `Priority: ${current.label}` : "Priority"}
+        onClick={(e) => {
+          e.stopPropagation();
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          setPos({ top: r.bottom + 6, left: Math.max(8, r.left - 8) });
+        }}
+        style={{ background: "none", border: 0, padding: "3px 4px", margin: "-3px -4px", borderRadius: 6, cursor: disabled ? "default" : "pointer", display: "inline-flex" }}
+      >
+        <Flag color={colorOf(current?.tone ?? "blue")} faint={!current || isNormal(current.id)} />
+      </button>
+      {pos && createPortal(
+        <div data-new-row-menu data-datepicker-panel>
+          <div onClick={() => setPos(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="menu" style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", padding: "4px 0" }}>
+            {statuses.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={p.id === value}
+                onClick={() => { setPos(null); if (p.id !== value) onChange(p.id); }}
+                style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: p.id === value ? "var(--panel)" : "none", border: "none", cursor: "pointer", padding: "8px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)" }}
+              >
+                <Flag color={colorOf(p.tone)} />
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
   );
 }
 
