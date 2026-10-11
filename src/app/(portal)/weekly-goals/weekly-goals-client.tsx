@@ -18,6 +18,7 @@ const DEFAULT_GOAL_STATUS = "wg-not-done";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 import { InlineTitle, NewRowMenu } from "../task-list";
 import { SelectionBar, RowCheckbox } from "../selection-bar";
+import { useRowReorder } from "../row-reorder";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
 
@@ -270,19 +271,15 @@ function WeeklyGoalsTable({
     run(() => reorderTasksAction(boardId, orderedIds));
   }
 
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
-  const [overBelow, setOverBelow] = useState(false);
-  function handleDrop(weekKey: string, overTaskId: string) {
-    const weekTasks = grouped.get(weekKey) ?? [];
-    const ids = weekTasks.map((t) => t.id);
-    const from = ids.indexOf(dragId ?? "");
-    const to = ids.indexOf(overTaskId);
-    if (from === -1 || to === -1 || from === to) return;
-    ids.splice(from, 1);
-    ids.splice(overBelow ? to + (from < to ? 0 : 1) : to - (from < to ? 1 : 0), 0, dragId!);
-    onReorder(ids);
-    setDragId(null); setOverId(null);
+  // Drag a goal by its handle; it moves among the goals sharing its week and
+  // deadline (the week is sorted by deadline, so that's where order can change).
+  const reorder = useRowReorder();
+  function commitReorder(weekKey: string, groupIds: string[]) {
+    const weekIds = (grouped.get(weekKey) ?? []).map((t) => t.id);
+    const slots = weekIds.map((id, i) => (groupIds.includes(id) ? i : -1)).filter((i) => i >= 0);
+    const next = [...weekIds];
+    slots.forEach((slot, n) => { next[slot] = groupIds[n]; });
+    onReorder(next);
   }
 
   const dropItem: React.CSSProperties = { display: "flex", alignItems: "center", gap: 9, width: "100%", background: "none", border: "none", cursor: "pointer", padding: "9px 14px", fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--ink)", textAlign: "left" };
@@ -465,11 +462,8 @@ function WeeklyGoalsTable({
                   {weekTasks.map((t, i) => (
                     <WGRow key={t.id} task={t} canEdit={canEdit} last={i === weekTasks.length - 1} cols={cols} highlighted={t.id === focusId} onToggleStar={onToggleStar}
                       selected={selected.has(t.id)} onSelect={() => toggleSelect(t.id)}
-                      wgDragId={dragId} wgOverId={overId} wgOverBelow={overBelow}
-                      onDragStart={() => setDragId(t.id)}
-                      onDragOver={(below) => { setOverId(t.id); setOverBelow(below); }}
-                      onDrop={() => handleDrop(weekKey, t.id)}
-                      onDragEnd={() => { setDragId(null); setOverId(null); }}
+                      reorderGroup={`${weekKey}|${t.deadlineISO ?? ""}`}
+                      onGrab={(e) => reorder.start(e, (_g, ids) => commitReorder(weekKey, ids))}
                       onOpenDetail={() => setDetail(t)}
                       onStatus={onStatus} onPriority={onPriority} onRename={onRename} onRemove={onRemove} onMoveToTasks={onMoveToTasks}
                       onProbability={onProbability} onDeadline={onDeadline} onStartDate={onStartDate}
@@ -712,15 +706,15 @@ function WGDetailModal({
 
 function WGRow({
   task, canEdit, last, cols, highlighted = false, onToggleStar, selected = false, onSelect,
-  wgDragId, wgOverId, wgOverBelow,
-  onDragStart, onDragOver, onDrop, onDragEnd,
+  reorderGroup, onGrab,
   onOpenDetail, onStatus, onPriority, onRename, onRemove, onMoveToTasks, onProbability, onDeadline, onStartDate,
 }: {
   task: BoardTask; canEdit: boolean; last: boolean; cols: ColKey[]; highlighted?: boolean;
   onToggleStar: (id: string) => void;
   selected?: boolean; onSelect?: () => void;
-  wgDragId: string | null; wgOverId: string | null; wgOverBelow: boolean;
-  onDragStart: () => void; onDragOver: (below: boolean) => void; onDrop: () => void; onDragEnd: () => void;
+  /** Rows with the same group can be dragged among each other. */
+  reorderGroup: string;
+  onGrab: (e: React.PointerEvent) => void;
   onOpenDetail: () => void;
   onStatus: (id: string, statusId: string) => void; onPriority: (id: string, priorityId: string) => void; onRename: (id: string, title: string) => void; onRemove: (id: string) => void; onMoveToTasks: (id: string) => void;
   onProbability: (id: string, p: number) => void; onDeadline: (id: string, date: string) => void;
@@ -748,10 +742,6 @@ function WGRow({
     if (n !== task.probability) onProbability(task.id, n);
   }
 
-  const faded = wgDragId === task.id;
-  const isOver = wgOverId === task.id && wgDragId !== task.id;
-  const dropLine = isOver ? (wgOverBelow ? { boxShadow: "0 2px 0 0 var(--accent)" } : { boxShadow: "0 -2px 0 0 var(--accent)" }) : {};
-
   const cellSt: React.CSSProperties = { padding: "9px 12px 9px 0", fontSize: 13.5, verticalAlign: "middle", borderBottom: last ? "none" : "1px solid var(--line)" };
   const plain: React.CSSProperties = { background: "none", border: 0, padding: "1px 0", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5, color: "var(--ink)", display: "block" };
 
@@ -761,12 +751,9 @@ function WGRow({
       <tr
         ref={flash.ref}
         className={`board-row${selected ? " is-selected" : ""}`}
-        draggable={canEdit}
-        style={{ opacity: faded ? 0.35 : 1, ...dropLine, background: flash.on ? "#fff1c2" : undefined, transition: "background 1.2s ease" }}
-        onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
-        onDragOver={(e) => { if (!wgDragId) return; e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); onDragOver(e.clientY > r.top + r.height / 2); }}
-        onDrop={(e) => { e.preventDefault(); onDrop(); }}
-        onDragEnd={onDragEnd}
+        data-reorder-id={task.id}
+        data-reorder-group={reorderGroup}
+        style={{ background: flash.on ? "#fff1c2" : undefined, transition: "background 1.2s ease" }}
       >
         {cols.map((k) => (<Fragment key={k}>
         {k === "task" && (
@@ -774,7 +761,7 @@ function WGRow({
           {/* Handle and select box sit in the gutter left of the table. */}
           {canEdit && (
             <span className="row-gutter" onClick={(e) => e.stopPropagation()}>
-              <span className="row-hover" title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", fontSize: 13, userSelect: "none" }}>⠿</span>
+              <span className="row-hover" title="Drag to reorder" onPointerDown={onGrab} style={{ color: "var(--faint)", cursor: "grab", fontSize: 13, userSelect: "none", touchAction: "none" }}>⠿</span>
               {onSelect && <RowCheckbox checked={selected} onChange={onSelect} />}
             </span>
           )}

@@ -8,6 +8,7 @@ import { PillSelect, type PillOption } from "./pill";
 import { StatusPill, PriorityPill, useListEditors, useStatuses, usePriorities } from "./status-list";
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "./table-columns";
 import { SelectionBar, RowCheckbox } from "./selection-bar";
+import { useRowReorder } from "./row-reorder";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -119,9 +120,8 @@ export function TaskList({
   const clearSelection = () => setSelected(new Set());
   const { cols, fixedTotal } = layout;
   const [confirming, setConfirming] = useState<ListTask | null>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overRowId, setOverRowId] = useState<string | null>(null);
-  const [overBelow, setOverBelow] = useState(false);
+  // Drag a task by its handle, within its status group.
+  const reorder = useRowReorder();
   // Completed tasks fold away under their own row, closed until opened.
   const [showDone, setShowDone] = useState(() => !!focusId && tasks.some((t) => t.id === focusId && t.status === "COMPLETE"));
 
@@ -140,26 +140,6 @@ export function TaskList({
         </div>
       </div>
     );
-  }
-
-  function handleDrop(overTaskId: string) {
-    const dragged = tasks.find((t) => t.id === dragId);
-    const over = tasks.find((t) => t.id === overTaskId);
-    if (!dragged || !over || dragged.id === over.id || dragged.status !== over.status) return;
-
-    // Reorder within the same status group.
-    const group = sorted.filter((t) => t.status === dragged.status).map((t) => t.id);
-    const fromIdx = group.indexOf(dragged.id);
-    const toIdx = group.indexOf(over.id);
-    if (fromIdx === -1 || toIdx === -1) return;
-    group.splice(fromIdx, 1);
-    group.splice(overBelow ? toIdx + 1 : toIdx, 0, dragged.id);
-    onReorder?.(dragged.status, group);
-  }
-
-  function handleDropEnd() {
-    setDragId(null);
-    setOverRowId(null);
   }
 
   // Find the first task ID of each new status group for divider styling.
@@ -226,8 +206,6 @@ export function TaskList({
             ) : null;
             if (t.status === "COMPLETE" && !showDone) return toggleRow;
             const isFirst = statusFirstId.has(t.id) && i > 0 && !firstDone;
-            const isOver = overRowId === t.id;
-            const sameDrag = dragId ? (tasks.find((x) => x.id === dragId)?.status === t.status) : false;
             return (
               <React.Fragment key={t.id}>
               {toggleRow}
@@ -242,9 +220,6 @@ export function TaskList({
                 hasTags={hasTags}
                 last={i === sorted.length - 1}
                 statusDivider={isFirst}
-                dragId={dragId}
-                isOver={isOver && sameDrag}
-                overBelow={overBelow}
                 canReorder={Boolean(onReorder && canEdit)}
                 onOpen={onOpen}
                 onMove={onMove}
@@ -256,10 +231,7 @@ export function TaskList({
                 onPriority={onPriority}
                 onDelete={onRemove ? () => setConfirming(t) : undefined}
                 onMoveToGoals={onMoveToGoals && !t.isWeeklyGoal && !t.isTicket ? () => onMoveToGoals(t.id) : undefined}
-                onDragStart={() => setDragId(t.id)}
-                onDragOver={(below) => { setOverRowId(t.id); setOverBelow(below); }}
-                onDrop={() => { handleDrop(t.id); handleDropEnd(); }}
-                onDragEnd={handleDropEnd}
+                onGrab={(e) => reorder.start(e, (_g, ids) => onReorder?.(t.status, ids))}
               />
               </React.Fragment>
             );
@@ -302,9 +274,9 @@ const thStyle: React.CSSProperties = {
 const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verticalAlign: "middle" };
 
 function TaskRow({
-  task, cols, selected = false, onSelect, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, dragId, isOver, overBelow, canReorder,
+  task, cols, selected = false, onSelect, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, canReorder,
   onOpen, onMove, onToggleStar, onRename, onDeadline, onStartDate, onStatus, onPriority, onDelete, onMoveToGoals,
-  onDragStart, onDragOver, onDrop, onDragEnd,
+  onGrab,
 }: {
   task: ListTask;
   cols: ColKey[];
@@ -319,9 +291,6 @@ function TaskRow({
   highlighted?: boolean;
   last: boolean;
   statusDivider: boolean;
-  dragId: string | null;
-  isOver: boolean;
-  overBelow: boolean;
   canReorder: boolean;
   onOpen?: (id: string) => void;
   onMove?: (id: string, status: TaskStatus) => void;
@@ -333,10 +302,8 @@ function TaskRow({
   onPriority?: (id: string, priorityId: string) => void;
   onDelete?: () => void;
   onMoveToGoals?: () => void;
-  onDragStart: () => void;
-  onDragOver: (below: boolean) => void;
-  onDrop: () => void;
-  onDragEnd: () => void;
+  /** Starts a drag from the handle (rows of the same status move together). */
+  onGrab: (e: React.PointerEvent) => void;
 }) {
   const { statuses } = useStatuses();
   // Inside a Board the shared status list drives the pill; elsewhere, the three states.
@@ -355,7 +322,6 @@ function TaskRow({
     const t = setTimeout(() => setFlash(false), 2600);
     return () => clearTimeout(t);
   }, [highlighted]);
-  const faded = dragId === task.id;
 
   function openMenu() {
     const r = menuBtnRef.current?.getBoundingClientRect();
@@ -364,27 +330,14 @@ function TaskRow({
   }
 
   const topBorder = statusDivider ? "2px solid var(--line)" : (last ? "none" : "1px solid var(--line)");
-  const dropLine = isOver
-    ? (overBelow
-      ? { boxShadow: "0 2px 0 0 var(--accent)" }
-      : { boxShadow: "0 -2px 0 0 var(--accent)" })
-    : {};
 
   return (
     <tr
       ref={rowRef}
-      draggable={canReorder}
       className={`data-row board-row${done ? " data-row-done" : ""}${selected ? " is-selected" : ""}`}
-      style={{ borderBottom: last ? "none" : "1px solid var(--line)", borderTop: topBorder, opacity: faded ? 0.35 : 1, ...dropLine, ...(flash ? { background: "#fff1c2" } : {}), transition: "background 1.2s ease" }}
-      onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
-      onDragOver={(e) => {
-        if (!dragId) return;
-        e.preventDefault();
-        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        onDragOver(e.clientY > r.top + r.height / 2);
-      }}
-      onDrop={(e) => { e.preventDefault(); onDrop(); }}
-      onDragEnd={onDragEnd}
+      data-reorder-id={task.id}
+      data-reorder-group={task.status}
+      style={{ borderBottom: last ? "none" : "1px solid var(--line)", borderTop: topBorder, ...(flash ? { background: "#fff1c2" } : {}), transition: "background 1.2s ease" }}
     >
       {cols.map((k) => (<React.Fragment key={k}>
       {/* Grip handle - only shown when reordering is possible */}
@@ -394,7 +347,7 @@ function TaskRow({
         {(canReorder || onSelect) && (
           <span className="row-gutter" onClick={(e) => e.stopPropagation()}>
             {canReorder
-              ? <span className="row-hover" title="Drag to reorder" style={{ color: "var(--faint)", cursor: "grab", fontSize: 13, lineHeight: 1, userSelect: "none" }}>⠿</span>
+              ? <span className="row-hover" title="Drag to reorder" onPointerDown={onGrab} style={{ color: "var(--faint)", cursor: "grab", fontSize: 13, lineHeight: 1, userSelect: "none", touchAction: "none" }}>⠿</span>
               : <span style={{ width: 8 }} />}
             {onSelect && <RowCheckbox checked={selected} onChange={onSelect} />}
           </span>
