@@ -572,12 +572,14 @@ async function main() {
     console.log(`✓ Probability set to 0/1 (${up.count} to 1, ${down.count} to 0)`);
   }
 
-  // The built-in statuses for goals and tasks. Created once; later renames stick.
-  for (const s of GOAL_STATUS_BUILTINS) {
-    await prisma.goalStatus.upsert({
-      where: { id: s.id },
-      update: {},
-      create: { id: s.id, scope: s.scope, label: s.label, tone: s.tone, category: s.category, order: s.order, builtIn: true },
+  // The built-in statuses and priorities. Laid down once per list, so later
+  // renames stick and a removed priority stays removed.
+  for (const scope of ["GOAL", "TASK", "PRIORITY"] as const) {
+    if ((await prisma.goalStatus.count({ where: { scope } })) > 0) continue;
+    await prisma.goalStatus.createMany({
+      data: GOAL_STATUS_BUILTINS.filter((s) => s.scope === scope)
+        .map((s) => ({ id: s.id, scope: s.scope, label: s.label, tone: s.tone, category: s.category, order: s.order, builtIn: true })),
+      skipDuplicates: true,
     });
   }
 

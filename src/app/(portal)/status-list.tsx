@@ -88,7 +88,7 @@ export function PriorityPill({ value, disabled, onChange }: { value: string; dis
         <Flag color={colorOf(current?.tone ?? "blue")} faint={!current || isNormal(current.id)} />
       </button>
       {pos && createPortal(
-        <div data-new-row-menu data-datepicker-panel>
+        <div data-new-row-menu data-datepicker-panel onClick={(e) => e.stopPropagation()}>
           <div onClick={() => setPos(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
           <div role="menu" style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 80, minWidth: 150, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", padding: "4px 0" }}>
             {statuses.map((p) => (
@@ -167,9 +167,15 @@ function StatusEditor({ scope, statuses, onClose }: { scope: StatusScope; status
                 title={r.builtIn ? "Built-in statuses always count the same" : "Counts as"} style={{ ...input, padding: "6px 8px" }}>
                 {(Object.keys(CATEGORY_LABEL) as TaskStatus[]).map((c) => <option key={c} value={c}>Counts as {CATEGORY_LABEL[c]}</option>)}
               </select>}
-              <button type="button" disabled={r.builtIn} onClick={() => (r.id ? set(r.key, { deleted: true }) : setRows((prev) => prev.filter((x) => x.key !== r.key)))}
-                title={r.builtIn ? "Built-in ones can be renamed but not removed" : "Remove"}
-                style={{ background: "none", border: 0, cursor: r.builtIn ? "default" : "pointer", color: r.builtIn ? "transparent" : "var(--faint)", fontSize: 13, padding: "0 4px" }}>✕</button>
+              {(() => {
+                // Built-in statuses stay; of the priorities, only Normal does.
+                const fixed = isPriority ? r.id === "prio-normal" : r.builtIn;
+                return (
+                  <button type="button" disabled={fixed} onClick={() => (r.id ? set(r.key, { deleted: true }) : setRows((prev) => prev.filter((x) => x.key !== r.key)))}
+                    title={fixed ? (isPriority ? "Normal is the default and can't be removed" : "Built-in ones can be renamed but not removed") : "Remove"}
+                    style={{ background: "none", border: 0, cursor: fixed ? "default" : "pointer", color: fixed ? "transparent" : "var(--faint)", fontSize: 13, padding: "0 4px" }}>✕</button>
+                );
+              })()}
             </div>
           ))}
         </div>

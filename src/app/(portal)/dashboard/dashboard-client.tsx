@@ -558,7 +558,7 @@ export function AssignTaskButton({ people }: { people: PickerOption[] }) {
   return (
     <>
       <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
-        Add task
+        Add Task / Goal
       </button>
       {open && <AssignTaskModal people={people} onClose={() => setOpen(false)} />}
     </>
@@ -571,13 +571,15 @@ function AssignTaskModal({ people, onClose }: { people: PickerOption[]; onClose:
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
   const [ownerIds, setOwnerIds] = useState<string[]>([]);
+  const [kind, setKind] = useState<"TASK" | "GOAL" | null>(null);
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
 
   function submit() {
     setErr("");
+    if (!kind) { setErr("Choose whether this is a Task or a Weekly goal."); return; }
     startT(async () => {
-      const res = await assignTaskAction({ title, description, deadline, ownerIds });
+      const res = await assignTaskAction({ title, description, deadline, ownerIds, kind });
       if (!res.ok) { setErr(res.message); return; }
       onClose();
       router.refresh();
@@ -587,11 +589,22 @@ function AssignTaskModal({ people, onClose }: { people: PickerOption[]; onClose:
   return (
     <div onClick={onClose} style={overlay}>
       <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <ModalHead title="Add task" onClose={onClose} />
+        <ModalHead title="Add Task / Goal" onClose={onClose} />
         {err && <ErrBox>{err}</ErrBox>}
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <Labeled label="Task name">
+          <Labeled label="Type">
+            <div role="radiogroup" aria-label="Type" style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden", width: "fit-content" }}>
+              {([["TASK", "Task"], ["GOAL", "Weekly goal"]] as const).map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                  style={{ fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "8px 18px", border: "none", cursor: "pointer", background: kind === k ? "var(--ink)" : "var(--sheet)", color: kind === k ? "var(--paper)" : "var(--soft)" }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Labeled>
+
+          <Labeled label="Name">
             <input style={fInp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Draft the Q3 report" autoFocus />
           </Labeled>
 
@@ -619,11 +632,13 @@ function AssignTaskModal({ people, onClose }: { people: PickerOption[]; onClose:
           </Labeled>
 
           <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
-            Each person gets this on their own Kanban board, in Not started.
+            {kind === "GOAL"
+              ? "Each person gets this as a weekly goal on their Board, in the deadline's week (or this week)."
+              : "Each person gets this on their own Board, in Not started."}
           </p>
         </div>
 
-        <ModalFoot onClose={onClose} onSubmit={submit} pending={pending} label="Add task" busy="Adding…" />
+        <ModalFoot onClose={onClose} onSubmit={submit} pending={pending} label={kind === "GOAL" ? "Add goal" : "Add task"} busy="Adding…" />
       </div>
     </div>
   );

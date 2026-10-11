@@ -1883,10 +1883,12 @@ export async function saveStatusListAction(
     if (!TONES.includes(item.tone)) return { ok: false, message: "Pick a colour for each status." };
   }
   // First edit before the seed ran: lay down the built-ins so ids line up.
-  await prisma.goalStatus.createMany({
-    data: GOAL_STATUS_BUILTINS.filter((b) => b.scope === scope).map((b) => ({ ...b, builtIn: true })),
-    skipDuplicates: true,
-  });
+  if ((await prisma.goalStatus.count({ where: { scope } })) === 0) {
+    await prisma.goalStatus.createMany({
+      data: GOAL_STATUS_BUILTINS.filter((b) => b.scope === scope).map((b) => ({ ...b, builtIn: true })),
+      skipDuplicates: true,
+    });
+  }
   const byId = new Map((await prisma.goalStatus.findMany({ where: { scope } })).map((st) => [st.id, st]));
 
   let order = 0;
@@ -1894,8 +1896,10 @@ export async function saveStatusListAction(
     const row = item.id ? byId.get(item.id) : undefined;
     if (item.id && !row) continue; // not in this list
     if (item.deleted) {
-      // Items on a removed status fall back to the built-in for their state.
-      if (row && !row.builtIn) await prisma.goalStatus.delete({ where: { id: row.id } });
+      // Items on a removed status fall back to the built-in for their state
+      // (a removed priority to Normal). Built-ins stay, but for priorities only Normal does.
+      const keep = scope === "PRIORITY" ? row?.id === "prio-normal" : row?.builtIn;
+      if (row && !keep) await prisma.goalStatus.delete({ where: { id: row.id } });
       continue;
     }
     const label = item.label.trim();
@@ -2012,6 +2016,8 @@ const assignTaskSchema = z.object({
   description: z.string().trim().max(2000).optional(),
   deadline: z.string().trim().optional(), // "YYYY-MM-DD" or ""
   ownerIds: z.array(z.string()).default([]),
+  // Required: a plain task, or a weekly goal for this week (or the deadline's).
+  kind: z.enum(["TASK", "GOAL"], { message: "Choose Task or Weekly goal." }),
 });
 export type AssignTaskInput = z.infer<typeof assignTaskSchema>;
 
@@ -2058,14 +2064,24 @@ export async function assignTaskAction(
   if (owners.length !== ownerIds.length) {
     return { ok: false, message: "One of those people can’t be given a task." };
   }
+  const isGoal = d.kind === "GOAL";
+  // Weekly goals for other people need the same access as on their Board.
+  if (isGoal && owners.some((o) => o.id !== actor.id) && !canManageWeeklyGoals(actor) && !actor.permissions.includes("kanban.view_team")) {
+    return { ok: false, message: "You can add weekly goals only for yourself." };
+  }
+  // A goal's week: its deadline's, or this week (India time).
+  const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  const weekOf = isGoal ? _weekMonday(d.deadline || todayIST) : null;
 
   for (const owner of owners) {
     const board = await ensureDefaultBoard(owner);
     const last = await prisma.task.findFirst({
-      where: { boardId: board.id, status: "NOT_STARTED" },
+      where: isGoal ? { boardId: board.id, isWeeklyGoal: true } : { boardId: board.id, status: "NOT_STARTED" },
       orderBy: { order: "desc" },
       select: { order: true },
     });
+    // Goals for someone else go out in the 5-minute weekly-goal digest.
+    if (isGoal) await touchWeeklyGoalDigest(board.id, actor.id);
     await prisma.task.create({
       data: {
         boardId: board.id,
@@ -2075,8 +2091,19 @@ export async function assignTaskAction(
         status: "NOT_STARTED",
         order: (last?.order ?? 0) + 1,
         createdById: actor.id,
+        ...(isGoal ? { isWeeklyGoal: true, weekOf } : {}),
       },
     });
+  }
+
+  if (isGoal) {
+    await audit({
+      actorId: actor.id, actorEmail: actor.email, action: "dashboard.goal_assign", target: d.title,
+      meta: { owners: owners.length },
+    });
+    revalidatePath("/kanban");
+    revalidatePath("/dashboard");
+    return { ok: true, message: `Weekly goal added to ${owners.length} board(s).` };
   }
 
   const told = owners.filter((o) => o.id !== actor.id);
