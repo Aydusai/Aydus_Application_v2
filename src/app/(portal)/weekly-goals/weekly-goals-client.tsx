@@ -19,6 +19,7 @@ import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 import { InlineTitle, NewRowMenu } from "../task-list";
 import { SelectionBar, RowCheckbox } from "../selection-bar";
 import { useRowReorder } from "../row-reorder";
+import { PersonAvatar } from "../avatar";
 
 // ── Week helpers (weeks run Monday to Saturday) ──────────────────────────────
 
@@ -56,13 +57,14 @@ function fmtDeadlineLabel(isoDate: string): string {
 const clampProb = (v: number) => (Number.isFinite(v) && v >= 0.5 ? 1 : 0);
 
 // The task column takes whatever the fixed ones leave - the title is what matters.
-type ColKey = "task" | "start" | "deadline" | "status" | "prob" | "actions";
+type ColKey = "task" | "start" | "deadline" | "status" | "prob" | "assigned" | "actions";
 const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "task", label: "Task" },
   { key: "start", label: "Start date", width: 115, hideable: true },
   { key: "deadline", label: "Deadline", width: 115, hideable: true },
   { key: "status", label: "Status", width: 120, hideable: true },
   { key: "prob", label: "Probability", header: "P", width: 70, hideable: true },
+  { key: "assigned", label: "Assigned by", width: 100, hideable: true },
   { key: "actions", label: "", width: 36, fixed: true },
 ];
 
@@ -640,6 +642,7 @@ function AddGoalRow({
               aria-label="Probability" style={{ ...bare, width: 60 }} />
           </td>
         )}
+        {k === "assigned" && <td style={cell}><span className="faint" style={{ fontSize: 13 }}>-</span></td>}
         {k === "actions" && <td style={cell}><NewRowMenu onDiscard={onClose} /></td>}
         </Fragment>))}
       </tr>
@@ -828,6 +831,14 @@ function WGRow({
               {task.probability}
             </button>
           )}
+        </td>
+        )}
+
+        {k === "assigned" && (
+        <td style={cellSt}>
+          {task.assignedBy
+            ? <PersonAvatar name={task.assignedBy} />
+            : <span className="faint" style={{ fontSize: 13 }}>-</span>}
         </td>
         )}
 

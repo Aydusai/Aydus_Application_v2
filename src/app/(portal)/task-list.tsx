@@ -9,6 +9,7 @@ import { StatusPill, PriorityPill, useListEditors, useStatuses, usePriorities } 
 import { useColumnLayout, ColumnHeads, ColumnsButton, type ColumnDef } from "./table-columns";
 import { SelectionBar, RowCheckbox } from "./selection-bar";
 import { useRowReorder } from "./row-reorder";
+import { PersonAvatar } from "./avatar";
 
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
 
@@ -56,8 +57,7 @@ export type ListTask = {
 
 // Resizable, movable and hideable, like the Weekly goals table. The task column
 // takes whatever the others leave.
-// The same columns, widths and order as the Weekly goals table; Assigned is
-// extra here and starts hidden.
+// The same columns, widths and order as the Weekly goals table.
 type ColKey = "task" | "start" | "deadline" | "status" | "prob" | "assigned" | "actions";
 const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "task", label: "Task" },
@@ -65,7 +65,7 @@ const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "deadline", label: "Deadline", width: 115, hideable: true },
   { key: "status", label: "Status", width: 120, hideable: true },
   { key: "prob", label: "Probability", header: "P", width: 70, hideable: true },
-  { key: "assigned", label: "Assigned", width: 130, hideable: true, defaultHidden: true },
+  { key: "assigned", label: "Assigned by", width: 100, hideable: true },
   { key: "actions", label: "", width: 36, fixed: true },
 ];
 
@@ -379,9 +379,9 @@ function TaskRow({
 
       {k === "assigned" && (
       <td style={{ ...td, overflow: "hidden" }}>
-        <span className="faint" style={{ fontSize: 13, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {task.assignedTo ?? task.assignedBy ?? "-"}
-        </span>
+        {task.assignedBy
+          ? <PersonAvatar name={task.assignedBy} />
+          : <span className="faint" style={{ fontSize: 13 }}>-</span>}
       </td>
       )}
 
