@@ -17,10 +17,12 @@ export type ColumnDef<K extends string> = {
   hideable?: boolean;
   /** Stays where it is - the row-actions column at the end. */
   fixed?: boolean;
+  /** Starts hidden (until shown from Hide columns). */
+  defaultHidden?: boolean;
 };
 
 export function useColumnLayout<K extends string>(storageId: string, columns: ColumnDef<K>[]) {
-  const [hidden, setHidden] = useState<Set<K>>(new Set());
+  const [hidden, setHidden] = useState<Set<K>>(new Set(columns.filter((c) => c.defaultHidden).map((c) => c.key)));
   const [widths, setWidths] = useState<Partial<Record<K, number>>>({});
   const [order, setOrder] = useState<K[]>(columns.map((c) => c.key));
   const save = (what: string, value: unknown) => {
@@ -29,8 +31,11 @@ export function useColumnLayout<K extends string>(storageId: string, columns: Co
 
   useEffect(() => {
     try {
-      const h = JSON.parse(localStorage.getItem(`${storageId}.hiddenColumns`) || "[]") as K[];
-      setHidden(new Set(h.filter((k) => columns.some((c) => c.key === k && c.hideable))));
+      const raw = localStorage.getItem(`${storageId}.hiddenColumns`);
+      if (raw) {
+        const h = JSON.parse(raw) as K[];
+        setHidden(new Set(h.filter((k) => columns.some((c) => c.key === k && c.hideable))));
+      }
       setWidths(JSON.parse(localStorage.getItem(`${storageId}.columnWidths`) || "{}"));
       const saved = JSON.parse(localStorage.getItem(`${storageId}.columnOrder`) || "[]") as K[];
       setOrder(mergeOrder(saved, columns));

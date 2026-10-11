@@ -42,6 +42,8 @@ export type ListTask = {
   /** The status picked from the shared task list, when the Board has one. */
   goalStatusId?: string;
   priorityId?: string;
+  /** 0 or 1, as on weekly goals. */
+  probability?: number;
   assignedBy: string | null;
   assignedTo?: string | null;
   starred: boolean;
@@ -54,14 +56,17 @@ export type ListTask = {
 
 // Resizable, movable and hideable, like the Weekly goals table. The task column
 // takes whatever the others leave.
-type ColKey = "task" | "assigned" | "start" | "deadline" | "status" | "actions";
+// The same columns, widths and order as the Weekly goals table; Assigned is
+// extra here and starts hidden.
+type ColKey = "task" | "start" | "deadline" | "status" | "prob" | "assigned" | "actions";
 const COLUMNS: ColumnDef<ColKey>[] = [
   { key: "task", label: "Task" },
-  { key: "assigned", label: "Assigned", width: 130, hideable: true },
   { key: "start", label: "Start date", width: 115, hideable: true },
   { key: "deadline", label: "Deadline", width: 115, hideable: true },
-  { key: "status", label: "Status", width: 125, hideable: true },
-  { key: "actions", label: "", width: 44, fixed: true },
+  { key: "status", label: "Status", width: 120, hideable: true },
+  { key: "prob", label: "Probability", header: "P", width: 70, hideable: true },
+  { key: "assigned", label: "Assigned", width: 130, hideable: true, defaultHidden: true },
+  { key: "actions", label: "", width: 36, fixed: true },
 ];
 
 export type NewTask = { title: string; status: TaskStatus; deadline: string; startDate: string; statusId?: string; priorityId?: string };
@@ -79,6 +84,7 @@ export function TaskList({
   onStartDate,
   onStatus,
   onPriority,
+  onProbability,
   onAddTask,
   columnsMenu = false,
   header,
@@ -101,6 +107,7 @@ export function TaskList({
   onStatus?: (id: string, statusId: string) => void;
   /** A priority from the shared list (inside a PRIORITY StatusProvider). */
   onPriority?: (id: string, priorityId: string) => void;
+  onProbability?: (id: string, p: number) => void;
   /** Show the Hide columns button above the table. */
   columnsMenu?: boolean;
   /** Shown above the toolbar; both stay put while the rows scroll (Board page). */
@@ -229,6 +236,7 @@ export function TaskList({
                 onStartDate={onStartDate}
                 onStatus={onStatus}
                 onPriority={onPriority}
+                onProbability={onProbability}
                 onDelete={onRemove ? () => setConfirming(t) : undefined}
                 onMoveToGoals={onMoveToGoals && !t.isWeeklyGoal && !t.isTicket ? () => onMoveToGoals(t.id) : undefined}
                 onGrab={(e) => reorder.start(e, (_g, ids) => onReorder?.(t.status, ids))}
@@ -275,7 +283,7 @@ const td: React.CSSProperties = { padding: "9px 16px 9px 0", fontSize: 14, verti
 
 function TaskRow({
   task, cols, selected = false, onSelect, canEdit, canStar, hasTags, highlighted = false, last, statusDivider, canReorder,
-  onOpen, onMove, onToggleStar, onRename, onDeadline, onStartDate, onStatus, onPriority, onDelete, onMoveToGoals,
+  onOpen, onMove, onToggleStar, onRename, onDeadline, onStartDate, onStatus, onPriority, onProbability, onDelete, onMoveToGoals,
   onGrab,
 }: {
   task: ListTask;
@@ -300,6 +308,7 @@ function TaskRow({
   onStartDate?: (id: string, date: string) => void;
   onStatus?: (id: string, statusId: string) => void;
   onPriority?: (id: string, priorityId: string) => void;
+  onProbability?: (id: string, p: number) => void;
   onDelete?: () => void;
   onMoveToGoals?: () => void;
   /** Starts a drag from the handle (rows of the same status move together). */
@@ -396,6 +405,12 @@ function TaskRow({
         ) : (
           <PillSelect value={task.status} options={STATUS_OPTIONS} disabled={!canEdit || !onMove} onChange={(v) => onMove?.(task.id, v as TaskStatus)} />
         )}
+      </td>
+      )}
+
+      {k === "prob" && (
+      <td style={td}>
+        <ProbabilityCell value={task.probability ?? 0} disabled={!canEdit || !onProbability} onChange={(p) => onProbability?.(task.id, p)} />
       </td>
       )}
 
@@ -543,6 +558,7 @@ function AddTaskRow({
               : <PillSelect value={status} options={STATUS_OPTIONS} onChange={(v) => setStatus(v as TaskStatus)} />}
           </td>
         )}
+        {k === "prob" && <td style={td}><span className="faint" style={{ fontSize: 13 }}>0</span></td>}
         {k === "actions" && <td style={td}><NewRowMenu onDiscard={onClose} /></td>}
         </React.Fragment>))}
       </tr>
@@ -662,5 +678,36 @@ export function NewRowMenu({ onDiscard }: { onDiscard: () => void }) {
         document.body
       )}
     </>
+  );
+}
+
+/** Probability, 0 or 1: click to type, Enter or click away saves. */
+function ProbabilityCell({ value, disabled, onChange }: { value: number; disabled: boolean; onChange: (p: number) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(value));
+  function commit() {
+    setEditing(false);
+    const n = parseFloat(draft);
+    const p = Number.isFinite(n) && n >= 0.5 ? 1 : 0;
+    setDraft(String(p));
+    if (p !== value) onChange(p);
+  }
+  if (editing && !disabled) {
+    return (
+      <input type="number" autoFocus min={0} max={1} step={1} value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") { setDraft(String(value)); setEditing(false); }
+        }}
+        style={{ width: 60, fontFamily: "var(--font-sans)", fontSize: 14, padding: "1px 0", border: "none", background: "transparent", color: "var(--ink)", outline: "none" }} />
+    );
+  }
+  return (
+    <button type="button" disabled={disabled} onClick={() => { setDraft(String(value)); setEditing(true); }}
+      style={{ ...plain, cursor: disabled ? "default" : "pointer" }}>
+      {value}
+    </button>
   );
 }

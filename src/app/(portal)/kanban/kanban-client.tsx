@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   addTaskAction, deleteTaskAction, moveTaskAction, setTaskIsGoalAction,
   setTaskDescriptionAction, setTaskDeadlineAction, renameTaskAction,
-  toggleTaskStarAction, reorderTasksAction, setTaskStartDateAction, setGoalStatusAction, setTaskPriorityAction,
+  toggleTaskStarAction, reorderTasksAction, setTaskStartDateAction, setGoalStatusAction, setTaskPriorityAction, setTaskProbabilityAction,
 } from "@/app/actions";
 
 import { TaskList, type TaskStatus, type NewTask } from "../task-list";
@@ -231,7 +231,7 @@ export function BoardView({
           tasks={filteredTasks.map((t) => ({
             id: t.id, title: t.title, status: t.status,
             deadline: t.deadline, deadlineISO: t.deadlineISO, startDateISO: t.startDateISO,
-            goalStatusId: t.goalStatusId, priorityId: t.priorityId,
+            goalStatusId: t.goalStatusId, priorityId: t.priorityId, probability: t.probability,
             assignedBy: t.assignedBy, starred: t.starred,
             isWeeklyGoal: t.isWeeklyGoal,
             isTicket: t.isTicket,
@@ -263,6 +263,7 @@ export function BoardView({
             save(() => setGoalStatusAction(id, statusId));
           }}
           onRename={(id, title) => { patch(id, { title }); save(() => renameTaskAction(id, title)); }}
+          onProbability={(id, p) => { patch(id, { probability: p }); save(() => setTaskProbabilityAction(id, p)); }}
           onPriority={(id, priorityId) => { patch(id, { priorityId }); save(() => setTaskPriorityAction(id, priorityId)); }}
           onAddTask={canEdit ? addTask : undefined}
           columnsMenu
