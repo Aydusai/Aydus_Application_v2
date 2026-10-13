@@ -33,13 +33,14 @@ import {
   sendInviteEmail,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
-  canUseKnowledgeBase,
   type SubmitResult,
   type DecisionResult,
   type PermissionKey,
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, hashInviteToken } from "@/lib/invites";
+import { encryptField } from "@/lib/secret-box";
+import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
 import {
   fetchEscalationChannels,
@@ -1195,7 +1196,9 @@ export async function updateCreatorFieldAction(id: string, field: string, value:
   }
 
   if ((CREATOR_TEXT_FIELDS as readonly string[]).includes(field)) {
-    const text = (value ?? "").slice(0, 4000);
+    let text = (value ?? "").slice(0, 4000);
+    // Account logins are stored encrypted; the Spaces page decrypts for members.
+    if (field === "credentials") text = encryptField(text);
     await prisma.creator.update({ where: { id }, data: { [field as CreatorTextField]: text } });
   } else if (field in CREATOR_ENUM_FIELDS) {
     if (!CREATOR_ENUM_FIELDS[field].includes(value)) return { ok: false, message: "Unknown value." };
@@ -2794,55 +2797,6 @@ const docSchema = z.object({
   excerpt: z.string().max(400).optional(),
 });
 export type DocInput = z.infer<typeof docSchema>;
-
-export type DocAccess = { canView: boolean; canEdit: boolean; canManage: boolean };
-
-/**
- * What someone may do with a document.
- *
- * The person who wrote it keeps full control, and the Super Admin oversees
- * everything as it does with Spaces and boards. Everyone else gets exactly what
- * the document's own reader list gives them - nothing is visible by default,
- * because a document nobody was shown isn't one anybody should stumble into.
- */
-export async function getDocAccess(
-  actor: { id: string; role: string; userType?: string; permissions?: string[] },
-  docId: string
-): Promise<
-  | (DocAccess & {
-      doc: { id: string; title: string; content: string; createdById: string | null; orgAccess: string };
-    })
-  | null
-> {
-  // Without Knowledge Base access, every document reads as not found.
-  if (!canUseKnowledgeBase(actor)) return null;
-  const doc = await prisma.doc.findUnique({
-    where: { id: docId },
-    select: {
-      id: true, title: true, content: true, createdById: true, orgAccess: true,
-      members: { select: { userId: true, role: true } },
-    },
-  });
-  if (!doc) return null;
-
-  const isSuper = actor.role === "SUPER_ADMIN";
-  const isAuthor = doc.createdById === actor.id;
-  const membership = doc.members.find((m) => m.userId === actor.id);
-
-  // "Anyone in Aydus" means the team, not client and contractor logins - the
-  // Knowledge Base is internal, and external accounts can't reach it at all.
-  const inTeam = actor.userType !== "EXTERNAL";
-  const orgView = inTeam && (doc.orgAccess === "VIEW" || doc.orgAccess === "EDIT");
-  const orgEdit = inTeam && doc.orgAccess === "EDIT";
-
-  const canManage = isSuper || isAuthor;
-  // Named access and team-wide access both grant; whichever gives more wins, so
-  // naming someone can only ever add to what they already had.
-  const canEdit = canManage || membership?.role === "EDIT" || orgEdit;
-  const canView = canEdit || !!membership || orgView;
-
-  return { doc, canView, canEdit, canManage };
-}
 
 export async function createDocAction(input: DocInput): Promise<{ ok: false; message: string } | { ok: true; id: string }> {
   const actor = await requireUser();

@@ -47,9 +47,8 @@ model User {
   annualEntitlement Int       @default(18)
 
   // Optional HR record. All nullable — a person is complete without any of it.
-  // NOTE: bank details and PAN are personal financial data. They're stored in
-  // plain text and readable by anyone holding "Manage employees", so that
-  // permission is effectively access to the team's payroll information.
+  // NOTE: bank details and PAN are personal financial data, stored encrypted
+  // (src/lib/secret-box) and no longer shown or edited anywhere in the portal.
   employmentType String? // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
   personalEmail  String?
   dateOfBirth    DateTime? // stored as UTC midnight, like joinDate
@@ -214,6 +213,7 @@ model Creator {
   // Deliberately blank for now — the user asked for the columns to exist
   // ahead of deciding what belongs in them.
   payoutStructure String @default("") @db.Text
+  // Account logins, as JSON - stored encrypted (src/lib/secret-box).
   credentials     String @default("") @db.Text
 
   followups String @default("1") // 1 | 2 | 3 — how many follow-ups it's taken to get a response

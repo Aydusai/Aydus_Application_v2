@@ -2,20 +2,42 @@ import { NextRequest } from "next/server";
 import { decideLeaveRequest } from "@/lib/core";
 
 /**
- * One-click Approve/Deny from the approver's email. Public (no login) but
- * secured by the request's unguessable token. Renders a branded page.
+ * Approve/Deny from the approver's email. Public (no login) but secured by the
+ * request's unguessable token. Renders a branded page.
+ *
+ * Opening the link (GET) only asks to confirm; the decision happens on the
+ * POST the confirm button sends. Mail security scanners (Outlook Safe Links
+ * and the like) open every link in an email by themselves, so a GET that
+ * decided would let a scanner approve or deny leave before anyone read it.
  */
+type Action = "approve" | "deny";
+
+function readParams(p: URLSearchParams | FormData) {
+  const id = p.get("id");
+  const token = p.get("token");
+  const action = p.get("action");
+  if (typeof id !== "string" || typeof token !== "string" || (action !== "approve" && action !== "deny")) return null;
+  return { id, token, action: action as Action };
+}
+
 export async function GET(req: NextRequest) {
-  const sp = req.nextUrl.searchParams;
-  const id = sp.get("id");
-  const token = sp.get("token");
-  const action = sp.get("action");
+  const params = readParams(req.nextUrl.searchParams);
+  if (!params) return html(page("Invalid link", "This link is missing or malformed.", false));
+  const verb = params.action === "approve" ? "Approve" : "Deny";
+  const form =
+    `<form method='post' action='/api/timeoff/decision' style='margin-top:26px'>` +
+    `<input type='hidden' name='id' value='${esc(params.id)}'>` +
+    `<input type='hidden' name='token' value='${esc(params.token)}'>` +
+    `<input type='hidden' name='action' value='${params.action}'>` +
+    `<button type='submit'>${verb} leave</button></form>`;
+  return html(page(`${verb} this leave?`, "Confirm to record your decision. The employee will be emailed.", params.action === "approve", form));
+}
 
-  if (!id || !token || (action !== "approve" && action !== "deny")) {
-    return html(page("Invalid link", "This link is missing or malformed.", false));
-  }
+export async function POST(req: NextRequest) {
+  const params = readParams(await req.formData().catch(() => new FormData()));
+  if (!params) return html(page("Invalid link", "This link is missing or malformed.", false));
 
-  const res = await decideLeaveRequest({ requestId: id, token, action, via: "Email link" });
+  const res = await decideLeaveRequest({ requestId: params.id, token: params.token, action: params.action, via: "Email link" });
 
   if (!res.ok) {
     return html(page("Couldn’t process", res.message, false));
@@ -34,10 +56,10 @@ function html(markup: string) {
 }
 
 function esc(s: string) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&#39;").replace(/"/g, "&quot;");
 }
 
-function page(title: string, message: string, positive: boolean) {
+function page(title: string, message: string, positive: boolean, extra = "") {
   const accent = positive ? "#4b3fd6" : "#8a8578";
   return (
     "<!doctype html><html><head><meta charset='utf-8'>" +
@@ -51,8 +73,9 @@ function page(title: string, message: string, positive: boolean) {
     ".rule{height:1px;background:#e2ddd1;margin:18px 0 26px;}" +
     `h1{font-family:'Newsreader',Georgia,serif;font-weight:500;font-size:34px;line-height:1.08;margin:0 0 14px;color:${accent};}` +
     "p{color:#6b675d;font-family:'Newsreader',Georgia,serif;font-size:18px;line-height:1.55;margin:0;}" +
+    `button{font-family:'Inter',Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;padding:13px 32px;border-radius:999px;cursor:pointer;border:1.5px solid #17150f;background:${positive ? "#17150f" : "#faf8f3"};color:${positive ? "#faf8f3" : "#17150f"};}` +
     "</style></head><body>" +
-    `<div class='card'><div class='eyebrow'>aydus &nbsp;·&nbsp; Time Off</div><div class='rule'></div><h1>${esc(title)}</h1><p>${esc(message)}</p></div>` +
+    `<div class='card'><div class='eyebrow'>aydus &nbsp;·&nbsp; Time Off</div><div class='rule'></div><h1>${esc(title)}</h1><p>${esc(message)}</p>${extra}</div>` +
     "</body></html>"
   );
 }

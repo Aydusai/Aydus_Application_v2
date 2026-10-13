@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { markNotificationsReadAction, deleteNotificationAction, clearNotificationsAction } from "@/app/actions";
 
 export type NotificationItem = {
@@ -29,7 +29,21 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-export function NotificationBell({ items, unread }: { items: NotificationItem[]; unread: number }) {
+/**
+ * The top bar's bell, on every page that doesn't carry its own. The Dashboard
+ * puts the bell in its header card, so the bar steps aside there.
+ */
+export function PortalTopbar({ items, unread }: { items: NotificationItem[]; unread: number }) {
+  const pathname = usePathname();
+  if (pathname === "/dashboard") return null;
+  return (
+    <div className="portal-topbar">
+      <NotificationBell items={items} unread={unread} />
+    </div>
+  );
+}
+
+export function NotificationBell({ items, unread, onHero = false }: { items: NotificationItem[]; unread: number; /** White outline, for the Dashboard's blue header. */ onHero?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [, startT] = useTransition();
@@ -79,7 +93,10 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
         type="button"
         onClick={toggle}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-        style={{
+        style={onHero ? {
+          position: "relative", width: 48, height: 48, border: "2px solid #fff", borderRadius: "50%",
+          background: "transparent", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center",
+        } : {
           position: "relative", background: "none", border: "none", cursor: "pointer",
           color: "var(--soft)", padding: 6, display: "inline-flex", alignItems: "center", borderRadius: 8,
         }}
@@ -91,8 +108,8 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
         {unread > 0 && (
           <span
             style={{
-              position: "absolute", top: 2, right: 2, minWidth: 16, height: 16, padding: "0 4px",
-              borderRadius: 999, background: "var(--err)", color: "#fff", fontSize: 10, fontWeight: 700,
+              position: "absolute", top: onHero ? -4 : 2, right: onHero ? -4 : 2, minWidth: onHero ? 20 : 16, height: onHero ? 20 : 16, padding: "0 4px",
+              borderRadius: 999, background: onHero ? "var(--studio-red)" : "var(--err)", color: "#fff", fontSize: onHero ? 11 : 10, fontWeight: 700,
               display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1,
             }}
           >

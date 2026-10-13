@@ -70,9 +70,3 @@ export function generateTempPassword(): string {
   return `${out.slice(0, 4)}-${out.slice(4, 8)}-${out.slice(8, 12)}`;
 }
 
-/**
- * @deprecated Shared default password. Kept only so existing seed/admin code
- * keeps compiling - prefer `generateTempPassword()`. It must never be shown
- * publicly (it used to be printed on the login page).
- */
-export const DEFAULT_EMPLOYEE_PASSWORD = "Aydus@2026";

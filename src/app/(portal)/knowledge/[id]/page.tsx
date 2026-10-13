@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { getDocAccess } from "@/app/actions";
+import { getDocAccess } from "@/lib/docs";
 import { DocView, type DocMemberRow, type OrgAccess } from "../knowledge-client";
 
 export default async function DocPage({ params }: { params: Promise<{ id: string }> }) {

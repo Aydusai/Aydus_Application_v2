@@ -2,9 +2,10 @@ import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { OnLeaveToday, Birthdays, AssignTaskButton, ActionItems, TeamAlerts, type ActionItem, type AlertPerson } from "./dashboard-client";
+import { NotificationBell } from "../notifications";
 import { StatRingCard } from "./stat-ring";
 
-const STATUS_COLORS = { NOT_STARTED: "#9b968a", IN_PROGRESS: "#4b3fd6", COMPLETE: "#2f9e6b" };
+const STATUS_COLORS = { NOT_STARTED: "#8C92A6", IN_PROGRESS: "#2847E0", COMPLETE: "#1E9E63" };
 
 /**
  * Dashboard: your own tasks, weekly goals and tickets at a glance, then who's
@@ -24,7 +25,7 @@ export default async function DashboardPage() {
   // Alerts: granted per person, never by default.
   const seesAlerts = isSuper || can(user, "dashboard.alerts");
 
-  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems, openTickets] = await Promise.all([
+  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems, openTickets, notifRows, unread] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { id: true, name: true, email: true } } },
@@ -68,6 +69,14 @@ export default async function DashboardPage() {
       select: { id: true, title: true, deadline: true },
       take: 300,
     }),
+    // The bell sits in this page's header (the layout's top bar steps aside here).
+    prisma.notification.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { id: true, message: true, href: true, readAt: true, createdAt: true },
+    }),
+    prisma.notification.count({ where: { userId: user.id, readAt: null } }),
   ]);
 
   // Group them by urgency, in India time: overdue, today, this week (to Sunday), later.
@@ -200,39 +209,73 @@ export default async function DashboardPage() {
   const ticketCount = (status: string) => ticketGroups.find((g) => g.status === status)?._count._all ?? 0;
   const boardHref = myBoard?.slug ? `/${myBoard.slug}` : "/kanban";
 
-  return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
-        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Dashboard</h1>
-        <AssignTaskButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
-      </div>
+  // The header's line: today in India time, and what's pressing.
+  const DAYS_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const dateLine = `${DAYS_FULL[istNow.getUTCDay()]}, ${istNow.getUTCDate()} ${MONTHS_FULL[istNow.getUTCMonth()]}`;
+  const firstName = (user.name?.trim() || user.email || "").split(/\s+/)[0];
+  const nOf = (g: ActionItem["group"]) => actionItems.filter((i) => i.group === g).length;
+  const pressing = [
+    nOf("overdue") ? `${nOf("overdue")} overdue` : null,
+    nOf("today") ? `${nOf("today")} due today` : null,
+    nOf("week") ? `${nOf("week")} more this week` : null,
+  ].filter(Boolean).join(", ");
+  const greeting = `Hey ${firstName}${pressing ? ` — ${pressing}.` : " — you’re all caught up."}`;
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, alignItems: "stretch", marginBottom: 20 }}>
-        <StatRingCard title="Tasks" href={boardHref} segments={statusSegments(false)} empty="No tasks on your board yet." />
-        <StatRingCard title="Weekly Goals" href={myBoard?.slug ? `${boardHref}?view=goals` : boardHref} segments={statusSegments(true)} empty="No weekly goals yet." />
+  const card: React.CSSProperties = { boxSizing: "border-box", borderRadius: 28, background: "#fff", minWidth: 0 };
+
+  return (
+    <div className="studio-page" style={{ fontFamily: "var(--font-studio)", color: "var(--studio-ink)", display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* Header: the date, the page, what's pressing - with the bell and Add Task / Goal */}
+      <section className="studio-hero" style={{ position: "relative", borderRadius: 28, background: "var(--studio-blue)", color: "#fff", display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 24, minHeight: 220, boxSizing: "border-box" }}>
+        {/* Decoration in its own clipped layer, so the bell's panel can hang below the card. */}
+        <div aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: 28, overflow: "hidden", pointerEvents: "none" }}>
+          <div className="studio-hero-circle" style={{ position: "absolute", borderRadius: "50%", background: "var(--studio-orange)" }} />
+          <div className="studio-hero-square" style={{ position: "absolute", right: 230, top: 26, width: 52, height: 52, borderRadius: 16, border: "3px solid #fff", opacity: 0.4, transform: "rotate(14deg)" }} />
+        </div>
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 8 }}>
+          <span style={{ fontWeight: 600, opacity: 0.9 }}>{dateLine}</span>
+          <h1 style={{ margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 800, fontSize: "clamp(36px, 4.2vw, 56px)", lineHeight: 1, letterSpacing: "-0.02em" }}>Dashboard</h1>
+          <span style={{ fontSize: 18, fontWeight: 500 }}>{greeting}</span>
+        </div>
+        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 10 }}>
+          <NotificationBell
+            onHero
+            unread={unread}
+            items={notifRows.map((n) => ({ id: n.id, message: n.message, href: n.href, at: n.createdAt.toISOString(), read: n.readAt !== null }))}
+          />
+          <AssignTaskButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
+        </div>
+      </section>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))", gap: 16 }}>
+        <StatRingCard title="Tasks" tint="var(--studio-blue-tint)" href={boardHref} segments={statusSegments(false)} empty="No tasks on your board yet." />
+        <StatRingCard title="Weekly Goals" tint="var(--studio-peach)" href={myBoard?.slug ? `${boardHref}?view=goals` : boardHref} segments={statusSegments(true)} empty="No weekly goals yet." />
         <StatRingCard
           title="Tickets"
+          tint="var(--studio-mint)"
           href="/tickets"
           empty="You haven’t raised any tickets."
           segments={[
-            { label: "Unresolved", count: ticketCount("UNRESOLVED"), color: "#c2410c" },
+            { label: "Unresolved", count: ticketCount("UNRESOLVED"), color: "#E8691C" },
             { label: "Resolved", count: ticketCount("RESOLVED"), color: STATUS_COLORS.COMPLETE },
           ]}
         />
       </div>
 
-      <div className="card" style={{ padding: "22px 22px 24px", marginBottom: 20 }}>
-        <ActionItems items={actionItems} todayISO={todayISO} boardHref={boardHref} />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
+        <section style={{ ...card, flex: "3 1 460px", padding: "26px 30px" }}>
+          <ActionItems items={actionItems} todayISO={todayISO} boardHref={boardHref} />
+        </section>
+        {alerts && (
+          <section style={{ ...card, flex: "2 1 360px", padding: "26px 28px" }}>
+            <TeamAlerts people={alerts} />
+          </section>
+        )}
       </div>
 
-      {alerts && (
-        <div className="card" style={{ padding: "22px 22px 24px", marginBottom: 20 }}>
-          <TeamAlerts people={alerts} />
-        </div>
-      )}
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20, alignItems: "start" }}>
-        <div className="card" style={{ padding: "22px 22px 26px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: 16, alignItems: "start" }}>
+        <section style={{ ...card, background: "var(--studio-peach)", padding: "26px 28px" }}>
           <OnLeaveToday
             today={onLeaveToday.map((l) => ({
               id: l.id,
@@ -245,10 +288,10 @@ export default async function DashboardPage() {
               when: `${fmtDate(l.startDate)} → ${fmtDate(l.endDate)}`,
             }))}
           />
-        </div>
-        <div className="card" style={{ padding: "22px 22px 26px" }}>
+        </section>
+        <section style={{ ...card, background: "var(--studio-mint)", padding: "26px 28px" }}>
           <Birthdays today={birthdaysToday} upcoming={birthdaysUpcoming} />
-        </div>
+        </section>
       </div>
     </div>
   );
