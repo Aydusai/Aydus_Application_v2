@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, ensureDefaultBoard, defaultBoardName } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
-import { NotificationBell, type NotificationItem } from "./notifications";
+import { PortalTopbar, type NotificationItem } from "./notifications";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -114,9 +114,7 @@ export default async function PortalLayout({ children }: { children: React.React
       <div className="portal-content">
         {/* Top-right on every page. On mobile this bar goes fixed and overlays
             the sidebar's own header rather than stacking a second bar. */}
-        <div className="portal-topbar">
-          <NotificationBell items={notifications} unread={unread} />
-        </div>
+        <PortalTopbar items={notifications} unread={unread} />
         <main className="portal-main">{children}</main>
       </div>
     </div>

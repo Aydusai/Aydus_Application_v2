@@ -105,33 +105,64 @@ h1, h2, h3 {
 .badge-warn { color: var(--warn); border-color: var(--warn-ln); background: var(--warn-bg); }
 .badge-err { color: var(--err); border-color: var(--err-ln); background: var(--err-bg); }
 
-/* ── Sidebar & Portal Layout ───────────────────────────────────────── */
+/* ── Sidebar & Portal Layout ("Studio") ────────────────────────────
+   A cool grey ground with the menu as a floating white panel beside the
+   page. Pages not yet redesigned sit in a rounded panel of their own; a
+   redesigned page (.studio-page) lays its cards straight on the ground. */
+
+:root {
+  --studio-ground: #F2F3F7;
+  --studio-card: #FFFFFF;
+  --studio-ink: #14161F;
+  --studio-soft: #555B6E;
+  --studio-faint: #6A7085;
+  --studio-line: #EEF0F4;
+  --studio-blue: #2847E0;
+  --studio-blue-tint: #E4E9FF;
+  --studio-blue-ink: #1A33B0;
+  --studio-orange: #FF7A2F;
+  --studio-peach: #FFE8DB;
+  --studio-peach-ink: #6B3A1C;
+  --studio-mint: #DDF3E8;
+  --studio-mint-ink: #16613F;
+  --studio-red: #D9362B;
+  --studio-red-tint: #FDE3E1;
+  --studio-red-ink: #B42318;
+  --font-studio: var(--font-text), "Figtree", "Segoe UI", sans-serif;
+  --font-studio-display: var(--font-display), "Bricolage Grotesque", "Segoe UI", sans-serif;
+}
 
 .portal-wrapper {
   display: flex;
+  align-items: flex-start;
   min-height: 100vh;
-  background: var(--paper);
+  background: var(--studio-ground);
 }
 
 .sidebar-container {
-  width: 260px;
-  min-width: 260px;
-  height: 100vh;
+  width: 272px;
+  min-width: 272px;
+  height: calc(100vh - 32px);
+  margin: 16px 0 16px 16px;
   position: sticky;
-  top: 0;
-  /* The cream "chrome" tone - .portal-content (the actual page) is the
-     brighter, edge-to-edge white pane beside it. */
-  background: var(--paper);
+  top: 16px;
+  background: var(--studio-card);
+  border-radius: 28px;
+  overflow: hidden;
+  font-family: var(--font-studio);
+  color: var(--studio-ink);
   z-index: 40;
   transition: transform 0.25s ease, width 0.2s ease, min-width 0.2s ease;
 }
 .sidebar-container.collapsed {
-  width: 72px;
-  min-width: 72px;
+  width: 76px;
+  min-width: 76px;
 }
 .sidebar-link.icon-only {
   justify-content: center;
-  padding: 10px 0;
+  padding: 0;
+  width: 48px;
+  margin: 0 auto 4px;
 }
 /* Rail entries that are buttons rather than links: drop the browser's own
    button fill so they match the links beside them. */
@@ -140,27 +171,30 @@ button.sidebar-link {
   -webkit-appearance: none;
   appearance: none;
 }
-button.sidebar-link:hover,
-button.sidebar-link.active {
-  background: var(--panel);
-}
+button.sidebar-link:hover { background: var(--studio-ground); }
+button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 
 .portal-content {
   flex: 1;
   min-width: 0;
+  min-height: calc(100vh - 32px);
+  margin: 16px;
   display: flex;
   flex-direction: column;
-  /* The one edge-to-edge white surface everything else here sits on - full
-     height, full remaining width, no margin or radius of its own. The
-     reference's content pane isn't a floating card inset from the window;
-     it's a plain color block that runs flush to the right and bottom edges,
-     the same way its cream sidebar runs flush to the left and top. */
   background: var(--sheet);
+  border-radius: 28px;
+  /* clip, not hidden: hidden would make this a scroll box and break the
+     Board's sticky header. */
+  overflow: clip;
+}
+/* A redesigned page brings its own cards: no panel behind it. */
+.portal-content:has(.studio-page) {
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
 }
 
-/* Part of the same white surface as .portal-main below it, not a separate
-   cream strip - the bell/avatar just float on the one continuous pane, same
-   as the reference's top-right icons. */
+/* The bell on pages that don't carry their own (the Dashboard does). */
 .portal-topbar {
   display: flex;
   align-items: center;
@@ -178,31 +212,31 @@ button.sidebar-link.active {
   flex: 1;
   width: 100%;
   margin: 0 auto;
-  /* No max-width here - the page runs edge to edge, a fixed ~1cm side
-     margin instead of a capped column that leaves a growing, uneven gulf
-     of empty cream on anything wider than a laptop screen. A page that
-     wants a narrower reading width (Knowledge base, a form) sets its own
-     local max-width, same as it already did. */
+  /* No max-width here - the page runs edge to edge. A page that wants a
+     narrower reading width sets its own local max-width. */
   padding: 16px 40px 90px;
 }
+.portal-content:has(.studio-page) .portal-main { padding: 0; }
 
 .sidebar-section-title {
   font-size: 12px;
-  letter-spacing: 0.02em;
-  color: var(--faint);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--studio-soft);
   font-weight: 700;
-  margin: 16px 12px 6px;
+  margin: 18px 6px 4px 14px;
 }
 
 .sidebar-link {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 13.5px;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 15px;
   font-weight: 500;
-  color: var(--soft);
+  color: var(--studio-ink);
   text-decoration: none;
   transition: background 0.15s, color 0.15s;
   margin-bottom: 2px;
@@ -212,61 +246,54 @@ button.sidebar-link.active {
   touch-action: manipulation;
 }
 .sidebar-link:hover {
-  background: var(--panel);
-  color: var(--ink);
+  background: var(--studio-ground);
+  color: var(--studio-ink);
 }
 .sidebar-search-hit:hover {
-  background: var(--panel);
+  background: var(--studio-ground);
 }
 /* Immediate feedback on press, so a slow page still feels like it registered. */
 .sidebar-link:active {
-  background: var(--line);
-  color: var(--ink);
+  background: var(--studio-line);
 }
-.sidebar-link.active {
-  background: var(--panel);
-  color: var(--ink);
+.sidebar-link.active,
+.sidebar-link.active:hover {
+  background: var(--studio-ink);
+  color: #fff;
   font-weight: 600;
 }
+.sidebar-link.active button { color: #fff; }
 
-.sidebar-sub-nav {
-  display: flex;
-  flex-direction: column;
-  padding-left: 32px;
-  margin: 2px 0 6px;
-  gap: 2px;
+/* The round icon buttons in section headings (search, +, ⋯). */
+.sidebar-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; flex-shrink: 0;
+  border: 0; border-radius: 50%; padding: 0;
+  background: none; color: var(--studio-soft); cursor: pointer;
 }
+.sidebar-icon-btn:hover { background: var(--studio-ground); color: var(--studio-ink); }
+.sidebar-icon-btn.is-add { background: var(--studio-blue-tint); color: var(--studio-blue-ink); }
+.sidebar-icon-btn.is-on { background: var(--studio-ink); color: #fff; }
 
-.sidebar-sub-link {
-  padding: 7px 12px;
-  font-size: 12.5px;
-  color: var(--soft);
-  text-decoration: none;
-  border-radius: 8px;
-  font-weight: 500;
-  transition: background 0.15s, color 0.15s;
+.sidebar-input {
+  width: 100%; box-sizing: border-box; height: 44px;
+  border: 0; border-radius: 999px; background: var(--studio-ground);
+  padding: 0 16px; font-family: var(--font-studio); font-size: 15px;
+  color: var(--studio-ink); outline: none;
 }
-.sidebar-sub-link:hover {
-  background: var(--panel);
-  color: var(--ink);
-}
-.sidebar-sub-link.active {
-  color: var(--ink);
-  font-weight: 600;
-  background: rgba(0, 0, 0, 0.04);
-}
+.sidebar-input::placeholder { color: var(--studio-faint); }
 
 .mobile-header-bar {
   display: none;
-  height: 56px;
-  padding: 0 20px;
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
+  height: 64px;
+  padding: 0 16px;
+  background: var(--studio-card);
   position: sticky;
   top: 0;
   z-index: 30;
   align-items: center;
   justify-content: space-between;
+  font-family: var(--font-studio);
 }
 
 .sidebar-backdrop {
@@ -275,12 +302,8 @@ button.sidebar-link.active {
 
 /* ── Mobile responsiveness ────────────────────────────────────────── */
 @media (max-width: 868px) {
-  /* The wrapper is a flex ROW on desktop so the sidebar sits beside the content.
-     On mobile the sidebar is position:fixed and out of flow, so that row has
-     nothing left to arrange - and it actively hurt: SidebarNav renders the
-     mobile header as a sibling of .portal-content, so the header became a flex
-     item next to the page instead of a full-width bar above it, squeezing every
-     screen into a narrow column. Block layout stacks them correctly. */
+  /* The sidebar is a fixed drawer here, so the wrapper only stacks the
+     mobile header above the page. */
   .portal-wrapper {
     display: block;
   }
@@ -295,7 +318,7 @@ button.sidebar-link.active {
     position: fixed;
     top: 0;
     right: 0;
-    height: 56px;
+    height: 64px;
     padding: 0 14px;
     background: transparent;
     z-index: 35;
@@ -306,18 +329,21 @@ button.sidebar-link.active {
     top: 0;
     left: 0;
     bottom: 0;
+    height: 100vh;
+    margin: 0;
+    border-radius: 0 28px 28px 0;
     transform: translateX(-100%);
-    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
   }
 
   .sidebar-container.open {
     transform: translateX(0);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
   }
 
   /* The phone drawer is always full width; collapsing is a desktop-only idea. */
   .sidebar-container.collapsed {
-    width: 260px;
-    min-width: 260px;
+    width: 272px;
+    min-width: 272px;
   }
   .sidebar-collapse-btn {
     display: none !important;
@@ -332,6 +358,11 @@ button.sidebar-link.active {
     z-index: 35;
   }
 
+  .portal-content {
+    margin: 12px;
+    min-height: 0;
+  }
+
   .portal-main {
     padding: 24px 18px 60px;
   }
@@ -339,6 +370,16 @@ button.sidebar-link.active {
   /* Belt-and-braces: no stray horizontal scroll on phones/tablets. The sidebar
      is position:fixed here, so hiding body overflow-x doesn't affect it. */
   html, body { overflow-x: hidden; }
+}
+
+/* Dashboard header: the decoration steps back on narrow screens so it never
+   sits behind the text. */
+.studio-hero { padding: 30px 36px; }
+.studio-hero-circle { right: -70px; bottom: -110px; width: 280px; height: 280px; }
+@media (max-width: 640px) {
+  .studio-hero { padding: 24px 22px; min-height: 0 !important; }
+  .studio-hero-circle { right: -90px; bottom: -150px; width: 220px; height: 220px; }
+  .studio-hero-square { display: none; }
 }
 
 /* Phones - tighten spacing and touch targets */

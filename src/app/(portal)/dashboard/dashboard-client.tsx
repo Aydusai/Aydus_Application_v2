@@ -42,11 +42,65 @@ function dueLabel(dueISO: string, todayISO: string): string {
   return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
 }
 
-const KIND_DOT: Record<ActionItem["kind"], { color: string; label: string }> = {
-  WG: { color: "#e8891c", label: "Weekly goals" },
-  T: { color: "#2f80c9", label: "Tasks" },
-  TK: { color: "#d64545", label: "Tickets" },
+const KIND_DOT: Record<ActionItem["kind"], { color: string; label: string; tint: string; ink: string }> = {
+  WG: { color: "#E8691C", label: "Weekly goals", tint: "var(--studio-peach)", ink: "#8A3A0E" },
+  T: { color: "#2847E0", label: "Tasks", tint: "var(--studio-blue-tint)", ink: "var(--studio-blue-ink)" },
+  TK: { color: "#D9362B", label: "Tickets", tint: "var(--studio-red-tint)", ink: "#9A2B22" },
 };
+
+// ── Shared Studio pieces ────────────────────────────────────────────────────
+
+const cardTitle: React.CSSProperties = {
+  margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 24, letterSpacing: "-0.01em", lineHeight: 1.2,
+};
+const groupLabel = (color: string): React.CSSProperties => ({
+  display: "flex", alignItems: "center", gap: 8, padding: "10px 0 4px",
+  fontSize: 13, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color,
+});
+const countNote: React.CSSProperties = { fontWeight: 600, color: "var(--studio-faint)", letterSpacing: 0 };
+
+/** Initials in a circle - white on the tinted cards, tinted on white ones. */
+function Initials({ name, size = 44, bg = "#fff", fg = "var(--studio-ink)" }: { name: string; size?: number; bg?: string; fg?: string }) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const text = parts.length === 0 ? "?" : ((parts[0][0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] ?? "" : parts[0][1] ?? "")).toUpperCase();
+  return (
+    <span aria-hidden="true" style={{ width: size, height: size, flexShrink: 0, borderRadius: "50%", background: bg, color: fg, display: "grid", placeItems: "center", fontWeight: 700, fontSize: Math.round(size * 0.32) }}>
+      {text}
+    </span>
+  );
+}
+
+const AVATAR_TINTS = [
+  { bg: "#E4E9FF", fg: "#1A33B0" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
+  { bg: "#F3E3F7", fg: "#7A2F8A" }, { bg: "#FDE3E1", fg: "#9A2B22" }, { bg: "#DCF0F0", fg: "#1F6B6B" },
+];
+function tintFor(name: string) {
+  let h = 0;
+  for (const ch of name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_TINTS[h % AVATAR_TINTS.length];
+}
+
+function Chevron({ open, size = 12, color = "currentColor" }: { open: boolean; size?: number; color?: string }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
+      style={{ flexShrink: 0, transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s" }}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+function KindLegend({ kinds }: { kinds: ActionItem["kind"][] }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {kinds.map((k) => (
+        <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 7, height: 30, padding: "0 12px", borderRadius: 999, background: KIND_DOT[k].tint, fontSize: 13, fontWeight: 600, color: KIND_DOT[k].ink }}>
+          <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_DOT[k].color }} />
+          {KIND_DOT[k].label}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 /**
  * Your open weekly goals and tasks, most urgent first: overdue, due today, this
@@ -60,22 +114,30 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
   const hrefOf = (i: ActionItem) =>
     i.kind === "TK" ? `/tickets?focus=${i.id}` : `${boardHref}?view=${i.kind === "WG" ? "goals" : "tasks"}&focus=${i.id}`;
 
-  const row = (i: ActionItem) => (
-    <Link
-      key={i.id}
-      href={hrefOf(i)}
-      className="sidebar-search-hit"
-      style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 6px", borderTop: "1px solid var(--line)", color: "var(--ink)", textDecoration: "none", borderRadius: 6 }}
-    >
-      <span title={KIND_DOT[i.kind].label} style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
-      <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
-      {i.dueISO && (
-        <span style={{ flexShrink: 0, fontSize: 12.5, fontWeight: i.group === "overdue" || i.group === "today" ? 600 : 400, color: i.group === "overdue" ? "var(--err)" : i.group === "today" ? "var(--ink)" : "var(--soft)" }}>
-          {dueLabel(i.dueISO, todayISO)}
-        </span>
-      )}
-    </Link>
-  );
+  const row = (i: ActionItem) => {
+    const late = i.group === "overdue";
+    const today = i.group === "today";
+    return (
+      <Link
+        key={i.id}
+        href={hrefOf(i)}
+        className="sidebar-search-hit"
+        style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 52, padding: "0 12px", margin: "0 -12px", borderRadius: 14, borderBottom: "1px solid var(--studio-line)", color: "var(--studio-ink)", textDecoration: "none" }}
+      >
+        <span title={KIND_DOT[i.kind].label} style={{ width: 10, height: 10, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
+        {i.dueISO && (
+          <span style={{
+            flexShrink: 0, display: "inline-flex", alignItems: "center", height: 28, padding: "0 12px", borderRadius: 999, fontSize: 13, fontWeight: 700,
+            background: late ? "var(--studio-red-tint)" : today ? "var(--studio-ink)" : "var(--studio-ground)",
+            color: late ? "#9A2B22" : today ? "#fff" : "#3A3F4F",
+          }}>
+            {dueLabel(i.dueISO, todayISO)}
+          </span>
+        )}
+      </Link>
+    );
+  };
 
   const summary = [
     count("overdue") ? `${count("overdue")} overdue` : null,
@@ -83,53 +145,44 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
     count("week") ? `${count("week")} this week` : null,
   ].filter(Boolean).join(" · ");
 
+  const GROUP_COLOR: Record<ActionItem["group"], string> = { overdue: "var(--studio-red-ink)", today: "var(--studio-ink)", week: "#3A3F4F", later: "#3A3F4F" };
+
   return (
-    <div>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-          <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>Action items</div>
-          {summary && <span style={{ fontSize: 12.5, color: count("overdue") ? "var(--err)" : "var(--soft)" }}>{summary}</span>}
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px 16px" }}>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <h2 style={cardTitle}>Action items</h2>
+          {summary && <span style={{ fontSize: 14, fontWeight: 600, color: count("overdue") ? "var(--studio-red-ink)" : "var(--studio-soft)" }}>{summary}</span>}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 12.5, color: "var(--soft)" }}>
-          {(["WG", "T", "TK"] as const).map((k) => (
-            <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <span style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_DOT[k].color }} />
-              {KIND_DOT[k].label}
-            </span>
-          ))}
-        </div>
+        <KindLegend kinds={["WG", "T", "TK"]} />
       </div>
 
       {items.length === 0 ? (
-        <p className="serif muted" style={{ fontSize: 15.5, margin: 0 }}>Nothing open. You’re all caught up.</p>
+        <p style={{ fontSize: 16, margin: 0, color: "var(--studio-soft)" }}>Nothing open. You’re all caught up.</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {ACTION_GROUPS.filter((g) => g.key !== "later").map((g) => {
             const list = items.filter((i) => i.group === g.key);
             if (list.length === 0) return null;
             return (
-              <div key={g.key}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: g.key === "overdue" ? "var(--err)" : "var(--soft)", marginBottom: 2 }}>
-                  {g.label} <span style={{ fontWeight: 400 }}>({count(g.key)})</span>
-                </div>
+              <div key={g.key} style={{ display: "flex", flexDirection: "column" }}>
+                <div style={groupLabel(GROUP_COLOR[g.key])}>{g.label} <span style={countNote}>{count(g.key)}</span></div>
                 {list.map(row)}
               </div>
             );
           })}
           {later.length > 0 && (
-            <div>
+            <div style={{ display: "flex", flexDirection: "column", marginTop: 8 }}>
               <button
                 type="button"
                 onClick={() => setShowLater((v) => !v)}
                 aria-expanded={showLater}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 700, color: "var(--soft)", marginBottom: 2 }}
+                style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 14px", border: 0, borderRadius: 999, background: "var(--studio-ground)", color: "#3A3F4F", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 14, fontWeight: 700 }}
               >
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" style={{ transform: showLater ? "none" : "rotate(-90deg)" }}>
-                  <path d="M6 9l6 6 6-6" />
-                </svg>
-                Later <span style={{ fontWeight: 400 }}>({later.length})</span>
+                <Chevron open={showLater} />
+                Later ({later.length})
               </button>
-              {showLater && later.map(row)}
+              {showLater && <div style={{ display: "flex", flexDirection: "column", marginTop: 6 }}>{later.map(row)}</div>}
             </div>
           )}
         </div>
@@ -140,10 +193,6 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
 
 export type LeaveEntry = { id: string; name: string; when: string };
 
-/**
- * Who's away, now or soon. Its own box beside the day's work, so it answers
- * "can I expect a reply from them" without being read as part of your own list.
- */
 // ── Alerts (leads only) ─────────────────────────────────────────────────────
 
 export type AlertItem = { id: string; title: string; kind: "WG" | "T"; dueISO: string; daysLate: number; href: string | null };
@@ -179,64 +228,60 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
     todayCount ? `${todayCount} due today, not started` : null,
   ].filter(Boolean).join(" · ");
 
-  const sectionTitle = (label: string, n: number, color = "var(--soft)") => (
-    <div style={{ fontSize: 12, fontWeight: 700, color, marginBottom: 2 }}>
-      {label} <span style={{ fontWeight: 400 }}>({n})</span>
-    </div>
-  );
-  const leaveTag = (p: AlertPerson) =>
-    p.onLeave ? <span style={{ fontSize: 11, fontWeight: 600, color: "var(--soft)", background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 999, padding: "1px 8px", flexShrink: 0 }}>On leave</span> : null;
-
   const itemRow = (i: AlertItem, late: boolean) => {
     const inner = (
       <>
-        <span title={KIND_DOT[i.kind].label} style={{ width: 8, height: 8, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
-        <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
-        <span style={{ flexShrink: 0, fontSize: 12.5, color: late ? "var(--err)" : "var(--ink)", fontWeight: 600 }}>
+        <span title={KIND_DOT[i.kind].label} style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
+        <span style={{ flexShrink: 0, fontSize: 13, fontWeight: 700, color: late ? "var(--studio-red-ink)" : "var(--studio-ink)" }}>
           {late ? `${i.daysLate}d late` : "Today"}
         </span>
       </>
     );
-    const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, padding: "7px 6px 7px 26px", color: "var(--ink)", textDecoration: "none", borderRadius: 6 };
+    const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, minHeight: 44, padding: "0 10px", marginTop: 4, borderRadius: 12, background: "#fff", color: "var(--studio-ink)", textDecoration: "none" };
     return i.href
-      ? <Link key={i.id} href={i.href} className="sidebar-search-hit" style={style}>{inner}</Link>
+      ? <Link key={i.id} href={i.href} style={style}>{inner}</Link>
       : <div key={i.id} style={style}>{inner}</div>;
   };
 
   const personGroup = (section: string, p: AlertPerson, items: AlertItem[], late: boolean) => {
     const key = `${section}:${p.id}`;
     const isOpen = open.has(key);
+    const tint = tintFor(p.name);
     return (
-      <div key={key} style={{ borderTop: "1px solid var(--line)" }}>
+      <div key={key} style={{ borderRadius: 18, background: "var(--studio-ground)", overflow: "hidden" }}>
         <button
           type="button"
           onClick={() => toggle(key)}
           aria-expanded={isOpen}
-          style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 6px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", textAlign: "left", color: "var(--ink)" }}
+          style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, minHeight: 52, padding: "8px 14px", border: 0, background: "none", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 15, color: "var(--studio-ink)", textAlign: "left" }}
         >
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, color: "var(--soft)", transform: isOpen ? "none" : "rotate(-90deg)" }}>
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-          <span style={{ fontSize: 14, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
-          {leaveTag(p)}
-          <span style={{ flex: 1 }} />
-          <span style={{ fontSize: 12.5, color: late ? "var(--err)" : "var(--soft)", flexShrink: 0 }}>
-            {items.length} {late ? "overdue" : "due today"}{late ? ` · oldest ${items[0].daysLate}d` : ""}
+          <Initials name={p.name} size={32} bg={tint.bg} fg={tint.fg} />
+          {/* Name and count wrap onto two lines on a narrow card rather than cutting the name off. */}
+          <span style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 10px" }}>
+            <span style={{ fontWeight: 700 }}>{p.name}</span>
+            {p.onLeave && (
+              <span style={{ display: "inline-flex", alignItems: "center", height: 24, padding: "0 9px", borderRadius: 999, background: "#fff", fontSize: 12, fontWeight: 600, color: "var(--studio-soft)" }}>On leave</span>
+            )}
+            <span style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600, color: late ? "var(--studio-red-ink)" : "#3A3F4F" }}>
+              {items.length} {late ? "overdue" : "due today"}{late ? ` · oldest ${items[0].daysLate}d` : ""}
+            </span>
           </span>
+          <Chevron open={isOpen} color="var(--studio-soft)" />
         </button>
-        {isOpen && <div style={{ paddingBottom: 6 }}>{items.map((i) => itemRow(i, late))}</div>}
+        {isOpen && <div style={{ display: "flex", flexDirection: "column", padding: "0 8px 8px" }}>{items.map((i) => itemRow(i, late))}</div>}
       </div>
     );
   };
 
-  const nameChip = (p: AlertPerson, extra?: string) => {
+  const nameChip = (p: AlertPerson, extra: string) => {
     const label = (
       <>
-        {p.name}{extra ? <span style={{ color: "var(--soft)", fontWeight: 400 }}> · {extra}</span> : null}
-        {p.onLeave ? <span style={{ color: "var(--soft)", fontWeight: 400 }}> · on leave</span> : null}
+        {p.name}
+        <span style={{ fontWeight: 500, color: "var(--studio-peach-ink)" }}>&nbsp;· {extra}{p.onLeave ? " · on leave" : ""}</span>
       </>
     );
-    const style: React.CSSProperties = { display: "inline-flex", alignItems: "center", fontSize: 13, fontWeight: 600, padding: "5px 12px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--sheet)", color: "var(--ink)", textDecoration: "none" };
+    const style: React.CSSProperties = { display: "inline-flex", alignItems: "center", minHeight: 40, padding: "0 14px", borderRadius: 999, background: "var(--studio-peach)", color: "var(--studio-ink)", textDecoration: "none", fontSize: 14, fontWeight: 700 };
     return p.goalsHref
       ? <Link key={p.id} href={p.goalsHref} style={style}>{label}</Link>
       : <span key={p.id} style={style}>{label}</span>;
@@ -245,42 +290,35 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
   const allClear = !overduePeople.length && !todayPeople.length && !missed.length;
 
   return (
-    <div>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-          <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700 }}>Alerts</div>
-          {summary && <span style={{ fontSize: 12.5, color: overdueCount ? "var(--err)" : "var(--soft)" }}>{summary}</span>}
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px 16px" }}>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <h2 style={cardTitle}>Team alerts</h2>
+          {summary && <span style={{ fontSize: 14, fontWeight: 600, color: overdueCount ? "var(--studio-red-ink)" : "var(--studio-soft)" }}>{summary}</span>}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 12.5, color: "var(--soft)" }}>
-          {(["WG", "T"] as const).map((k) => (
-            <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <span style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_DOT[k].color }} />
-              {KIND_DOT[k].label}
-            </span>
-          ))}
-        </div>
+        <KindLegend kinds={["WG", "T"]} />
       </div>
 
       {allClear ? (
-        <p className="serif muted" style={{ fontSize: 15.5, margin: 0 }}>All clear across the team.</p>
+        <p style={{ fontSize: 16, margin: 0, color: "var(--studio-soft)" }}>All clear across the team.</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {overduePeople.length > 0 && (
-            <div>
-              {sectionTitle("Overdue", overdueCount, "var(--err)")}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={groupLabel("var(--studio-red-ink)")}>Overdue <span style={countNote}>{overdueCount}</span></div>
               {overduePeople.map((p) => personGroup("overdue", p, p.overdue, true))}
             </div>
           )}
           {todayPeople.length > 0 && (
-            <div>
-              {sectionTitle("Due today, not started", todayCount)}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={groupLabel("#3A3F4F")}>Due today, not started <span style={countNote}>{todayCount}</span></div>
               {todayPeople.map((p) => personGroup("today", p, p.today, false))}
             </div>
           )}
           {missed.length > 0 && (
-            <div>
-              {sectionTitle("Missed last week (under half done)", missed.length)}
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={groupLabel("#3A3F4F")}>Missed last week <span style={countNote}>under half done · {missed.length}</span></div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {missed.map((p) => nameChip(p, `${p.lastWeek.done} of ${p.lastWeek.total} done`))}
               </div>
             </div>
@@ -291,35 +329,59 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
   );
 }
 
+/** A "Today | Upcoming" pair of pills, black when chosen. */
+function StudioTabs({ label, today, upcoming, view, setView }: {
+  label: string; today: number; upcoming: number; view: "today" | "upcoming"; setView: (v: "today" | "upcoming") => void;
+}) {
+  const pill = (active: boolean): React.CSSProperties => ({
+    display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 16px", border: 0, borderRadius: 999, cursor: "pointer",
+    background: active ? "var(--studio-ink)" : "#fff", color: active ? "#fff" : "var(--studio-ink)",
+    fontFamily: "var(--font-studio)", fontSize: 14, fontWeight: 700,
+  });
+  return (
+    <div role="group" aria-label={`${label} view`} style={{ display: "flex", gap: 8 }}>
+      <button type="button" aria-pressed={view === "today"} onClick={() => setView("today")} style={pill(view === "today")}>
+        Today <span style={{ fontWeight: 600, opacity: 0.75 }}>{today}</span>
+      </button>
+      <button type="button" aria-pressed={view === "upcoming"} onClick={() => setView("upcoming")} style={pill(view === "upcoming")}>
+        Upcoming <span style={{ fontWeight: 600, opacity: 0.75 }}>{upcoming}</span>
+      </button>
+    </div>
+  );
+}
+
+function PeopleList({ people, empty, subColor }: { people: LeaveEntry[]; empty: string; subColor: string }) {
+  if (people.length === 0) return <p style={{ margin: 0, fontSize: 15, color: subColor }}>{empty}</p>;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {people.map((p) => (
+        <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <Initials name={p.name} />
+          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", lineHeight: 1.3 }}>
+            <span style={{ fontWeight: 600 }}>{p.name}</span>
+            <span style={{ fontSize: 14, color: subColor }}>{p.when}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Who's away, now or soon. Its own card beside the day's work, so it answers
+ * "can I expect a reply from them" without being read as part of your own list.
+ */
 export function OnLeaveToday({ today, upcoming }: { today: LeaveEntry[]; upcoming: LeaveEntry[] }) {
   const [view, setView] = useState<"today" | "upcoming">("today");
-  const shown = view === "today" ? today : upcoming;
-
   return (
-    <div>
-      <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
-        Time-Off Repository
-      </div>
-
-      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-        <ViewButton label="Today" count={today.length} active={view === "today"} onClick={() => setView("today")} />
-        <ViewButton label="Upcoming" count={upcoming.length} active={view === "upcoming"} onClick={() => setView("upcoming")} />
-      </div>
-
-      {shown.length === 0 ? (
-        <p className="muted serif" style={{ fontSize: 15.5, margin: 0 }}>
-          {view === "today" ? "No one’s on leave today." : "No leave booked ahead."}
-        </p>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {shown.map((p) => (
-            <div key={p.id} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-              <span className="serif" style={{ fontSize: 15.5 }}>{p.name}</span>
-              <span className="faint" style={{ fontSize: 12, flexShrink: 0, textAlign: "right" }}>{p.when}</span>
-            </div>
-          ))}
-        </div>
-      )}
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <h2 style={cardTitle}>Time-Off Repository</h2>
+      <StudioTabs label="Time-Off" today={today.length} upcoming={upcoming.length} view={view} setView={setView} />
+      <PeopleList
+        people={view === "today" ? today : upcoming}
+        subColor="var(--studio-peach-ink)"
+        empty={view === "today" ? "No one’s on leave today." : "No leave booked ahead."}
+      />
     </div>
   );
 }
@@ -327,31 +389,15 @@ export function OnLeaveToday({ today, upcoming }: { today: LeaveEntry[]; upcomin
 /** Today's birthdays, and the ones coming up - the same two tabs as Time-Off. */
 export function Birthdays({ today, upcoming }: { today: LeaveEntry[]; upcoming: LeaveEntry[] }) {
   const [view, setView] = useState<"today" | "upcoming">("today");
-  const shown = view === "today" ? today : upcoming;
-
   return (
-    <div>
-      <div className="faint" style={{ fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 700, marginBottom: 14 }}>
-        Birthdays
-      </div>
-      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-        <ViewButton label="Today" count={today.length} active={view === "today"} onClick={() => setView("today")} />
-        <ViewButton label="Upcoming" count={upcoming.length} active={view === "upcoming"} onClick={() => setView("upcoming")} />
-      </div>
-      {shown.length === 0 ? (
-        <p className="muted serif" style={{ fontSize: 15.5, margin: 0 }}>
-          {view === "today" ? "No birthdays today." : "No birthdays in the next 30 days."}
-        </p>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {shown.map((p) => (
-            <div key={p.id} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-              <span className="serif" style={{ fontSize: 15.5 }}>{p.name}</span>
-              <span className="faint" style={{ fontSize: 12, flexShrink: 0, textAlign: "right" }}>{p.when}</span>
-            </div>
-          ))}
-        </div>
-      )}
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <h2 style={cardTitle}>Birthdays</h2>
+      <StudioTabs label="Birthdays" today={today.length} upcoming={upcoming.length} view={view} setView={setView} />
+      <PeopleList
+        people={view === "today" ? today : upcoming}
+        subColor="var(--studio-mint-ink)"
+        empty={view === "today" ? "No birthdays today." : "No birthdays in the next 30 days."}
+      />
     </div>
   );
 }
@@ -557,7 +603,12 @@ export function AssignTaskButton({ people }: { people: PickerOption[] }) {
 
   return (
     <>
-      <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 48, padding: "0 22px", border: 0, borderRadius: 999, background: "#fff", color: "var(--studio-ink)", fontFamily: "var(--font-studio)", fontSize: 16, fontWeight: 700, cursor: "pointer" }}
+      >
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         Add Task / Goal
       </button>
       {open && <AssignTaskModal people={people} onClose={() => setOpen(false)} />}
