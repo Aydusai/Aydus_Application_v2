@@ -18,7 +18,7 @@ export default async function PortalLayout({ children }: { children: React.React
   //  - myBoardRow : the user's personal board (created on first need)
   //  - sharedRows : shared Kanban boards this person has been added to
   //  - teamRows   : everyone else's personal boards (Super Admin, or "View team boards")
-  const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread, openTickets] = await Promise.all([
+  const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread, openTickets, assignees] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
       select: { mustChangePassword: true, status: true, sidebarLinkOrder: true, teamBoardOrder: true, designation: true },
@@ -70,6 +70,14 @@ export default async function PortalLayout({ children }: { children: React.React
     isSuper || user.permissions.includes("tickets.view_all")
       ? prisma.ticket.count({ where: { status: "UNRESOLVED" } })
       : Promise.resolve(0),
+    // Who "Add task" can give work to: active staff, as on the Dashboard.
+    isExternal
+      ? Promise.resolve([] as { id: string; name: string | null; email: string }[])
+      : prisma.user.findMany({
+          where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, email: true },
+        }),
   ]);
 
   // Gate: anyone still on a temporary password must set their own before using
@@ -111,6 +119,7 @@ export default async function PortalLayout({ children }: { children: React.React
         teamBoardOrder={account?.teamBoardOrder ?? null}
         designation={account?.designation ?? null}
         openTicketCount={openTickets}
+        assignees={assignees.map((a) => ({ id: a.id, name: a.name?.trim() || a.email }))}
       />
       <div className="portal-content">
         {/* Top-right on every page. On mobile this bar goes fixed and overlays

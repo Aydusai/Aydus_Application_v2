@@ -420,14 +420,18 @@ function workingDays(a: string, b: string): number {
 export function LeaveBalancePanel({
   balance,
   warn = false,
+  detailed = false,
   children,
 }: {
   balance: Balance;
   warn?: boolean;
+  /** Beside the request form: also the meter and the cycle's facts, so the card fills its column. */
+  detailed?: boolean;
   children?: React.ReactNode;
 }) {
+  const usedPct = balance.accrued > 0 ? Math.min(100, Math.round((balance.used / balance.accrued) * 100)) : 0;
   return (
-    <div style={{ background: warn ? "var(--studio-peach)" : "var(--studio-blue-tint)", borderRadius: 22, padding: "22px 24px", boxSizing: "border-box", minWidth: 0 }}>
+    <div style={{ background: warn ? "var(--studio-peach)" : "var(--studio-blue-tint)", borderRadius: 22, padding: "22px 24px", boxSizing: "border-box", minWidth: 0, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
         <h2 style={{ margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.01em" }}>Leave balance</h2>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
@@ -456,6 +460,32 @@ export function LeaveBalancePanel({
         ))}
       </div>
 
+      {detailed && (
+        <div style={{ marginTop: "auto", paddingTop: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ background: "rgba(255,255,255,.75)", borderRadius: 16, padding: "14px 16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, fontSize: 13.5, fontWeight: 600 }}>
+              <span>Committed so far</span>
+              <span style={{ color: "#3A3F4F" }}>{n1(balance.used)} of {n1(balance.accrued)} accrued</span>
+            </div>
+            <div aria-hidden="true" style={{ height: 8, borderRadius: 999, background: "rgba(20,22,31,.08)", overflow: "hidden", marginTop: 10 }}>
+              <div style={{ width: `${usedPct}%`, height: "100%", borderRadius: 999, background: warn ? "#E8691C" : "var(--studio-blue)" }} />
+            </div>
+            <div style={{ fontSize: 12.5, color: "#3A3F4F", marginTop: 8 }}>Approved and pending requests both count.</div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+            {[
+              { n: n1(balance.available), label: "free to take now" },
+              { n: n1(balance.entitlement), label: "days a full cycle" },
+              { n: n1(balance.monthlyRate), label: "added each month" },
+            ].map((f) => (
+              <div key={f.label} style={{ background: "rgba(255,255,255,.55)", borderRadius: 14, padding: "10px 12px" }}>
+                <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 800, lineHeight: 1.1 }}>{f.n}</div>
+                <div style={{ fontSize: 12, color: "#3A3F4F", marginTop: 3 }}>{f.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {children}
     </div>
   );
@@ -491,7 +521,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
   }
 
   // The form on the left, the balance it draws on beside it (below on a phone).
-  const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))", gap: 14, alignItems: "start" };
+  const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))", gap: 14, alignItems: "stretch" };
 
   if (done) {
     return (
@@ -502,7 +532,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
           <p style={{ fontSize: 15, color: "var(--soft)", margin: "0 0 8px", maxWidth: "48ch", lineHeight: 1.55 }}>{done}</p>
           <button className="btn btn-ghost" onClick={() => setDone(null)}>Submit another request</button>
         </div>
-        <LeaveBalancePanel balance={balance} />
+        <LeaveBalancePanel balance={balance} detailed />
       </div>
     );
   }
@@ -556,7 +586,7 @@ export function LeaveForm({ balance }: { balance: Balance }) {
         </div>
       </div>
 
-      <LeaveBalancePanel balance={balance} warn={over > 0} />
+      <LeaveBalancePanel balance={balance} warn={over > 0} detailed />
     </div>
   );
 }

@@ -372,7 +372,7 @@ export function SpaceGoalsTable({
         </div>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: SPACE_GOAL_WIDTHS.reduce((a, b) => a + b, 0), tableLayout: "fixed" }}>
+          <table className="space-goals" style={{ borderCollapse: "collapse", width: "100%", minWidth: SPACE_GOAL_WIDTHS.reduce((a, b) => a + b, 0), tableLayout: "fixed" }}>
             <colgroup>
               {SPACE_GOAL_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}
             </colgroup>
@@ -395,7 +395,7 @@ export function SpaceGoalsTable({
 
               {finished.length > 0 && (
                 <>
-                  <tr>
+                  <tr className="space-goals-fold">
                     <td colSpan={SPACE_GOAL_WIDTHS.length} style={{ padding: "10px 0", borderTop: live.length > 0 || adding ? "1px solid var(--line)" : undefined }}>
                       <button
                         type="button"
@@ -404,8 +404,8 @@ export function SpaceGoalsTable({
                         style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: 0, cursor: "pointer", fontFamily: "var(--font-sans)", padding: 0 }}
                       >
                         <Chevron color="var(--faint)" rotate={showDone ? 0 : -90} />
-                        <span style={{ fontSize: 12.5, color: "var(--faint)" }}>Completed goals</span>
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--faint)" }}>{finished.length}</span>
+                        <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--soft)" }}>Completed goals</span>
+                        <span className="studio-count">{finished.length}</span>
                       </button>
                     </td>
                   </tr>

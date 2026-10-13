@@ -74,7 +74,7 @@ export function CampaignView({
 
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title={campaignName} tint={kind === "CAMPAIGN" ? "peach" : "mint"}>
+      <StudioHead title={campaignName} tint={kind === "CAMPAIGN" ? "peach" : "mint"} back={{ href: "/spaces", label: "All spaces" }}>
         {/* Section switcher: Goals · Links · Notes */}
         <div className="studio-tabs" role="tablist" aria-label="Space sections">
           {tabs.map((t) => {
@@ -93,7 +93,7 @@ export function CampaignView({
         </button>
       </StudioHead>
       {peopleOpen && (
-        <CampaignMembersModal campaign={{ id: campaignId, name: campaignName }} canDelete={canDelete} onClose={() => setPeopleOpen(false)} />
+        <CampaignMembersModal campaign={{ id: campaignId, name: campaignName }} onClose={() => setPeopleOpen(false)} />
       )}
 
       <section className="studio-card">

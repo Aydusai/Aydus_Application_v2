@@ -495,11 +495,10 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
       <button
         type="button"
         className="btn btn-ghost"
-        style={{ padding: "4px 10px", fontSize: 12 }}
         onClick={handleReset}
         disabled={pending}
       >
-        {pending ? "Resetting…" : "Reset Pass"}
+        {pending ? "Resetting…" : "Reset password"}
       </button>
     </div>
   );
@@ -580,10 +579,13 @@ export function PermissionMatrix({
   employees,
   permissions,
   grants,
+  single = false,
 }: {
   employees: MatrixEmployee[];
   permissions: MatrixPerm[];
   grants: Record<string, string[]>; // userId -> array of permission keys
+  /** One person's page: just their switches, no people list or name card. */
+  single?: boolean;
 }) {
   const [state, setState] = useState<Record<string, Set<string>>>(() => {
     const s: Record<string, Set<string>> = {};
@@ -668,9 +670,9 @@ export function PermissionMatrix({
         </div>
       )}
 
-      <div className="perm-layout">
+      <div className={single ? undefined : "perm-layout"}>
         {/* Everyone, on the left: pick a person to edit. */}
-        <aside className="studio-card perm-people" style={{ padding: 12 }}>
+        {!single && <aside className="studio-card perm-people" style={{ padding: 12 }}>
           <div style={{ position: "relative", marginBottom: 8 }}>
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             <input className="studio-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people" aria-label="Search people" style={{ paddingLeft: 36, borderRadius: 999 }} />
@@ -699,11 +701,11 @@ export function PermissionMatrix({
               );
             })}
           </div>
-        </aside>
+        </aside>}
 
         {selected && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
-            <div className="studio-card" style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+            {!single && <div className="studio-card" style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
               <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: "50%", flexShrink: 0, background: tintOf(selected).bg, color: tintOf(selected).fg, display: "grid", placeItems: "center", fontSize: 17, fontWeight: 700 }}>{initialsOf(selected)}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700, letterSpacing: "-0.01em", overflowWrap: "anywhere" }}>{nameOf(selected)}</div>
@@ -712,7 +714,7 @@ export function PermissionMatrix({
               <span style={{ display: "inline-flex", alignItems: "center", height: 32, padding: "0 14px", borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 13.5, fontWeight: 700 }}>
                 {onCount(selected.id)} of {permissions.length} on
               </span>
-            </div>
+            </div>}
 
             {byCategory.map(([category, perms]) => (
               <section key={category} className="studio-card" style={{ padding: "16px 22px 6px" }}>

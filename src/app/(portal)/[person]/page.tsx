@@ -61,6 +61,7 @@ export default async function PersonBoardPage({
     <BoardStudio
       title={defaultBoardName(owner)}
       ownerName={owner.name?.trim() || owner.email}
+      viewerName={user.name?.trim() || user.email || "You"}
       focusId={focus ?? null}
       boardId={board.id}
       switcher={switcher}

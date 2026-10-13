@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createCampaignAction } from "@/app/actions";
+import { createCampaignAction, renameCampaignAction, deleteCampaignAction } from "@/app/actions";
+import { createPortal } from "react-dom";
+import { CampaignMembersModal } from "../campaign-members";
+import { ConfirmDialog } from "../confirm";
 
 /** Where a project stands, read off its goals. */
 export type ProjectStatus = "ON_TRACK" | "AT_RISK" | "NO_GOALS" | "DONE";
@@ -32,6 +35,7 @@ export type ProjectCard = {
 export function ProjectsGrid({ projects, canCreate }: { projects: ProjectCard[]; canCreate: boolean }) {
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const router = useRouter();
 
   const q = query.trim().toLowerCase();
   const shown = projects.filter((p) => !q || p.name.toLowerCase().includes(q));
@@ -48,7 +52,12 @@ export function ProjectsGrid({ projects, canCreate }: { projects: ProjectCard[];
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search spaces"
+                onKeyDown={(e) => {
+                  // One match: Enter opens it. Down arrow moves into the cards (then Tab / arrows).
+                  if (e.key === "Enter" && q && shown.length >= 1) { e.preventDefault(); router.push(shown[0].href); }
+                  if (e.key === "ArrowDown" && shown.length) { e.preventDefault(); document.querySelector<HTMLAnchorElement>(".project-tile")?.focus(); }
+                }}
+                placeholder="Search"
                 aria-label="Search spaces"
                 style={{ width: "100%", boxSizing: "border-box", minHeight: 44, padding: "0 16px 0 40px", border: 0, borderRadius: 999, background: "#fff", fontFamily: "var(--font-studio)", fontSize: 14.5, color: "var(--studio-ink)", outline: "none" }}
               />
@@ -77,9 +86,20 @@ export function ProjectsGrid({ projects, canCreate }: { projects: ProjectCard[];
       ) : shown.length === 0 ? (
         <p style={{ fontSize: 15, color: "var(--soft)", margin: "8px 4px" }}>No space matches.</p>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))", gap: 14 }}>
+        <div
+          style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))", gap: 14 }}
+          onKeyDown={(e) => {
+            if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+            const tiles = [...document.querySelectorAll<HTMLAnchorElement>(".project-tile")];
+            const i = tiles.indexOf(document.activeElement as HTMLAnchorElement);
+            if (i < 0) return;
+            e.preventDefault();
+            const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+            tiles[Math.max(0, Math.min(tiles.length - 1, i + step))]?.focus();
+          }}
+        >
           {shown.map((p) => (
-            <ProjectTile key={p.id} p={p} />
+            <ProjectTile key={p.id} p={p} canDelete={canCreate} />
           ))}
         </div>
       )}
@@ -95,13 +115,20 @@ const TILE_TINTS = [
   { bg: "var(--studio-blue-tint)", fg: "var(--studio-blue-ink)" },
 ];
 
-function ProjectTile({ p }: { p: ProjectCard }) {
+function ProjectTile({ p, canDelete }: { p: ProjectCard; canDelete: boolean }) {
+  const router = useRouter();
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
+  const [people, setPeople] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, startT] = useTransition();
   const tint = TILE_TINTS[[...p.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TILE_TINTS.length];
   const sub = [
     p.totalGoals ? `${p.openGoals} open goal${p.openGoals === 1 ? "" : "s"}` : null,
     `${p.members} member${p.members === 1 ? "" : "s"}`,
   ].filter(Boolean).join(" · ");
   return (
+    <div style={{ position: "relative" }}>
     <Link
       href={p.href}
       className="project-tile"
@@ -114,6 +141,77 @@ function ProjectTile({ p }: { p: ProjectCard }) {
       <div style={{ fontSize: 13.5, color: "var(--studio-soft)" }}>{sub}</div>
       <div style={{ marginTop: "auto", paddingTop: 10, fontSize: 13, fontWeight: 600, color: "var(--studio-faint)" }}>Created {p.created}</div>
     </Link>
+      <div className="tile-actions">
+        <button type="button" aria-label={`People in ${p.name}`} title="People" onClick={() => setPeople(true)}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+        </button>
+        <button type="button" aria-label={`More for ${p.name}`} title="More" onClick={(e) => {
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          setMenu({ top: r.bottom + 6, left: Math.max(8, r.right - 180) });
+        }}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+        </button>
+      </div>
+      {menu && createPortal(
+        <>
+          <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="menu" className="board-menu" style={{ top: menu.top, left: menu.left }}>
+            <button type="button" onClick={() => { setMenu(null); setRenaming(true); }}>Rename</button>
+            <button type="button" onClick={() => { setMenu(null); setPeople(true); }}>People</button>
+            {canDelete && <button type="button" style={{ color: "var(--err)" }} onClick={() => { setMenu(null); setDeleting(true); }}>Delete</button>}
+          </div>
+        </>,
+        document.body
+      )}
+      {people && <CampaignMembersModal campaign={{ id: p.id, name: p.name }} onClose={() => setPeople(false)} />}
+      {renaming && <RenameModal name={p.name} onClose={() => setRenaming(false)} onSave={async (n) => {
+        const res = await renameCampaignAction(p.id, n);
+        if (res.ok) { setRenaming(false); router.refresh(); }
+        return res;
+      }} />}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${p.name}?`}
+          body={<>Its goals, links and notes go with it. This can&apos;t be undone.</>}
+          confirmLabel="Delete space"
+          pending={busy}
+          onCancel={() => setDeleting(false)}
+          onConfirm={() => startT(async () => {
+            const res = await deleteCampaignAction(p.id);
+            if (!res.ok) { alert(res.message || "Couldn't delete the space."); return; }
+            setDeleting(false);
+            router.refresh();
+          })}
+        />
+      )}
+    </div>
+  );
+}
+
+function RenameModal({ name, onClose, onSave }: { name: string; onClose: () => void; onSave: (n: string) => Promise<{ ok: boolean; message?: string }> }) {
+  const [value, setValue] = useState(name);
+  const [err, setErr] = useState("");
+  const [pending, startT] = useTransition();
+  const submit = () => {
+    const n = value.trim();
+    if (!n || n === name) { onClose(); return; }
+    startT(async () => { const res = await onSave(n); if (!res.ok) setErr(res.message || "Couldn't rename it."); });
+  };
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div role="dialog" aria-modal="true" aria-label="Rename space" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: "#fff", borderRadius: 22, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", boxSizing: "border-box" }}>
+        <h2 style={{ margin: "0 0 14px", fontSize: 22 }}>Rename space</h2>
+        <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <label className="studio-label" htmlFor="rename-space">Name</label>
+          <input id="rename-space" className="studio-input" autoFocus value={value} onChange={(e) => setValue(e.target.value)} maxLength={80} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }} />
+          {err && <div className="badge-err" style={{ display: "block", marginTop: 10, padding: "8px 12px", borderRadius: 12, fontSize: 13.5, textTransform: "none", letterSpacing: 0 }}>{err}</div>}
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn" disabled={pending || !value.trim()}>{pending ? "Saving…" : "Save"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 

@@ -28,6 +28,8 @@ export interface BoardTask {
   /** From the shared priority list. */
   priorityId?: string;
   assignedBy: string | null;
+  /** Who put it on the Board (the owner included). */
+  createdByName?: string | null;
   starred: boolean;
   isAssigned: boolean;
   isSelfAssigned: boolean;

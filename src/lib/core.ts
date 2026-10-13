@@ -692,6 +692,7 @@ export async function sendMail(opts: {
     await t.sendMail({
       from: process.env.MAIL_FROM || `${COMPANY} <no-reply@aydus.co>`,
       ...opts,
+      html: studioizeEmail(opts.html),
     });
   } catch (e) {
     console.error("[mail] send failed:", e);
@@ -713,19 +714,48 @@ function esc(s: unknown): string {
  * modules, so branding everything as one of them would be wrong.
  */
 export function emailShell(heading: string, body: string, module?: string): string {
-  const serif = 'Georgia,"Times New Roman",serif';
-  const sans = "Helvetica,Arial,sans-serif";
+  const sans = "'Helvetica Neue',Helvetica,Arial,sans-serif";
   const eyebrow = esc(COMPANY) + (module ? ` &nbsp;·&nbsp; ${esc(module)}` : "");
+  // The portal's Studio look, in email-safe markup: grey ground, a white card
+  // with a soft blue band on top, bold heading, pill buttons.
   return (
-    '<div style="margin:0;padding:0;background:#f4f1ea;">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;padding:36px 12px;"><tr><td align="center">' +
-    '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#faf8f3;border:1px solid #e2ddd1;border-radius:16px;overflow:hidden;">' +
-    `<tr><td style="padding:26px 36px 0;font-family:${sans};"><span style="font-size:11px;letter-spacing:2.6px;text-transform:uppercase;color:#8a8578;font-weight:700;">${eyebrow}</span></td></tr>` +
-    '<tr><td style="padding:18px 36px 0;"><div style="height:1px;background:#e2ddd1;"></div></td></tr>' +
-    `<tr><td style="padding:24px 36px 34px;"><h1 style="margin:0 0 18px;font-family:${serif};font-weight:500;font-size:28px;line-height:1.1;color:#17150f;">${esc(heading)}</h1>${body}</td></tr>` +
-    `<tr><td style="padding:16px 36px;border-top:1px solid #e2ddd1;font-family:${sans};"><span style="color:#b0aa9c;font-size:11.5px;">Sent automatically by Team ${esc(COMPANY)}.</span></td></tr>` +
-    "</table></td></tr></table></div>"
+    '<div style="margin:0;padding:0;background:#F2F3F7;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F2F3F7;padding:32px 12px;"><tr><td align="center">' +
+    `<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;"><tr><td style="padding:0 6px 14px;font-family:${sans};font-size:22px;font-weight:600;letter-spacing:-0.5px;color:#14161F;">aydus</td></tr></table>` +
+    '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#FFFFFF;border-radius:24px;overflow:hidden;">' +
+    `<tr><td style="background:#E3E8FF;padding:26px 34px 24px;font-family:${sans};">` +
+    `<div style="font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:#1B2F9E;font-weight:700;margin:0 0 10px;">${eyebrow}</div>` +
+    `<h1 style="margin:0;font-family:${sans};font-weight:800;font-size:26px;line-height:1.2;letter-spacing:-0.5px;color:#14161F;">${esc(heading)}</h1></td></tr>` +
+    `<tr><td style="padding:26px 34px 32px;font-family:${sans};">${body}</td></tr>` +
+    "</table>" +
+    `<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;"><tr><td style="padding:16px 6px 0;font-family:${sans};color:#8A90A2;font-size:12px;">Sent automatically by Team ${esc(COMPANY)}.</td></tr></table>` +
+    "</td></tr></table></div>"
   );
+}
+
+/**
+ * Bodies were written for the old cream-and-serif look; this maps their
+ * inline colours and serif text onto the Studio palette so every email
+ * matches without rewriting each one.
+ */
+function studioizeEmail(html: string): string {
+  const map: [RegExp, string][] = [
+    [/font-family:\s*Georgia,\s*(?:"Times New Roman",\s*)?serif/g, "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif"],
+    [/#6b675d/gi, "#555B6E"],
+    [/#17150f/gi, "#14161F"],
+    [/#faf8f3/gi, "#FFFFFF"],
+    [/#b0aa9c/gi, "#8A90A2"],
+    [/#98917f/gi, "#767C90"],
+    [/#8a8578/gi, "#767C90"],
+    [/#e8e3d8/gi, "#E8EAF0"],
+    [/#e2ddd1/gi, "#E8EAF0"],
+    [/#4b3fd6/gi, "#2847E0"],
+    [/#f6ece0/gi, "#FFE6DA"],
+    [/#e6cba6/gi, "#FFD2BA"],
+    [/#8a4b12/gi, "#8A3A0E"],
+    [/#f4f1ea/gi, "#F2F3F7"],
+  ];
+  return map.reduce((h, [re, to]) => h.replace(re, to), html);
 }
 
 export function detailTable(rows: string): string {
@@ -749,14 +779,14 @@ export function warnBanner(text: string): string {
 }
 
 export function emailButton(url: string, label: string, bg: string, fg: string, bordered = false): string {
-  const border = bordered ? "border:1.5px solid #17150f;" : `border:1.5px solid ${bg};`;
+  const border = bordered ? "border:1.5px solid #D9DCE5;" : `border:1.5px solid ${bg};`;
   return `<a href="${url}" style="display:inline-block;padding:13px 32px;background:${bg};color:${fg};text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;letter-spacing:.3px;border-radius:999px;${border}">${esc(label)}</a>`;
 }
 
 export function twoButtons(approveUrl: string, denyUrl: string): string {
   return (
     '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 6px;"><tr>' +
-    `<td style="padding-right:12px;">${emailButton(approveUrl, "Approve", "#17150f", "#faf8f3")}</td>` +
+    `<td style="padding-right:12px;">${emailButton(approveUrl, "Approve", "#2847E0", "#FFFFFF")}</td>` +
     `<td>${emailButton(denyUrl, "Deny", "#faf8f3", "#17150f", true)}</td>` +
     "</tr></table>"
   );
@@ -1120,7 +1150,7 @@ function greetingFor(name: string | null, email: string): string {
 }
 
 function ctaButton(href: string, label: string): string {
-  return `<p style="margin:22px 0 0;"><a href="${href}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">${label}</a></p>`;
+  return `<p style="margin:22px 0 0;"><a href="${href}" style="display:inline-block;padding:13px 28px;background:#2847E0;color:#FFFFFF;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">${label}</a></p>`;
 }
 
 export async function sendTaskAssignedEmail(opts: {

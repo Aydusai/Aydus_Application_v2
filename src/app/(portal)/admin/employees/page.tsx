@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AdminNav, AddPersonButton, InvitePersonButton, PendingInvites, ResetPasswordButton } from "../admin-client";
+import { AddPersonButton, InvitePersonButton, PendingInvites } from "../admin-client";
 import { StudioHead } from "../../studio";
 
 const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
@@ -30,8 +30,11 @@ export default async function EmployeesPage() {
   // Two levels here: view the lists, or manage them (which includes resetting a
   // password). The Super Admin account isn't listed, so it can't be reset here.
   const canManage = can(user, "users.manage");
-  const canView = canManage || can(user, "users.view");
+  const canPermissions = can(user, "permissions.manage");
+  const canView = canManage || canPermissions || can(user, "users.view");
   if (!canView) redirect("/?denied=1");
+  // ⋯ opens a person's page: details and password (manage), permissions (toggle permissions).
+  const canOpen = canManage || canPermissions;
 
   const [users, roles, invites] = await Promise.all([
     // The Super Admin is the portal's own account, not a member of staff - it
@@ -66,9 +69,7 @@ export default async function EmployeesPage() {
 
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Administration" tint="blue" subtitle="Everyone on the team: their details, logins and invites.">
-        <AdminNav userPermissions={user.permissions} />
-      </StudioHead>
+      <StudioHead title="Administration" tint="blue" subtitle="Everyone on the team. Open someone with ⋯ to edit their details, reset their password or change what they can do." />
 
       <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -84,7 +85,7 @@ export default async function EmployeesPage() {
             {canManage && <AddPersonButton roles={roleOptions} />}
           </div>
         </div>
-        <PeopleTable people={employees} canManage={canManage} canReset={canManage} leave />
+        <PeopleTable people={employees} canOpen={canOpen} leave />
       </section>
 
       {canManage && <PendingInvites invites={pendingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}
@@ -95,7 +96,7 @@ export default async function EmployeesPage() {
             <h2 className="studio-card-title">External logins</h2>
             <span className="studio-count">{externals.length}</span>
           </div>
-          <PeopleTable people={externals} canManage={canManage} canReset={canManage} leave={false} />
+          <PeopleTable people={externals} canOpen={canOpen} leave={false} />
         </section>
       )}
     </div>
@@ -106,7 +107,7 @@ export default async function EmployeesPage() {
  * `leave` distinguishes the two tables: staff carry employment type, dates and
  * personal email, while an external login is just an account with a status.
  */
-function PeopleTable({ people, canManage, canReset, leave }: { people: Person[]; canManage: boolean; canReset: boolean; leave?: boolean }) {
+function PeopleTable({ people, canOpen, leave }: { people: Person[]; canOpen: boolean; leave?: boolean }) {
   // The exit-date column is dead weight on a list that's all active people -
   // every cell reads "-". Shown only once there's an exited person to explain.
   const showDOE = people.some((u) => u.status === "EXITED");
@@ -150,12 +151,11 @@ function PeopleTable({ people, canManage, canReset, leave }: { people: Person[];
                 </span>
               </td>
               <td style={{ ...td, textAlign: "right" }}>
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
-                  {canReset && <ResetPasswordButton userId={u.id} userEmail={u.email} />}
-                  {canManage && (
-                    <Link href={`/admin/employees/${u.id}`} className="link" style={{ fontSize: 13 }}>Edit</Link>
-                  )}
-                </div>
+                {canOpen && (
+                  <Link href={`/admin/employees/${u.id}`} className="row-dots" aria-label={`Open ${u.name || u.email}`} title="Open">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+                  </Link>
+                )}
               </td>
             </tr>
           ))}

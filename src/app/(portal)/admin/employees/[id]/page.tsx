@@ -1,31 +1,47 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requireUser, can, toISODate } from "@/lib/core";
+import { requireUser, can, toISODate, PERMISSIONS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AdminNav, EmployeeForm, DeleteEmployeeButton } from "../../admin-client";
+import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix } from "../../admin-client";
 import { StudioHead } from "../../../studio";
 
 export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
-  if (!can(user, "users.manage")) redirect("/?denied=1");
+  const canManage = can(user, "users.manage");
+  const canPermissions = can(user, "permissions.manage");
+  if (!canManage && !canPermissions) redirect("/?denied=1");
 
   const { id } = await params;
   const [employee, roles] = await Promise.all([
-    prisma.user.findUnique({ where: { id }, include: { role: true } }),
+    prisma.user.findUnique({
+      where: { id },
+      include: {
+        role: { include: { permissions: { include: { permission: true } } } },
+        userPermissions: { include: { permission: true } },
+      },
+    }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
   ]);
   if (!employee) notFound();
+  // External logins' permissions are the Super Admin's to set, as on the old Permissions page.
+  const showPermissions = canPermissions && employee.role.name !== "SUPER_ADMIN" && (user.role === "SUPER_ADMIN" || employee.userType !== "EXTERNAL");
+  const grants = {
+    [employee.id]: Array.from(new Set([
+      ...employee.role.permissions.map((rp) => rp.permission.key),
+      ...employee.userPermissions.map((up) => up.permission.key),
+    ])),
+  };
 
   // Deletable only if it's not the current user and not the Super Admin account.
   const canDelete = employee.id !== user.id && employee.role.name !== "SUPER_ADMIN";
 
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title={employee.name || "Edit employee"} tint="blue" subtitle={employee.email}>
-        <AdminNav userPermissions={user.permissions} />
-        <Link href="/admin/employees" className="btn btn-ghost" style={{ textDecoration: "none" }}>Back to list</Link>
+      <StudioHead title={employee.name || "Edit employee"} tint="blue" subtitle={employee.email} back={{ href: "/admin/employees", label: "Back to Administration" }}>
+        {canManage && employee.role.name !== "SUPER_ADMIN" && <ResetPasswordButton userId={employee.id} userEmail={employee.email} />}
       </StudioHead>
+      {canManage && (
       <section className="studio-card">
+      <h2 className="studio-card-title" style={{ marginBottom: 16 }}>Details</h2>
 
       <EmployeeForm
         roles={roles.map((r) => ({ id: r.id, label: r.label }))}
@@ -55,6 +71,22 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} />
       )}
       </section>
+      )}
+
+      {showPermissions && (
+        <>
+          <div style={{ padding: "10px 4px 0" }}>
+            <h2 className="studio-card-title">Permissions</h2>
+            <p style={{ margin: "4px 0 0", fontSize: 14.5, color: "var(--soft)" }}>Switch on what {employee.name?.split(" ")[0] || "they"} can do. Changes apply within a minute.</p>
+          </div>
+          <PermissionMatrix
+            single
+            employees={[{ id: employee.id, name: employee.name, email: employee.email }]}
+            permissions={PERMISSIONS.map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
+            grants={grants}
+          />
+        </>
+      )}
     </div>
   );
 }

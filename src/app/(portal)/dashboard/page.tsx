@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { OnLeaveToday, Birthdays, AssignTaskButton, ActionItems, TeamAlerts, type ActionItem, type AlertPerson } from "./dashboard-client";
+import { OnLeaveToday, Birthdays, ActionItems, TeamAlerts, type ActionItem, type AlertPerson } from "./dashboard-client";
 import { NotificationBell } from "../notifications";
 import { StatRingCard } from "./stat-ring";
 
@@ -244,7 +244,6 @@ export default async function DashboardPage() {
             unread={unread}
             items={notifRows.map((n) => ({ id: n.id, message: n.message, href: n.href, at: n.createdAt.toISOString(), read: n.readAt !== null }))}
           />
-          <AssignTaskButton people={people.map((p) => ({ id: p.id, label: p.name?.trim() || p.email }))} />
         </div>
       </section>
 

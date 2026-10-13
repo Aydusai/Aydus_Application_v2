@@ -7,12 +7,13 @@ import {
   addTaskAction, addWeeklyGoalAction, deleteTaskAction, moveTaskAction, renameTaskAction,
   setTaskDeadlineAction, setTaskDescriptionAction, setTaskIsGoalAction, setTaskPriorityAction,
   setTaskProbabilityAction, setTaskStartDateAction, toggleTaskStarAction, saveWeeklyGoalNoteAction,
+  listBoardLogsAction,
 } from "@/app/actions";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 import type { PersonNote, GoalStatus } from "../weekly-goals/weekly-goals-client";
 import { StatusProvider, PriorityPill, usePriorities } from "../status-list";
 import { InlineTitle } from "../task-list";
-import { DatePicker } from "../timeoff/timeoff-client";
+import { DateRangeCell } from "../date-range";
 import { PersonAvatar } from "../avatar";
 import { ConfirmDialog } from "../confirm";
 
@@ -63,8 +64,9 @@ function todayISO(): string {
   return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 function weekOfItem(t: Item): string {
-  if (t.kind === "goal") return t.deadlineISO ? mondayOf(t.deadlineISO) : t.weekOf ?? NO_DATE;
-  return t.deadlineISO ? mondayOf(t.deadlineISO) : NO_DATE;
+  if (t.deadlineISO) return mondayOf(t.deadlineISO);
+  if (t.kind === "goal" && t.weekOf) return t.weekOf;
+  return t.startDateISO ? mondayOf(t.startDateISO) : NO_DATE;
 }
 
 type TasksView = { boardId: string; canEdit: boolean; tasks: BoardTask[]; priorities: GoalStatus[]; canEditStatuses: boolean };
@@ -73,6 +75,8 @@ type GoalsView = { boardId: string; tasks: BoardTask[]; note?: PersonNote; prior
 export function BoardStudio(props: {
   title: string;
   ownerName: string;
+  /** Who's looking: a new row is assigned by them. */
+  viewerName: string;
   boardId: string;
   switcher: { id: string; label: string; href: string }[] | null;
   goals: GoalsView | null;
@@ -89,9 +93,9 @@ export function BoardStudio(props: {
 }
 
 function BoardInner({
-  title, ownerName, boardId, goals, tasks, focusId = null,
+  title, ownerName, viewerName, boardId, goals, tasks, focusId = null,
 }: {
-  title: string; ownerName: string; boardId: string;
+  title: string; ownerName: string; viewerName: string; boardId: string;
   switcher: { id: string; label: string; href: string }[] | null;
   goals: GoalsView | null; tasks: TasksView | null; focusId?: string | null;
 }) {
@@ -99,9 +103,9 @@ function BoardInner({
   const [, startT] = useTransition();
 
   const incoming: Item[] = useMemo(() => [
-    ...(goals?.tasks ?? []).map((t) => ({ ...t, kind: "goal" as const, canEdit: true })),
-    ...(tasks?.tasks ?? []).map((t) => ({ ...t, kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket })),
-  ], [goals, tasks]);
+    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? ownerName, kind: "goal" as const, canEdit: true })),
+    ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? ownerName, kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket })),
+  ], [goals, tasks, ownerName]);
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}`).join("|");
   const [items, setItems] = useState<Item[]>(incoming);
   useEffect(() => { setItems(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -112,9 +116,9 @@ function BoardInner({
   const [adding, setAdding] = useState<string | null>(null);
   const [detail, setDetail] = useState<Item | null>(null);
   const [notepad, setNotepad] = useState(false);
+  const [logsOpen, setLogsOpen] = useState(false);
   // Weeks picked in the week menu; null means every week.
   const [pickedWeeks, setPickedWeeks] = useState<Set<string> | null>(null);
-  const [extraWeeks, setExtraWeeks] = useState<string[]>([]);
   const [weekMenu, setWeekMenu] = useState(false);
 
   const today = todayISO();
@@ -138,6 +142,19 @@ function BoardInner({
       run(() => setTaskDeadlineAction(id, d));
     },
     start: (id, d) => { patch(id, { startDateISO: d || null }); run(() => setTaskStartDateAction(id, d)); },
+    dates: (id, st, en) => {
+      const it = items.find((x) => x.id === id);
+      if (!it) return;
+      patch(id, { startDateISO: st || null, deadlineISO: en || null, deadline: en ? short(en) : null, ...(it.kind === "goal" && en ? { weekOf: mondayOf(en) } : {}) });
+      startT(async () => {
+        const saves: Promise<{ ok: boolean; message?: string }>[] = [];
+        if ((it.startDateISO ?? "") !== st) saves.push(setTaskStartDateAction(id, st));
+        if ((it.deadlineISO ?? "") !== en) saves.push(setTaskDeadlineAction(id, en));
+        const failed = (await Promise.all(saves)).find((r) => !r.ok);
+        if (failed) { setItems(incoming); alert(failed.message || "Couldn't save that."); }
+        router.refresh();
+      });
+    },
     probability: (id, p) => { patch(id, { probability: p }); run(() => setTaskProbabilityAction(id, p)); },
     star: (id) => {
       setItems((prev) => prev.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
@@ -161,8 +178,7 @@ function BoardInner({
     byWeek.get(w)!.push(t);
   }
   if (!byWeek.has(thisWeek)) byWeek.set(thisWeek, []);
-  if (adding && !byWeek.has(adding)) byWeek.set(adding, []);
-  for (const w of extraWeeks) if (!byWeek.has(w)) byWeek.set(w, []);
+  if (adding && adding !== "top" && !byWeek.has(adding)) byWeek.set(adding, []);
   // This week, then what's coming (soonest first), then undated, then the past (latest first).
   const weeks = [...byWeek.keys()].sort((a, b) => {
     const rank = (w: string) => (w === thisWeek ? 0 : w === NO_DATE ? 2 : w > thisWeek ? 1 : 3);
@@ -178,14 +194,6 @@ function BoardInner({
     if (n.has(w)) n.delete(w); else n.add(w);
     return weeks.every((x) => n.has(x)) ? null : n;
   });
-  const createWeek = (iso: string) => {
-    if (!iso) return;
-    const m = mondayOf(iso);
-    setExtraWeeks((prev) => (prev.includes(m) ? prev : [...prev, m]));
-    setPickedWeeks((prev) => (prev ? new Set(prev).add(m) : prev));
-    setWeekMenu(false);
-    setAdding(m);
-  };
   const weekName = (w: string) => (w === NO_DATE ? "No deadline" : weekLabel(w));
   const weekButtonLabel = allPicked ? "All weeks" : shownWeeks.length === 0 ? "No weeks" : shownWeeks.length === 1 ? weekName(shownWeeks[0]) : `${shownWeeks.length} weeks`;
 
@@ -209,6 +217,7 @@ function BoardInner({
 
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div className="board-top">
       <section className="studio-head" style={{ background: "var(--studio-blue-tint)", alignItems: "center" }}>
         <span aria-hidden="true" className="studio-head-deco" style={{ background: "#C9D3FF" }} />
         <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
@@ -219,6 +228,10 @@ function BoardInner({
           </div>
         </div>
         <div style={{ position: "relative", display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-ghost" style={{ border: 0 }} onClick={() => setLogsOpen(true)}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
+            Logs
+          </button>
           {goals?.note && (
             <button type="button" className="btn btn-ghost" style={{ border: 0 }} onClick={() => setNotepad(true)}>
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg>
@@ -226,7 +239,7 @@ function BoardInner({
             </button>
           )}
           {canAdd && (
-            <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => { setAdding(thisWeek); setOpened((p) => new Set(p).add(thisWeek)); }}>
+            <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => setAdding("top")}>
               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
               Add
             </button>
@@ -262,12 +275,6 @@ function BoardInner({
                       </button>
                     ))}
                   </div>
-                  {canAdd && (
-                    <div style={{ borderTop: "1px solid var(--line)", marginTop: 4, padding: "8px 6px 4px" }}>
-                      <span style={{ display: "block", fontSize: 12.5, color: "var(--soft)", margin: "0 0 6px 6px" }}>Create a week: pick any day in it</span>
-                      <DatePicker value="" onChange={createWeek} />
-                    </div>
-                  )}
                 </div>
               </>
             )}
@@ -284,6 +291,25 @@ function BoardInner({
             style={{ width: "100%", boxSizing: "border-box", minHeight: 40, padding: "0 16px 0 38px", border: 0, borderRadius: 999, background: "#fff", fontFamily: "inherit", fontSize: 14.5, color: "var(--ink)", outline: "none" }} />
         </div>
       </div>
+
+      </div>
+
+      {adding === "top" && (
+        <section className="studio-card board-week" style={{ padding: "14px 8px 10px" }}>
+          <h2 style={{ margin: "0 14px 6px", fontSize: 20 }}>New {goals && tasks?.canEdit ? "goal or task" : goals ? "weekly goal" : "task"}</h2>
+          <p style={{ margin: "0 14px 8px", fontSize: 13.5, color: "var(--soft)" }}>Pick a start date, an end date, or both. It goes into the week of its end date.</p>
+          <div className="board-scroll-x">
+            <table className="board-studio-table">
+              <BoardCols />
+              <tbody>
+                <AddRow week={null} viewerName={viewerName} canGoal={!!goals} canTask={!!tasks?.canEdit} defaultKind={filter === "task" || !goals ? "task" : "goal"}
+                  goalsBoardId={goals?.boardId ?? boardId} tasksBoardId={tasks?.boardId ?? boardId} onClose={() => setAdding(null)}
+                  onAdded={(wk) => { router.refresh(); if (wk) { setOpened((p) => new Set(p).add(wk)); setPickedWeeks((p) => (p ? new Set(p).add(wk) : p)); } }} />
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {shownWeeks.length === 0 && (
         <div className="studio-card" style={{ textAlign: "center", padding: "36px 24px", color: "var(--soft)" }}>No weeks picked. Choose some from the week menu.</div>
@@ -313,11 +339,9 @@ function BoardInner({
               )}
             </button>
             {open && (
-              <div className="board-scroll-x">
+              <div className="board-scroll-x board-week-scroll studio-scroll">
                 <table className="board-studio-table">
-                  <thead>
-                    <tr><th>Task</th><th style={{ width: 92 }}>Assigned by</th><th style={{ width: 120 }}>Start</th><th style={{ width: 150 }}>Deadline</th><th style={{ width: 48 }}>P</th><th style={{ width: 210 }}><span className="sr-only">Actions</span></th></tr>
-                  </thead>
+                  <BoardCols />
                   <tbody>
                     {SECTIONS.map((s) => {
                       const rows = list.filter((t) => t.status === s.key).sort((a, b) => (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999"));
@@ -335,6 +359,7 @@ function BoardInner({
                     {adding === w ? (
                       <AddRow
                         week={w}
+                        viewerName={viewerName}
                         canGoal={!!goals && w !== NO_DATE}
                         canTask={!!tasks?.canEdit}
                         defaultKind={filter === "task" || !goals || w === NO_DATE ? "task" : "goal"}
@@ -369,7 +394,51 @@ function BoardInner({
         });
       }} />}
       {notepad && goals?.note && <Notepad note={goals.note} onClose={() => setNotepad(false)} />}
+      {logsOpen && <LogsPanel boardId={tasks?.boardId ?? goals?.boardId ?? boardId} title={title} onClose={() => setLogsOpen(false)} />}
     </div>
+  );
+}
+
+/**
+ * "Goal" / "Task" under a title. Click it and it opens out to offer the
+ * other kind, so a goal becomes a task (or back) in place.
+ */
+function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolean; onSwitch: (k: Kind) => void }) {
+  const [open, setOpen] = useState(false);
+  const other: Kind = kind === "goal" ? "task" : "goal";
+  const name = (k: Kind) => (k === "goal" ? "Goal" : "Task");
+  if (!canSwitch) return <span className={`board-kind ${kind}`}>{name(kind)}</span>;
+  return (
+    <span className={`board-kind-pick${open ? " is-open" : ""}`} onMouseLeave={() => setOpen(false)}>
+      <button type="button" className={`board-kind ${kind}`} aria-expanded={open} title={`Change to a ${name(other).toLowerCase()}`} onClick={() => setOpen((v) => !v)}>
+        {name(kind)}
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" style={{ transform: open ? "rotate(-90deg)" : "none", transition: "transform .15s" }}><path d="m9 6 6 6-6 6" /></svg>
+      </button>
+      {open && (
+        <button type="button" className={`board-kind ${other} board-kind-alt`} onClick={() => { setOpen(false); onSwitch(other); }}>
+          Make it a {name(other).toLowerCase()}
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** Column widths and headings, shared by every week's table so they line up. */
+function BoardCols() {
+  return (
+    <>
+      <colgroup>
+        <col />
+        <col style={{ width: 120 }} />
+        <col style={{ width: 140 }} />
+        <col style={{ width: 170 }} />
+        <col style={{ width: 70 }} />
+        <col style={{ width: 200 }} />
+      </colgroup>
+      <thead>
+        <tr><th>Task</th><th className="c">Assigned by</th><th>Start date</th><th>Deadline</th><th className="c">P</th><th><span className="sr-only">Actions</span></th></tr>
+      </thead>
+    </>
   );
 }
 
@@ -397,6 +466,7 @@ type RowActions = {
   priority: (id: string, p: string) => void;
   deadline: (id: string, d: string) => void;
   start: (id: string, d: string) => void;
+  dates: (id: string, start: string, end: string) => void;
   probability: (id: string, p: number) => void;
   star: (id: string) => void;
   switchKind: (id: string, toGoal: boolean) => void;
@@ -428,31 +498,31 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
     <tr ref={ref} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${flash ? " is-flash" : ""}`}>
       <td onClick={() => a.open(t.id)} style={{ cursor: "pointer" }}>
         <div className="board-title">
-          {t.priorityId
-            ? <span onClick={(e) => e.stopPropagation()}><PriorityPill value={t.priorityId} disabled={!t.canEdit} onChange={(v) => a.priority(t.id, v)} /></span>
-            : <span style={{ width: 15 }} />}
+          <span className="board-flag" onClick={(e) => e.stopPropagation()}>
+            {t.priorityId ? <PriorityPill value={t.priorityId} disabled={!t.canEdit} onChange={(v) => a.priority(t.id, v)} /> : null}
+          </span>
           <span style={{ minWidth: 0 }}><InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap /></span>
           {t.starred && <span title="Starred" style={{ color: "#E0A100" }}>★</span>}
-          <span className="board-meta">
-            <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>
-            {t.description && <span className="board-desc" title={t.description}>Notes</span>}
+          <span className="board-meta" onClick={(e) => e.stopPropagation()}>
+            <KindChip kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} />
+            {t.description && <button type="button" className="board-desc" title={t.description} onClick={() => a.open(t.id)}>Description</button>}
           </span>
         </div>
       </td>
-      <td>{t.assignedBy ? <PersonAvatar name={t.assignedBy} /> : <span style={{ color: "var(--faint)" }}>-</span>}</td>
-      <td><DatePicker plain clearable value={t.startDateISO ?? ""} disabled={!t.canEdit} onChange={(v) => a.start(t.id, v)} /></td>
+      <td className="c">{(t.createdByName ?? t.assignedBy) ? <span style={{ display: "inline-flex" }}><PersonAvatar name={(t.createdByName ?? t.assignedBy)!} /></span> : <span style={{ color: "var(--faint)" }}>-</span>}</td>
+      <td><DateRangeCell which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>
       <td>
-        <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-          <DatePicker plain clearable value={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(v) => a.deadline(t.id, v)} />
-          {late && <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--studio-red)", whiteSpace: "nowrap" }}>{daysLate}d late</span>}
-          {dueToday && <span style={{ fontSize: 11.5, fontWeight: 700, color: "#7A5200", whiteSpace: "nowrap" }}>today</span>}
-        </span>
+        <DateRangeCell which="end" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} />
+      </td>
+      <td className="c">
+        <button type="button" className="board-p" disabled={!t.canEdit} onClick={() => a.probability(t.id, t.probability >= 1 ? 0 : 1)} title="Probability: click to switch between 0 and 1">{t.probability >= 1 ? 1 : 0}</button>
       </td>
       <td>
-        <button type="button" disabled={!t.canEdit} onClick={() => a.probability(t.id, t.probability >= 1 ? 0 : 1)} title="Probability (click to switch 0 / 1)"
-          style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: t.canEdit ? "pointer" : "default" }}>{t.probability}</button>
-      </td>
-      <td>
+        {/* How it stands against its deadline, at the row's end; the row's
+            buttons take its place while the pointer is over the row. */}
+        {(late || dueToday) && (
+          <span className={`board-due ${late ? "late" : "today"}${t.canEdit ? " hides" : ""}`}>{late ? `${daysLate} day${daysLate === 1 ? "" : "s"} late` : "Due today"}</span>
+        )}
         {t.canEdit && (
           <span className="board-qa">
             {quick.map(([to, label]) => (
@@ -469,9 +539,6 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
             <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
             <div role="menu" className="board-menu" style={{ top: menu.top, left: menu.left }}>
               <button type="button" onClick={() => { setMenu(null); a.open(t.id); }}>Open details</button>
-              <button type="button" onClick={() => { setMenu(null); a.star(t.id); }}>{t.starred ? "Remove star" : "Star"}</button>
-              {t.kind === "task" && canGoals && <button type="button" onClick={() => { setMenu(null); a.switchKind(t.id, true); }}>Make it a weekly goal</button>}
-              {t.kind === "goal" && canTasks && <button type="button" onClick={() => { setMenu(null); a.switchKind(t.id, false); }}>Make it a task</button>}
               <button type="button" style={{ color: "var(--err)" }} onClick={() => { setMenu(null); setConfirming(true); }}>Delete</button>
             </div>
           </>,
@@ -486,35 +553,41 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
   );
 }
 
-function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdded }: {
-  week: string; canGoal: boolean; canTask: boolean; defaultKind: Kind;
-  goalsBoardId: string; tasksBoardId: string; onClose: () => void; onAdded: () => void;
+function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdded }: {
+  /** The week it's added from, or null for the page's Add (the dates decide). */
+  week: string | null; viewerName: string; canGoal: boolean; canTask: boolean; defaultKind: Kind;
+  goalsBoardId: string; tasksBoardId: string; onClose: () => void; onAdded: (week: string | null) => void;
 }) {
   const [kind, setKind] = useState<Kind>(canGoal && defaultKind === "goal" ? "goal" : canTask ? "task" : "goal");
   const [title, setTitle] = useState("");
-  const [deadline, setDeadline] = useState("");
+  // Added from a week: due that week's Saturday until changed.
+  const weekEnd = week && week !== NO_DATE ? addDays(week, 5) : "";
+  const [deadline, setDeadline] = useState(weekEnd);
   const [start, setStart] = useState("");
+  const [prob, setProb] = useState<0 | 1>(0);
   const { statuses: priorities } = usePriorities();
   const defaultPriority = priorities.find((p) => p.id === "prio-normal")?.id ?? priorities[0]?.id ?? "";
   const [priority, setPriority] = useState(defaultPriority);
   const [err, setErr] = useState("");
   const [saving, startSave] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
+  const hasDate = !!(start || deadline);
+  const ready = !!title.trim() && hasDate && !saving;
 
   function save(keepOpen: boolean) {
     const name = title.trim();
     if (!name || saving) return;
+    if (!hasDate) { setErr("Pick a start date or an end date."); return; }
     setErr("");
     startSave(async () => {
-      // A task added to a week needs a date in it to show there: the week's
-      // Saturday unless one was picked.
-      const due = deadline || (kind === "task" && week !== NO_DATE ? addDays(week, 5) : "");
+      const anchor = deadline || start;
+      const wk = mondayOf(anchor);
       const res = kind === "goal"
-        ? await addWeeklyGoalAction(goalsBoardId, name, { deadline: due || undefined, startDate: start || undefined, weekOf: week, probability: 0, priorityId: priority || undefined })
-        : await addTaskAction(tasksBoardId, name, "NOT_STARTED", due, { startDate: start, priorityId: priority || undefined });
+        ? await addWeeklyGoalAction(goalsBoardId, name, { deadline: deadline || undefined, startDate: start || undefined, weekOf: wk, probability: prob, priorityId: priority || undefined })
+        : await addTaskAction(tasksBoardId, name, "NOT_STARTED", deadline, { startDate: start, priorityId: priority || undefined, probability: prob });
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
-      setTitle(""); setDeadline(""); setStart(""); setPriority(defaultPriority);
-      onAdded();
+      setTitle(""); setDeadline(weekEnd); setStart(""); setPriority(defaultPriority); setProb(0);
+      onAdded(wk);
       if (keepOpen) inputRef.current?.focus(); else onClose();
     });
   }
@@ -524,11 +597,11 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
       <tr className="board-row board-new">
         <td>
           <div className="board-title">
-            {defaultPriority ? <PriorityPill value={priority} onChange={setPriority} /> : <span style={{ width: 15 }} />}
+            <span className="board-flag">{defaultPriority ? <PriorityPill value={priority} onChange={setPriority} /> : null}</span>
             <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} disabled={saving}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(true); } if (e.key === "Escape") onClose(); }}
               placeholder={kind === "goal" ? "New weekly goal" : "New task"} aria-label="Name"
-              style={{ flex: 1, minWidth: 120, border: 0, outline: "none", background: "transparent", font: "inherit", fontWeight: 600, color: "var(--ink)" }} />
+              style={{ flex: 1, minWidth: 120, border: 0, outline: "none", background: "transparent", font: "inherit", fontWeight: 600, color: "var(--ink)", padding: 0 }} />
             {canGoal && canTask && (
               <span className="board-kind-switch" role="radiogroup" aria-label="Type">
                 {(["goal", "task"] as const).map((k) => (
@@ -538,18 +611,20 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
             )}
           </div>
         </td>
-        <td><span style={{ color: "var(--faint)" }}>-</span></td>
-        <td><DatePicker plain clearable value={start} onChange={setStart} /></td>
-        <td><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>
-        <td>0</td>
+        <td className="c"><span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span></td>
+        <td><DateRangeCell which="start" start={start} end={deadline} placeholder="Start date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
+        <td><DateRangeCell which="end" start={start} end={deadline} placeholder="End date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
+        <td className="c"><button type="button" className="board-p is-edit" onClick={() => setProb((p) => (p ? 0 : 1))} title="Probability: click to switch between 0 and 1">{prob}</button></td>
         <td>
           <span className="board-qa is-on">
-            <button type="button" className="ok" disabled={saving || !title.trim()} onClick={() => save(false)}>{saving ? "Adding…" : "Add"}</button>
+            <button type="button" className="ok" disabled={!ready} title={hasDate ? undefined : "Pick a start date or an end date"} onClick={() => save(false)}>{saving ? "Adding…" : "Add"}</button>
             <button type="button" onClick={onClose}>Cancel</button>
           </span>
         </td>
       </tr>
-      {err && <tr><td colSpan={6} style={{ background: "none", color: "var(--err)", fontSize: 13, padding: "2px 14px 8px" }}>{err}</td></tr>}
+      {(err || (!hasDate && title.trim())) && (
+        <tr><td colSpan={6} style={{ background: "none", color: err ? "var(--err)" : "var(--soft)", fontSize: 13, padding: "2px 14px 8px", textAlign: "left" }}>{err || "Pick a start date or an end date to add it."}</td></tr>
+      )}
     </>
   );
 }
@@ -610,6 +685,72 @@ function Notepad({ note, onClose }: { note: PersonNote; onClose: () => void }) {
           <button type="button" className="btn" onClick={save} disabled={saving || text === note.content}>{saving ? "Saving…" : "Save"}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Everything that changed on this Board, newest first. */
+function LogsPanel({ boardId, title, onClose }: { boardId: string; title: string; onClose: () => void }) {
+  const [logs, setLogs] = useState<{ id: string; text: string; actorName: string | null; at: string }[] | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let alive = true;
+    listBoardLogsAction(boardId).then((res) => {
+      if (!alive) return;
+      if (res.ok) setLogs(res.logs); else setErr(res.message);
+    });
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => { alive = false; document.removeEventListener("keydown", onKey); };
+  }, [boardId, onClose]);
+
+  // Grouped by day, in the viewer's time.
+  const days = new Map<string, typeof logs>();
+  for (const l of logs ?? []) {
+    const d = new Date(l.at);
+    const key = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    if (!days.has(key)) days.set(key, []);
+    days.get(key)!.push(l);
+  }
+
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", justifyContent: "flex-end", animation: "ui-scrim-in .2s ease" }}>
+      <aside role="dialog" aria-modal="true" aria-label="Logs" onClick={(e) => e.stopPropagation()} className="board-logs">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 24 }}>Logs</h2>
+            <p style={{ margin: "2px 0 0", fontSize: 13.5, color: "var(--soft)" }}>Every change on {title}, newest first.</p>
+          </div>
+          <button type="button" aria-label="Close" onClick={onClose} style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--soft)" }}>
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div className="studio-scroll" style={{ flex: 1, overflowY: "auto", marginTop: 16, paddingRight: 4 }}>
+          {err && <div className="badge-err" style={{ display: "block", padding: "10px 12px", borderRadius: 12, fontSize: 13.5, textTransform: "none", letterSpacing: 0 }}>{err}</div>}
+          {!logs && !err && <p style={{ color: "var(--soft)", fontSize: 14 }}>Loading…</p>}
+          {logs && logs.length === 0 && (
+            <div style={{ padding: "28px 18px", borderRadius: 16, background: "var(--studio-ground)", textAlign: "center", color: "var(--soft)", fontSize: 14 }}>
+              Nothing logged yet. Adds, edits, moves and deletes show up here from now on.
+            </div>
+          )}
+          {[...days.entries()].map(([day, list]) => (
+            <section key={day} style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--faint)", margin: "4px 2px 8px" }}>{day}</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {list!.map((l) => (
+                  <div key={l.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", borderRadius: 14, background: "var(--studio-ground)" }}>
+                    <PersonAvatar name={l.actorName || "Someone"} size={28} />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: 14, lineHeight: 1.45 }}><strong>{l.actorName || "Someone"}</strong> {l.text}</div>
+                      <div style={{ fontSize: 12, color: "var(--faint)", marginTop: 2 }}>{new Date(l.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </aside>
     </div>
   );
 }

@@ -1491,10 +1491,36 @@ export async function saveWeeklyGoalNoteAction(personId: string, content: string
  * whoever put it there, or - for a weekly goal on a staff board - anyone with
  * Weekly Goals access.
  */
+/** One line in a Board's Logs. Never blocks the change it records. */
+async function logBoard(
+  boardId: string,
+  actor: { id: string; name?: string | null; email?: string | null },
+  text: string,
+  taskId?: string | null,
+) {
+  try {
+    await prisma.boardLog.create({ data: { boardId, taskId: taskId ?? null, actorId: actor.id, actorName: actor.name?.trim() || actor.email || null, text: text.slice(0, 1000) } });
+  } catch (e) {
+    console.error("[board log] write failed", e);
+  }
+}
+const kindWord = (isGoal: boolean) => (isGoal ? "goal" : "task");
+const q = (t: string) => `“${t}”`;
+const LOG_STATE: Record<string, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", COMPLETE: "Completed" };
+
+/** A Board's Logs, newest first. Anyone who can open the Board can read them. */
+export async function listBoardLogsAction(boardId: string): Promise<{ ok: true; logs: { id: string; text: string; actorName: string | null; at: string }[] } | { ok: false; message: string }> {
+  const actor = await requireUser();
+  const access = await getBoardAccess(actor, boardId);
+  if (!access) return { ok: false, message: "You can’t see this board." };
+  const rows = await prisma.boardLog.findMany({ where: { boardId }, orderBy: { createdAt: "desc" }, take: 300 });
+  return { ok: true, logs: rows.map((r) => ({ id: r.id, text: r.text, actorName: r.actorName, at: r.createdAt.toISOString() })) };
+}
+
 async function taskEditAccess(actor: { id: string; role: string; permissions: string[] }, taskId: string) {
   const task = await prisma.task.findUnique({
     where: { id: taskId },
-    select: { boardId: true, createdById: true, isWeeklyGoal: true, ticketId: true },
+    select: { boardId: true, createdById: true, isWeeklyGoal: true, ticketId: true, title: true },
   });
   if (!task) return { ok: false as const, message: "Task not found." };
   // A ticket's card mirrors the ticket: resolve or reopen it on the Tickets page.
@@ -1610,7 +1636,7 @@ export async function addTaskAction(
   title: string,
   status: string,
   deadline?: string,
-  opts?: { startDate?: string; statusId?: string; priorityId?: string }
+  opts?: { startDate?: string; statusId?: string; priorityId?: string; probability?: number }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
@@ -1634,8 +1660,10 @@ export async function addTaskAction(
     data: {
       boardId, title: t, status: st, goalStatusId: picked?.id ?? null, priorityId: await priorityOrNull(opts?.priorityId),
       deadline: due, startDate: start, order: (last?.order ?? 0) + 1, createdById: actor.id,
+      ...(opts?.probability === 1 ? { probability: 1 } : {}),
     },
   });
+  await logBoard(boardId, actor, `added task ${q(t)}${due ? `, due ${fmtDate(due)}` : ""}`);
 
   // Added to someone else's personal board: tell them, as Add task on the Dashboard does.
   if (access.board.type === "DEFAULT" && access.board.ownerId && access.board.ownerId !== actor.id) {
@@ -1732,6 +1760,7 @@ export async function addWeeklyGoalAction(
       createdById: actor.id,
     },
   });
+  await logBoard(boardId, actor, `added weekly goal ${q(t)}${deadline ? `, due ${fmtDate(deadline)}` : ""}`);
   revalidatePath("/kanban");
   revalidatePath("/weekly-goals");
   return { ok: true };
@@ -1766,6 +1795,7 @@ export async function setTaskDeadlineAction(taskId: string, deadline: string): P
       ...(task.isWeeklyGoal && raw ? { weekOf: _weekMonday(raw) } : {}),
     },
   });
+  await logBoard(task.boardId, actor, raw ? `set the deadline of ${q(task.title)} to ${fmtDate(parseISODate(raw)!)}` : `cleared the deadline of ${q(task.title)}`, taskId);
   revalidatePath("/kanban");
   revalidatePath("/dashboard");
   return { ok: true };
@@ -1778,6 +1808,7 @@ export async function setTaskStartDateAction(taskId: string, startDate: string):
   if (!gate.ok) return gate;
   const raw = (startDate || "").trim();
   await prisma.task.update({ where: { id: taskId }, data: { startDate: raw ? parseISODate(raw) : null } });
+  await logBoard(gate.task.boardId, actor, raw ? `set the start date of ${q(gate.task.title)} to ${fmtDate(parseISODate(raw)!)}` : `cleared the start date of ${q(gate.task.title)}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -1814,6 +1845,7 @@ export async function setTaskDescriptionAction(taskId: string, description: stri
   if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   const text = (description || "").slice(0, 2000).trim();
   await prisma.task.update({ where: { id: taskId }, data: { description: text || null } });
+  await logBoard(gate.task.boardId, actor, `${text ? "updated" : "cleared"} the description of ${q(gate.task.title)}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -1826,6 +1858,7 @@ export async function renameTaskAction(taskId: string, title: string): Promise<R
   const t = (title || "").trim();
   if (!t) return { ok: false, message: "A task needs a name." };
   await prisma.task.update({ where: { id: taskId }, data: { title: t.slice(0, 300) } });
+  if (t !== gate.task.title) await logBoard(gate.task.boardId, actor, `renamed ${q(gate.task.title)} to ${q(t.slice(0, 300))}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -1836,6 +1869,7 @@ export async function deleteTaskAction(taskId: string): Promise<Result> {
   if (!gate.ok) return gate;
   if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   await prisma.task.delete({ where: { id: taskId } });
+  await logBoard(gate.task.boardId, actor, `deleted ${kindWord(gate.task.isWeeklyGoal)} ${q(gate.task.title)}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -1858,6 +1892,7 @@ export async function moveTaskAction(taskId: string, status: string): Promise<Re
     // A plain state change drops any custom weekly-goal status.
     data: { status: st, order: (last?.order ?? 0) + 1, goalStatusId: null },
   });
+  await logBoard(gate.task.boardId, actor, `moved ${q(gate.task.title)} to ${LOG_STATE[st] ?? st}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -1874,6 +1909,7 @@ export async function setGoalStatusAction(taskId: string, statusId: string): Pro
   if (s.scope !== (gate.task.isWeeklyGoal ? "GOAL" : "TASK")) return { ok: false, message: "That status belongs to the other list." };
   if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   await prisma.task.update({ where: { id: taskId }, data: { status: st, goalStatusId: s.id } });
+  await logBoard(gate.task.boardId, actor, `set ${q(gate.task.title)} to ${s.label}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -1951,6 +1987,7 @@ export async function setTaskPriorityAction(taskId: string, priorityId: string):
   const p = await prisma.goalStatus.findFirst({ where: { id: priorityId, scope: "PRIORITY" } });
   if (!p) return { ok: false, message: "That priority no longer exists." };
   await prisma.task.update({ where: { id: taskId }, data: { priorityId: p.id } });
+  await logBoard(gate.task.boardId, actor, `set the priority of ${q(gate.task.title)} to ${p.label}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -1984,6 +2021,7 @@ export async function setTaskIsGoalAction(taskId: string, toGoal: boolean): Prom
       ...(toGoal ? { weekOf } : {}),
     },
   });
+  await logBoard(task.boardId, actor, `made ${q(gate.task.title)} a ${toGoal ? "weekly goal" : "task"}`, taskId);
   revalidatePath("/kanban");
   revalidatePath("/dashboard");
   return { ok: true };
@@ -2019,6 +2057,7 @@ export async function setTaskProbabilityAction(taskId: string, probability: numb
 
   const p = clampProbability(probability);
   await prisma.task.update({ where: { id: taskId }, data: { probability: p } });
+  await logBoard(gate.task.boardId, actor, `set the probability of ${q(gate.task.title)} to ${p}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
 }
@@ -2035,6 +2074,7 @@ const assignTaskSchema = z.object({
   title: z.string().trim().min(1, "Give the task a name.").max(300),
   description: z.string().trim().max(2000).optional(),
   deadline: z.string().trim().optional(), // "YYYY-MM-DD" or ""
+  startDate: z.string().trim().optional(), // "YYYY-MM-DD" or ""
   ownerIds: z.array(z.string()).default([]),
   // Required: a plain task, or a weekly goal for this week (or the deadline's).
   kind: z.enum(["TASK", "GOAL"], { message: "Choose Task or Weekly goal." }),
@@ -2067,6 +2107,7 @@ export async function assignTaskAction(
   }
 
   const deadline = d.deadline ? parseISODate(d.deadline) : null;
+  const startDate = d.startDate ? parseISODate(d.startDate) : null;
   const description = d.description?.trim() || null;
 
   // Owners must be real, active staff. External logins have no personal board,
@@ -2112,8 +2153,10 @@ export async function assignTaskAction(
         order: (last?.order ?? 0) + 1,
         createdById: actor.id,
         ...(isGoal ? { isWeeklyGoal: true, weekOf } : {}),
+        ...(startDate ? { startDate } : {}),
       },
     });
+    await logBoard(board.id, actor, `added ${isGoal ? "weekly goal" : "task"} ${q(d.title)}${deadline ? `, due ${fmtDate(deadline)}` : ""}`);
   }
 
   if (isGoal) {

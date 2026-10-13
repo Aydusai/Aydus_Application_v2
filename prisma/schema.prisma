@@ -689,6 +689,21 @@ model LeaveRequest {
 
 // ─── Audit trail (security) ──────────────────────────────────────────
 
+// A person's Board history: every add, edit, move and delete on its goals
+// and tasks, newest first under the Board's "Logs" button. Additive only -
+// nothing reads or writes the tasks through it.
+model BoardLog {
+  id        String   @id @default(cuid())
+  boardId   String
+  taskId    String?
+  actorId   String?
+  actorName String?
+  text      String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([boardId, createdAt])
+}
+
 model AuditLog {
   id         String   @id @default(cuid())
   actorId    String?

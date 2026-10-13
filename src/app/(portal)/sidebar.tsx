@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -9,6 +9,7 @@ import { spaceHref } from "@/lib/space-url";
 import { setSidebarOrderAction, setTeamBoardOrderAction, setMyDesignationAction } from "@/app/actions";
 import { BoardMembersModal } from "./board-members";
 import { Chevron } from "./chevron";
+import { QuickAdd } from "./quick-add";
 
 function can(user: SessionUser | null, key: string): boolean {
   return !!user?.permissions?.includes(key);
@@ -241,6 +242,7 @@ export function SidebarNav({
   teamBoardOrder = null,
   designation = null,
   openTicketCount = 0,
+  assignees = [],
 }: {
   user: SessionUser;
   campaigns?: { id: string; name: string; kind: string; slug?: string | null }[];
@@ -254,11 +256,16 @@ export function SidebarNav({
   designation?: string | null;
   /** Open tickets assigned to this person, shown in red beside "Raise ticket". */
   openTicketCount?: number;
+  /** Who "Add task" can give work to. */
+  assignees?: { id: string; name: string }[];
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [quickAdd, setQuickAdd] = useState(false);
+  const canQuickAdd = user.userType !== "EXTERNAL";
+  const me = { id: user.id, name: user.name?.trim() || user.email || "Me" };
 
   // Manage-board-people modal
   const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
@@ -347,6 +354,16 @@ export function SidebarNav({
   // loaded into the sidebar (standalone links, Spaces, Kanban boards).
   const [globalSearch, setGlobalSearch] = useState("");
   const [globalSearchFocused, setGlobalSearchFocused] = useState(false);
+  // Keyboard: arrows move through the results, Enter opens the highlighted one.
+  const [hitIndex, setHitIndex] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  // From the collapsed menu's search icon: open the menu and put the cursor in search.
+  const [focusSearchSoon, setFocusSearchSoon] = useState(false);
+  useEffect(() => {
+    if (!focusSearchSoon) return;
+    searchRef.current?.focus();
+    setFocusSearchSoon(false);
+  }, [focusSearchSoon, compact]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drag-to-reorder the standalone links at the bottom (Time Off, Raise
   // ticket, Slack escalation, Knowledge Base). Administration is deliberately
@@ -517,11 +534,26 @@ export function SidebarNav({
             <IconSearch />
           </span>
           <input
+            ref={searchRef}
             value={globalSearch}
-            onChange={(e) => setGlobalSearch(e.target.value)}
+            onChange={(e) => { setGlobalSearch(e.target.value); setHitIndex(0); }}
             onFocus={() => setGlobalSearchFocused(true)}
             onBlur={() => setTimeout(() => setGlobalSearchFocused(false), 150)}
-            placeholder="Search spaces, boards…"
+            onKeyDown={(e) => {
+              if (!globalMatches.length) return;
+              if (e.key === "ArrowDown") { e.preventDefault(); setHitIndex((i) => (i + 1) % globalMatches.length); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); setHitIndex((i) => (i - 1 + globalMatches.length) % globalMatches.length); }
+              else if (e.key === "Enter") {
+                e.preventDefault();
+                const hit = globalMatches[Math.min(hitIndex, globalMatches.length - 1)];
+                setGlobalSearch(""); setGlobalSearchFocused(false); (e.target as HTMLInputElement).blur();
+                router.push(hit.href);
+              } else if (e.key === "Escape") { setGlobalSearch(""); }
+            }}
+            role="combobox"
+            aria-expanded={globalSearchOpen}
+            aria-controls="menu-search-results"
+            placeholder="Search"
             aria-label="Search the menu"
             className="sidebar-input"
             style={{ paddingLeft: 34 }}
@@ -539,6 +571,8 @@ export function SidebarNav({
         </div>
         {globalSearchOpen && (
           <div
+            id="menu-search-results"
+            role="listbox"
             style={{
               position: "absolute", left: 12, right: 12, top: "calc(100% - 4px)", zIndex: 30,
               background: "var(--studio-card)", border: "1px solid var(--studio-line)", borderRadius: 18,
@@ -548,14 +582,17 @@ export function SidebarNav({
             {globalMatches.length === 0 ? (
               <div style={{ fontSize: 14, padding: "10px 12px", color: "var(--studio-faint)" }}>Nothing matches &ldquo;{globalSearch.trim()}&rdquo;.</div>
             ) : (
-              globalMatches.map((hit) => (
+              globalMatches.map((hit, i) => (
                 <Link
                   key={hit.key}
                   href={hit.href}
                   onClick={() => { setGlobalSearch(""); setGlobalSearchFocused(false); }}
+                  onMouseEnter={() => setHitIndex(i)}
+                  aria-selected={i === hitIndex}
                   style={{
                     display: "flex", alignItems: "center", gap: 10, padding: "7px 10px", borderRadius: 10,
                     textDecoration: "none", color: "inherit", fontSize: 13.5,
+                    background: i === hitIndex ? "var(--studio-ground)" : undefined,
                   }}
                   className="sidebar-search-hit"
                 >
@@ -568,6 +605,15 @@ export function SidebarNav({
           </div>
         )}
       </div>
+
+      {canQuickAdd && (
+        <div style={{ padding: "0 12px 6px" }}>
+          <button type="button" className="sidebar-add" onClick={() => { setQuickAdd(true); setMobileOpen(false); }}>
+            <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
+            Add task
+          </button>
+        </div>
+      )}
 
       {/* Main Scrollable Navigation Links */}
       <div style={{ flex: 1, overflowY: "auto", padding: "0 12px 8px" }}>
@@ -623,6 +669,14 @@ export function SidebarNav({
                   autoFocus
                   value={teamSearch}
                   onChange={(e) => setTeamSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && teamSearch.trim() && visibleTeamBoards.length > 0) {
+                      e.preventDefault();
+                      router.push(teamBoardHref(visibleTeamBoards[0]));
+                      setTeamSearch(""); setTeamSearchOpen(false);
+                    }
+                    if (e.key === "Escape") { setTeamSearch(""); setTeamSearchOpen(false); }
+                  }}
                   placeholder="Search team boards…"
                   aria-label="Search team boards"
                   className="sidebar-input"
@@ -802,10 +856,28 @@ export function SidebarNav({
           onClick={() => setCollapsedPersist(false)}
           title="Expand menu"
           aria-label="Expand menu"
-          style={{ width: 32, height: 32, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+          style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
         >
           <IconPanel />
         </button>
+        <button
+          onClick={() => { setCollapsedPersist(false); setFocusSearchSoon(true); }}
+          title="Search"
+          aria-label="Search"
+          style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+        >
+          <IconSearch />
+        </button>
+        {canQuickAdd && (
+          <button
+            onClick={() => setQuickAdd(true)}
+            title="Add task"
+            aria-label="Add task"
+            style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-blue)", cursor: "pointer", color: "#fff", display: "grid", placeItems: "center" }}
+          >
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        )}
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: "0 12px" }}>
@@ -893,6 +965,9 @@ export function SidebarNav({
         {compact ? railContent : navContent}
       </aside>
 
+      {quickAdd && (
+        <QuickAdd me={me} people={assignees} spaces={campaigns.map((c) => ({ id: c.id, name: c.name }))} onClose={() => setQuickAdd(false)} />
+      )}
       {boardMembersFor && (
         <BoardMembersModal board={boardMembersFor} canDelete={user.role === "SUPER_ADMIN"} onClose={() => setBoardMembersFor(null)} />
       )}

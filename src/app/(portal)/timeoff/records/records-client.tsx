@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { StatusBadge, DeleteRecordButton, LeaveBalancePanel, DatePicker, type Balance } from "../timeoff-client";
+import { StatusBadge, LeaveBalancePanel, DatePicker, type Balance } from "../timeoff-client";
+import { RowMenu } from "../../row-menu";
+import { ConfirmDialog } from "../../confirm";
+import { deleteLeaveRecordAction } from "@/app/actions";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { updateLeaveRecordAction, addLeaveRecordAction, suggestLeaveSplitAction } from "@/app/actions";
@@ -50,6 +53,9 @@ export function LeaveRecordsTable({
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<RecordRow | null>(null);
+  const [deleteFor, setDeleteFor] = useState<RecordRow | null>(null);
+  const router = useRouter();
+  const [deletingRec, startDelete] = useTransition();
   const [adding, setAdding] = useState(false);
   const selected = people.find((p) => p.id === selectedId) ?? null;
   const shown = selected ? rows.filter((r) => r.userId === selected.id) : rows;
@@ -102,18 +108,10 @@ export function LeaveRecordsTable({
                   <td style={td}><StatusBadge status={r.status as LeaveStatus} /></td>
                   {canDecide && (
                     <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
-                      <button
-                        type="button"
-                        onClick={() => setEditing(r)}
-                        title="Edit record"
-                        style={{
-                          background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)",
-                          fontSize: 12.5, fontWeight: 600, color: "var(--soft)", padding: "4px 10px 4px 2px",
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <DeleteRecordButton id={r.id} label={r.name} />
+                      <RowMenu label={`Options for ${r.name}'s leave`} items={[
+                        { label: "Edit", onClick: () => setEditing(r) },
+                        { label: "Delete", danger: true, onClick: () => setDeleteFor(r) },
+                      ]} />
                     </td>
                   )}
                 </tr>
@@ -125,6 +123,21 @@ export function LeaveRecordsTable({
       </section>
 
       {editing && <EditRecordModal record={editing} onClose={() => setEditing(null)} />}
+      {deleteFor && (
+        <ConfirmDialog
+          title="Delete this leave record?"
+          body={<>{deleteFor.name}&rsquo;s leave on {deleteFor.dates} will be removed. This can&rsquo;t be undone.</>}
+          confirmLabel="Delete record"
+          pending={deletingRec}
+          onCancel={() => setDeleteFor(null)}
+          onConfirm={() => startDelete(async () => {
+            const res = await deleteLeaveRecordAction(deleteFor.id);
+            if (!res.ok) { alert(res.message || "Couldn't delete the record."); return; }
+            setDeleteFor(null);
+            router.refresh();
+          })}
+        />
+      )}
       {adding && (
         <AddLeaveModal
           people={people.map((p) => ({ id: p.id, label: p.label }))}
