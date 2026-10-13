@@ -380,7 +380,9 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
    re-pointed at the Studio palette and type, so everything a page already
    uses (cards, buttons, badges, inputs, its own pop-ups) follows along
    without each one being restyled by hand. */
-.studio-page {
+/* body:has(...) too, so pop-ups a Studio page renders into <body> (menus,
+   date pickers, dialogs) pick up the same palette. */
+.studio-page, body:has(.studio-page) {
   --paper: #F2F3F7;
   --sheet: #FFFFFF;
   --ink: #14161F;
@@ -521,6 +523,8 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
   animation: sk-shimmer 1.3s ease-in-out infinite;
 }
 .sk-card { border: 1px solid var(--line); border-radius: var(--radius, 14px); }
+.studio-page .sk-line { border-radius: 10px; background: linear-gradient(100deg, #ECEEF3 30%, #F7F8FA 50%, #ECEEF3 70%); background-size: 200% 100%; }
+.studio-page .sk-line.sk-on-tint { background: linear-gradient(100deg, rgba(255,255,255,.55) 30%, rgba(255,255,255,.95) 50%, rgba(255,255,255,.55) 70%); background-size: 200% 100%; }
 @keyframes sk-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }

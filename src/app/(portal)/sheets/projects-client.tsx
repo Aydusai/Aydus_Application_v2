@@ -23,12 +23,6 @@ export type ProjectCard = {
   created: string;
 };
 
-const STATUS: Record<ProjectStatus, { label: string; bg: string; fg: string; bar: string }> = {
-  ON_TRACK: { label: "On track", bg: "var(--studio-mint)", fg: "var(--studio-mint-ink)", bar: "var(--studio-blue)" },
-  AT_RISK: { label: "At risk", bg: "var(--studio-peach)", fg: "#8A3A0E", bar: "#E8691C" },
-  NO_GOALS: { label: "No goals yet", bg: "var(--studio-blue-tint)", fg: "var(--studio-blue-ink)", bar: "var(--studio-blue)" },
-  DONE: { label: "Done", bg: "var(--studio-ink)", fg: "#fff", bar: "var(--studio-ink)" },
-};
 
 /**
  * Every space you're in, as cards. Status comes from the space's goals - at
@@ -95,8 +89,14 @@ export function ProjectsGrid({ projects, canCreate }: { projects: ProjectCard[];
   );
 }
 
+const TILE_TINTS = [
+  { bg: "var(--studio-peach)", fg: "#8A3A0E" },
+  { bg: "var(--studio-mint)", fg: "var(--studio-mint-ink)" },
+  { bg: "var(--studio-blue-tint)", fg: "var(--studio-blue-ink)" },
+];
+
 function ProjectTile({ p }: { p: ProjectCard }) {
-  const st = STATUS[p.status];
+  const tint = TILE_TINTS[[...p.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TILE_TINTS.length];
   const sub = [
     p.totalGoals ? `${p.openGoals} open goal${p.openGoals === 1 ? "" : "s"}` : null,
     `${p.members} member${p.members === 1 ? "" : "s"}`,
@@ -105,20 +105,14 @@ function ProjectTile({ p }: { p: ProjectCard }) {
     <Link
       href={p.href}
       className="project-tile"
-      style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 200, padding: "20px 22px", borderRadius: 22, background: "#fff", color: "var(--studio-ink)", textDecoration: "none", boxSizing: "border-box" }}
+      style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 170, padding: "20px 22px", borderRadius: 22, background: "#fff", color: "var(--studio-ink)", textDecoration: "none", boxSizing: "border-box" }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", height: 26, padding: "0 11px", borderRadius: 999, background: st.bg, color: st.fg, fontSize: 12.5, fontWeight: 700 }}>{st.label}</span>
-        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--studio-soft)" }}>Created {p.created}</span>
-      </div>
-      <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700, letterSpacing: "-0.015em", lineHeight: 1.15, marginTop: 4, overflowWrap: "anywhere" }}>{p.name}</div>
+      <span aria-hidden="true" style={{ width: 44, height: 44, borderRadius: 14, background: tint.bg, color: tint.fg, display: "grid", placeItems: "center", fontFamily: "var(--font-studio-display)", fontSize: 19, fontWeight: 800, marginBottom: 6 }}>
+        {p.name.trim().charAt(0).toUpperCase()}
+      </span>
+      <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700, letterSpacing: "-0.015em", lineHeight: 1.15, overflowWrap: "anywhere" }}>{p.name}</div>
       <div style={{ fontSize: 13.5, color: "var(--studio-soft)" }}>{sub}</div>
-      <div style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 12 }}>
-        <span aria-hidden="true" style={{ flex: 1, height: 8, borderRadius: 999, background: "var(--studio-ground)", overflow: "hidden" }}>
-          <span style={{ display: "block", height: "100%", width: `${p.pct}%`, borderRadius: 999, background: st.bar }} />
-        </span>
-        <span style={{ fontSize: 13.5, fontWeight: 700, minWidth: 38, textAlign: "right" }}>{p.totalGoals ? `${p.pct}%` : "-"}</span>
-      </div>
+      <div style={{ marginTop: "auto", paddingTop: 10, fontSize: 13, fontWeight: 600, color: "var(--studio-faint)" }}>Created {p.created}</div>
     </Link>
   );
 }

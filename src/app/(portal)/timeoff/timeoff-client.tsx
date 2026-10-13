@@ -203,12 +203,12 @@ export function DatePicker({
           style={{
             position: "fixed", zIndex: 80, top: pos.top, left: pos.left,
             width: PANEL_WIDTH, maxWidth: "90vw",
-            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14, padding: 16,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center",
+            background: "#fff", borderRadius: 22, padding: 16, boxSizing: "border-box", fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
+            boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-            <div className="serif" style={{ fontSize: 18, fontWeight: 500 }}>{MONTHS_FULL[view.m]} {view.y}</div>
+            <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.01em", paddingLeft: 4 }}>{MONTHS_FULL[view.m]} {view.y}</div>
             <div style={{ display: "flex", gap: 6 }}>
               <NavBtn onClick={() => shift(-1)}>‹</NavBtn>
               <NavBtn onClick={() => shift(1)}>›</NavBtn>
@@ -216,7 +216,7 @@ export function DatePicker({
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 2 }}>
             {DOW.map((d, i) => (
-              <div key={i} style={{ fontSize: 10, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--faint)", textAlign: "center", padding: "6px 0 8px" }}>{d}</div>
+              <div key={i} style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--studio-faint)", textAlign: "center", padding: "6px 0 8px" }}>{d}</div>
             ))}
             {cells.map((d, i) => {
               if (d === null) return <div key={i} />;
@@ -232,11 +232,10 @@ export function DatePicker({
                   disabled={disabled}
                   onClick={() => { onChange(iso(view.y, view.m, d)); setOpen(false); }}
                   style={{
-                    fontFamily: "var(--font-sans)", fontSize: 13.5, height: 34, border: 0, borderRadius: 8,
+                    fontFamily: "var(--font-studio)", fontSize: 14, fontWeight: isSel || isToday ? 700 : 500, height: 36, border: 0, borderRadius: 999,
                     cursor: disabled ? "default" : "pointer",
-                    background: isSel ? "var(--ink)" : "transparent",
-                    color: disabled ? "#d8d3c7" : isSel ? "var(--paper)" : isWknd ? "var(--faint)" : "var(--ink)",
-                    boxShadow: isToday && !isSel ? "inset 0 0 0 1px var(--line)" : "none",
+                    background: isSel ? "var(--studio-blue)" : isToday ? "var(--studio-blue-tint)" : "transparent",
+                    color: disabled ? "#C9CDD8" : isSel ? "#fff" : isToday ? "var(--studio-blue-ink)" : isWknd ? "var(--studio-faint)" : "var(--studio-ink)",
                   }}
                 >
                   {d}
@@ -249,7 +248,7 @@ export function DatePicker({
               <button
                 type="button"
                 onClick={() => { onChange(""); setOpen(false); }}
-                style={{ background: "none", border: 0, cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, color: "var(--soft)", textDecoration: "underline" }}
+                style={{ minHeight: 32, padding: "0 13px", border: 0, borderRadius: 999, background: "var(--studio-ground)", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13, fontWeight: 600, color: "var(--studio-ink)" }}
               >
                 Clear date
               </button>
@@ -268,8 +267,8 @@ function NavBtn({ children, onClick }: { children: React.ReactNode; onClick: () 
       type="button"
       onClick={onClick}
       style={{
-        width: 30, height: 30, border: "1px solid var(--line)", background: "transparent", borderRadius: 8,
-        cursor: "pointer", color: "var(--ink)", display: "flex", alignItems: "center", justifyContent: "center",
+        width: 34, height: 34, border: 0, background: "var(--studio-ground)", borderRadius: "50%",
+        cursor: "pointer", color: "var(--studio-ink)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, fontWeight: 700,
       }}
     >
       {children}
@@ -353,7 +352,7 @@ function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; mo
           border: `1px solid ${open ? "var(--ink)" : "var(--line)"}`,
           background: open ? "var(--ink)" : "transparent",
           color: open ? "var(--paper)" : "var(--soft)",
-          fontFamily: "var(--font-serif)", fontSize: 12, lineHeight: 1,
+          fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 700, lineHeight: 1,
           display: "flex", alignItems: "center", justifyContent: "center",
           letterSpacing: 0, textTransform: "none", padding: 0,
         }}
@@ -365,9 +364,9 @@ function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; mo
         <div
           style={{
             position: "absolute", right: 0, top: "calc(100% + 8px)", zIndex: 30,
-            width: 310, maxWidth: "78vw", background: "var(--sheet)",
-            border: "1px solid var(--line)", borderRadius: 12, padding: "14px 16px",
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", textAlign: "left",
+            width: 310, maxWidth: "78vw", background: "#fff",
+            border: 0, borderRadius: 18, padding: "16px 18px",
+            boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", textAlign: "left",
           }}
         >
           <div style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 10 }}>
