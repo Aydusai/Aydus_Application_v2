@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireUser, can, toISODate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AdminNav, EmployeeForm, DeleteEmployeeButton } from "../../admin-client";
+import { StudioHead } from "../../../studio";
 
 export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -19,13 +20,12 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const canDelete = employee.id !== user.id && employee.role.name !== "SUPER_ADMIN";
 
   return (
-    <div>
-      <AdminNav userPermissions={user.permissions} />
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <h1 style={{ fontSize: "clamp(28px,5vw,40px)" }}>Edit employee</h1>
-        <Link href="/admin/employees" className="link" style={{ fontSize: 13 }}>Back to list</Link>
-      </div>
-      <p className="faint" style={{ fontSize: 13, margin: "0 0 26px" }}>{employee.email}</p>
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead title={employee.name || "Edit employee"} tint="blue" subtitle={employee.email}>
+        <AdminNav userPermissions={user.permissions} />
+        <Link href="/admin/employees" className="btn btn-ghost" style={{ textDecoration: "none" }}>Back to list</Link>
+      </StudioHead>
+      <section className="studio-card">
 
       <EmployeeForm
         roles={roles.map((r) => ({ id: r.id, label: r.label }))}
@@ -54,6 +54,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
       {canDelete && (
         <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} />
       )}
+      </section>
     </div>
   );
 }

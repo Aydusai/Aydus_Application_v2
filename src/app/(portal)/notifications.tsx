@@ -94,7 +94,7 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
         onClick={toggle}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
         style={onHero ? {
-          position: "relative", width: 38, height: 38, border: "2px solid #fff", borderRadius: "50%",
+          position: "relative", width: 42, height: 42, border: "2px solid #fff", borderRadius: "50%",
           background: "transparent", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center",
         } : {
           position: "relative", background: "none", border: "none", cursor: "pointer",

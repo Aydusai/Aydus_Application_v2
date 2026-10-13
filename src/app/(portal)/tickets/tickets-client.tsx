@@ -29,7 +29,8 @@ export function RaiseTicketButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
+      <button type="button" className="btn" onClick={() => setOpen(true)}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         Open ticket
       </button>
       {open && <TicketModal onClose={() => setOpen(false)} />}
@@ -151,26 +152,26 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
       onClick={() => setExpanded((v) => !v)}
       style={{
         transition: "background 1.2s ease",
-        background: flash ? "#fff1c2" : "var(--sheet)", border: "1px solid var(--line)", borderRadius: 14,
-        padding: "16px 18px", cursor: "pointer", opacity: resolved ? 0.8 : 1,
+        background: flash ? "#fff1c2" : "var(--panel)", border: 0, borderRadius: 16,
+        padding: "14px 16px", cursor: "pointer", opacity: resolved ? 0.85 : 1,
         boxShadow: "none",
       }}
     >
       {/* Top: name + description | Resolve + ⋯ */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 14 }}>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="serif" style={{ fontSize: 17, textDecoration: resolved ? "line-through" : "none", wordBreak: "break-word" }}>
+          <div style={{ fontSize: 15.5, fontWeight: 700, textDecoration: resolved ? "line-through" : "none", wordBreak: "break-word" }}>
             {ticket.title}
           </div>
           {ticket.description && (
-            <div className="muted serif" style={{ fontSize: 14.5, marginTop: 4, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{ticket.description}</div>
+            <div className="muted" style={{ fontSize: 14, marginTop: 4, whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5 }}>{ticket.description}</div>
           )}
         </div>
         <div onClick={stop} style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           {ticket.canChange && (
             <button
               className="btn btn-ghost"
-              style={{ padding: "6px 14px", fontSize: 12.5 }}
+              style={{ minHeight: 32, padding: "0 14px", fontSize: 13 }}
               onClick={() => (resolved ? reopen() : setClosing(true))}
               disabled={pending}
             >
@@ -209,8 +210,8 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
       </div>
 
       {resolved && ticket.resolution && (
-        <div style={{ fontSize: 14, marginTop: 10, padding: "9px 12px", background: "var(--panel)", borderRadius: 8 }}>
-          <span className="faint" style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3 }}>
+        <div style={{ fontSize: 14, marginTop: 10, padding: "10px 12px", background: "#fff", borderRadius: 12 }}>
+          <span style={{ fontSize: 11.5, letterSpacing: ".08em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3, color: "var(--studio-mint-ink)" }}>
             Resolution
           </span>
           <span className="serif" style={{ whiteSpace: "pre-wrap" }}>{ticket.resolution}</span>
@@ -218,15 +219,15 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
       )}
 
       {/* Bottom: raised by | deadline */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line)", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, marginTop: 10, paddingTop: 10, borderTop: "1px solid #E3E6EE", flexWrap: "wrap" }}>
         <div className="faint" style={{ fontSize: 12.5 }}>
           Raised by {ticket.raisedBy} · {ticket.raisedOn}
           {ticket.comments.length > 0 && <span> · {ticket.comments.length} comment{ticket.comments.length === 1 ? "" : "s"}</span>}
         </div>
         {ticket.deadline && (
-          <div className="faint" style={{ fontSize: 12.5 }}>
-            Due <span style={{ color: "var(--ink)", fontWeight: 600 }}>{ticket.deadline}</span>
-          </div>
+          <span style={{ display: "inline-flex", alignItems: "center", height: 24, padding: "0 10px", borderRadius: 999, background: "#fff", fontSize: 12.5, fontWeight: 600, color: "var(--soft)" }}>
+            Due&nbsp;<span style={{ color: "var(--ink)", fontWeight: 700 }}>{ticket.deadline}</span>
+          </span>
         )}
       </div>
 
@@ -288,7 +289,7 @@ function TicketComments({
       {comments.length === 0 && <p className="serif muted" style={{ fontSize: 14.5, margin: "0 0 10px" }}>No comments yet.</p>}
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: canComment ? 12 : 0 }}>
         {comments.map((c) => (
-          <div key={c.id} style={{ background: "var(--panel)", borderRadius: 9, padding: "9px 12px" }}>
+          <div key={c.id} style={{ background: "var(--panel)", borderRadius: 12, padding: "10px 13px" }}>
             <div style={{ fontSize: 12, marginBottom: 3 }}>
               <strong style={{ fontWeight: 600 }}>{c.author}</strong> <span className="faint">· {c.when}</span>
             </div>
@@ -395,10 +396,10 @@ const overlay: React.CSSProperties = {
 };
 const modal: React.CSSProperties = {
   animation: "ui-sheet-in .3s var(--ease-out)",
-  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+  background: "var(--sheet)", border: 0, borderRadius: 22,
   padding: "24px 24px", width: "100%", maxWidth: 520, maxHeight: "88vh", overflowY: "auto",
 };
 const fInp: React.CSSProperties = {
   width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
-  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8, padding: "10px 12px", outline: "none",
+  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, minHeight: 42, padding: "9px 13px", outline: "none",
 };

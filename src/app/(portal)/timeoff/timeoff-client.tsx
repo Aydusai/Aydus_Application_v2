@@ -26,28 +26,13 @@ export function TimeOffNav({ canRequest, canViewRecords }: { canRequest: boolean
   if (items.length < 2) return null;
 
   return (
-    <>
-      <nav style={{ display: "flex", gap: 26, marginBottom: 0 }}>
-        {items.map((i) => (
-          <Link
-            key={i.href}
-            href={i.href}
-            style={{
-              textDecoration: "none",
-              fontFamily: "var(--font-sans)",
-              fontSize: 14,
-              fontWeight: i.active ? 600 : 500,
-              color: i.active ? "var(--ink)" : "var(--soft)",
-              paddingBottom: 10,
-              borderBottom: `2px solid ${i.active ? "var(--ink)" : "transparent"}`,
-            }}
-          >
-            {i.label}
-          </Link>
-        ))}
-      </nav>
-      <hr className="rule" style={{ margin: "0 0 34px" }} />
-    </>
+    <nav className="studio-tabs" aria-label="Time Off">
+      {items.map((i) => (
+        <Link key={i.href} href={i.href} aria-current={i.active ? "page" : undefined} className={`studio-tab${i.active ? " is-active" : ""}`}>
+          {i.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -194,16 +179,16 @@ export function DatePicker({
                 padding: "6px 22px 6px 7px", cursor: "pointer", position: "relative", minWidth: 0,
               }
             : {
-                width: "100%", textAlign: "left", fontFamily: "var(--font-serif)", fontSize: 18,
-                color: value ? "var(--ink)" : "var(--faint)", background: "transparent", border: 0,
-                borderBottom: `1px solid ${open ? "var(--ink)" : "var(--line)"}`, padding: "6px 24px 11px 2px",
-                cursor: "pointer", position: "relative",
+                width: "100%", textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 14.5,
+                color: value ? "var(--ink)" : "var(--faint)", background: "var(--paper)",
+                border: `1px solid ${open ? "var(--soft)" : "var(--line)"}`, borderRadius: 12,
+                minHeight: 42, padding: "9px 34px 9px 13px", cursor: "pointer", position: "relative",
               }
         }
       >
         {value ? fmtNice(value) : compact || plain ? "-" : "Select a date"}
         {!plain && (
-          <span style={{ position: "absolute", right: compact ? 6 : 2, top: compact ? 7 : 10, color: "var(--soft)" }}>
+          <span style={{ position: "absolute", right: compact ? 6 : 12, top: compact ? 7 : 13, color: "var(--soft)" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" />
             </svg>
@@ -443,12 +428,12 @@ export function LeaveBalancePanel({
   children?: React.ReactNode;
 }) {
   return (
-    <div style={{ background: warn ? "var(--warn-bg)" : "var(--panel)", borderRadius: 14, padding: "18px 20px", margin: "0 0 30px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 12 }}>
-        <span>Leave balance</span>
+    <div style={{ background: warn ? "var(--studio-peach)" : "var(--studio-blue-tint)", borderRadius: 22, padding: "22px 24px", boxSizing: "border-box", minWidth: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.01em" }}>Leave balance</h2>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-          <span style={{ textAlign: "right", color: "var(--faint)", fontWeight: 500, lineHeight: 1.4 }}>
-            DOJ {balance.joinDateLabel}<br />Leave cycle {balance.windowLabel}
+          <span style={{ textAlign: "right", fontSize: 12.5, color: "#3A3F4F", fontWeight: 500, lineHeight: 1.45 }}>
+            Joined {balance.joinDateLabel}<br />Cycle {balance.windowLabel}
           </span>
           <LeavePolicyInfo entitlement={balance.entitlement} monthlyRate={balance.monthlyRate} />
         </div>
@@ -458,23 +443,18 @@ export function LeaveBalancePanel({
           earned so far, and what's been spent. The cycle's full allowance is
           in the (i) - a "left this cycle" headline invited people to spend
           days they hadn't accrued yet. */}
-      <div style={{ display: "flex", gap: 40, flexWrap: "wrap" }}>
-        <div>
-          <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
-            {n1(balance.accrued)}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+        {[
+          { n: balance.accrued, label: "paid day(s) accrued till date" },
+          { n: balance.availed, label: "paid day(s) availed till date" },
+        ].map((s) => (
+          <div key={s.label} style={{ background: "rgba(255,255,255,.75)", borderRadius: 16, padding: "14px 16px" }}>
+            <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 40, fontWeight: 800, lineHeight: 1, letterSpacing: "-.02em" }}>
+              {n1(s.n)}
+            </div>
+            <div style={{ fontSize: 13, color: "#3A3F4F", marginTop: 6 }}>{s.label}</div>
           </div>
-          <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
-            paid day(s) accrued till date
-          </div>
-        </div>
-        <div>
-          <div className="serif" style={{ fontSize: 40, fontWeight: 500, lineHeight: 1, letterSpacing: "-.02em" }}>
-            {n1(balance.availed)}
-          </div>
-          <div style={{ fontFamily: "var(--font-sans)", fontSize: 13, color: "var(--soft)", marginTop: 6 }}>
-            paid day(s) availed till date
-          </div>
-        </div>
+        ))}
       </div>
 
       {children}
@@ -511,71 +491,80 @@ export function LeaveForm({ balance }: { balance: Balance }) {
     });
   }
 
+  // The form on the left, the balance it draws on beside it (below on a phone).
+  const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))", gap: 14, alignItems: "start" };
+
   if (done) {
     return (
-      <div className="card" style={{ padding: "28px 26px" }}>
-        <div className="eyebrow" style={{ color: "var(--accent)" }}>
-          <span>Aydus</span><span className="dot" /><span>Received</span>
+      <div style={grid}>
+        <div className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-start" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", height: 26, padding: "0 11px", borderRadius: 999, background: "var(--studio-mint)", color: "var(--studio-mint-ink)", fontSize: 12.5, fontWeight: 700 }}>Received</span>
+          <h2 className="studio-card-title">Request submitted</h2>
+          <p style={{ fontSize: 15, color: "var(--soft)", margin: "0 0 8px", maxWidth: "48ch", lineHeight: 1.55 }}>{done}</p>
+          <button className="btn btn-ghost" onClick={() => setDone(null)}>Submit another request</button>
         </div>
-        <h2 style={{ fontSize: 26, margin: "14px 0 10px" }}>Request submitted.</h2>
-        <p className="serif muted" style={{ fontSize: 17, margin: "0 0 22px", maxWidth: "48ch" }}>{done}</p>
-        <button className="btn btn-ghost" onClick={() => setDone(null)}>Submit another request</button>
+        <LeaveBalancePanel balance={balance} />
       </div>
     );
   }
 
   return (
-    <div>
-      {error && (
-        <div className="badge-err" style={{ display: "block", padding: "12px 15px", borderRadius: 10, fontSize: 14, marginBottom: 22, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
-          {error}
-        </div>
-      )}
+    <div style={grid}>
+      <div className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <h2 className="studio-card-title">Request leave</h2>
+        {error && (
+          <div className="badge-err" style={{ display: "block", padding: "11px 14px", borderRadius: 12, fontSize: 14, textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>
+            {error}
+          </div>
+        )}
 
-      <div style={{ display: "flex", gap: 34, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 180, marginBottom: 30 }}>
-          <label style={labelStyle}>First day off</label>
-          <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+          <div>
+            <label style={labelStyle}>First day off</label>
+            <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+          </div>
+          <div>
+            <label style={labelStyle}>Last day off</label>
+            <DatePicker value={end} min={start || undefined} onChange={setEnd} align="right" />
+          </div>
         </div>
-        <div style={{ flex: 1, minWidth: 180, marginBottom: 30 }}>
-          <label style={labelStyle}>Last day off</label>
-          <DatePicker value={end} min={start || undefined} onChange={setEnd} align="right" />
-        </div>
-      </div>
 
-      {/* Balance panel */}
-      <LeaveBalancePanel balance={balance} warn={over > 0}>
-        <div style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, marginTop: 10, color: over > 0 ? "var(--warn)" : "var(--soft)" }}>
+        <div style={{ fontSize: 14, padding: "11px 14px", borderRadius: 12, background: over > 0 ? "var(--studio-peach)" : "var(--panel)", color: over > 0 ? "var(--warn)" : "var(--soft)" }}>
           {!days ? (
             "Pick your dates to see the impact of this request."
           ) : over > 0 ? (
-            <>This request is <b>{days}</b> working day(s) - <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid.</>
+            <>This request is <b>{days}</b> working day(s): <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid.</>
           ) : (
             <>This request is <b>{days}</b> working day(s), all paid.</>
           )}
         </div>
-      </LeaveBalancePanel>
 
-      <div style={{ marginBottom: 30 }}>
-        <label style={labelStyle}>Reason <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 400 }}>- optional</span></label>
-        <textarea
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="A short note about your leave"
-          style={{ width: "100%", fontFamily: "var(--font-serif)", fontSize: 18, color: "var(--ink)", background: "transparent", border: 0, borderBottom: "1px solid var(--line)", padding: "6px 2px 11px", outline: "none", resize: "vertical", minHeight: 52, lineHeight: 1.5 }}
-        />
+        <div>
+          <label style={labelStyle}>Reason <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 500 }}>(optional)</span></label>
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="A short note about your leave"
+            className="studio-input"
+            style={{ resize: "vertical", minHeight: 84, lineHeight: 1.5 }}
+          />
+        </div>
+
+        <div>
+          <button className="btn" onClick={submit} disabled={pending}>
+            {pending ? "Submitting…" : "Submit request"}
+          </button>
+        </div>
       </div>
 
-      <button className="btn" onClick={submit} disabled={pending}>
-        {pending ? "Submitting…" : "Submit request"}
-      </button>
+      <LeaveBalancePanel balance={balance} warn={over > 0} />
     </div>
   );
 }
 
 const labelStyle: React.CSSProperties = {
-  display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase",
-  fontWeight: 600, color: "var(--soft)", margin: "0 0 9px",
+  display: "block", fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase",
+  fontWeight: 700, color: "var(--soft)", margin: "0 0 7px",
 };
 
 

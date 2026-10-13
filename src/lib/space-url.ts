@@ -1,5 +1,9 @@
-/** Where a space lives: /campaigns/<slug> or /divisions/<slug>, or the id link until it has a slug. */
-export function spaceHref(c: { id: string; slug?: string | null; kind: string }): string {
+/**
+ * Where a project (space) lives: /<slug>, like a person's Board - or the id
+ * link until it has a slug. The older /projects/<slug>, /campaigns/<slug> and
+ * /divisions/<slug> links forward here.
+ */
+export function spaceHref(c: { id: string; slug?: string | null; kind?: string }): string {
   if (!c.slug) return `/sheets?c=${c.id}`;
-  return `/${c.kind === "CAMPAIGN" ? "campaigns" : "divisions"}/${c.slug}`;
+  return `/${c.slug}`;
 }

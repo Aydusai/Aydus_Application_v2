@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can } from "@/lib/core";
 import { fetchEscalationChannels } from "@/lib/slack-relay";
 import { EscalationClient } from "./escalation-client";
+import { StudioHead } from "../studio";
 
 /**
  * The Slack escalation ladder - who each channel's unanswered-message chain
@@ -22,9 +23,12 @@ export default async function EscalationPage() {
   const initial = await fetchEscalationChannels();
 
   return (
-    <div>
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Slack escalation</h1>
-
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead
+        title="Slack escalation"
+        tint="blue"
+        subtitle="When a client message goes unanswered in Slack, these people are emailed, one step at a time, until someone replies."
+      />
       <EscalationClient initial={initial} />
     </div>
   );

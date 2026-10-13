@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus } from "./tickets-client";
+import { StudioHead } from "../studio";
 
 /**
  * The tickets you raised and the ones you were given, in one list.
@@ -54,16 +55,16 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   const closed = items.filter((t) => t.status === "RESOLVED");
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 10 }}>
-        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>Tickets</h1>
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead
+        title="Tickets"
+        tint="mint"
+        subtitle={seesAll ? "Every ticket raised across the team." : "The tickets you’ve raised. Anything that needs attention, in one place."}
+      >
         <RaiseTicketButton />
-      </div>
-      <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
-        {seesAll ? "Every ticket raised across the team." : "The tickets you’ve raised."}
-      </p>
+      </StudioHead>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 20, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(360px, 100%), 1fr))", gap: 14, alignItems: "start" }}>
         <TicketColumn title="Open tickets" count={open.length} empty="Nothing open right now.">
           {open.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
         </TicketColumn>
@@ -77,18 +78,16 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
 
 function TicketColumn({ title, count, empty, children }: { title: string; count: number; empty: string; children: React.ReactNode }) {
   return (
-    <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-        <h2 style={{ fontSize: 17, margin: 0 }}>{title}</h2>
-        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 22, height: 22, padding: "0 7px", borderRadius: 999, background: "var(--panel)", border: "1px solid var(--line)", color: "var(--soft)", fontSize: 11.5, fontWeight: 700 }}>{count}</span>
+    <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <h2 className="studio-card-title">{title}</h2>
+        <span className="studio-count">{count}</span>
       </div>
       {count === 0 ? (
-        <div className="card" style={{ padding: "22px 20px", textAlign: "center" }}>
-          <p className="serif muted" style={{ fontSize: 15.5, margin: 0 }}>{empty}</p>
-        </div>
+        <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>{empty}</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{children}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{children}</div>
       )}
-    </div>
+    </section>
   );
 }

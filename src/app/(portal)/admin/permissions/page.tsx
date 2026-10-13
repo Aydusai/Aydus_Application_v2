@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, PERMISSIONS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AdminNav, PermissionMatrix } from "../admin-client";
+import { StudioHead } from "../../studio";
 
 export default async function PermissionsPage() {
   const user = await requireUser();
@@ -28,12 +29,10 @@ export default async function PermissionsPage() {
   }
 
   return (
-    <div>
-      <AdminNav userPermissions={user.permissions} />
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Permissions</h1>
-      <p className="serif muted" style={{ fontSize: 18, margin: "0 0 28px", maxWidth: "56ch" }}>
-        Control individual permissions for each employee.
-      </p>
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead title="Permissions" tint="blue" subtitle="Choose a person, then switch on what they can do. Changes apply within a minute.">
+        <AdminNav userPermissions={user.permissions} />
+      </StudioHead>
 
       <PermissionMatrix
         employees={employees.map((e) => ({ id: e.id, name: e.name, email: e.email }))}

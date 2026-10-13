@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, getBalance, fmtDate, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { LeaveForm, StatusBadge, DecisionButtons, TimeOffNav } from "./timeoff-client";
+import { StudioHead } from "../studio";
 
 /**
  * Everything time-off in one screen, ordered by what needs attention:
@@ -57,104 +58,97 @@ export default async function TimeOffPage() {
     : [];
   const balance = dbUser ? await getBalance(dbUser) : null;
 
+  const row: React.CSSProperties = { background: "var(--panel)", borderRadius: 16, padding: "14px 16px" };
+
   return (
-    <div style={{ maxWidth: 860 }}>
-      <TimeOffNav canRequest={canOwn} canViewRecords={canViewRecords} />
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead
+        title="Time Off"
+        tint="peach"
+        subtitle={canReview ? "Requests waiting on you, then your own leave." : "Request leave, see your balance, and follow your requests."}
+      >
+        <TimeOffNav canRequest={canOwn} canViewRecords={canViewRecords} />
+      </StudioHead>
 
       {/* ── 1. Pending approvals ── */}
       {canReview && (
-        <>
-          <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Pending approvals</h1>
-          <p className="serif muted" style={{ fontSize: 18, margin: "0 0 26px" }}>
-            {pending.length === 0
-              ? "Nothing waiting - you're all caught up."
-              : `${pending.length} request(s) awaiting a decision.`}
-          </p>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {pendingWithBalance.map(({ req: r, balance: bal }) => {
-              // The live split, not the one stored when the request was made.
-              // Until a request is decided its share can still move: approving
-              // an earlier one, or a month's accrual landing, changes what's
-              // left for this one.
-              const split = bal.pending.find((p) => p.id === r.id);
-              const paid = split?.paid ?? r.paidDays;
-              const over = split?.unpaid ?? r.unpaidDays;
-              return (
-                <div key={r.id} className="card" style={{ padding: "20px 22px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <h2 className="studio-card-title">Pending approvals</h2>
+            <span className="studio-count">{pending.length}</span>
+          </div>
+          {pending.length === 0 ? (
+            <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>Nothing waiting. You&rsquo;re all caught up.</p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {pendingWithBalance.map(({ req: r, balance: bal }) => {
+                // The live split, not the one stored when the request was made.
+                // Until a request is decided its share can still move: approving
+                // an earlier one, or a month's accrual landing, changes what's
+                // left for this one.
+                const split = bal.pending.find((p) => p.id === r.id);
+                const paid = split?.paid ?? r.paidDays;
+                const over = split?.unpaid ?? r.unpaidDays;
+                return (
+                  <div key={r.id} style={{ ...row, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
                     <div style={{ flex: 1, minWidth: 220 }}>
-                      <div style={{ fontSize: 15, fontWeight: 600 }}>{r.user.name || r.user.email}</div>
-                      <div className="serif" style={{ fontSize: 18, margin: "6px 0 4px" }}>
+                      <div style={{ fontSize: 15.5, fontWeight: 700 }}>{r.user.name || r.user.email}</div>
+                      <div style={{ fontSize: 15, margin: "3px 0 2px" }}>
                         {fmtDate(r.startDate)} → {fmtDate(r.endDate)}
                       </div>
-                      <div className="faint" style={{ fontSize: 13 }}>
+                      <div style={{ fontSize: 13, color: "var(--soft)" }}>
                         {r.workingDays} working day(s) · accrued {bal.accrued} of {bal.entitlement}, {bal.availed} availed
-                        {over > 0 ? ` · ⚠ ${paid} paid + ${over} unpaid` : ` · all paid`}
+                        {over > 0 ? (
+                          <span style={{ color: "var(--warn)", fontWeight: 600 }}> · {paid} paid + {over} unpaid</span>
+                        ) : " · all paid"}
                       </div>
-                      {r.reason && (
-                        <div className="muted serif" style={{ fontSize: 15, marginTop: 8 }}>“{r.reason}”</div>
-                      )}
+                      {r.reason && <div style={{ fontSize: 14, color: "var(--soft)", marginTop: 6 }}>&ldquo;{r.reason}&rdquo;</div>}
                     </div>
                     <DecisionButtons requestId={r.id} />
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        </>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
 
-      {/* ── 2. Request leave + 3. Your requests ── */}
+      {/* ── 2. Request leave + balance ── */}
+      {canOwn && balance && (
+        <LeaveForm
+          balance={{
+            entitlement: balance.entitlement,
+            monthlyRate: balance.monthlyRate,
+            accrued: balance.accrued,
+            used: balance.used,
+            availed: balance.availed,
+            available: balance.available,
+            remaining: balance.remaining,
+            windowLabel: balance.windowLabel,
+            cycleEnd: balance.cycleEnd,
+            joinDateLabel: balance.joinDateLabel,
+          }}
+        />
+      )}
+
+      {/* ── 3. Your requests ── */}
       {canOwn && (
-        <div style={{ maxWidth: 640 }}>
-          {canReview && <hr className="rule" style={{ margin: "48px 0 28px" }} />}
-
-          {/* Heading level follows position: top of the page on its own, a
-              subsection when the approvals queue sits above it. */}
-          {canReview ? (
-            <h2 style={{ fontSize: 26, marginBottom: 10 }}>Request leave.</h2>
-          ) : (
-            <>
-              <h1 style={{ fontSize: "clamp(32px,5vw,44px)", marginBottom: 12 }}>Request leave</h1>
-              <p className="serif muted" style={{ fontSize: 18, maxWidth: "46ch", margin: "0 0 36px" }}>
-                This request goes to the Aydus for approval. You’ll hear back by email either way.
-              </p>
-            </>
-          )}
-
-          {balance && (
-            <LeaveForm
-              balance={{
-                entitlement: balance.entitlement,
-                monthlyRate: balance.monthlyRate,
-                accrued: balance.accrued,
-                used: balance.used,
-                availed: balance.availed,
-                available: balance.available,
-                remaining: balance.remaining,
-                windowLabel: balance.windowLabel,
-                cycleEnd: balance.cycleEnd,
-                joinDateLabel: balance.joinDateLabel,
-              }}
-            />
-          )}
-
-          <hr className="rule" style={{ margin: "48px 0 24px" }} />
-          <h2 style={{ fontSize: 22, marginBottom: 4 }}>Your requests</h2>
-          <p className="faint" style={{ fontSize: 13, margin: "0 0 18px" }}>Most recent first.</p>
-
+        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+            <h2 className="studio-card-title">Your requests</h2>
+            <span style={{ fontSize: 13, color: "var(--faint)" }}>Most recent first</span>
+          </div>
           {myRequests.length === 0 ? (
-            <p className="muted serif" style={{ fontSize: 16 }}>No requests yet.</p>
+            <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>No requests yet.</p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {myRequests.map((r) => (
-                <div key={r.id} className="card" style={{ padding: "14px 18px", display: "flex", alignItems: "center", gap: 14 }}>
-                  <div style={{ flex: 1 }}>
-                    <div className="serif" style={{ fontSize: 16 }}>
+                <div key={r.id} style={{ ...row, display: "flex", alignItems: "center", gap: 14 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 15, fontWeight: 600 }}>
                       {fmtDate(r.startDate)} → {fmtDate(r.endDate)}
                     </div>
-                    <div className="faint" style={{ fontSize: 12.5 }}>
+                    <div style={{ fontSize: 13, color: "var(--soft)" }}>
                       {r.workingDays} working day(s)
                       {r.unpaidDays > 0 ? ` (${r.paidDays} paid + ${r.unpaidDays} unpaid)` : ""}
                       {r.reason ? ` · ${r.reason}` : ""}
@@ -165,7 +159,7 @@ export default async function TimeOffPage() {
               ))}
             </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

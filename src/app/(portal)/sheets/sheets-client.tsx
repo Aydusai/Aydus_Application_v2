@@ -8,6 +8,8 @@ import { ExternalPanel, type ExternalMeta } from "./external-client";
 import { CreatorsPanel, type CreatorItem } from "./creators-client";
 import { CallsPanel, type InterviewItem, type ApplicationItem } from "./calls-client";
 import { ConfirmDialog } from "../confirm";
+import { CampaignMembersModal } from "../campaign-members";
+import { StudioHead } from "../studio";
 import { Th, td, TextCell, cellInputStyle, ensureUrl } from "./table-cells";
 
 export type SheetItem = {
@@ -18,9 +20,16 @@ export type SheetItem = {
 
 type Section = "goals" | "creators" | "calls" | "sheets" | "external";
 
-// One campaign, with Goals · Links · Notes always, and Creators/Calls as two
-// more tabs only for a CAMPAIGN-kind space - tracking content creators and
-// interview candidates has nothing to do with an internal Division's work.
+/**
+ * Creators and Applicants are switched off for now: hidden from every project,
+ * with their data, actions and screens left exactly as they were. Set this to
+ * true to bring both tabs back on Campaign-type projects.
+ */
+const SHOW_CAMPAIGN_TABS = false;
+
+// One project: Goals · Links · Notes. Creators and Applicants are extra tabs on
+// a CAMPAIGN-kind project when SHOW_CAMPAIGN_TABS is on - tracking content
+// creators and interview candidates has nothing to do with a division's work.
 export function CampaignView({
   campaignId,
   campaignName,
@@ -33,6 +42,7 @@ export function CampaignView({
   creators,
   interviews,
   applications,
+  canDelete = false,
 }: {
   campaignId: string;
   campaignName: string;
@@ -45,9 +55,12 @@ export function CampaignView({
   creators: CreatorItem[];
   interviews: InterviewItem[];
   applications: ApplicationItem[];
+  /** May delete the project (the "Create spaces" permission). */
+  canDelete?: boolean;
 }) {
   const [section, setSection] = useState<Section>("goals");
-  const isCampaign = kind === "CAMPAIGN";
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const isCampaign = SHOW_CAMPAIGN_TABS && kind === "CAMPAIGN";
 
   const tabs: { id: Section; label: string; count?: number }[] = [
     { id: "goals", label: "Goals", count: activeGoalCount(goals) || undefined },
@@ -60,35 +73,30 @@ export function CampaignView({
   ];
 
   return (
-    <div>
-      {/* Space names are set in capitals wherever they appear - the sidebar, the
-          goals table, here - so one space reads the same on every screen. */}
-      <h1 style={{ fontSize: "clamp(26px,4.4vw,38px)", marginBottom: 16, letterSpacing: "0.01em", textTransform: "uppercase" }}>{campaignName}</h1>
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead title={campaignName} tint={kind === "CAMPAIGN" ? "peach" : "mint"} subtitle={kind === "CAMPAIGN" ? "Campaign" : "Division"}>
+        {/* Section switcher: Goals · Links · Notes */}
+        <div className="studio-tabs" role="tablist" aria-label="Project sections">
+          {tabs.map((t) => {
+            const on = section === t.id;
+            return (
+              <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => setSection(t.id)} className={`studio-tab${on ? " is-active" : ""}`} style={{ border: 0, cursor: "pointer", fontFamily: "inherit", background: on ? undefined : "transparent" }}>
+                {t.label}
+                {t.count != null && <span style={{ marginLeft: 7, opacity: 0.7, fontWeight: 600 }}>{t.count}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <button type="button" className="btn btn-ghost" onClick={() => setPeopleOpen(true)}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+          People
+        </button>
+      </StudioHead>
+      {peopleOpen && (
+        <CampaignMembersModal campaign={{ id: campaignId, name: campaignName }} canDelete={canDelete} onClose={() => setPeopleOpen(false)} />
+      )}
 
-      {/* Section switcher: Goals · Creators · Calls · Links · Notes */}
-      <div style={{ display: "flex", gap: 26, borderBottom: "1px solid var(--line)", marginBottom: 26 }}>
-        {tabs.map((t) => {
-          const on = section === t.id;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setSection(t.id)}
-              style={{
-                fontFamily: "var(--font-sans)", fontSize: 15, fontWeight: on ? 700 : 500,
-                cursor: "pointer", background: "none", border: "none", padding: "6px 0 12px",
-                color: on ? "var(--ink)" : "var(--soft)",
-                borderBottom: `2px solid ${on ? "var(--ink)" : "transparent"}`, marginBottom: -1,
-              }}
-            >
-              {t.label}
-              {t.count != null && (
-                <span className="faint" style={{ fontSize: 12, marginLeft: 7, fontWeight: 500 }}>{t.count}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
+      <section className="studio-card">
       {section === "goals" && (
         <SpaceGoalsTable campaignId={campaignId} goals={goals} people={people} />
       )}
@@ -96,6 +104,7 @@ export function CampaignView({
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
       {isCampaign && section === "creators" && <CreatorsPanel campaignId={campaignId} creators={creators} />}
       {isCampaign && section === "calls" && <CallsPanel campaignId={campaignId} interviews={interviews} applications={applications} />}
+      </section>
     </div>
   );
 }

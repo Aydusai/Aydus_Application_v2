@@ -3,7 +3,7 @@
  * Idempotent - safe to run repeatedly (upserts). Run: `npm run db:seed`.
  */
 import { PrismaClient } from "@prisma/client";
-import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName, GOAL_STATUS_BUILTINS } from "../src/lib/core";
+import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName, GOAL_STATUS_BUILTINS, RESERVED_SLUGS } from "../src/lib/core";
 import { hashPassword, generateTempPassword } from "../src/lib/password";
 import { encryptField, encryptionEnabled, isEncrypted } from "../src/lib/secret-box";
 import higgsfieldImport from "./data/higgsfield-import.json";
@@ -392,6 +392,33 @@ async function main() {
         await prisma.campaign.update({ where: { id: sp.id }, data: { slug } });
       }
       console.log(`✓ Assigned URL names to ${spaces.length} space(s)`);
+    }
+  }
+
+  // 7c) Projects now live at /<slug>, alongside people's Boards. Any project
+  // whose slug is already a Board's (or one of the app's own pages) moves to
+  // the next free name, e.g. "sales" -> "sales-2". Only the address changes;
+  // the project and everything in it stay as they are.
+  {
+    const boardSlugs = new Set(
+      (await prisma.board.findMany({ where: { slug: { not: null } }, select: { slug: true } })).map((b) => b.slug as string)
+    );
+    const clashing = (await prisma.campaign.findMany({ where: { slug: { not: null } }, select: { id: true, slug: true } }))
+      .filter((c) => boardSlugs.has(c.slug!) || RESERVED_SLUGS.includes(c.slug!));
+    if (clashing.length > 0) {
+      const taken = new Set([
+        ...boardSlugs,
+        ...RESERVED_SLUGS,
+        ...(await prisma.campaign.findMany({ where: { slug: { not: null } }, select: { slug: true } })).map((c) => c.slug as string),
+      ]);
+      for (const c of clashing) {
+        let i = 2;
+        while (taken.has(`${c.slug}-${i}`)) i++;
+        const slug = `${c.slug}-${i}`;
+        taken.add(slug);
+        await prisma.campaign.update({ where: { id: c.id }, data: { slug } });
+        console.log(`✓ Project address /${c.slug} clashed with a Board or page; moved to /${slug}`);
+      }
     }
   }
 

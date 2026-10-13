@@ -27,26 +27,15 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
     active = "permissions";
   }
 
+  if (items.length < 2) return null;
   return (
-    <>
-      <nav style={{ display: "flex", gap: 20, margin: "0 0 0", fontSize: 14, fontWeight: 500 }}>
-        {items.map((i) => (
-          <Link
-            key={i.key}
-            href={i.href}
-            style={{
-              textDecoration: "none",
-              paddingBottom: 8,
-              color: i.key === active ? "var(--ink)" : "var(--soft)",
-              borderBottom: i.key === active ? "2px solid var(--ink)" : "2px solid transparent",
-            }}
-          >
-            {i.label}
-          </Link>
-        ))}
-      </nav>
-      <hr className="rule" style={{ margin: "0 0 34px" }} />
-    </>
+    <nav className="studio-tabs" aria-label="Administration">
+      {items.map((i) => (
+        <Link key={i.key} href={i.href} aria-current={i.key === active ? "page" : undefined} className={`studio-tab${i.key === active ? " is-active" : ""}`}>
+          {i.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -432,8 +421,11 @@ export function PendingInvites({ invites, typeLabels }: { invites: PendingInvite
   const th: React.CSSProperties = { textAlign: "left", padding: "0 12px 12px 0", fontWeight: 600 };
   const td: React.CSSProperties = { padding: "12px 12px 12px 0", fontSize: 14, verticalAlign: "top" };
   return (
-    <div style={{ marginTop: 40 }}>
-      <h2 style={{ fontSize: 20, marginBottom: 14 }}>Pending invites ({invites.length})</h2>
+    <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <h2 className="studio-card-title">Pending invites</h2>
+        <span className="studio-count">{invites.length}</span>
+      </div>
       {err && <p style={{ color: "var(--err)", fontSize: 13, margin: "0 0 10px" }}>{err}</p>}
       <div style={{ overflowX: "auto" }}>
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
@@ -460,7 +452,7 @@ export function PendingInvites({ invites, typeLabels }: { invites: PendingInvite
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -644,8 +636,8 @@ export function PermissionMatrix({
 
   if (employees.length === 0) {
     return (
-      <div className="card" style={{ padding: "36px 24px", textAlign: "center" }}>
-        <p className="serif muted" style={{ fontSize: 18, margin: 0 }}>
+      <div className="studio-card" style={{ padding: "36px 24px", textAlign: "center" }}>
+        <p style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>
           No employees added yet.
         </p>
         <p className="faint" style={{ fontSize: 13, marginTop: 8 }}>
@@ -664,14 +656,14 @@ export function PermissionMatrix({
       )}
 
       {/* Pick an employee, then edit their permissions below. */}
-      <div style={{ marginBottom: 22, maxWidth: 460 }}>
-        <label style={{ display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 9px" }}>
-          Employee
-        </label>
+      <div className="studio-card" style={{ marginBottom: 14 }}>
+        <label className="studio-label" htmlFor="perm-employee">Employee</label>
         <select
+          id="perm-employee"
+          className="studio-input"
           value={selected?.id ?? ""}
           onChange={(e) => setSelectedId(e.target.value)}
-          style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15, cursor: "pointer" }}
+          style={{ cursor: "pointer", maxWidth: 480 }}
         >
           {employees.map((emp) => (
             <option key={emp.id} value={emp.id}>
@@ -682,22 +674,20 @@ export function PermissionMatrix({
       </div>
 
       {selected && (
-        <div className="card" style={{ padding: "6px 22px 18px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", gap: 14, alignItems: "start" }}>
           {byCategory.map(([category, perms]) => (
-            <div key={category}>
-              <div style={{ padding: "20px 0 4px", fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", color: "var(--faint)", fontWeight: 600 }}>
-                {category}
-              </div>
-              {perms.map((p) => (
-                <div key={p.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "13px 0", borderTop: "1px solid var(--line)" }}>
+            <section key={category} className="studio-card" style={{ padding: "18px 22px 8px" }}>
+              <h2 className="studio-card-title" style={{ fontSize: 18, marginBottom: 6 }}>{category}</h2>
+              {perms.map((p, i) => (
+                <div key={p.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "12px 0", borderTop: i ? "1px solid var(--line)" : "none" }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14.5, fontWeight: 500 }}>{p.label}</div>
-                    {p.description && <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>{p.description}</div>}
+                    <div style={{ fontSize: 15, fontWeight: 600 }}>{p.label}</div>
+                    {p.description && <div className="faint" style={{ fontSize: 13, marginTop: 2, lineHeight: 1.45 }}>{p.description}</div>}
                   </div>
                   <Toggle on={has(selected.id, p.key)} onClick={() => toggle(selected.id, p.key)} />
                 </div>
               ))}
-            </div>
+            </section>
           ))}
         </div>
       )}
@@ -714,16 +704,16 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
       onClick={onClick}
       title={on ? "Enabled for employee" : "Disabled for employee"}
       style={{
-        width: 40, height: 24, borderRadius: 999, border: "1px solid var(--line)",
-        background: on ? "var(--ink)" : "var(--paper)",
+        width: 44, height: 26, flexShrink: 0, borderRadius: 999, border: 0,
+        background: on ? "var(--studio-blue)" : "#D9DCE5",
         position: "relative", cursor: "pointer",
         transition: "background .15s", verticalAlign: "middle",
       }}
     >
       <span
         style={{
-          position: "absolute", top: 2, left: on ? 18 : 2, width: 18, height: 18, borderRadius: "50%",
-          background: on ? "var(--paper)" : "var(--soft)", transition: "left .15s",
+          position: "absolute", top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: "50%",
+          background: "#fff", boxShadow: "0 1px 3px rgba(20,22,31,.25)", transition: "left .15s",
         }}
       />
     </button>

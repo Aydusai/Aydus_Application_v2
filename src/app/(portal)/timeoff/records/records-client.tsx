@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { updateLeaveRecordAction, addLeaveRecordAction, suggestLeaveSplitAction } from "@/app/actions";
 import type { LeaveStatus } from "@/lib/core";
+import { StudioHead } from "../../studio";
 
 export type RecordRow = {
   id: string;
@@ -39,10 +40,13 @@ export function LeaveRecordsTable({
   rows,
   people,
   canDecide,
+  nav,
 }: {
   rows: RecordRow[];
   people: Person[];
   canDecide: boolean;
+  /** The Time Off tabs, shown in the header. */
+  nav?: React.ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<RecordRow | null>(null);
@@ -51,37 +55,33 @@ export function LeaveRecordsTable({
   const shown = selected ? rows.filter((r) => r.userId === selected.id) : rows;
 
   return (
-    <div>
-      {/* The filter sits with the heading rather than above the table - it acts
-          on the whole page, so it belongs in the page's own header line. */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 26 }}>
-        <div>
-          <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: "0 0 6px" }}>Leave records</h1>
-          <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
-            Select specific employee for more details
-          </p>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          {canDecide && (
-            <button type="button" className="btn btn-ghost" style={{ padding: "9px 16px", fontSize: 12.5, whiteSpace: "nowrap" }} onClick={() => setAdding(true)}>
-              + Add leave
-            </button>
-          )}
-          <PersonFilter people={people} selected={selected} onChange={setSelectedId} />
-        </div>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead title="Leave records" tint="peach" subtitle="Approved leave for everyone. Pick a person to see their balance.">
+        {nav}
+      </StudioHead>
+
+      {/* The filter and Add leave act on the whole page, so they sit together above it. */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <PersonFilter people={people} selected={selected} onChange={setSelectedId} />
+        {canDecide && (
+          <button type="button" className="btn" style={{ whiteSpace: "nowrap" }} onClick={() => setAdding(true)}>
+            + Add leave
+          </button>
+        )}
       </div>
 
       {selected && <LeaveBalancePanel balance={selected.balance} />}
 
+      <section className="studio-card">
       {shown.length === 0 ? (
-        <p className="muted serif" style={{ fontSize: 16 }}>
+        <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>
           {selected ? `No leave records for ${selected.label}.` : "No leave records yet."}
         </p>
       ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 820 }}>
+        <div className="studio-scroll" style={{ overflowX: "auto" }}>
+          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 760 }}>
             <thead>
-              <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
+              <tr style={{ fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--soft)" }}>
                 <Th>Employee</Th><Th>Dates</Th><Th>Paid leaves</Th><Th>Unpaid leaves</Th><Th>Days</Th><Th>Status</Th>{canDecide && <Th />}
               </tr>
             </thead>
@@ -89,8 +89,8 @@ export function LeaveRecordsTable({
               {shown.map((r) => (
                 <tr key={r.id} style={{ borderTop: "1px solid var(--line)" }}>
                   <td style={td}>
-                    <div style={{ fontSize: 14, fontWeight: 500 }}>{r.name}</div>
-                    {r.reason && <div className="faint" style={{ fontSize: 12 }}>{r.reason}</div>}
+                    <div style={{ fontSize: 14.5, fontWeight: 600 }}>{r.name}</div>
+                    {r.reason && <div className="faint" style={{ fontSize: 12.5 }}>{r.reason}</div>}
                   </td>
                   <td style={td}>{r.dates}</td>
                   {/* The split as it stood when the request was made. */}
@@ -122,6 +122,7 @@ export function LeaveRecordsTable({
           </table>
         </div>
       )}
+      </section>
 
       {editing && <EditRecordModal record={editing} onClose={() => setEditing(null)} />}
       {adding && (
@@ -453,12 +454,12 @@ const overlay: React.CSSProperties = {
 };
 const modal: React.CSSProperties = {
   animation: "ui-sheet-in .3s var(--ease-out)",
-  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+  background: "var(--sheet)", border: 0, borderRadius: 22,
   padding: "24px 24px", width: "100%", maxWidth: 480, maxHeight: "88vh", overflowY: "auto",
 };
 const fInp: React.CSSProperties = {
   width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
-  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8, padding: "10px 12px", outline: "none",
+  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, minHeight: 42, padding: "9px 13px", outline: "none",
 };
 
 /**
@@ -502,10 +503,10 @@ function PersonFilter({
         type="button"
         onClick={() => setOpen((o) => !o)}
         style={{
-          width: "100%", fontFamily: "var(--font-sans)", fontSize: 14, textAlign: "left", cursor: "pointer",
-          color: selected ? "var(--ink)" : "var(--faint)",
-          background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8,
-          padding: "10px 12px", outline: "none",
+          width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, fontWeight: 600, textAlign: "left", cursor: "pointer",
+          color: selected ? "var(--ink)" : "var(--soft)",
+          background: "#fff", border: "1px solid var(--line)", borderRadius: 999,
+          minHeight: 42, padding: "0 16px", outline: "none",
           display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center",
         }}
       >
@@ -570,4 +571,4 @@ function Option({ label, active, onClick }: { label: string; active: boolean; on
 function Th({ children }: { children?: React.ReactNode }) {
   return <th style={{ textAlign: "left", padding: "0 12px 12px 0", fontWeight: 600 }}>{children}</th>;
 }
-const td: React.CSSProperties = { padding: "13px 12px 13px 0", fontSize: 14, verticalAlign: "top" };
+const td: React.CSSProperties = { padding: "12px 12px 12px 0", fontSize: 14.5, verticalAlign: "top" };

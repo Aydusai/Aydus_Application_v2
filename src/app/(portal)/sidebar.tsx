@@ -6,8 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { SessionUser } from "@/lib/core";
 import { spaceHref } from "@/lib/space-url";
-import { createCampaignAction, reorderCampaignsAction, setSidebarOrderAction, setMyDesignationAction } from "@/app/actions";
-import { CampaignMembersModal } from "./campaign-members";
+import { setSidebarOrderAction, setTeamBoardOrderAction, setMyDesignationAction } from "@/app/actions";
 import { BoardMembersModal } from "./board-members";
 import { Chevron } from "./chevron";
 
@@ -146,15 +145,6 @@ function IconCampaigns({ className = "" }: { className?: string }) {
   );
 }
 
-function IconDivisions({ className = "" }: { className?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M12 3l9 5-9 5-9-5 9-5z" />
-      <path d="M3 13l9 5 9-5" />
-    </svg>
-  );
-}
-
 function IconSignOut({ className = "" }: { className?: string }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -184,12 +174,16 @@ function IconClose({ className = "" }: { className?: string }) {
   );
 }
 
-/** The Team Aydus mark: a blue rounded square with the "a". */
-function BrandMark({ size = 30 }: { size?: number }) {
+/** The Aydus wordmark (public/aydus-logo.png, black on white), sized by height or width. */
+function AydusLogo({ height, width }: { height?: number; width?: number }) {
   return (
-    <span aria-hidden="true" style={{ width: size, height: size, borderRadius: Math.round(size * 0.3), background: "var(--studio-blue)", color: "#fff", display: "grid", placeItems: "center", fontFamily: "var(--font-studio-display)", fontWeight: 800, fontSize: Math.round(size * 0.56), flexShrink: 0, lineHeight: 1 }}>
-      a
-    </span>
+    <img
+      src="/aydus-logo.png"
+      alt="Aydus"
+      width={878}
+      height={287}
+      style={{ display: "block", height: height ?? "auto", width: width ?? "auto", maxWidth: "100%" }}
+    />
   );
 }
 
@@ -212,14 +206,14 @@ function initialsOf(name: string): string {
 
 /** First path segments that are pages, not people's Boards. */
 const TOP_LEVEL_PAGES = new Set([
-  "dashboard", "kanban", "weekly-goals", "sheets", "campaigns", "divisions", "tickets", "timeoff",
+  "dashboard", "kanban", "weekly-goals", "sheets", "projects", "campaigns", "divisions", "tickets", "timeoff",
   "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite",
 ]);
 
 const ticketBadge: React.CSSProperties = {
   marginLeft: "auto", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
-  minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999,
-  background: "var(--studio-red)", color: "#fff", fontSize: 11, fontWeight: 700, lineHeight: 1,
+  minWidth: 22, height: 22, padding: "0 7px", borderRadius: 999,
+  background: "var(--studio-red)", color: "#fff", fontSize: 12, fontWeight: 700, lineHeight: 1,
 };
 
 // A section heading that doubles as a collapse toggle (inherits the section-title look).
@@ -229,164 +223,6 @@ const sectionTitleBtn: React.CSSProperties = {
   font: "inherit", color: "inherit", letterSpacing: "inherit", textTransform: "inherit",
 };
 
-
-/**
- * One collapsible, searchable, drag-reorderable, creatable list of spaces -
- * used twice, for "Campaigns" and "Divisions", so the two never drift apart
- * in behavior. Drag state (campDragId/campDragArmed) is owned by the parent
- * and shared across both instances; campDragOver already refuses to move an
- * item from one group into the other.
- */
-function SpacesGroup({
-  title, kind, items, allCount, open, onToggleOpen,
-  searchOpen, onToggleSearch, search, setSearch,
-  canCreate, creating, onToggleCreate, newName, setNewName, createErr, creatingPending, onSubmitCreate,
-  showAllGoalsLink, activeCampaignId,
-  campDragId, campDragArmed, setCampDragArmed, setCampDragId, campDragOver, campDragEnd,
-  onManagePeople, router, pathname,
-}: {
-  title: string;
-  kind: "CAMPAIGN" | "DIVISION";
-  items: { id: string; name: string; slug?: string | null; kind: string }[];
-  allCount: number;
-  open: boolean;
-  onToggleOpen: () => void;
-  searchOpen: boolean;
-  onToggleSearch: () => void;
-  search: string;
-  setSearch: (v: string) => void;
-  canCreate: boolean;
-  creating: boolean;
-  onToggleCreate: () => void;
-  newName: string;
-  setNewName: (v: string) => void;
-  createErr: string;
-  creatingPending: boolean;
-  onSubmitCreate: (e: React.FormEvent) => void;
-  showAllGoalsLink: boolean;
-  activeCampaignId: string | null;
-  campDragId: string | null;
-  campDragArmed: string | null;
-  setCampDragArmed: (id: string | null) => void;
-  setCampDragId: (id: string | null) => void;
-  campDragOver: (overId: string) => void;
-  campDragEnd: () => void;
-  onManagePeople: (c: { id: string; name: string }) => void;
-  router: ReturnType<typeof useRouter>;
-  pathname: string;
-}) {
-  return (
-    <>
-      <div className="sidebar-section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <button onClick={onToggleOpen} style={sectionTitleBtn} aria-expanded={open} title={open ? "Collapse" : "Expand"}>
-          <Chevron color="var(--studio-soft)" rotate={open ? 0 : -90} />
-          <span>{title}</span>
-        </button>
-        <span style={{ display: "flex", alignItems: "center", gap: 2 }}>
-          {allCount > 4 && (
-            <button onClick={onToggleSearch} aria-label={`Search ${title.toLowerCase()}`} title={`Search ${title.toLowerCase()}`} className={`sidebar-icon-btn${searchOpen ? " is-on" : ""}`}>
-              <IconSearch />
-            </button>
-          )}
-          {canCreate && (
-            <button onClick={onToggleCreate} aria-label={`New ${kind === "CAMPAIGN" ? "campaign" : "division"}`} title={`New ${kind === "CAMPAIGN" ? "campaign" : "division"}`} className="sidebar-icon-btn is-add">
-              <IconPlus />
-            </button>
-          )}
-        </span>
-      </div>
-
-      {open && (
-        <>
-          {searchOpen && (
-            <div style={{ padding: "2px 14px 8px" }}>
-              <input
-                autoFocus
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${title.toLowerCase()}…`}
-                className="sidebar-input"
-                style={{ height: 34, fontSize: 13 }}
-              />
-            </div>
-          )}
-          {creating && (
-            <form onSubmit={onSubmitCreate} style={{ padding: "2px 14px 8px" }}>
-              <input
-                autoFocus
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder={kind === "CAMPAIGN" ? "Campaign name" : "Division name"}
-                disabled={creatingPending}
-                className="sidebar-input"
-                style={{ height: 34, fontSize: 13 }}
-              />
-              {createErr && <div style={{ fontSize: 12.5, color: "var(--studio-red-ink)", marginTop: 6, paddingLeft: 6 }}>{createErr}</div>}
-            </form>
-          )}
-
-          {showAllGoalsLink && (
-            // Every space's goals on one screen - above the spaces themselves,
-            // since it's a view across all of them (both groups, in fact).
-            <Link
-              href="/sheets/goals"
-              className={`sidebar-link ${pathname === "/sheets/goals" ? "active" : ""}`}
-              style={{ display: "flex", alignItems: "center", gap: 9, textDecoration: "none", color: "inherit" }}
-            >
-              <IconSheets />
-              <span style={{ textTransform: "uppercase" }}>All Goals</span>
-            </Link>
-          )}
-
-          {searchOpen && search.trim() && items.length === 0 && (
-            <div style={{ fontSize: 13.5, padding: "6px 14px", color: "var(--studio-faint)" }}>No match for &ldquo;{search.trim()}&rdquo;.</div>
-          )}
-          {items.map((c) => (
-            <div
-              key={c.id}
-              className={`sidebar-link ${activeCampaignId === c.id ? "active" : ""}`}
-              /* No padding on the row: it belongs to the children, so every
-                 part of the row is inside something clickable. Padding here
-                 left a dead border where the cursor went back to an arrow. */
-              style={{ padding: 0, opacity: campDragId === c.id ? 0.4 : 1 }}
-              draggable={canCreate && campDragArmed === c.id}
-              onDragStart={canCreate ? (e) => { setCampDragId(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* noop */ } } : undefined}
-              onDragOver={canCreate ? (e) => { e.preventDefault(); campDragOver(c.id); } : undefined}
-              onDrop={canCreate ? (e) => e.preventDefault() : undefined}
-              onDragEnd={canCreate ? () => { setCampDragArmed(null); campDragEnd(); } : undefined}
-            >
-              {/* The icon doubles as the drag grip so the name stays a plain
-                  link that opens on the first click. A drag suppresses the
-                  click, so pressing it without moving still opens the space -
-                  the grip isn't a dead spot. */}
-              <span
-                onMouseDown={canCreate ? () => setCampDragArmed(c.id) : undefined}
-                onMouseUp={canCreate ? () => setCampDragArmed(null) : undefined}
-                onClick={() => router.push(spaceHref(c))}
-                title={canCreate ? "Drag to reorder" : undefined}
-                style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 2px 0 14px", cursor: canCreate ? "grab" : "pointer" }}
-              >
-                <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, background: SPACE_DOTS[hashOf(c.id) % SPACE_DOTS.length] }} />
-              </span>
-              <Link href={spaceHref(c)} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 0 0 10px", textDecoration: "none", color: "inherit", minWidth: 0, fontWeight: 600, fontSize: 13, letterSpacing: ".02em" }}>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
-              </Link>
-              <button
-                onClick={() => onManagePeople(c)}
-                aria-label={`Manage people in ${c.name}`}
-                title="Manage people"
-                className="sidebar-icon-btn"
-                style={{ marginRight: 3, color: "inherit", fontSize: 15 }}
-              >
-                ⋯
-              </button>
-            </div>
-          ))}
-        </>
-      )}
-    </>
-  );
-}
 
 type BoardLink = { id: string; slug: string | null; name: string };
 type SharedBoardLink = { id: string; slug: string | null; name: string; canManage: boolean };
@@ -402,6 +238,7 @@ export function SidebarNav({
   canCreateCampaign = false,
   kanban,
   sidebarLinkOrder = null,
+  teamBoardOrder = null,
   designation = null,
   openTicketCount = 0,
 }: {
@@ -411,6 +248,8 @@ export function SidebarNav({
   kanban: KanbanData;
   /** "tickets,timeoff,docs,escalation" from User.sidebarLinkOrder, or null for nobody's touched it. */
   sidebarLinkOrder?: string | null;
+  /** Board ids from User.teamBoardOrder, or null for alphabetical. */
+  teamBoardOrder?: string | null;
   /** The person's own job title; falls back to their role until set. */
   designation?: string | null;
   /** Open tickets assigned to this person, shown in red beside "Raise ticket". */
@@ -421,24 +260,48 @@ export function SidebarNav({
   const searchParams = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Create-campaign inline form - which section's "+" was clicked decides
-  // what gets created, "DIVISION" or "CAMPAIGN"; null means the form is closed.
-  const [creatingKind, setCreatingKind] = useState<"DIVISION" | "CAMPAIGN" | null>(null);
-  const [newName, setNewName] = useState("");
-  const [createErr, setCreateErr] = useState("");
-  const [creatingPending, startCreate] = useTransition();
-  // Manage-people modal (campaigns)
-  const [membersFor, setMembersFor] = useState<{ id: string; name: string } | null>(null);
-
   // Manage-board-people modal
   const [boardMembersFor, setBoardMembersFor] = useState<{ id: string; name: string } | null>(null);
   // Collapsible section toggles - default closed; state persisted in localStorage
-  const [divisionsOpen, setDivisionsOpen] = useState(false);
-  const [campaignsOpen, setCampaignsOpen] = useState(false);
   const [kanbanOpen, setKanbanOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [teamSearchOpen, setTeamSearchOpen] = useState(false);
   const [teamSearch, setTeamSearch] = useState("");
+
+  // Drag-to-reorder Team boards: saved order first, then anyone new,
+  // alphabetically (kanban.teamBoards already arrives sorted by name).
+  const teamSig = kanban.teamBoards.map((b) => b.id).join(",");
+  const orderTeam = (raw: string | null) => {
+    const saved = (raw || "").split(",").filter(Boolean);
+    const ids = kanban.teamBoards.map((b) => b.id);
+    return [...saved.filter((id) => ids.includes(id)), ...ids.filter((id) => !saved.includes(id))];
+  };
+  const [teamOrder, setTeamOrder] = useState<string[]>(() => orderTeam(teamBoardOrder));
+  useEffect(() => { setTeamOrder(orderTeam(teamBoardOrder)); }, [teamSig, teamBoardOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [teamDragId, setTeamDragId] = useState<string | null>(null);
+  const [teamDragArmed, setTeamDragArmed] = useState<string | null>(null);
+  const [, startTeamSave] = useTransition();
+  function teamDragOver(overId: string) {
+    if (!teamDragId || teamDragId === overId) return;
+    setTeamOrder((prev) => {
+      const from = prev.indexOf(teamDragId);
+      const to = prev.indexOf(overId);
+      if (from === -1 || to === -1) return prev;
+      const next = [...prev];
+      next.splice(from, 1);
+      next.splice(to, 0, teamDragId);
+      return next;
+    });
+  }
+  function teamDragEnd() {
+    if (!teamDragId) return;
+    setTeamDragId(null);
+    const finalOrder = teamOrder;
+    startTeamSave(async () => {
+      const res = await setTeamBoardOrderAction(finalOrder);
+      if (!res.ok) alert(res.message || "Couldn’t save that order.");
+    });
+  }
 
   // Load persisted toggle states on first render
   useEffect(() => {
@@ -446,15 +309,13 @@ export function SidebarNav({
       const raw = localStorage.getItem("aydus.sidebar.toggles");
       if (raw) {
         const saved = JSON.parse(raw) as Record<string, boolean>;
-        if (typeof saved.divisions === "boolean") setDivisionsOpen(saved.divisions);
-        if (typeof saved.campaigns === "boolean") setCampaignsOpen(saved.campaigns);
         if (typeof saved.kanban === "boolean") setKanbanOpen(saved.kanban);
         if (typeof saved.team === "boolean") setTeamOpen(saved.team);
       }
     } catch { /* private browsing or invalid JSON */ }
   }, []);
 
-  function persistToggles(patch: Partial<Record<"divisions" | "campaigns" | "kanban" | "team", boolean>>) {
+  function persistToggles(patch: Partial<Record<"kanban" | "team", boolean>>) {
     try {
       const raw = localStorage.getItem("aydus.sidebar.toggles");
       const current = raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
@@ -479,75 +340,13 @@ export function SidebarNav({
   }
   const compact = collapsed && !isNarrow;
 
-  function toggleDivisions() { const v = !divisionsOpen; setDivisionsOpen(v); persistToggles({ divisions: v }); }
-  function toggleCampaigns() { const v = !campaignsOpen; setCampaignsOpen(v); persistToggles({ campaigns: v }); }
   function toggleKanban() { const v = !kanbanOpen; setKanbanOpen(v); persistToggles({ kanban: v }); }
   function toggleTeam() { const v = !teamOpen; setTeamOpen(v); persistToggles({ team: v }); }
-
-  // Per-section search - any of these can run long, and scrolling to find
-  // one name in a list of twenty isn't navigation.
-  const [divisionsSearchOpen, setDivisionsSearchOpen] = useState(false);
-  const [divisionsSearch, setDivisionsSearch] = useState("");
-  const [campaignsSearchOpen, setCampaignsSearchOpen] = useState(false);
-  const [campaignsSearch, setCampaignsSearch] = useState("");
 
   // The universal search box under the logo - jumps to anything already
   // loaded into the sidebar (standalone links, Spaces, Kanban boards).
   const [globalSearch, setGlobalSearch] = useState("");
   const [globalSearchFocused, setGlobalSearchFocused] = useState(false);
-
-  // Drag-to-reorder spaces (only meaningful for people who can manage them).
-  const [campDragId, setCampDragId] = useState<string | null>(null);
-  // A row is only draggable while its grip is held. Making the whole row
-  // draggable meant a click with a pixel of movement started a drag instead of
-  // navigating, so opening a space took two or three tries.
-  const [campDragArmed, setCampDragArmed] = useState<string | null>(null);
-  const [, startCampReorder] = useTransition();
-  const campSig = campaigns.map((c) => c.id).join(",");
-  const [campOrder, setCampOrder] = useState<string[]>(campaigns.map((c) => c.id));
-  useEffect(() => { setCampOrder(campaigns.map((c) => c.id)); }, [campSig]); // eslint-disable-line react-hooks/exhaustive-deps
-  const campById = new Map(campaigns.map((c) => [c.id, c]));
-  const orderedCampaigns = campOrder.map((id) => campById.get(id)).filter(Boolean) as { id: string; name: string; kind: string; slug?: string | null }[];
-  // Two sidebar groups, split by kind - "Campaigns" (client/content work) and
-  // "Divisions" (internal teams). Same underlying order array, just filtered
-  // per group for display; campDragOver below keeps a drag from crossing
-  // between them.
-  const divisionSpaces = orderedCampaigns.filter((c) => c.kind !== "CAMPAIGN");
-  const campaignSpaces = orderedCampaigns.filter((c) => c.kind === "CAMPAIGN");
-  const visibleDivisions = divisionsSearch.trim()
-    ? divisionSpaces.filter((c) => c.name.toLowerCase().includes(divisionsSearch.trim().toLowerCase()))
-    : divisionSpaces;
-  const visibleCampaignSpaces = campaignsSearch.trim()
-    ? campaignSpaces.filter((c) => c.name.toLowerCase().includes(campaignsSearch.trim().toLowerCase()))
-    : campaignSpaces;
-
-  function campDragOver(overId: string) {
-    if (!campDragId || campDragId === overId) return;
-    // A Division can only trade places with another Division, a Campaign
-    // only with another Campaign - dragging across the boundary between the
-    // two sections doesn't move an item into the other group, it just does
-    // nothing, rather than silently reordering past a group it can't join.
-    if (campById.get(campDragId)?.kind !== campById.get(overId)?.kind) return;
-    setCampOrder((prev) => {
-      const from = prev.indexOf(campDragId);
-      const to = prev.indexOf(overId);
-      if (from === -1 || to === -1 || from === to) return prev;
-      const next = [...prev];
-      next.splice(from, 1);
-      next.splice(to, 0, campDragId);
-      return next;
-    });
-  }
-  function campDragEnd() {
-    if (!campDragId) return;
-    setCampDragId(null);
-    const finalOrder = campOrder;
-    startCampReorder(async () => {
-      const res = await reorderCampaignsAction(finalOrder);
-      if (!res.ok) alert(res.message || "Couldn’t reorder.");
-      router.refresh();
-    });
-  }
 
   // Drag-to-reorder the standalone links at the bottom (Time Off, Raise
   // ticket, Slack escalation, Knowledge Base). Administration is deliberately
@@ -598,35 +397,16 @@ export function SidebarNav({
     });
   }
 
-  function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    setCreateErr("");
-    const name = newName.trim();
-    if (!name || !creatingKind) return;
-    const kind = creatingKind;
-    startCreate(async () => {
-      const res = await createCampaignAction(name, kind);
-      if (res.ok) {
-        setNewName("");
-        setCreatingKind(null);
-        router.push(res.href);
-        router.refresh();
-      } else {
-        setCreateErr(res.message);
-      }
-    });
-  }
-
   const activeBoardId = pathname.startsWith("/kanban") ? searchParams.get("b") : null;
   const activeSlug = pathname.startsWith("/kanban/") ? pathname.split("/")[2] || null : null;
   const isBoardActive = (b: { id: string; slug: string | null }) =>
     activeBoardId === b.id || (!!activeSlug && activeSlug === b.slug);
   const boardHref = (b: { id: string; slug: string | null }) =>
     b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`;
-  const spaceSlugMatch = pathname.match(/^\/(campaigns|divisions)\/([^/]+)/);
-  const activeCampaignId = spaceSlugMatch
-    ? campaigns.find((c) => c.slug === decodeURIComponent(spaceSlugMatch[2]))?.id ?? null
-    : pathname.startsWith("/sheets") ? searchParams.get("c") : null;
+  // Every project page, old addresses included, lights up Projects.
+  const onProjects =
+    /^\/(projects|campaigns|divisions|sheets)(\/|$)/.test(pathname) ||
+    campaigns.some((c) => !!c.slug && pathname === `/${c.slug}`);
 
   // Close the mobile drawer on any navigation - including between spaces and
   // between boards, which only change the query string. Watching pathname alone
@@ -653,12 +433,16 @@ export function SidebarNav({
   const canEscalation = can(user, "escalation.manage");
   // A person's Board lives at /<firstname>: a one-segment path that isn't one of the app's own pages.
   const myBoardHref = kanban.myBoard?.slug ? `/${kanban.myBoard.slug}` : "/kanban";
-  const onPersonBoard = /^\/[^/]+$/.test(pathname) && !TOP_LEVEL_PAGES.has(pathname.slice(1));
+  const onPersonBoard = /^\/[^/]+$/.test(pathname) && !TOP_LEVEL_PAGES.has(pathname.slice(1)) && !onProjects;
   const teamBoardHref = (b: { id: string; slug: string | null }) => (b.slug ? `/${b.slug}` : boardHref(b));
   const onTeamBoard = kanban.teamBoards.some((b) => pathname === teamBoardHref(b));
+  const orderedTeamBoards = teamOrder.map((id) => kanban.teamBoards.find((b) => b.id === id)).filter((b): b is BoardLink => !!b);
   const visibleTeamBoards = teamSearch.trim()
-    ? kanban.teamBoards.filter((b) => b.name.toLowerCase().includes(teamSearch.trim().toLowerCase()))
-    : kanban.teamBoards;
+    ? orderedTeamBoards.filter((b) => b.name.toLowerCase().includes(teamSearch.trim().toLowerCase()))
+    : orderedTeamBoards;
+  // Dragging only while the list is whole: reordering a filtered list would
+  // shuffle boards you can't see.
+  const canDragTeam = !teamSearch.trim() && orderedTeamBoards.length > 1;
 
   const initials = (user.name || user.email || "U")
     .split(" ")
@@ -692,7 +476,8 @@ export function SidebarNav({
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
 
 
-    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: c.kind === "CAMPAIGN" ? "Campaign" : "Division", href: spaceHref(c), icon: <IconSheets /> })),
+    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: "Project", href: spaceHref(c), icon: <IconSheets /> })),
+    ...(campaigns.length > 0 || canCreateCampaign ? [{ key: "projects", label: "Projects", href: "/projects", icon: <IconCampaigns /> }] : []),
     ...(kanban.myBoard ? [{ key: "my-board", label: "Board", sub: "Weekly goals & tasks", href: myBoardHref, icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
@@ -708,9 +493,8 @@ export function SidebarNav({
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Brand Header - centered logo */}
       <div style={{ padding: "16px 12px 10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Link href="/" style={{ textDecoration: "none", color: "var(--studio-ink)", display: "inline-flex", alignItems: "center", gap: 10, minWidth: 0 }} aria-label="Team Aydus home">
-          <BrandMark />
-          <span style={{ fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 17, whiteSpace: "nowrap" }}>Team Aydus</span>
+        <Link href="/" style={{ display: "inline-flex", alignItems: "center", minWidth: 0, paddingLeft: 4 }} aria-label="Aydus home">
+          <AydusLogo height={30} />
         </Link>
         <button
           className="sidebar-collapse-btn"
@@ -804,6 +588,20 @@ export function SidebarNav({
           </Link>
         )}
 
+        {/* Projects: every space you're in, campaigns and divisions alike, as
+            cards on one page. Creating one and managing its people live there. */}
+        {(campaigns.length > 0 || canCreateCampaign) && (
+          <Link href="/projects" className={`sidebar-link ${onProjects ? "active" : ""}`}>
+            <IconCampaigns />
+            <span>Projects</span>
+            {campaigns.length > 0 && (
+              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 999, background: onProjects ? "rgba(255,255,255,.18)" : "var(--studio-blue-tint)", color: onProjects ? "#fff" : "var(--studio-blue-ink)", fontSize: 12, fontWeight: 700 }}>
+                {campaigns.length}
+              </span>
+            )}
+          </Link>
+        )}
+
         {/* Everyone else's Board, for "View team boards" / "Team Weekly Goals access". */}
         {kanban.teamBoards.length > 0 && (
           <>
@@ -816,7 +614,7 @@ export function SidebarNav({
               >
                 <Chevron color="var(--studio-soft)" rotate={teamOpen ? 0 : -90} />
                 <span>Team boards</span>
-                <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 20, padding: "0 8px", borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 11.5, fontWeight: 700 }}>
+                <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 12, fontWeight: 700 }}>
                   {kanban.teamBoards.length}
                 </span>
               </button>
@@ -840,7 +638,7 @@ export function SidebarNav({
                   placeholder="Search team boards…"
                   aria-label="Search team boards"
                   className="sidebar-input"
-                  style={{ height: 34, fontSize: 13 }}
+                  style={{ height: 36, fontSize: 13.5 }}
                 />
               </div>
             )}
@@ -850,18 +648,34 @@ export function SidebarNav({
             {teamOpen &&
               visibleTeamBoards.map((bd) => {
                 const tint = AVATAR_TINTS[hashOf(bd.name) % AVATAR_TINTS.length];
+                // Same pattern as the standalone links: the initials are the
+                // drag grip and still open the board on a plain click.
                 return (
-                  <Link
+                  <div
                     key={bd.id}
-                    href={teamBoardHref(bd)}
                     className={`sidebar-link ${pathname === teamBoardHref(bd) ? "active" : ""}`}
-                    style={{ marginLeft: 18, minHeight: 32, fontSize: 13, gap: 9, padding: "0 10px" }}
+                    style={{ marginLeft: 20, minHeight: 36, fontSize: 14, gap: 0, padding: 0, opacity: teamDragId === bd.id ? 0.4 : 1 }}
+                    draggable={canDragTeam && teamDragArmed === bd.id}
+                    onDragStart={(e) => { setTeamDragId(bd.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", bd.id); } catch { /* noop */ } }}
+                    onDragOver={(e) => { e.preventDefault(); teamDragOver(bd.id); }}
+                    onDrop={(e) => e.preventDefault()}
+                    onDragEnd={() => { setTeamDragArmed(null); teamDragEnd(); }}
                   >
-                    <span aria-hidden="true" style={{ width: 22, height: 22, flexShrink: 0, borderRadius: "50%", background: tint.bg, color: tint.fg, display: "grid", placeItems: "center", fontSize: 9.5, fontWeight: 700 }}>
-                      {initialsOf(bd.name)}
+                    <span
+                      onMouseDown={canDragTeam ? () => setTeamDragArmed(bd.id) : undefined}
+                      onMouseUp={() => setTeamDragArmed(null)}
+                      onClick={() => router.push(teamBoardHref(bd))}
+                      title={canDragTeam ? "Drag to reorder" : undefined}
+                      style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 11px", cursor: canDragTeam ? "grab" : "pointer" }}
+                    >
+                      <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: "50%", background: tint.bg, color: tint.fg, display: "grid", placeItems: "center", fontSize: 10, fontWeight: 700 }}>
+                        {initialsOf(bd.name)}
+                      </span>
                     </span>
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
-                  </Link>
+                    <Link href={teamBoardHref(bd)} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 11px 0 10px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
+                    </Link>
+                  </div>
                 );
               })}
           </>
@@ -900,80 +714,6 @@ export function SidebarNav({
 
         </>)}
         </>)}
-
-        {/* Campaigns - client/content spaces (Higgsfield, VEED, ...). Same
-            mechanics as Divisions below: collapsible, "+" creates, drag to
-            reorder, "⋯" manages people. */}
-        {(campaignSpaces.length > 0 || canCreateCampaign) && (
-          <SpacesGroup
-            title="Campaigns"
-            kind="CAMPAIGN"
-            items={visibleCampaignSpaces}
-            allCount={campaignSpaces.length}
-            open={campaignsOpen}
-            onToggleOpen={toggleCampaigns}
-            searchOpen={campaignsSearchOpen}
-            onToggleSearch={() => { const next = !campaignsSearchOpen; setCampaignsSearchOpen(next); if (!next) setCampaignsSearch(""); setCampaignsOpen(true); persistToggles({ campaigns: true }); }}
-            search={campaignsSearch}
-            setSearch={setCampaignsSearch}
-            canCreate={canCreateCampaign}
-            creating={creatingKind === "CAMPAIGN"}
-            onToggleCreate={() => { if (creatingKind === "CAMPAIGN") setCreatingKind(null); else { setCreatingKind("CAMPAIGN"); setCreateErr(""); setCampaignsOpen(true); persistToggles({ campaigns: true }); } }}
-            newName={newName}
-            setNewName={setNewName}
-            createErr={createErr}
-            creatingPending={creatingPending}
-            onSubmitCreate={handleCreate}
-            showAllGoalsLink={false}
-            activeCampaignId={activeCampaignId}
-            campDragId={campDragId}
-            campDragArmed={campDragArmed}
-            setCampDragArmed={setCampDragArmed}
-            setCampDragId={setCampDragId}
-            campDragOver={campDragOver}
-            campDragEnd={campDragEnd}
-            onManagePeople={(c) => setMembersFor(c)}
-            router={router}
-            pathname={pathname}
-          />
-        )}
-
-        {/* Divisions - internal teams (Finance, Operations, Sales, ...). The
-            direct continuation of what this section used to just call
-            "Spaces" before Campaigns split off above it. */}
-        {(divisionSpaces.length > 0 || canCreateCampaign) && (
-          <SpacesGroup
-            title="Divisions"
-            kind="DIVISION"
-            items={visibleDivisions}
-            allCount={divisionSpaces.length}
-            open={divisionsOpen}
-            onToggleOpen={toggleDivisions}
-            searchOpen={divisionsSearchOpen}
-            onToggleSearch={() => { const next = !divisionsSearchOpen; setDivisionsSearchOpen(next); if (!next) setDivisionsSearch(""); setDivisionsOpen(true); persistToggles({ divisions: true }); }}
-            search={divisionsSearch}
-            setSearch={setDivisionsSearch}
-            canCreate={canCreateCampaign}
-            creating={creatingKind === "DIVISION"}
-            onToggleCreate={() => { if (creatingKind === "DIVISION") setCreatingKind(null); else { setCreatingKind("DIVISION"); setCreateErr(""); setDivisionsOpen(true); persistToggles({ divisions: true }); } }}
-            newName={newName}
-            setNewName={setNewName}
-            createErr={createErr}
-            creatingPending={creatingPending}
-            onSubmitCreate={handleCreate}
-            showAllGoalsLink={false}
-            activeCampaignId={activeCampaignId}
-            campDragId={campDragId}
-            campDragArmed={campDragArmed}
-            setCampDragArmed={setCampDragArmed}
-            setCampDragId={setCampDragId}
-            campDragOver={campDragOver}
-            campDragEnd={campDragEnd}
-            onManagePeople={(c) => setMembersFor(c)}
-            router={router}
-            pathname={pathname}
-          />
-        )}
 
         {/* Time Off, Raise ticket, Slack escalation & Knowledge Base -
             standalone links at the bottom, each its own item, drag to
@@ -1025,15 +765,15 @@ export function SidebarNav({
 
       {/* User Footer Profile & Sign Out */}
       <div style={{ padding: "6px 12px 12px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 9, background: "var(--studio-peach)", borderRadius: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 11, padding: 10, background: "var(--studio-peach)", borderRadius: 18 }}>
           <div
             aria-hidden="true"
-            style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 12.5, fontWeight: 700, flexShrink: 0 }}
+            style={{ width: 38, height: 38, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700, flexShrink: 0 }}
           >
             {initials}
           </div>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <div style={{ fontSize: 14.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {user.name || user.email}
             </div>
             <DesignationEditor initial={designation} fallback={user.roleLabel} />
@@ -1042,7 +782,7 @@ export function SidebarNav({
             onClick={() => signOut({ callbackUrl: "/login" })}
             title="Sign out"
             aria-label="Sign out"
-            style={{ width: 32, height: 32, flexShrink: 0, border: 0, borderRadius: "50%", background: "#fff", color: "var(--studio-peach-ink)", cursor: "pointer", display: "grid", placeItems: "center" }}
+            style={{ width: 36, height: 36, flexShrink: 0, border: 0, borderRadius: "50%", background: "#fff", color: "var(--studio-peach-ink)", cursor: "pointer", display: "grid", placeItems: "center" }}
           >
             <IconSignOut />
           </button>
@@ -1052,17 +792,10 @@ export function SidebarNav({
   );
 
   const kanbanTarget = kanban.myBoard ?? kanban.sharedBoards[0] ?? kanban.teamBoards[0] ?? null;
-  const railBtn: React.CSSProperties = { border: "none", cursor: "pointer", width: "100%", font: "inherit" };
-  const expandInto = (section: "campaigns" | "divisions") => {
-    if (section === "campaigns") { setCampaignsOpen(true); persistToggles({ campaigns: true }); }
-    else { setDivisionsOpen(true); persistToggles({ divisions: true }); }
-    setCollapsedPersist(false);
-  };
-
   const railContent = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "stretch" }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "14px 0 12px" }}>
-        <Link href="/" aria-label="Team Aydus home" style={{ textDecoration: "none" }}><BrandMark /></Link>
+        <Link href="/" aria-label="Aydus home" style={{ display: "inline-flex" }}><AydusLogo width={46} /></Link>
         <button
           onClick={() => setCollapsedPersist(false)}
           title="Expand menu"
@@ -1084,25 +817,10 @@ export function SidebarNav({
             <IconBoard />
           </Link>
         )}
-        {(campaignSpaces.length > 0 || canCreateCampaign) && (
-          <button
-            onClick={() => expandInto("campaigns")}
-            title="Campaigns"
-            className={`sidebar-link icon-only ${activeCampaignId && campById.get(activeCampaignId)?.kind === "CAMPAIGN" ? "active" : ""}`}
-            style={railBtn}
-          >
+        {(campaigns.length > 0 || canCreateCampaign) && (
+          <Link href="/projects" title="Projects" className={`sidebar-link icon-only ${onProjects ? "active" : ""}`}>
             <IconCampaigns />
-          </button>
-        )}
-        {(divisionSpaces.length > 0 || canCreateCampaign) && (
-          <button
-            onClick={() => expandInto("divisions")}
-            title="Divisions"
-            className={`sidebar-link icon-only ${activeCampaignId && campById.get(activeCampaignId)?.kind !== "CAMPAIGN" ? "active" : ""}`}
-            style={railBtn}
-          >
-            <IconDivisions />
-          </button>
+          </Link>
         )}
 
         {(visibleStandalone.length > 0 || canAdmin) && <div aria-hidden="true" style={{ height: 1, background: "var(--studio-line)", margin: "12px 4px" }} />}
@@ -1126,7 +844,7 @@ export function SidebarNav({
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "12px 0 16px" }}>
         <div
           title={user.name || user.email || undefined}
-          style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 12.5, fontWeight: 700 }}
+          style={{ width: 38, height: 38, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700 }}
         >
           {initials}
         </div>
@@ -1154,9 +872,8 @@ export function SidebarNav({
           >
             <IconMenu />
           </button>
-          <Link href="/" style={{ display: "inline-flex", alignItems: "center", gap: 9, textDecoration: "none", color: "var(--studio-ink)" }} aria-label="Team Aydus home">
-            <BrandMark size={28} />
-            <span style={{ fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 16 }}>Team Aydus</span>
+          <Link href="/" style={{ display: "inline-flex", alignItems: "center" }} aria-label="Aydus home">
+            <AydusLogo height={24} />
           </Link>
         </div>
       </header>
@@ -1174,10 +891,6 @@ export function SidebarNav({
         {compact ? railContent : navContent}
       </aside>
 
-      {membersFor && (
-        <CampaignMembersModal campaign={membersFor} canDelete={canCreateCampaign} onClose={() => setMembersFor(null)} />
-      )}
-
       {boardMembersFor && (
         <BoardMembersModal board={boardMembersFor} canDelete={user.role === "SUPER_ADMIN"} onClose={() => setBoardMembersFor(null)} />
       )}
@@ -1191,7 +904,7 @@ function DesignationEditor({ initial, fallback }: { initial: string | null; fall
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [, startSave] = useTransition();
-  const line: React.CSSProperties = { fontSize: 12, marginTop: 1, color: "var(--studio-peach-ink)" };
+  const line: React.CSSProperties = { fontSize: 12.5, marginTop: 1, color: "var(--studio-peach-ink)" };
 
   function save() {
     setEditing(false);

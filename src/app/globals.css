@@ -140,8 +140,8 @@ h1, h2, h3 {
 }
 
 .sidebar-container {
-  width: 244px;
-  min-width: 244px;
+  width: 256px;
+  min-width: 256px;
   height: calc(100vh - 24px);
   margin: 12px 0 12px 12px;
   position: sticky;
@@ -217,24 +217,27 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
   padding: 16px 40px 90px;
 }
 .portal-content:has(.studio-page) .portal-main { padding: 0; }
+/* On a Studio page the bell floats on the grey ground, no bar behind it. */
+.portal-content:has(.studio-page) .portal-topbar { background: transparent; height: 44px; padding: 0 12px; }
+.portal-content:has(.studio-page) .portal-topbar::before { display: none; }
 
 .sidebar-section-title {
-  font-size: 11px;
+  font-size: 11.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--studio-soft);
   font-weight: 700;
-  margin: 14px 4px 2px 12px;
+  margin: 16px 4px 3px 13px;
 }
 
 .sidebar-link {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 0 12px;
+  gap: 11px;
+  min-height: 40px;
+  padding: 0 13px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 500;
   color: var(--studio-ink);
   text-decoration: none;
@@ -267,7 +270,7 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 /* The round icon buttons in section headings (search, +, ⋯). */
 .sidebar-icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; flex-shrink: 0;
+  width: 32px; height: 32px; flex-shrink: 0;
   border: 0; border-radius: 50%; padding: 0;
   background: none; color: var(--studio-soft); cursor: pointer;
 }
@@ -276,9 +279,9 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 .sidebar-icon-btn.is-on { background: var(--studio-ink); color: #fff; }
 
 .sidebar-input {
-  width: 100%; box-sizing: border-box; height: 36px;
+  width: 100%; box-sizing: border-box; height: 40px;
   border: 0; border-radius: 999px; background: var(--studio-ground);
-  padding: 0 14px; font-family: var(--font-studio); font-size: 13.5px;
+  padding: 0 15px; font-family: var(--font-studio); font-size: 14.5px;
   color: var(--studio-ink); outline: none;
 }
 .sidebar-input::placeholder { color: var(--studio-faint); }
@@ -372,10 +375,105 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
   html, body { overflow-x: hidden; }
 }
 
+/* ── Studio pages ──────────────────────────────────────────────────
+   A redesigned page carries .studio-page. Inside it the shared tokens are
+   re-pointed at the Studio palette and type, so everything a page already
+   uses (cards, buttons, badges, inputs, its own pop-ups) follows along
+   without each one being restyled by hand. */
+.studio-page {
+  --paper: #F2F3F7;
+  --sheet: #FFFFFF;
+  --ink: #14161F;
+  --soft: #555B6E;
+  --faint: #767C90;
+  --line: #E3E6EE;
+  --panel: #F2F3F7;
+  --accent: #2847E0;
+  --err: #B42318;
+  --err-bg: #FDE3E1;
+  --err-ln: #F5C4BF;
+  --warn: #8A3A0E;
+  --warn-bg: #FFE8DB;
+  --warn-ln: #F6CFB6;
+  --ok: #16613F;
+  --font-serif: var(--font-studio);
+  --font-sans: var(--font-studio);
+  font-family: var(--font-studio);
+  color: var(--ink);
+}
+.studio-page h1, .studio-page h2, .studio-page h3 {
+  font-family: var(--font-studio-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.studio-page .card {
+  background: #fff;
+  border: 0;
+  border-radius: 22px;
+  box-shadow: none;
+}
+.studio-page .btn {
+  font-family: var(--font-studio); font-weight: 700; font-size: 14.5px; letter-spacing: 0;
+  min-height: 42px; padding: 0 20px; box-shadow: none;
+}
+.studio-page .btn:hover:not(:disabled) { background: #2B2E3B; color: #fff; }
+.studio-page .btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+.studio-page .btn-ghost:hover:not(:disabled) { background: var(--panel); color: var(--ink); border-color: var(--line); }
+.studio-page .badge {
+  font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 700;
+  padding: 3px 11px; border: 0; background: var(--panel); color: var(--soft);
+}
+.studio-page .badge-ok { color: var(--studio-mint-ink); background: var(--studio-mint); }
+.studio-page .badge-warn { color: var(--warn); background: var(--warn-bg); }
+.studio-page .badge-err { color: var(--err); background: var(--err-bg); }
+.studio-page .link { color: var(--studio-blue); border-color: transparent; }
+.studio-page .link:hover { border-color: var(--studio-blue); }
+
+/* The parts every Studio page shares: a tinted header card, white cards,
+   section titles, and pill tabs. */
+.studio-head {
+  position: relative; overflow: hidden; box-sizing: border-box;
+  border-radius: 24px; padding: 24px 30px;
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px;
+}
+.studio-head h1 { margin: 0; font-size: clamp(30px, 3vw, 40px); line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; }
+.studio-head p { margin: 6px 0 0; font-size: 15.5px; color: #3A3F4F; max-width: 62ch; line-height: 1.5; }
+.studio-head-deco { position: absolute; border-radius: 50%; pointer-events: none; right: -60px; bottom: -110px; width: 230px; height: 230px; opacity: .9; }
+.studio-card { background: #fff; border-radius: 22px; padding: 22px 24px; box-sizing: border-box; min-width: 0; }
+.studio-card-title { margin: 0; font-family: var(--font-studio-display); font-weight: 700; font-size: 21px; letter-spacing: -0.01em; line-height: 1.2; }
+.studio-count { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--studio-ground); color: var(--studio-soft); font-size: 12.5px; font-weight: 700; }
+.studio-tabs { display: inline-flex; gap: 6px; padding: 5px; border-radius: 999px; background: rgba(255, 255, 255, .7); }
+.studio-tab { display: inline-flex; align-items: center; min-height: 34px; padding: 0 16px; border-radius: 999px; text-decoration: none; font-size: 14px; font-weight: 600; color: var(--studio-ink); }
+.studio-tab:hover { background: #fff; }
+.studio-tab.is-active { background: var(--studio-ink); color: #fff; }
+.studio-input {
+  width: 100%; box-sizing: border-box; min-height: 42px; padding: 9px 14px;
+  border: 1px solid transparent; border-radius: 12px; background: var(--studio-ground);
+  font-family: var(--font-studio); font-size: 14.5px; color: var(--studio-ink); outline: none;
+}
+.studio-input:focus { border-color: #C9CFDD; background: #fff; }
+.studio-label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--studio-soft); margin: 0 0 7px; }
+@media (max-width: 640px) {
+  .studio-head { padding: 20px 18px; }
+  .studio-head-deco { width: 170px; height: 170px; right: -70px; bottom: -100px; }
+  .studio-card { padding: 18px 16px; border-radius: 20px; }
+}
+
+/* A project card on the Projects page: lifts a touch under the pointer. */
+.project-tile { transition: box-shadow .18s ease, translate .18s var(--ease-out); }
+.project-tile:hover { box-shadow: 0 12px 30px -14px rgba(20, 22, 31, .25); translate: 0 -2px; }
+@media (prefers-reduced-motion: reduce) { .project-tile:hover { translate: none; } }
+
+/* A scrolling area inside a Studio card: a thin, quiet scrollbar. */
+.studio-scroll { scrollbar-width: thin; scrollbar-color: #C9CDD8 transparent; overscroll-behavior: contain; }
+.studio-scroll::-webkit-scrollbar { width: 8px; }
+.studio-scroll::-webkit-scrollbar-thumb { background: #C9CDD8; border-radius: 999px; border: 2px solid #fff; }
+.studio-scroll::-webkit-scrollbar-track { background: transparent; }
+
 /* Dashboard header: the decoration steps back on narrow screens so it never
    sits behind the text. */
-.studio-hero { padding: 22px 28px; }
-.studio-hero-circle { right: -50px; bottom: -90px; width: 200px; height: 200px; }
+.studio-hero { padding: 26px 32px; }
+.studio-hero-circle { right: -60px; bottom: -100px; width: 240px; height: 240px; }
 @media (max-width: 640px) {
   .studio-hero { padding: 20px 18px; min-height: 0 !important; }
   .studio-hero-circle { right: -80px; bottom: -120px; width: 180px; height: 180px; }

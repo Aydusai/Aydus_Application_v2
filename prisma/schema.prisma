@@ -41,6 +41,11 @@ model User {
   // laptop should still be there on their phone.
   sidebarLinkOrder String?
 
+  // The order this person has dragged the menu's Team boards into: board ids,
+  // comma-separated. Null (or any board missing from it) falls back to
+  // alphabetical. Per-user and server-saved, like sidebarLinkOrder.
+  teamBoardOrder String?
+
   // Time-off policy fields (per person). joinDate is optional.
   joinDate          DateTime?
   exitDate          DateTime?

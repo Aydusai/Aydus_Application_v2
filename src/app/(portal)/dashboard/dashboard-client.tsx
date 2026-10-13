@@ -51,16 +51,16 @@ const KIND_DOT: Record<ActionItem["kind"], { color: string; label: string; tint:
 // ── Shared Studio pieces ────────────────────────────────────────────────────
 
 const cardTitle: React.CSSProperties = {
-  margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 18, letterSpacing: "-0.01em", lineHeight: 1.2,
+  margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.01em", lineHeight: 1.2,
 };
 const groupLabel = (color: string): React.CSSProperties => ({
-  display: "flex", alignItems: "center", gap: 7, padding: "8px 0 2px",
-  fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color,
+  display: "flex", alignItems: "center", gap: 8, padding: "10px 0 3px",
+  fontSize: 12, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color,
 });
 const countNote: React.CSSProperties = { fontWeight: 600, color: "var(--studio-faint)", letterSpacing: 0 };
 
 /** Initials in a circle - white on the tinted cards, tinted on white ones. */
-function Initials({ name, size = 34, bg = "#fff", fg = "var(--studio-ink)" }: { name: string; size?: number; bg?: string; fg?: string }) {
+function Initials({ name, size = 38, bg = "#fff", fg = "var(--studio-ink)" }: { name: string; size?: number; bg?: string; fg?: string }) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const text = parts.length === 0 ? "?" : ((parts[0][0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] ?? "" : parts[0][1] ?? "")).toUpperCase();
   return (
@@ -93,8 +93,8 @@ function KindLegend({ kinds }: { kinds: ActionItem["kind"][] }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
       {kinds.map((k) => (
-        <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 24, padding: "0 10px", borderRadius: 999, background: KIND_DOT[k].tint, fontSize: 12, fontWeight: 600, color: KIND_DOT[k].ink }}>
-          <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", background: KIND_DOT[k].color }} />
+        <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 7, height: 27, padding: "0 11px", borderRadius: 999, background: KIND_DOT[k].tint, fontSize: 12.5, fontWeight: 600, color: KIND_DOT[k].ink }}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: KIND_DOT[k].color }} />
           {KIND_DOT[k].label}
         </span>
       ))}
@@ -122,13 +122,13 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
         key={i.id}
         href={hrefOf(i)}
         className="sidebar-search-hit"
-        style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 38, padding: "0 10px", margin: "0 -10px", borderRadius: 10, borderBottom: "1px solid var(--studio-line)", color: "var(--studio-ink)", textDecoration: "none" }}
+        style={{ display: "flex", alignItems: "center", gap: 11, minHeight: 44, padding: "0 11px", margin: "0 -11px", borderRadius: 12, borderBottom: "1px solid var(--studio-line)", color: "var(--studio-ink)", textDecoration: "none" }}
       >
-        <span title={KIND_DOT[i.kind].label} style={{ width: 8, height: 8, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
-        <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
+        <span title={KIND_DOT[i.kind].label} style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
         {i.dueISO && (
           <span style={{
-            flexShrink: 0, display: "inline-flex", alignItems: "center", height: 22, padding: "0 9px", borderRadius: 999, fontSize: 11.5, fontWeight: 700,
+            flexShrink: 0, display: "inline-flex", alignItems: "center", height: 25, padding: "0 10px", borderRadius: 999, fontSize: 12.5, fontWeight: 700,
             background: late ? "var(--studio-red-tint)" : today ? "var(--studio-ink)" : "var(--studio-ground)",
             color: late ? "#9A2B22" : today ? "#fff" : "#3A3F4F",
           }}>
@@ -152,15 +152,17 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px 16px" }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <h2 style={cardTitle}>Action items</h2>
-          {summary && <span style={{ fontSize: 12.5, fontWeight: 600, color: count("overdue") ? "var(--studio-red-ink)" : "var(--studio-soft)" }}>{summary}</span>}
+          {summary && <span style={{ fontSize: 13.5, fontWeight: 600, color: count("overdue") ? "var(--studio-red-ink)" : "var(--studio-soft)" }}>{summary}</span>}
         </div>
         <KindLegend kinds={["WG", "T", "TK"]} />
       </div>
 
       {items.length === 0 ? (
-        <p style={{ fontSize: 14, margin: 0, color: "var(--studio-soft)" }}>Nothing open. You’re all caught up.</p>
+        <p style={{ fontSize: 15, margin: 0, color: "var(--studio-soft)" }}>Nothing open. You’re all caught up.</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        /* A fixed-height card: a long list scrolls inside it rather than
+           stretching the Dashboard. */
+        <div className="studio-scroll" style={{ display: "flex", flexDirection: "column", gap: 6, height: 430, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
           {ACTION_GROUPS.filter((g) => g.key !== "later").map((g) => {
             const list = items.filter((i) => i.group === g.key);
             if (list.length === 0) return null;
@@ -177,7 +179,7 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
                 type="button"
                 onClick={() => setShowLater((v) => !v)}
                 aria-expanded={showLater}
-                style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 7, minHeight: 30, padding: "0 12px", border: 0, borderRadius: 999, background: "var(--studio-ground)", color: "#3A3F4F", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 12.5, fontWeight: 700 }}
+                style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 8, minHeight: 34, padding: "0 13px", border: 0, borderRadius: 999, background: "var(--studio-ground)", color: "#3A3F4F", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700 }}
               >
                 <Chevron open={showLater} />
                 Later ({later.length})
@@ -231,14 +233,14 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
   const itemRow = (i: AlertItem, late: boolean) => {
     const inner = (
       <>
-        <span title={KIND_DOT[i.kind].label} style={{ width: 7, height: 7, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
-        <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
-        <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: late ? "var(--studio-red-ink)" : "var(--studio-ink)" }}>
+        <span title={KIND_DOT[i.kind].label} style={{ width: 8, height: 8, borderRadius: "50%", background: KIND_DOT[i.kind].color, flexShrink: 0 }} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={i.title}>{i.title}</span>
+        <span style={{ flexShrink: 0, fontSize: 12.5, fontWeight: 700, color: late ? "var(--studio-red-ink)" : "var(--studio-ink)" }}>
           {late ? `${i.daysLate}d late` : "Today"}
         </span>
       </>
     );
-    const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 9, minHeight: 34, padding: "0 10px", marginTop: 3, borderRadius: 10, background: "#fff", color: "var(--studio-ink)", textDecoration: "none" };
+    const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, minHeight: 40, padding: "0 11px", marginTop: 4, borderRadius: 11, background: "#fff", color: "var(--studio-ink)", textDecoration: "none" };
     return i.href
       ? <Link key={i.id} href={i.href} style={style}>{inner}</Link>
       : <div key={i.id} style={style}>{inner}</div>;
@@ -249,21 +251,21 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
     const isOpen = open.has(key);
     const tint = tintFor(p.name);
     return (
-      <div key={key} style={{ borderRadius: 14, background: "var(--studio-ground)", overflow: "hidden" }}>
+      <div key={key} style={{ borderRadius: 16, background: "var(--studio-ground)", overflow: "hidden" }}>
         <button
           type="button"
           onClick={() => toggle(key)}
           aria-expanded={isOpen}
-          style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, minHeight: 40, padding: "5px 12px", border: 0, background: "none", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, color: "var(--studio-ink)", textAlign: "left" }}
+          style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, minHeight: 46, padding: "6px 13px", border: 0, background: "none", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 14.5, color: "var(--studio-ink)", textAlign: "left" }}
         >
-          <Initials name={p.name} size={26} bg={tint.bg} fg={tint.fg} />
+          <Initials name={p.name} size={30} bg={tint.bg} fg={tint.fg} />
           {/* Name and count wrap onto two lines on a narrow card rather than cutting the name off. */}
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 10px" }}>
             <span style={{ fontWeight: 700 }}>{p.name}</span>
             {p.onLeave && (
-              <span style={{ display: "inline-flex", alignItems: "center", height: 20, padding: "0 8px", borderRadius: 999, background: "#fff", fontSize: 11, fontWeight: 600, color: "var(--studio-soft)" }}>On leave</span>
+              <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 9px", borderRadius: 999, background: "#fff", fontSize: 11.5, fontWeight: 600, color: "var(--studio-soft)" }}>On leave</span>
             )}
-            <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600, color: late ? "var(--studio-red-ink)" : "#3A3F4F" }}>
+            <span style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600, color: late ? "var(--studio-red-ink)" : "#3A3F4F" }}>
               {items.length} {late ? "overdue" : "due today"}{late ? ` · oldest ${items[0].daysLate}d` : ""}
             </span>
           </span>
@@ -281,7 +283,7 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
         <span style={{ fontWeight: 500, color: "var(--studio-peach-ink)" }}>&nbsp;· {extra}{p.onLeave ? " · on leave" : ""}</span>
       </>
     );
-    const style: React.CSSProperties = { display: "inline-flex", alignItems: "center", minHeight: 30, padding: "0 12px", borderRadius: 999, background: "var(--studio-peach)", color: "var(--studio-ink)", textDecoration: "none", fontSize: 12.5, fontWeight: 700 };
+    const style: React.CSSProperties = { display: "inline-flex", alignItems: "center", minHeight: 34, padding: "0 13px", borderRadius: 999, background: "var(--studio-peach)", color: "var(--studio-ink)", textDecoration: "none", fontSize: 13.5, fontWeight: 700 };
     return p.goalsHref
       ? <Link key={p.id} href={p.goalsHref} style={style}>{label}</Link>
       : <span key={p.id} style={style}>{label}</span>;
@@ -294,13 +296,13 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px 16px" }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <h2 style={cardTitle}>Team alerts</h2>
-          {summary && <span style={{ fontSize: 12.5, fontWeight: 600, color: overdueCount ? "var(--studio-red-ink)" : "var(--studio-soft)" }}>{summary}</span>}
+          {summary && <span style={{ fontSize: 13.5, fontWeight: 600, color: overdueCount ? "var(--studio-red-ink)" : "var(--studio-soft)" }}>{summary}</span>}
         </div>
         <KindLegend kinds={["WG", "T"]} />
       </div>
 
       {allClear ? (
-        <p style={{ fontSize: 14, margin: 0, color: "var(--studio-soft)" }}>All clear across the team.</p>
+        <p style={{ fontSize: 15, margin: 0, color: "var(--studio-soft)" }}>All clear across the team.</p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {overduePeople.length > 0 && (
@@ -334,9 +336,9 @@ function StudioTabs({ label, today, upcoming, view, setView }: {
   label: string; today: number; upcoming: number; view: "today" | "upcoming"; setView: (v: "today" | "upcoming") => void;
 }) {
   const pill = (active: boolean): React.CSSProperties => ({
-    display: "inline-flex", alignItems: "center", gap: 7, minHeight: 30, padding: "0 13px", border: 0, borderRadius: 999, cursor: "pointer",
+    display: "inline-flex", alignItems: "center", gap: 8, minHeight: 34, padding: "0 15px", border: 0, borderRadius: 999, cursor: "pointer",
     background: active ? "var(--studio-ink)" : "#fff", color: active ? "#fff" : "var(--studio-ink)",
-    fontFamily: "var(--font-studio)", fontSize: 12.5, fontWeight: 700,
+    fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700,
   });
   return (
     <div role="group" aria-label={`${label} view`} style={{ display: "flex", gap: 8 }}>
@@ -351,15 +353,15 @@ function StudioTabs({ label, today, upcoming, view, setView }: {
 }
 
 function PeopleList({ people, empty, subColor }: { people: LeaveEntry[]; empty: string; subColor: string }) {
-  if (people.length === 0) return <p style={{ margin: 0, fontSize: 13.5, color: subColor }}>{empty}</p>;
+  if (people.length === 0) return <p style={{ margin: 0, fontSize: 14.5, color: subColor }}>{empty}</p>;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {people.map((p) => (
         <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Initials name={p.name} />
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", lineHeight: 1.3 }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>{p.name}</span>
-            <span style={{ fontSize: 12.5, color: subColor }}>{p.when}</span>
+            <span style={{ fontSize: 15, fontWeight: 600 }}>{p.name}</span>
+            <span style={{ fontSize: 13.5, color: subColor }}>{p.when}</span>
           </span>
         </div>
       ))}
@@ -374,7 +376,7 @@ function PeopleList({ people, empty, subColor }: { people: LeaveEntry[]; empty: 
 export function OnLeaveToday({ today, upcoming }: { today: LeaveEntry[]; upcoming: LeaveEntry[] }) {
   const [view, setView] = useState<"today" | "upcoming">("today");
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <h2 style={cardTitle}>Time-Off Repository</h2>
       <StudioTabs label="Time-Off" today={today.length} upcoming={upcoming.length} view={view} setView={setView} />
       <PeopleList
@@ -390,7 +392,7 @@ export function OnLeaveToday({ today, upcoming }: { today: LeaveEntry[]; upcomin
 export function Birthdays({ today, upcoming }: { today: LeaveEntry[]; upcoming: LeaveEntry[] }) {
   const [view, setView] = useState<"today" | "upcoming">("today");
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <h2 style={cardTitle}>Birthdays</h2>
       <StudioTabs label="Birthdays" today={today.length} upcoming={upcoming.length} view={view} setView={setView} />
       <PeopleList
@@ -606,7 +608,7 @@ export function AssignTaskButton({ people }: { people: PickerOption[] }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 38, padding: "0 16px", border: 0, borderRadius: 999, background: "#fff", color: "var(--studio-ink)", fontFamily: "var(--font-studio)", fontSize: 14, fontWeight: 700, cursor: "pointer" }}
+        style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 42, padding: "0 19px", border: 0, borderRadius: 999, background: "#fff", color: "var(--studio-ink)", fontFamily: "var(--font-studio)", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
       >
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         Add Task / Goal

@@ -1,10 +1,14 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // Readable space URLs, served by the Spaces page: /campaigns/higgsfield,
-  // /divisions/finance. Old /sheets?c=<id> links still work and forward here.
+  // /projects lists every project (the Spaces page). A project itself lives at
+  // /<slug>, served by the same route as a person's Board. The older
+  // /projects/<slug>, /campaigns/<slug>, /divisions/<slug> and /sheets?c=<id>
+  // links still work: the Spaces page forwards them to /<slug>.
   async rewrites() {
     return [
+      { source: "/projects", destination: "/sheets" },
+      { source: "/projects/:slug", destination: "/sheets?space=:slug&k=LEGACY" },
       { source: "/campaigns/:slug", destination: "/sheets?space=:slug&k=CAMPAIGN" },
       { source: "/divisions/:slug", destination: "/sheets?space=:slug&k=DIVISION" },
     ];

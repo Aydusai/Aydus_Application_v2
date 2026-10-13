@@ -117,16 +117,16 @@ export function CampaignMembersModal({
             <button
               disabled={deleting}
               onClick={() => {
-                if (!confirm(`Delete the "${campaign.name}" space and all its links, goals, and notes? This can't be undone.`)) return;
+                if (!confirm(`Delete the "${campaign.name}" project and all its links, goals, and notes? This can't be undone.`)) return;
                 startDelete(async () => {
                   const res = await deleteCampaignAction(campaign.id);
-                  if (res.ok) { onClose(); router.push("/sheets"); router.refresh(); }
+                  if (res.ok) { onClose(); router.push("/projects"); router.refresh(); }
                   else setErr(res.message || "Couldn’t delete the space.");
                 });
               }}
               style={{ background: "none", border: "1px solid var(--err-ln)", color: "var(--err)", borderRadius: 8, padding: "9px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-sans)" }}
             >
-              {deleting ? "Deleting…" : "Delete space"}
+              {deleting ? "Deleting…" : "Delete project"}
             </button>
           </>
         )}

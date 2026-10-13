@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AdminNav, AddPersonButton, InvitePersonButton, PendingInvites, ResetPasswordButton } from "../admin-client";
+import { StudioHead } from "../../studio";
 
 const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
   FULL_TIME: "Full time",
@@ -64,38 +65,38 @@ export default async function EmployeesPage() {
   const externals = users.filter((u) => u.userType === "EXTERNAL");
 
   return (
-    <div>
-      <AdminNav userPermissions={user.permissions} />
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead title="Administration" tint="blue" subtitle="Everyone on the team: their details, logins and invites.">
+        <AdminNav userPermissions={user.permissions} />
+      </StudioHead>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <h2 style={{ fontSize: 20, margin: 0 }}>All employees ({employees.length})</h2>
-          <a
-            href={KYC_FOLDER_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-ghost"
-            style={{ padding: "7px 16px", fontSize: 12.5, textDecoration: "none" }}
-          >
-            View KYC documents
-          </a>
-        </div>
-        {canManage && (
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <InvitePersonButton />
-            <AddPersonButton roles={roleOptions} />
+      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <h2 className="studio-card-title">Employees</h2>
+            <span className="studio-count">{employees.length}</span>
           </div>
-        )}
-      </div>
-      <PeopleTable people={employees} canManage={canManage} canReset={canManage} leave />
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ textDecoration: "none" }}>
+              View KYC documents
+            </a>
+            {canManage && <InvitePersonButton />}
+            {canManage && <AddPersonButton roles={roleOptions} />}
+          </div>
+        </div>
+        <PeopleTable people={employees} canManage={canManage} canReset={canManage} leave />
+      </section>
 
       {canManage && <PendingInvites invites={pendingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}
 
       {externals.length > 0 && (
-        <div style={{ marginTop: 40 }}>
-          <h2 style={{ fontSize: 20, marginBottom: 14 }}>External logins ({externals.length})</h2>
+        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <h2 className="studio-card-title">External logins</h2>
+            <span className="studio-count">{externals.length}</span>
+          </div>
           <PeopleTable people={externals} canManage={canManage} canReset={canManage} leave={false} />
-        </div>
+        </section>
       )}
     </div>
   );
@@ -113,7 +114,7 @@ function PeopleTable({ people, canManage, canReset, leave }: { people: Person[];
     <div style={{ overflowX: "auto" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 940 : 460 }}>
         <thead>
-          <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
+          <tr style={{ fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--soft)" }}>
             <Th>Name</Th>
             {leave && <Th>Employment type</Th>}
             {leave && <Th>Personal email</Th>}
@@ -127,7 +128,7 @@ function PeopleTable({ people, canManage, canReset, leave }: { people: Person[];
           {people.map((u) => (
             <tr key={u.id} style={{ borderTop: "1px solid var(--line)" }}>
               <td style={td}>
-                <div style={{ fontSize: 14.5, fontWeight: 500 }}>{u.name || "-"}</div>
+                <div style={{ fontSize: 15, fontWeight: 600 }}>{u.name || "-"}</div>
                 <div className="faint" style={{ fontSize: 12.5 }}>{u.email}</div>
               </td>
               {leave && (

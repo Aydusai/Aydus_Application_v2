@@ -234,18 +234,23 @@ export function toSlug(text: string): string {
  * Find a unique board slug. Tries `base`, then `base-2`, `base-3`, …
  * Queries only boards that already start with `base` to keep it fast.
  */
-/** Page names a board slug must never take: a person's Board lives at /<slug>. */
-const RESERVED_SLUGS = [
-  "dashboard", "kanban", "weekly-goals", "sheets", "campaigns", "divisions", "tickets", "timeoff",
+/**
+ * Page names a board or project slug must never take: a person's Board and a
+ * project both live at /<slug>.
+ */
+export const RESERVED_SLUGS = [
+  "dashboard", "kanban", "weekly-goals", "sheets", "projects", "campaigns", "divisions", "tickets", "timeoff",
   "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "api",
 ];
 
 export async function uniqueBoardSlug(base: string): Promise<string> {
-  const existing = await prisma.board.findMany({
-    where: { slug: { startsWith: base } },
-    select: { slug: true },
-  });
-  const taken = new Set<string | null>([...existing.map((b) => b.slug), ...RESERVED_SLUGS]);
+  // Boards and projects share the top-level address space, so a project's
+  // slug is as taken as another board's.
+  const [boards, projects] = await Promise.all([
+    prisma.board.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } }),
+    prisma.campaign.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } }),
+  ]);
+  const taken = new Set<string | null>([...boards.map((b) => b.slug), ...projects.map((c) => c.slug), ...RESERVED_SLUGS]);
   if (!taken.has(base)) return base;
   for (let i = 2; i < 1000; i++) {
     const candidate = `${base}-${i}`;
@@ -254,11 +259,18 @@ export async function uniqueBoardSlug(base: string): Promise<string> {
   return `${base}-${Date.now()}`;
 }
 
-/** A URL name for a space, unique across Campaigns and Divisions: "VEED Labs" -> "veed-labs". */
+/**
+ * A URL name for a project, e.g. "VEED Labs" -> "veed-labs" (team.aydus.co/veed-labs).
+ * Unique across projects, people's Boards and the app's own pages, which all
+ * share the top-level address space.
+ */
 export async function uniqueCampaignSlug(name: string): Promise<string> {
-  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "space";
-  const existing = await prisma.campaign.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } });
-  const taken = new Set(existing.map((c) => c.slug));
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "project";
+  const [projects, boards] = await Promise.all([
+    prisma.campaign.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } }),
+    prisma.board.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } }),
+  ]);
+  const taken = new Set<string | null>([...projects.map((c) => c.slug), ...boards.map((b) => b.slug), ...RESERVED_SLUGS]);
   if (!taken.has(base)) return base;
   for (let i = 2; i < 1000; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
   return `${base}-${Date.now()}`;
@@ -1178,8 +1190,8 @@ export async function sendGoalAssignedEmail(opts: {
     greetingFor(opts.recipientName, opts.to) +
     `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You're named as its owner.</p>` +
     detailTable(rows) +
-    ctaButton(`${BASE_URL}/sheets?c=${encodeURIComponent(opts.campaignId)}`, "Open the space"),
-    "Spaces"
+    ctaButton(`${BASE_URL}/sheets?c=${encodeURIComponent(opts.campaignId)}`, "Open the project"),
+    "Projects"
   );
   await sendMail({
     to: opts.to,

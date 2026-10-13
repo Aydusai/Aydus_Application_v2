@@ -8,6 +8,9 @@ type LoadResult = { ok: true; data: EscalationSnapshot } | { ok: false; message:
 type FieldKey = "stage1_email" | "stage2_email" | "stage3_email" | "stage4_email";
 const FIELDS: FieldKey[] = ["stage1_email", "stage2_email", "stage3_email", "stage4_email"];
 
+/** One soft tint per ladder step, so the steps read as a sequence. */
+const STEP_TINTS = ["var(--studio-blue-tint)", "var(--studio-peach)", "var(--studio-mint)", "#F3E3F7"];
+
 /** "Last changed 3 hours ago" - client-only, like the notification bell's
  *  timestamps, so the server's clock at render time doesn't get baked in and
  *  mismatch a second after hydration. */
@@ -187,8 +190,8 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
 
   if (loadError) {
     return (
-      <div className="card" style={{ padding: "30px 24px", textAlign: "center" }}>
-        <p className="serif muted" style={{ fontSize: 17, margin: "0 0 14px" }}>{loadError}</p>
+      <div className="studio-card" style={{ padding: "30px 24px", textAlign: "center" }}>
+        <p style={{ fontSize: 15.5, color: "var(--soft)", margin: "0 0 14px" }}>{loadError}</p>
         <button type="button" className="btn" onClick={load} disabled={loading}>
           {loading ? "Trying…" : "Try again"}
         </button>
@@ -200,60 +203,74 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
   const stages = snapshot.stages;
 
   return (
-    <div>
-      <div style={{ margin: "0 0 8px", maxWidth: "68ch" }}>
-        {stages.map((st, i) => (
-          <p key={st.stage} className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
-            <strong>Escalation {i + 1}</strong> - by default after {formatMinutes(st.after_minutes)}:{" "}
-            {i === 0
-              ? "the person tagged in the message, plus whoever's set for Escalation 1 here."
-              : `whoever's set for Escalation ${i + 1} here, plus everyone from Escalation ${joinEscalationNumbers(
-                  Array.from({ length: i }, (_, k) => k + 1)
-                )}.`}
-          </p>
-        ))}
-        <p className="serif muted" style={{ fontSize: 17, margin: "0 0 10px" }}>
-          After that, the whole group is reminded every {formatMinutes(snapshot.repeat_minutes)} until
-          someone reacts or replies in Slack from an @{domains[0] ?? "aydus.co"} teammate - anywhere in the channel,
-          it doesn&rsquo;t have to be in the thread.
-        </p>
-      </div>
-      <p className="faint" style={{ fontSize: 13.5, margin: "0 0 8px" }}>
-        Only {domainList || "internal"} addresses are accepted; anything else is ignored, since this
-        ladder is internal-only. A channel is added to the list below by inviting the bot into it -{" "}
-        <code>/invite @Mention Relay</code> in Slack.
-      </p>
-      <p className="faint" style={{ fontSize: 13.5, margin: "0 0 26px" }}>
-        Each box takes more than one address - separate them with commas. Each channel can also set its
-        own timings: change the time above any box. Each escalation has to come after the one before it.
-      </p>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* The default ladder, step by step. */}
+      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <h2 className="studio-card-title">How the ladder works</h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))", gap: 10 }}>
+          {stages.map((st, i) => (
+            <div key={st.stage} style={{ background: STEP_TINTS[i % STEP_TINTS.length], borderRadius: 16, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: "50%", background: "#fff", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800 }}>{i + 1}</span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#3A3F4F" }}>after {formatMinutes(st.after_minutes)}</span>
+              </div>
+              <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+                {i === 0
+                  ? "The person tagged in the message, plus whoever is set for step 1."
+                  : `Whoever is set for step ${i + 1}, plus everyone from step ${joinEscalationNumbers(Array.from({ length: i }, (_, k) => k + 1))}.`}
+              </div>
+            </div>
+          ))}
+          <div style={{ background: "var(--panel)", borderRadius: 16, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: "50%", background: "#fff", display: "grid", placeItems: "center" }}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: "#3A3F4F" }}>then every {formatMinutes(snapshot.repeat_minutes)}</span>
+            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+              Everyone is reminded until an @{domains[0] ?? "aydus.co"} teammate replies or reacts anywhere in the channel.
+            </div>
+          </div>
+        </div>
+        <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 4, fontSize: 13.5, color: "var(--soft)", lineHeight: 1.5 }}>
+          <li>Only {domainList || "internal"} addresses are accepted. This ladder is internal-only.</li>
+          <li>Each box takes more than one address. Separate them with commas.</li>
+          <li>Each channel can set its own timings: change the time above any box. Each step has to come after the one before it.</li>
+          <li>Add a channel by inviting the bot into it: <code>/invite @Mention Relay</code> in Slack.</li>
+        </ul>
+      </section>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 18 }}>
-        <button type="button" className="btn-ghost" onClick={load} disabled={loading || saving} style={{ padding: "9px 16px", fontSize: 13 }}>
-          {loading ? "Refreshing…" : "Refresh"}
-        </button>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <h2 className="studio-card-title">Channels</h2>
+          <span className="studio-count">{channels.length}</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           {banner && (
-            <span className={`badge ${banner.tone === "ok" ? "badge-ok" : "badge-err"}`} style={{ fontSize: 11.5, textTransform: "none", letterSpacing: 0 }}>
+            <span className={`badge ${banner.tone === "ok" ? "badge-ok" : "badge-err"}`} style={{ fontSize: 12.5, maxWidth: 520 }}>
               {banner.text}
             </span>
           )}
-          <button type="button" className="btn" onClick={save} disabled={dirtyIds.length === 0 || invalidCount > 0 || badTimingIds.length > 0 || saving} style={{ padding: "10px 20px", fontSize: 13.5 }}>
+          <button type="button" className="btn btn-ghost" onClick={load} disabled={loading || saving}>
+            {loading ? "Refreshing…" : "Refresh"}
+          </button>
+          <button type="button" className="btn" onClick={save} disabled={dirtyIds.length === 0 || invalidCount > 0 || badTimingIds.length > 0 || saving}>
             {saving ? "Saving…" : dirtyIds.length > 0 ? `Save changes (${dirtyIds.length})` : "Save changes"}
           </button>
         </div>
       </div>
 
       {channels.length === 0 ? (
-        <div className="card" style={{ padding: "34px 24px", textAlign: "center" }}>
-          <p className="serif muted" style={{ fontSize: 17, margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
+        <div className="studio-card" style={{ padding: "34px 24px", textAlign: "center" }}>
+          <p style={{ fontSize: 16, fontWeight: 600, margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
           <p className="faint" style={{ fontSize: 13.5, margin: 0 }}>
             Invite it with <code>/invite @Mention Relay</code> in Slack, then check back in a minute -
             it picks up new channels on its next poll.
           </p>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {channels.map((c) => (
             <ChannelCard
               key={c.channel_id}
@@ -287,10 +304,10 @@ function ChannelCard({
 }) {
   const timingOk = ladderValid(row.minutes);
   return (
-    <div className="card" style={{ padding: "18px 22px" }}>
+    <div className="studio-card" style={{ padding: "18px 22px" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
-        <span className="serif" style={{ fontSize: 18 }}>#{channel.channel_name}</span>
-        <span className="faint" style={{ fontSize: 11.5, marginLeft: "auto" }}>
+        <span style={{ fontSize: 17, fontWeight: 700 }}><span style={{ color: "var(--studio-blue)" }}>#</span>{channel.channel_name}</span>
+        <span className="faint" style={{ fontSize: 12.5, marginLeft: "auto" }}>
           {mounted && channel.updated_at ? `last changed ${ago(channel.updated_at)}` : ""}
         </span>
       </div>
@@ -312,8 +329,8 @@ function ChannelCard({
           const flagged = rejectedFields?.has(field);
           return (
             <div key={st.stage}>
-              <div className="faint" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, marginBottom: 5 }}>
-                <span>Escalation {i + 1} - after</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--soft)", marginBottom: 6 }}>
+                <span>Step {i + 1}, after</span>
                 <TimeField
                   minutes={row.minutes[i]}
                   onChange={(m) => onMinutes(i, m)}
@@ -328,9 +345,9 @@ function ChannelCard({
                 placeholder={st.stage === 1 ? "Required - no default" : ""}
                 title={showingDefault ? "The default for this stage - edit to set a different address" : undefined}
                 style={{
-                  width: "100%", fontSize: 14, padding: "8px 10px", borderRadius: 8,
-                  border: `1px solid ${bad.length || flagged ? "var(--err-ln)" : "var(--line)"}`,
-                  background: bad.length || flagged ? "var(--err-bg)" : "var(--sheet)",
+                  width: "100%", boxSizing: "border-box", fontFamily: "var(--font-sans)", fontSize: 14, minHeight: 42, padding: "9px 13px", borderRadius: 12,
+                  border: `1px solid ${bad.length || flagged ? "var(--err-ln)" : "transparent"}`,
+                  background: bad.length || flagged ? "var(--err-bg)" : "var(--panel)",
                   color: "var(--ink)", outline: "none",
                 }}
               />
@@ -380,7 +397,7 @@ function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: 
   }, [minutes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const box: React.CSSProperties = {
-    fontFamily: "var(--font-sans)", fontSize: 12, color: "var(--ink)", background: "transparent",
+    fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600, color: "var(--ink)", background: "transparent",
     border: "none", borderBottom: `1px solid ${invalid ? "var(--err)" : "var(--line)"}`, outline: "none", padding: "1px 2px",
   };
   return (

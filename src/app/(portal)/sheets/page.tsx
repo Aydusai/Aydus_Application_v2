@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, can, namesByIds, fmtDate } from "@/lib/core";
+import { requireUser, can, namesByIds, fmtDate, today } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { spaceHref } from "@/lib/space-url";
 import { decryptField } from "@/lib/secret-box";
@@ -9,6 +8,7 @@ import type { GoalItem } from "./goals-client";
 import { toGoalItem } from "./goal-item";
 import type { CreatorItem } from "./creators-client";
 import type { InterviewItem, ApplicationItem } from "./calls-client";
+import { ProjectsGrid, type ProjectCard, type ProjectStatus } from "./projects-client";
 
 export default async function SheetsPage({
   searchParams,
@@ -41,10 +41,11 @@ export default async function SheetsPage({
         applications: { orderBy: [{ date: "asc" }, { order: "asc" }] },
       },
     });
-    if (!campaign) redirect("/sheets");
-    // An old id link, or /campaigns/... for what is really a division: forward
-    // to the space's own address so there's one URL per space.
-    if (campaign.slug && (!space || k !== (campaign.kind === "CAMPAIGN" ? "CAMPAIGN" : "DIVISION"))) {
+    if (!campaign) redirect("/projects");
+    // An old id link, /projects/..., /campaigns/... or /divisions/...: forward
+    // to the project's own /<slug> address so there's one URL per project.
+    // (The /<slug> route renders this page with k=PROJECT.)
+    if (campaign.slug && (!space || k !== "PROJECT")) {
       redirect(spaceHref(campaign));
     }
 
@@ -119,44 +120,51 @@ export default async function SheetsPage({
         creators={creators}
         interviews={interviews}
         applications={applications}
+        canDelete={canCreate}
       />
     );
   }
 
-  // ── Landing: the campaigns this user can see ──
+  // ── Landing: every project this user can see, as cards ──
   const campaigns = await prisma.campaign.findMany({
     where: isSuper ? {} : { members: { some: { userId: user.id } } },
-    orderBy: { name: "asc" },
-    include: { _count: { select: { sheets: true } } },
+    orderBy: [{ order: "asc" }, { name: "asc" }],
+    select: {
+      id: true, name: true, slug: true, kind: true,
+      _count: { select: { members: true } },
+      goals: { select: { format: true, current: true, target: true, deadline: true } },
+    },
+  });
+
+  const now = today();
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const projects: ProjectCard[] = campaigns.map((c) => {
+    // The same "finished" rule as the goals table: a CHECK goal is done at 1,
+    // a PERCENT goal at 100, a NUMBER goal at its target.
+    const done = (g: (typeof c.goals)[number]) =>
+      g.format === "CHECK" ? g.current >= 1 : g.format === "PERCENT" ? g.current >= 100 : g.current >= g.target;
+    const open = c.goals.filter((g) => !done(g));
+    const overdue = open.some((g) => g.deadline && g.deadline < now);
+    const next = open.map((g) => g.deadline).filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime())[0];
+    const status: ProjectStatus =
+      c.goals.length === 0 ? "NO_GOALS" : open.length === 0 ? "DONE" : overdue ? "AT_RISK" : "ON_TRACK";
+    return {
+      id: c.id,
+      name: c.name,
+      href: spaceHref(c),
+      kind: c.kind === "CAMPAIGN" ? "CAMPAIGN" : "DIVISION",
+      status,
+      pct: c.goals.length ? Math.round(((c.goals.length - open.length) / c.goals.length) * 100) : 0,
+      openGoals: open.length,
+      totalGoals: c.goals.length,
+      members: c._count.members,
+      nextDue: next ? `${next.getUTCDate()} ${MON[next.getUTCMonth()]}` : null,
+    };
   });
 
   return (
-    <div>
-      <h1 style={{ fontSize: "clamp(30px,5vw,42px)", marginBottom: 10 }}>Spaces</h1>
-      <p className="serif muted" style={{ fontSize: 18, margin: "0 0 30px", maxWidth: "56ch" }}>
-        Each space keeps its goals, links, and notes in one place, private to its members. Pick a space to open it.
-      </p>
-
-      {campaigns.length === 0 ? (
-        <p className="muted serif" style={{ fontSize: 17 }}>
-          {canCreate
-            ? "No spaces yet - create one with the “+” next to Spaces in the sidebar."
-            : "You’re not part of any spaces yet. Ask a space member to add you."}
-        </p>
-      ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 16 }}>
-          {campaigns.map((c) => (
-            <Link key={c.id} href={spaceHref(c)} style={{ textDecoration: "none" }}>
-              <div className="card" style={{ padding: "22px 22px", height: "100%" }}>
-                <h2 style={{ fontSize: 19, textTransform: "uppercase", letterSpacing: "0.01em" }}>{c.name}</h2>
-                <p className="faint" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                  {c._count.sheets} link{c._count.sheets === 1 ? "" : "s"}
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+    <div className="studio-page">
+      <ProjectsGrid projects={projects} canCreate={canCreate} />
     </div>
   );
 }

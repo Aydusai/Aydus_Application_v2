@@ -1046,6 +1046,23 @@ export async function setSidebarOrderAction(order: string[]): Promise<Result> {
   return { ok: true };
 }
 
+/**
+ * Save the drag order of the menu's Team boards, as board ids. Per-user and
+ * server-saved, like the standalone links. Only ids of real personal boards are
+ * kept; anything else is dropped rather than stored.
+ */
+export async function setTeamBoardOrderAction(order: string[]): Promise<Result> {
+  const actor = await requireUser();
+  const ids = Array.from(new Set(order.filter((id) => typeof id === "string" && id.length > 0 && id.length <= 40))).slice(0, 500);
+  const real = await prisma.board.findMany({ where: { id: { in: ids }, type: "DEFAULT" }, select: { id: true } });
+  const valid = new Set(real.map((b) => b.id));
+  await prisma.user.update({
+    where: { id: actor.id },
+    data: { teamBoardOrder: ids.filter((id) => valid.has(id)).join(",") || null },
+  });
+  return { ok: true };
+}
+
 /** Your own designation (job title), edited from the sidebar. Blank clears it. */
 export async function setMyDesignationAction(designation: string): Promise<Result> {
   const actor = await requireUser();

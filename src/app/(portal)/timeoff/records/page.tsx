@@ -78,10 +78,14 @@ export default async function LeaveRecordsPage() {
   );
 
   return (
-    <div style={{ maxWidth: 860 }}>
-      <TimeOffNav canRequest={can(user, "timeoff.request")} canViewRecords />
-      {/* The heading lives in the table so the filter can share its line. */}
-      <LeaveRecordsTable rows={rows} people={people} canDecide={canDecide} />
+    <div className="studio-page">
+      {/* The header lives in the table so the filter can share its line. */}
+      <LeaveRecordsTable
+        rows={rows}
+        people={people}
+        canDecide={canDecide}
+        nav={<TimeOffNav canRequest={can(user, "timeoff.request")} canViewRecords />}
+      />
     </div>
   );
 }

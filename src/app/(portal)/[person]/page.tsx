@@ -3,6 +3,7 @@ import { requireUser, can, boardSwitcherOptions, defaultBoardName, ensureDefault
 import { prisma } from "@/lib/prisma";
 import { loadBoardTasks, loadWeeklyGoals } from "../board-data";
 import { PersonBoard } from "./person-board";
+import SheetsPage from "../sheets/page";
 
 /**
  * team.aydus.co/<firstname> - that person's Board: Weekly goals and Tasks on one
@@ -23,6 +24,11 @@ export default async function PersonBoardPage({
     where: { slug: person, type: "DEFAULT" },
     select: { id: true, slug: true, ownerId: true, owner: { select: { id: true, name: true, email: true, userType: true, status: true, role: { select: { name: true } } } } },
   });
+  if (!board) {
+    // Projects share this address space: team.aydus.co/<project>.
+    const project = await prisma.campaign.findUnique({ where: { slug: person }, select: { slug: true } });
+    if (project) return SheetsPage({ searchParams: Promise.resolve({ space: person, k: "PROJECT" }) });
+  }
   // A user id instead of a slug (someone whose board isn't made yet): make it, then use its address.
   if (!board) {
     const u = await prisma.user.findUnique({ where: { id: person }, select: { id: true, name: true, email: true, userType: true } });
