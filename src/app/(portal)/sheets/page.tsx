@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, namesByIds, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { spaceHref } from "@/lib/space-url";
+import { decryptField } from "@/lib/secret-box";
 import { CampaignView, type SheetItem } from "./sheets-client";
 import type { GoalItem } from "./goals-client";
 import { toGoalItem } from "./goal-item";
@@ -74,7 +75,8 @@ export default async function SheetsPage({
       trackerTool: c.trackerTool,
       autoDm: c.autoDm,
       payoutStructure: c.payoutStructure,
-      credentials: c.credentials,
+      // Stored encrypted; only members of this space get here.
+      credentials: decryptField(c.credentials),
       followups: c.followups,
       updatedAtLabel: fmtDate(c.updatedAt),
     }));

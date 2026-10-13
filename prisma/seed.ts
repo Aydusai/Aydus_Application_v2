@@ -5,6 +5,7 @@
 import { PrismaClient } from "@prisma/client";
 import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName, GOAL_STATUS_BUILTINS } from "../src/lib/core";
 import { hashPassword, generateTempPassword } from "../src/lib/password";
+import { encryptField, isEncrypted } from "../src/lib/secret-box";
 import higgsfieldImport from "./data/higgsfield-import.json";
 import sathyaWeeklyGoals from "./data/sathya-weekly-goals-import.json";
 import aksharaWeeklyGoals from "./data/akshara-weekly-goals-import.json";
@@ -273,7 +274,6 @@ async function main() {
           trackerTool: c.trackerTool,
           autoDm: c.autoDm,
           payoutStructure: c.payoutStructure ?? "",
-          credentials: c.credentials ?? "",
           followups: c.followups,
           order: (last?.order ?? 0) + 1,
         },
@@ -587,6 +587,33 @@ async function main() {
   await prisma.goalStatus.updateMany({ where: { id: "prio-low", tone: "teal" }, data: { tone: "green" } });
   // Normal priority went from blue to grey, likewise.
   await prisma.goalStatus.updateMany({ where: { id: "prio-normal", tone: "blue" }, data: { tone: "grey" } });
+
+  // Secrets at rest: creators' account logins and staff bank details / PAN are
+  // stored encrypted (see src/lib/secret-box). Anything still in plain text from
+  // before is encrypted here. Idempotent - an encrypted value is left alone.
+  const plainCreds = await prisma.creator.findMany({
+    where: { credentials: { not: "" }, NOT: { credentials: { startsWith: "enc:" } } },
+    select: { id: true, credentials: true },
+  });
+  for (const c of plainCreds) {
+    await prisma.creator.update({ where: { id: c.id }, data: { credentials: encryptField(c.credentials) } });
+  }
+  const BANK_FIELDS = ["bankName", "accountNumber", "ifsc", "pan"] as const;
+  const plainBank = await prisma.user.findMany({
+    where: { OR: BANK_FIELDS.map((f) => ({ AND: [{ [f]: { not: null } }, { NOT: { [f]: { startsWith: "enc:" } } }] })) },
+    select: { id: true, bankName: true, accountNumber: true, ifsc: true, pan: true },
+  });
+  for (const u of plainBank) {
+    const data: Partial<Record<(typeof BANK_FIELDS)[number], string>> = {};
+    for (const f of BANK_FIELDS) {
+      const v = u[f];
+      if (v && !isEncrypted(v)) data[f] = encryptField(v);
+    }
+    await prisma.user.update({ where: { id: u.id }, data });
+  }
+  if (plainCreds.length || plainBank.length) {
+    console.log(`✓ Encrypted stored secrets (${plainCreds.length} creator logins, ${plainBank.length} bank records)`);
+  }
 
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
 }
