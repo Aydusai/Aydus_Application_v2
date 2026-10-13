@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { spaceHref } from "@/lib/space-url";
 import { SpaceGoalsTable, AddGoalButton, type GoalItem } from "../goals-client";
 import { toGoalItem } from "../goal-item";
+import { StudioHead } from "../../studio";
 
 export default async function AllGoalsPage() {
   const user = await requireUser();
@@ -44,28 +45,27 @@ export default async function AllGoalsPage() {
   const spaces = campaigns.map((c) => ({ id: c.id, label: c.name, people: membersOf(c) }));
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 30 }}>
-        <h1 style={{ fontSize: "clamp(30px,5vw,42px)", margin: 0 }}>All Goals / Tasks</h1>
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <StudioHead title="All goals" subtitle="Every space's goals in one place." tint="mint">
         <AddGoalButton spaces={spaces} />
-      </div>
+      </StudioHead>
 
       {campaigns.length === 0 && (
-        <p style={{ color: "var(--soft)", fontSize: 14 }}>No campaigns yet.</p>
+        <div className="studio-card" style={{ textAlign: "center", padding: "40px 24px", color: "var(--soft)", fontSize: 15 }}>No spaces yet.</div>
       )}
 
       {campaigns.map((c) => {
         const goals: GoalItem[] = c.goals.map((g) => toGoalItem(g, raiserNames));
         const people = membersOf(c);
         return (
-          <div key={c.id} style={{ marginBottom: 40 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>
+          <section key={c.id} className="studio-card">
+            <h2 className="studio-card-title" style={{ marginBottom: 6 }}>
               <a href={spaceHref(c)} style={{ color: "inherit", textDecoration: "none" }}>
                 {c.name}
               </a>
             </h2>
             <SpaceGoalsTable campaignId={c.id} goals={goals} people={people} />
-          </div>
+          </section>
         );
       })}
     </div>

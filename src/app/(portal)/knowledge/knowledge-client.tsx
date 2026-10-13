@@ -24,7 +24,7 @@ export function NewDocButton() {
   }
 
   return (
-    <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={create} disabled={pending}>
+    <button type="button" className="btn" onClick={create} disabled={pending}>
       {pending ? "Creating…" : "+ New document"}
     </button>
   );
@@ -93,39 +93,40 @@ export function DocView({
   }
 
   return (
-    <div style={{ maxWidth: 820 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 18 }}>
-        <Link href="/knowledge" style={{ textDecoration: "none" }}>
-          <span className="faint" style={{ fontSize: 12.5 }}>← Knowledge base</span>
+    <div className="studio-page" style={{ maxWidth: 980, margin: "0 auto" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 14 }}>
+        <Link href="/knowledge" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 16px 0 12px", borderRadius: 999, background: "#fff", textDecoration: "none", color: "var(--ink)", fontSize: 14, fontWeight: 600 }}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+          Knowledge Base
         </Link>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           {editing && (
-            <span className="faint" style={{ fontSize: 12 }}>
+            <span className="faint" style={{ fontSize: 13.5 }}>
               {pending ? "Saving…" : dirty ? "Unsaved changes" : saved ? "Saved" : ""}
             </span>
           )}
           {canManage && (
-            <button type="button" className="btn btn-ghost" style={{ padding: "8px 16px", fontSize: 12.5 }} onClick={() => setSharing(true)}>
+            <button type="button" className="btn btn-ghost" onClick={() => setSharing(true)}>
               Share
             </button>
           )}
           {editing ? (
             <>
-              <button type="button" className="btn" style={{ padding: "8px 18px", fontSize: 12.5 }} onClick={save} disabled={pending || !dirty}>
+              <button type="button" className="btn" onClick={save} disabled={pending || !dirty}>
                 Save
               </button>
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                style={{ background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600, color: "var(--soft)" }}
+                style={{ minHeight: 42, padding: "0 16px", background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: 600, color: "var(--soft)" }}
               >
                 Done
               </button>
             </>
           ) : (
             canEdit && (
-              <button type="button" className="btn btn-ghost" style={{ padding: "8px 16px", fontSize: 12.5 }} onClick={() => setEditing(true)}>
+              <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}>
                 Edit
               </button>
             )
@@ -134,7 +135,7 @@ export function DocView({
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              style={{ background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600, color: "var(--faint)" }}
+              style={{ minHeight: 42, padding: "0 16px", border: 0, borderRadius: 999, background: "var(--err-bg)", cursor: "pointer", fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: 600, color: "var(--err)" }}
             >
               Delete
             </button>
@@ -148,19 +149,20 @@ export function DocView({
         </div>
       )}
 
+      <article className="studio-card" style={{ padding: "clamp(22px, 4vw, 44px) clamp(18px, 5vw, 56px)", minHeight: 420 }}>
       {editing ? (
         <input
           value={title}
           onChange={(e) => { setTitle(e.target.value); setDirty(true); setSaved(false); }}
           placeholder="Untitled document"
           style={{
-            width: "100%", fontFamily: "var(--font-serif)", fontSize: "clamp(28px,4.5vw,38px)",
-            fontWeight: 500, letterSpacing: "-.01em", color: "var(--ink)",
+            width: "100%", fontFamily: "var(--font-studio-display)", fontSize: "clamp(28px,4.5vw,40px)",
+            fontWeight: 800, letterSpacing: "-.01em", color: "var(--ink)",
             background: "transparent", border: 0, outline: "none", padding: 0, marginBottom: 16,
           }}
         />
       ) : (
-        <h1 style={{ fontSize: "clamp(28px,4.5vw,38px)", margin: "0 0 16px" }}>{title}</h1>
+        <h1 style={{ fontSize: "clamp(28px,4.5vw,40px)", fontWeight: 800, letterSpacing: "-0.02em", margin: "0 0 16px" }}>{title}</h1>
       )}
 
       <DocEditor
@@ -168,6 +170,7 @@ export function DocView({
         editable={editing}
         onChange={(json, plain) => { setContent(json); setText(plain); setDirty(true); setSaved(false); }}
       />
+      </article>
 
       {sharing && (
         <ShareModal id={id} people={people} members={members} orgAccess={orgAccess} onClose={() => setSharing(false)} />
@@ -233,7 +236,7 @@ function ShareModal({
     <div onClick={onClose} style={overlay}>
       <div onClick={(e) => e.stopPropagation()} style={modal}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <h3 style={{ fontSize: 19, margin: 0 }}>Share document</h3>
+          <h3 style={{ fontSize: 22, margin: 0 }}>Share document</h3>
           <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
         </div>
 
@@ -244,8 +247,8 @@ function ShareModal({
         )}
 
         <SectionTitle>Anyone in Aydus</SectionTitle>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 16, borderBottom: "1px solid var(--line)" }}>
-          <span className="muted serif" style={{ fontSize: 15 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 12px 12px 16px", borderRadius: 16, background: "var(--studio-ground)" }}>
+          <span className="muted" style={{ fontSize: 14.5 }}>
             {org === "NONE"
               ? "Only the people named below."
               : org === "VIEW"
@@ -265,11 +268,8 @@ function ShareModal({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search names…"
-          style={{
-            width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
-            background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8,
-            padding: "9px 11px", outline: "none", marginBottom: 10,
-          }}
+          className="studio-input"
+          style={{ marginBottom: 10 }}
         />
 
         <div style={{ maxHeight: 260, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
@@ -280,9 +280,9 @@ function ShareModal({
             <div className="faint" style={{ fontSize: 13, padding: "10px 2px" }}>No one matches “{query}”.</div>
           )}
           {shown.map((p) => (
-            <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "7px 2px" }}>
+            <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "6px 2px", borderBottom: "1px solid var(--line)" }}>
               <span style={{ fontSize: 14, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label}</span>
-              <AccessSelect value={rows[p.id] ?? "NONE"} onChange={(v) => setRows((r) => ({ ...r, [p.id]: v }))} />
+              <AccessSelect value={rows[p.id] ?? "NONE"} onChange={(v) => setRows((r) => ({ ...r, [p.id]: v }))} quiet />
             </div>
           ))}
         </div>
@@ -311,14 +311,14 @@ function SectionTitle({ children, style }: { children: React.ReactNode; style?: 
   );
 }
 
-function AccessSelect({ value, onChange }: { value: OrgAccess; onChange: (v: OrgAccess) => void }) {
+function AccessSelect({ value, onChange, quiet = false }: { value: OrgAccess; onChange: (v: OrgAccess) => void; quiet?: boolean }) {
   return (
     <select
       value={value}
       onChange={(e) => onChange(e.target.value as OrgAccess)}
       style={{
-        fontFamily: "var(--font-sans)", fontSize: 12.5, color: "var(--ink)", background: "var(--paper)",
-        border: "1px solid var(--line)", borderRadius: 7, padding: "6px 8px", outline: "none", flexShrink: 0,
+        fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 600, color: "var(--studio-ink)", background: quiet ? "var(--studio-ground)" : "#fff",
+        border: 0, borderRadius: 999, padding: "8px 12px", outline: "none", flexShrink: 0, cursor: "pointer",
       }}
     >
       <option value="NONE">No access</option>
@@ -329,11 +329,11 @@ function AccessSelect({ value, onChange }: { value: OrgAccess; onChange: (v: Org
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 70,
+  position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", animation: "ui-scrim-in .2s ease", zIndex: 70,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {
   animation: "ui-sheet-in .3s var(--ease-out)",
-  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+  background: "#fff", borderRadius: 22, boxSizing: "border-box",
   padding: "24px 24px", width: "100%", maxWidth: 480, maxHeight: "88vh", overflowY: "auto",
 };

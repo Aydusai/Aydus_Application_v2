@@ -41,7 +41,7 @@ export default async function SheetsPage({
         applications: { orderBy: [{ date: "asc" }, { order: "asc" }] },
       },
     });
-    if (!campaign) redirect("/projects");
+    if (!campaign) redirect("/spaces");
     // An old id link, /projects/..., /campaigns/... or /divisions/...: forward
     // to the project's own /<slug> address so there's one URL per project.
     // (The /<slug> route renders this page with k=PROJECT.)
@@ -125,12 +125,12 @@ export default async function SheetsPage({
     );
   }
 
-  // ── Landing: every project this user can see, as cards ──
+  // ── Landing: every space this user can see, as cards ──
   const campaigns = await prisma.campaign.findMany({
     where: isSuper ? {} : { members: { some: { userId: user.id } } },
     orderBy: [{ order: "asc" }, { name: "asc" }],
     select: {
-      id: true, name: true, slug: true, kind: true,
+      id: true, name: true, slug: true, kind: true, createdAt: true,
       _count: { select: { members: true } },
       goals: { select: { format: true, current: true, target: true, deadline: true } },
     },
@@ -145,7 +145,6 @@ export default async function SheetsPage({
       g.format === "CHECK" ? g.current >= 1 : g.format === "PERCENT" ? g.current >= 100 : g.current >= g.target;
     const open = c.goals.filter((g) => !done(g));
     const overdue = open.some((g) => g.deadline && g.deadline < now);
-    const next = open.map((g) => g.deadline).filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime())[0];
     const status: ProjectStatus =
       c.goals.length === 0 ? "NO_GOALS" : open.length === 0 ? "DONE" : overdue ? "AT_RISK" : "ON_TRACK";
     return {
@@ -158,7 +157,7 @@ export default async function SheetsPage({
       openGoals: open.length,
       totalGoals: c.goals.length,
       members: c._count.members,
-      nextDue: next ? `${next.getUTCDate()} ${MON[next.getUTCMonth()]}` : null,
+      created: `${c.createdAt.getUTCDate()} ${MON[c.createdAt.getUTCMonth()]} ${c.createdAt.getUTCFullYear()}`,
     };
   });
 

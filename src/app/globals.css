@@ -459,6 +459,31 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
   .studio-card { padding: 18px 16px; border-radius: 20px; }
 }
 
+/* Sign in, invite, reset and change password: a white card on the grey
+   ground, with the Studio's two soft shapes behind it. */
+.studio-auth { position: relative; overflow: hidden; background: var(--studio-ground); box-sizing: border-box; }
+.studio-auth::before, .studio-auth::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; }
+.studio-auth::before { width: 520px; height: 520px; background: var(--studio-peach); top: -220px; right: -160px; }
+.studio-auth::after { width: 440px; height: 440px; background: var(--studio-blue-tint); bottom: -220px; left: -140px; }
+.studio-auth > .card { position: relative; z-index: 1; border-radius: 28px; box-shadow: 0 30px 70px -36px rgba(20, 22, 31, .28); }
+.studio-auth > .card h1 { font-weight: 800; letter-spacing: -0.025em; }
+.studio-auth input { border-radius: 12px !important; border-color: transparent !important; background: var(--studio-ground) !important; min-height: 46px; box-sizing: border-box; }
+.studio-auth input:focus { background: #fff !important; border-color: #C9CFDD !important; }
+.studio-auth .btn { min-height: 48px; border-radius: 999px; }
+.studio-auth button { font-family: var(--font-studio); }
+.studio-auth img { mix-blend-mode: normal !important; }
+
+/* Permissions: people on the left, the chosen person's switches on the right.
+   The list stays in view while the switches scroll; on a phone it stacks. */
+.perm-layout { display: grid; grid-template-columns: minmax(250px, 310px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.perm-people { position: sticky; top: 56px; }
+.perm-people-list { display: flex; flex-direction: column; gap: 2px; max-height: calc(100vh - 170px); overflow-y: auto; }
+@media (max-width: 900px) {
+  .perm-layout { grid-template-columns: minmax(0, 1fr); }
+  .perm-people { position: static; }
+  .perm-people-list { max-height: 260px; }
+}
+
 /* A project card on the Projects page: lifts a touch under the pointer. */
 .project-tile { transition: box-shadow .18s ease, translate .18s var(--ease-out); }
 .project-tile:hover { box-shadow: 0 12px 30px -14px rgba(20, 22, 31, .25); translate: 0 -2px; }

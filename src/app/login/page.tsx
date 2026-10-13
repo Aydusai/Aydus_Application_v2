@@ -28,6 +28,7 @@ export default async function LoginPage({
 
   return (
     <main
+      className="studio-page studio-auth"
       style={{
         minHeight: "100vh",
         display: "flex",

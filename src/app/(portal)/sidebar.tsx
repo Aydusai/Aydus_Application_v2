@@ -206,7 +206,7 @@ function initialsOf(name: string): string {
 
 /** First path segments that are pages, not people's Boards. */
 const TOP_LEVEL_PAGES = new Set([
-  "dashboard", "kanban", "weekly-goals", "sheets", "projects", "campaigns", "divisions", "tickets", "timeoff",
+  "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
   "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite",
 ]);
 
@@ -403,9 +403,9 @@ export function SidebarNav({
     activeBoardId === b.id || (!!activeSlug && activeSlug === b.slug);
   const boardHref = (b: { id: string; slug: string | null }) =>
     b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`;
-  // Every project page, old addresses included, lights up Projects.
+  // Every space page, old addresses included, lights up Spaces.
   const onProjects =
-    /^\/(projects|campaigns|divisions|sheets)(\/|$)/.test(pathname) ||
+    /^\/(spaces|projects|campaigns|divisions|sheets)(\/|$)/.test(pathname) ||
     campaigns.some((c) => !!c.slug && pathname === `/${c.slug}`);
 
   // Close the mobile drawer on any navigation - including between spaces and
@@ -476,8 +476,8 @@ export function SidebarNav({
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
 
 
-    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: "Project", href: spaceHref(c), icon: <IconSheets /> })),
-    ...(campaigns.length > 0 || canCreateCampaign ? [{ key: "projects", label: "Projects", href: "/projects", icon: <IconCampaigns /> }] : []),
+    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: "Space", href: spaceHref(c), icon: <IconSheets /> })),
+    ...(campaigns.length > 0 || canCreateCampaign ? [{ key: "spaces", label: "Spaces", href: "/spaces", icon: <IconCampaigns /> }] : []),
     ...(kanban.myBoard ? [{ key: "my-board", label: "Board", sub: "Weekly goals & tasks", href: myBoardHref, icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
@@ -492,8 +492,8 @@ export function SidebarNav({
   const navContent = (
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Brand Header - centered logo */}
-      <div style={{ padding: "16px 12px 10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Link href="/" style={{ display: "inline-flex", alignItems: "center", minWidth: 0, paddingLeft: 4 }} aria-label="Aydus home">
+      <div style={{ position: "relative", padding: "18px 12px 12px", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 34 }}>
+        <Link href="/" style={{ display: "inline-flex", alignItems: "center", minWidth: 0 }} aria-label="Aydus home">
           <AydusLogo height={30} />
         </Link>
         <button
@@ -501,14 +501,14 @@ export function SidebarNav({
           onClick={() => setCollapsedPersist(true)}
           title="Collapse menu"
           aria-label="Collapse menu"
-          style={{ width: 32, height: 32, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+          style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", width: 32, height: 32, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
         >
           <IconPanel />
         </button>
         {mobileOpen && (
           <button
             onClick={() => setMobileOpen(false)}
-            style={{ width: 34, height: 34, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+            style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", width: 34, height: 34, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
             aria-label="Close menu"
           >
             <IconClose />
@@ -585,20 +585,6 @@ export function SidebarNav({
           <Link href={myBoardHref} className={`sidebar-link ${onPersonBoard && !onTeamBoard ? "active" : ""}`}>
             <IconBoard />
             <span>Board</span>
-          </Link>
-        )}
-
-        {/* Projects: every space you're in, campaigns and divisions alike, as
-            cards on one page. Creating one and managing its people live there. */}
-        {(campaigns.length > 0 || canCreateCampaign) && (
-          <Link href="/projects" className={`sidebar-link ${onProjects ? "active" : ""}`}>
-            <IconCampaigns />
-            <span>Projects</span>
-            {campaigns.length > 0 && (
-              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 999, background: onProjects ? "rgba(255,255,255,.18)" : "var(--studio-blue-tint)", color: onProjects ? "#fff" : "var(--studio-blue-ink)", fontSize: 12, fontWeight: 700 }}>
-                {campaigns.length}
-              </span>
-            )}
           </Link>
         )}
 
@@ -715,6 +701,20 @@ export function SidebarNav({
         </>)}
         </>)}
 
+        {/* Spaces: every space you're in, as cards on one page. Creating one
+            and managing its people live there. */}
+        {(campaigns.length > 0 || canCreateCampaign) && (
+          <Link href="/spaces" className={`sidebar-link ${onProjects ? "active" : ""}`}>
+            <IconCampaigns />
+            <span>Spaces</span>
+            {campaigns.length > 0 && (
+              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 999, background: onProjects ? "rgba(255,255,255,.18)" : "var(--studio-blue-tint)", color: onProjects ? "#fff" : "var(--studio-blue-ink)", fontSize: 12, fontWeight: 700 }}>
+                {campaigns.length}
+              </span>
+            )}
+          </Link>
+        )}
+
         {/* Time Off, Raise ticket, Slack escalation & Knowledge Base -
             standalone links at the bottom, each its own item, drag to
             reorder. Administration always comes last and doesn't move - see
@@ -742,7 +742,7 @@ export function SidebarNav({
             >
               {item.icon}
             </span>
-            <Link href={item.href} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 10px 0 12px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+            <Link href={item.href} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 10px 0 0", textDecoration: "none", color: "inherit", minWidth: 0 }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
               {item.key === "tickets" && openTicketCount > 0 && (
                 <span title={`${openTicketCount} open ticket${openTicketCount === 1 ? "" : "s"}`} style={ticketBadge}>
@@ -818,7 +818,7 @@ export function SidebarNav({
           </Link>
         )}
         {(campaigns.length > 0 || canCreateCampaign) && (
-          <Link href="/projects" title="Projects" className={`sidebar-link icon-only ${onProjects ? "active" : ""}`}>
+          <Link href="/spaces" title="Spaces" className={`sidebar-link icon-only ${onProjects ? "active" : ""}`}>
             <IconCampaigns />
           </Link>
         )}

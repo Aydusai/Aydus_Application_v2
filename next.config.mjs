@@ -7,6 +7,7 @@ const nextConfig = {
   // links still work: the Spaces page forwards them to /<slug>.
   async rewrites() {
     return [
+      { source: "/spaces", destination: "/sheets" },
       { source: "/projects", destination: "/sheets" },
       { source: "/projects/:slug", destination: "/sheets?space=:slug&k=LEGACY" },
       { source: "/campaigns/:slug", destination: "/sheets?space=:slug&k=CAMPAIGN" },

@@ -239,7 +239,7 @@ export function toSlug(text: string): string {
  * project both live at /<slug>.
  */
 export const RESERVED_SLUGS = [
-  "dashboard", "kanban", "weekly-goals", "sheets", "projects", "campaigns", "divisions", "tickets", "timeoff",
+  "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
   "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "api",
 ];
 
@@ -1190,8 +1190,8 @@ export async function sendGoalAssignedEmail(opts: {
     greetingFor(opts.recipientName, opts.to) +
     `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You're named as its owner.</p>` +
     detailTable(rows) +
-    ctaButton(`${BASE_URL}/sheets?c=${encodeURIComponent(opts.campaignId)}`, "Open the project"),
-    "Projects"
+    ctaButton(`${BASE_URL}/sheets?c=${encodeURIComponent(opts.campaignId)}`, "Open the space"),
+    "Spaces"
   );
   await sendMail({
     to: opts.to,

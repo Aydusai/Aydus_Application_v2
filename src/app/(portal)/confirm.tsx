@@ -44,7 +44,7 @@ export function ConfirmDialog({
         aria-modal="true"
         style={{
           animation: "ui-sheet-in .3s var(--ease-out)",
-          background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
+          background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 22,
           padding: "24px 24px 20px", width: "100%", maxWidth: 400,
           // Explicit rather than inherited - this dialog gets mounted inside
           // all sorts of ancestors (a right-aligned table cell among them),

@@ -593,7 +593,10 @@ export function PermissionMatrix({
   const [pending, startT] = useTransition();
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState(employees[0]?.id ?? "");
+  const [query, setQuery] = useState("");
   const selected = employees.find((e) => e.id === selectedId) ?? employees[0];
+  const q = query.trim().toLowerCase();
+  const shownPeople = q ? employees.filter((e) => `${e.name ?? ""} ${e.email}`.toLowerCase().includes(q)) : employees;
 
   const byCategory = useMemo(() => {
     const map = new Map<string, MatrixPerm[]>();
@@ -647,50 +650,90 @@ export function PermissionMatrix({
     );
   }
 
+  const nameOf = (e: MatrixEmployee) => e.name?.trim() || e.email.split("@")[0];
+  const initialsOf = (e: MatrixEmployee) => nameOf(e).split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
+  const TINTS = [
+    { bg: "var(--studio-peach)", fg: "#8A3A0E" },
+    { bg: "var(--studio-mint)", fg: "var(--studio-mint-ink)" },
+    { bg: "var(--studio-blue-tint)", fg: "var(--studio-blue-ink)" },
+  ];
+  const tintOf = (e: MatrixEmployee) => TINTS[[...e.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TINTS.length];
+  const onCount = (id: string) => permissions.filter((p) => has(id, p.key)).length;
+
   return (
     <div>
       {error && (
-        <div className="badge-err" style={{ display: "block", padding: "10px 14px", borderRadius: 10, fontSize: 13, margin: "0 0 16px", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
+        <div className="badge-err" style={{ display: "block", padding: "10px 14px", borderRadius: 12, fontSize: 13.5, margin: "0 0 14px", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
           {error}
         </div>
       )}
 
-      {/* Pick an employee, then edit their permissions below. */}
-      <div className="studio-card" style={{ marginBottom: 14 }}>
-        <label className="studio-label" htmlFor="perm-employee">Employee</label>
-        <select
-          id="perm-employee"
-          className="studio-input"
-          value={selected?.id ?? ""}
-          onChange={(e) => setSelectedId(e.target.value)}
-          style={{ cursor: "pointer", maxWidth: 480 }}
-        >
-          {employees.map((emp) => (
-            <option key={emp.id} value={emp.id}>
-              {(emp.name || emp.email.split("@")[0])} - {emp.email}
-            </option>
-          ))}
-        </select>
-      </div>
+      <div className="perm-layout">
+        {/* Everyone, on the left: pick a person to edit. */}
+        <aside className="studio-card perm-people" style={{ padding: 12 }}>
+          <div style={{ position: "relative", marginBottom: 8 }}>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input className="studio-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people" aria-label="Search people" style={{ paddingLeft: 36, borderRadius: 999 }} />
+          </div>
+          <div className="studio-scroll perm-people-list" role="listbox" aria-label="People">
+            {shownPeople.length === 0 && <div className="faint" style={{ fontSize: 13.5, padding: "12px 10px" }}>No one matches.</div>}
+            {shownPeople.map((emp) => {
+              const on = emp.id === selected?.id;
+              const t = tintOf(emp);
+              return (
+                <button
+                  key={emp.id}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  onClick={() => setSelectedId(emp.id)}
+                  style={{ display: "flex", alignItems: "center", gap: 11, width: "100%", padding: "9px 10px", border: 0, borderRadius: 14, cursor: "pointer", textAlign: "left", fontFamily: "inherit", background: on ? "var(--studio-ink)" : "transparent", color: on ? "#fff" : "var(--ink)" }}
+                >
+                  <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: "50%", flexShrink: 0, background: t.bg, color: t.fg, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700 }}>{initialsOf(emp)}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "block", fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(emp)}</span>
+                    <span style={{ display: "block", fontSize: 12.5, opacity: 0.7, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emp.email}</span>
+                  </span>
+                  <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, minWidth: 24, height: 22, padding: "0 7px", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: on ? "rgba(255,255,255,.18)" : "var(--studio-ground)", color: on ? "#fff" : "var(--soft)" }}>{onCount(emp.id)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
 
-      {selected && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", gap: 14, alignItems: "start" }}>
-          {byCategory.map(([category, perms]) => (
-            <section key={category} className="studio-card" style={{ padding: "18px 22px 8px" }}>
-              <h2 className="studio-card-title" style={{ fontSize: 18, marginBottom: 6 }}>{category}</h2>
-              {perms.map((p, i) => (
-                <div key={p.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "12px 0", borderTop: i ? "1px solid var(--line)" : "none" }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 600 }}>{p.label}</div>
-                    {p.description && <div className="faint" style={{ fontSize: 13, marginTop: 2, lineHeight: 1.45 }}>{p.description}</div>}
-                  </div>
-                  <Toggle on={has(selected.id, p.key)} onClick={() => toggle(selected.id, p.key)} />
+        {selected && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
+            <div className="studio-card" style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+              <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: "50%", flexShrink: 0, background: tintOf(selected).bg, color: tintOf(selected).fg, display: "grid", placeItems: "center", fontSize: 17, fontWeight: 700 }}>{initialsOf(selected)}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700, letterSpacing: "-0.01em", overflowWrap: "anywhere" }}>{nameOf(selected)}</div>
+                <div className="faint" style={{ fontSize: 14, overflowWrap: "anywhere" }}>{selected.email}</div>
+              </div>
+              <span style={{ display: "inline-flex", alignItems: "center", height: 32, padding: "0 14px", borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 13.5, fontWeight: 700 }}>
+                {onCount(selected.id)} of {permissions.length} on
+              </span>
+            </div>
+
+            {byCategory.map(([category, perms]) => (
+              <section key={category} className="studio-card" style={{ padding: "16px 22px 6px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
+                  <h2 className="studio-card-title" style={{ fontSize: 18 }}>{category}</h2>
+                  <span className="studio-count">{perms.filter((p) => has(selected.id, p.key)).length}/{perms.length}</span>
                 </div>
-              ))}
-            </section>
-          ))}
-        </div>
-      )}
+                {perms.map((p, i) => (
+                  <label key={p.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 18, padding: "13px 0", borderTop: i ? "1px solid var(--line)" : "none", cursor: "pointer" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 600 }}>{p.label}</div>
+                      {p.description && <div className="faint" style={{ fontSize: 13.5, marginTop: 3, lineHeight: 1.5, maxWidth: "70ch" }}>{p.description}</div>}
+                    </div>
+                    <Toggle on={has(selected.id, p.key)} onClick={() => toggle(selected.id, p.key)} />
+                  </label>
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

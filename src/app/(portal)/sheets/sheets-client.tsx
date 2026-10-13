@@ -74,9 +74,9 @@ export function CampaignView({
 
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title={campaignName} tint={kind === "CAMPAIGN" ? "peach" : "mint"} subtitle={kind === "CAMPAIGN" ? "Campaign" : "Division"}>
+      <StudioHead title={campaignName} tint={kind === "CAMPAIGN" ? "peach" : "mint"}>
         {/* Section switcher: Goals · Links · Notes */}
-        <div className="studio-tabs" role="tablist" aria-label="Project sections">
+        <div className="studio-tabs" role="tablist" aria-label="Space sections">
           {tabs.map((t) => {
             const on = section === t.id;
             return (
@@ -149,8 +149,14 @@ function LinksPanel({ campaignId, links }: { campaignId: string; links: SheetIte
           </tbody>
         </table>
       )}
-      <button type="button" className="btn btn-ghost" style={{ padding: "9px 18px", fontSize: 13 }} onClick={addRow} disabled={adding}>
-        {adding ? "Adding…" : "+ Add"}
+      {links.length === 0 && (
+        <div style={{ padding: "26px 20px", marginBottom: 14, borderRadius: 16, background: "var(--panel)", textAlign: "center" }}>
+          <div style={{ fontSize: 15.5, fontWeight: 700, marginBottom: 4 }}>No links yet</div>
+          <div style={{ fontSize: 14, color: "var(--soft)" }}>Keep this space&rsquo;s sheets, docs and dashboards one click away.</div>
+        </div>
+      )}
+      <button type="button" className="btn" onClick={addRow} disabled={adding}>
+        {adding ? "Adding…" : "+ Add link"}
       </button>
     </div>
   );

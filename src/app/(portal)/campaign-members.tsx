@@ -117,16 +117,16 @@ export function CampaignMembersModal({
             <button
               disabled={deleting}
               onClick={() => {
-                if (!confirm(`Delete the "${campaign.name}" project and all its links, goals, and notes? This can't be undone.`)) return;
+                if (!confirm(`Delete the "${campaign.name}" space and all its links, goals, and notes? This can't be undone.`)) return;
                 startDelete(async () => {
                   const res = await deleteCampaignAction(campaign.id);
-                  if (res.ok) { onClose(); router.push("/projects"); router.refresh(); }
+                  if (res.ok) { onClose(); router.push("/spaces"); router.refresh(); }
                   else setErr(res.message || "Couldn’t delete the space.");
                 });
               }}
-              style={{ background: "none", border: "1px solid var(--err-ln)", color: "var(--err)", borderRadius: 8, padding: "9px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-sans)" }}
+              style={{ border: 0, background: "var(--err-bg)", color: "var(--err)", borderRadius: 999, padding: "10px 16px", fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-sans)" }}
             >
-              {deleting ? "Deleting…" : "Delete project"}
+              {deleting ? "Deleting…" : "Delete space"}
             </button>
           </>
         )}
@@ -141,14 +141,14 @@ const overlay: React.CSSProperties = {
 };
 const modal: React.CSSProperties = {
   animation: "ui-sheet-in .3s var(--ease-out)",
-  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
-  padding: "24px 24px", width: "100%", maxWidth: 440,
+  background: "#fff", borderRadius: 22, boxSizing: "border-box",
+  padding: "24px 24px", width: "100%", maxWidth: 460,
 };
 const xBtn: React.CSSProperties = { background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" };
-const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, padding: "9px 8px", borderRadius: 8, cursor: "pointer" };
+const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, padding: "10px 10px", borderRadius: 12, cursor: "pointer" };
 const inp: React.CSSProperties = {
   width: "100%", fontFamily: "var(--font-sans)", fontSize: 14, padding: "9px 11px",
-  borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", outline: "none",
+  borderRadius: 12, border: "1px solid transparent", background: "var(--panel)", outline: "none",
 };
 const bannerStyle: React.CSSProperties = {
   display: "block", padding: "8px 11px", borderRadius: 8, fontSize: 12.5, marginBottom: 10,

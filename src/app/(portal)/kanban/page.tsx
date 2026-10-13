@@ -14,7 +14,7 @@ export default async function KanbanPage({ searchParams }: { searchParams: Promi
   const { b } = await searchParams;
 
   if (!b) {
-    if (user.userType === "EXTERNAL") redirect("/projects");
+    if (user.userType === "EXTERNAL") redirect("/spaces");
     const mine = await ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" });
     if (mine.slug) redirect(`/${mine.slug}`);
     redirect(`/kanban?b=${mine.id}`);
