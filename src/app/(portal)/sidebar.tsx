@@ -492,19 +492,10 @@ export function SidebarNav({
   const navContent = (
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Brand Header - centered logo */}
-      <div style={{ position: "relative", padding: "18px 12px 12px", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 34 }}>
+      <div style={{ position: "relative", padding: "20px 12px 14px", display: "flex", alignItems: "center", justifyContent: "center", minHeight: 34 }}>
         <Link href="/" style={{ display: "inline-flex", alignItems: "center", minWidth: 0 }} aria-label="Aydus home">
           <AydusLogo height={30} />
         </Link>
-        <button
-          className="sidebar-collapse-btn"
-          onClick={() => setCollapsedPersist(true)}
-          title="Collapse menu"
-          aria-label="Collapse menu"
-          style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", width: 32, height: 32, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
-        >
-          <IconPanel />
-        </button>
         {mobileOpen && (
           <button
             onClick={() => setMobileOpen(false)}
@@ -520,7 +511,8 @@ export function SidebarNav({
           loaded into this sidebar. Not a server search: it's instant because
           it only looks at what's already here. */}
       <div style={{ padding: "0 12px 10px", position: "relative" }}>
-        <div style={{ position: "relative" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
           <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
             <IconSearch />
           </span>
@@ -534,6 +526,16 @@ export function SidebarNav({
             className="sidebar-input"
             style={{ paddingLeft: 34 }}
           />
+        </div>
+          <button
+            className="sidebar-collapse-btn"
+            onClick={() => setCollapsedPersist(true)}
+            title="Collapse menu"
+            aria-label="Collapse menu"
+            style={{ width: 40, height: 40, flexShrink: 0, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+          >
+            <IconPanel />
+          </button>
         </div>
         {globalSearchOpen && (
           <div

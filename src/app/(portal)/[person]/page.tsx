@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireUser, can, boardSwitcherOptions, defaultBoardName, ensureDefaultBoard } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { loadBoardTasks, loadWeeklyGoals } from "../board-data";
-import { PersonBoard } from "./person-board";
+import { BoardStudio } from "./board-studio";
 import SheetsPage from "../sheets/page";
 
 /**
@@ -54,15 +54,18 @@ export default async function PersonBoardPage({
     boardSwitcherOptions(user),
   ]);
 
+  // ?view= is from older links (the Board used to have two halves); both now
+  // show on one page, so only ?focus= still means anything.
+  void view;
   return (
-    <PersonBoard
-      title={isOwn ? "Board" : defaultBoardName(owner)}
-      initialMode={view === "goals" || view === "tasks" ? view : null}
+    <BoardStudio
+      title={defaultBoardName(owner)}
+      ownerName={owner.name?.trim() || owner.email}
       focusId={focus ?? null}
       boardId={board.id}
       switcher={switcher}
-      goals={goals}
-      tasks={tasks && { boardId: tasks.boardId, boardName: tasks.boardName, isPersonal: tasks.isPersonal, isMyOwnBoard: tasks.isMyOwnBoard, canEdit: tasks.canEdit, tasks: tasks.tasks, statuses: tasks.statuses, canEditStatuses: tasks.canEditStatuses, priorities: tasks.priorities }}
+      goals={goals && { boardId: goals.boardId, tasks: goals.tasks, note: goals.note, priorities: goals.priorities, canEditPriorities: goals.canEditPriorities }}
+      tasks={tasks && { boardId: tasks.boardId, canEdit: tasks.canEdit, tasks: tasks.tasks, priorities: tasks.priorities, canEditStatuses: tasks.canEditStatuses }}
     />
   );
 }

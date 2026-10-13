@@ -62,8 +62,7 @@ function Flag({ color, faint = false, size = 15 }: { color: string; faint?: bool
 }
 
 /**
- * Priority as one flag in the priority's colour (Normal faint, so Urgent and
- * High catch the eye). Click it for the list, each with its flag and name.
+ * Priority as one flag in the priority's colour (Normal in the Studio blue). Click it for the list, each with its flag and name.
  */
 export function PriorityPill({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (id: string) => void }) {
   const { statuses } = usePriorities();
@@ -85,7 +84,7 @@ export function PriorityPill({ value, disabled, onChange }: { value: string; dis
         }}
         style={{ background: "none", border: 0, padding: "3px 4px", margin: "-3px -4px", borderRadius: 6, cursor: disabled ? "default" : "pointer", display: "inline-flex" }}
       >
-        <Flag color={colorOf(current?.tone ?? "blue")} faint={!current || isNormal(current.id)} />
+        <Flag color={!current || isNormal(current.id) ? "#2847E0" : colorOf(current.tone)} />
       </button>
       {pos && createPortal(
         <div data-new-row-menu data-datepicker-panel onClick={(e) => e.stopPropagation()}>
@@ -100,7 +99,7 @@ export function PriorityPill({ value, disabled, onChange }: { value: string; dis
                 onClick={() => { setPos(null); if (p.id !== value) onChange(p.id); }}
                 style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: p.id === value ? "var(--panel)" : "none", border: "none", cursor: "pointer", padding: "8px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)" }}
               >
-                <Flag color={colorOf(p.tone)} />
+                <Flag color={isNormal(p.id) ? "#2847E0" : colorOf(p.tone)} />
                 {p.label}
               </button>
             ))}

@@ -1,0 +1,549 @@
+"use client";
+
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import {
+  addTaskAction, addWeeklyGoalAction, deleteTaskAction, moveTaskAction, renameTaskAction,
+  setTaskDeadlineAction, setTaskDescriptionAction, setTaskIsGoalAction, setTaskPriorityAction,
+  setTaskProbabilityAction, setTaskStartDateAction, toggleTaskStarAction, saveWeeklyGoalNoteAction,
+} from "@/app/actions";
+import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
+import { BoardSwitcher } from "../kanban/kanban-client";
+import type { PersonNote, GoalStatus } from "../weekly-goals/weekly-goals-client";
+import { StatusProvider, PriorityPill, usePriorities } from "../status-list";
+import { InlineTitle } from "../task-list";
+import { DatePicker } from "../timeoff/timeoff-client";
+import { PersonAvatar } from "../avatar";
+import { ConfirmDialog } from "../confirm";
+
+/**
+ * A person's Board: weekly goals and tasks in one list, a week at a time.
+ * Inside each week, work sits under To do, In progress and Completed, so a
+ * row's place is its status; hover a row to move it on. Goals and tasks keep
+ * their own records (and their own permissions) - this only shows them
+ * together.
+ */
+
+type Kind = "goal" | "task";
+type Item = BoardTask & { kind: Kind; canEdit: boolean };
+type Section = { key: TaskStatus; label: string; dot: string };
+
+const SECTIONS: Section[] = [
+  { key: "NOT_STARTED", label: "To do", dot: "#C3C8D6" },
+  { key: "IN_PROGRESS", label: "In progress", dot: "#F5B700" },
+  { key: "COMPLETE", label: "Completed", dot: "var(--studio-mint-ink)" },
+];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const NO_DATE = "nodate";
+
+function mondayOf(iso: string): string {
+  const d = new Date(iso + "T00:00:00Z");
+  const dow = d.getUTCDay();
+  d.setUTCDate(d.getUTCDate() + (dow === 0 ? -6 : 1 - dow));
+  return d.toISOString().slice(0, 10);
+}
+function addDays(iso: string, n: number): string {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function short(iso: string): string {
+  const d = new Date(iso + "T00:00:00Z");
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+function weekLabel(monday: string): string {
+  const sat = addDays(monday, 5);
+  const a = new Date(monday + "T00:00:00Z"), b = new Date(sat + "T00:00:00Z");
+  return a.getUTCMonth() === b.getUTCMonth()
+    ? `${a.getUTCDate()} - ${b.getUTCDate()} ${MONTHS[a.getUTCMonth()]}`
+    : `${short(monday)} - ${short(sat)}`;
+}
+/** Today in India time, as the rest of the Board counts it. */
+function todayISO(): string {
+  return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+function weekOfItem(t: Item): string {
+  if (t.kind === "goal") return t.deadlineISO ? mondayOf(t.deadlineISO) : t.weekOf ?? NO_DATE;
+  return t.deadlineISO ? mondayOf(t.deadlineISO) : NO_DATE;
+}
+
+type TasksView = { boardId: string; canEdit: boolean; tasks: BoardTask[]; priorities: GoalStatus[]; canEditStatuses: boolean };
+type GoalsView = { boardId: string; tasks: BoardTask[]; note?: PersonNote; priorities: GoalStatus[]; canEditPriorities: boolean };
+
+export function BoardStudio(props: {
+  title: string;
+  ownerName: string;
+  boardId: string;
+  switcher: { id: string; label: string; href: string }[] | null;
+  goals: GoalsView | null;
+  tasks: TasksView | null;
+  focusId?: string | null;
+}) {
+  const priorities = props.goals?.priorities ?? props.tasks?.priorities ?? [];
+  const canEditPriorities = !!(props.goals?.canEditPriorities || props.tasks?.canEditStatuses);
+  return (
+    <StatusProvider scope="PRIORITY" statuses={priorities} canEdit={canEditPriorities}>
+      <BoardInner {...props} />
+    </StatusProvider>
+  );
+}
+
+function BoardInner({
+  title, ownerName, boardId, switcher, goals, tasks, focusId = null,
+}: {
+  title: string; ownerName: string; boardId: string;
+  switcher: { id: string; label: string; href: string }[] | null;
+  goals: GoalsView | null; tasks: TasksView | null; focusId?: string | null;
+}) {
+  const router = useRouter();
+  const [, startT] = useTransition();
+
+  const incoming: Item[] = useMemo(() => [
+    ...(goals?.tasks ?? []).map((t) => ({ ...t, kind: "goal" as const, canEdit: true })),
+    ...(tasks?.tasks ?? []).map((t) => ({ ...t, kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket })),
+  ], [goals, tasks]);
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}`).join("|");
+  const [items, setItems] = useState<Item[]>(incoming);
+  useEffect(() => { setItems(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const both = !!goals && !!tasks;
+  const [filter, setFilter] = useState<"all" | Kind>("all");
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Item | null>(null);
+  const [notepad, setNotepad] = useState(false);
+
+  const today = todayISO();
+  const thisWeek = mondayOf(today);
+
+  // ── saves: change it on screen at once, put it back if the save fails ──
+  const patch = (id: string, u: Partial<Item>) => setItems((prev) => prev.map((t) => (t.id === id ? { ...t, ...u } : t)));
+  const run = (fn: () => Promise<{ ok: boolean; message?: string }>) =>
+    startT(async () => {
+      const res = await fn();
+      if (!res.ok) { setItems(incoming); alert(res.message || "Couldn't save that."); }
+      router.refresh();
+    });
+  const actions: RowActions = {
+    move: (id, status) => { patch(id, { status }); run(() => moveTaskAction(id, status)); },
+    rename: (id, t) => { patch(id, { title: t }); run(() => renameTaskAction(id, t)); },
+    priority: (id, p) => { patch(id, { priorityId: p }); run(() => setTaskPriorityAction(id, p)); },
+    deadline: (id, d) => {
+      const it = items.find((x) => x.id === id);
+      patch(id, { deadlineISO: d || null, deadline: d ? short(d) : null, ...(it?.kind === "goal" && d ? { weekOf: mondayOf(d) } : {}) });
+      run(() => setTaskDeadlineAction(id, d));
+    },
+    start: (id, d) => { patch(id, { startDateISO: d || null }); run(() => setTaskStartDateAction(id, d)); },
+    probability: (id, p) => { patch(id, { probability: p }); run(() => setTaskProbabilityAction(id, p)); },
+    star: (id) => {
+      setItems((prev) => prev.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
+      run(() => toggleTaskStarAction(id));
+    },
+    switchKind: (id, toGoal) => {
+      patch(id, { kind: toGoal ? "goal" : "task", isWeeklyGoal: toGoal });
+      run(() => setTaskIsGoalAction(id, toGoal));
+    },
+    remove: (id) => { setItems((prev) => prev.filter((t) => t.id !== id)); run(() => deleteTaskAction(id)); },
+    open: (id) => { const t = items.find((x) => x.id === id); if (t) setDetail(t); },
+  };
+
+  // ── group: week, then section ──
+  const q = query.trim().toLowerCase();
+  const shown = items.filter((t) => (filter === "all" || t.kind === filter) && (!q || t.title.toLowerCase().includes(q)));
+  const byWeek = new Map<string, Item[]>();
+  for (const t of shown) {
+    const w = weekOfItem(t);
+    if (!byWeek.has(w)) byWeek.set(w, []);
+    byWeek.get(w)!.push(t);
+  }
+  if (!byWeek.has(thisWeek)) byWeek.set(thisWeek, []);
+  if (adding && !byWeek.has(adding)) byWeek.set(adding, []);
+  // This week, then what's coming (soonest first), then undated, then the past (latest first).
+  const weeks = [...byWeek.keys()].sort((a, b) => {
+    const rank = (w: string) => (w === thisWeek ? 0 : w === NO_DATE ? 2 : w > thisWeek ? 1 : 3);
+    const ra = rank(a), rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    return ra === 1 ? a.localeCompare(b) : b.localeCompare(a);
+  });
+
+  const [opened, setOpened] = useState<Set<string>>(() => {
+    const s = new Set([thisWeek, NO_DATE]);
+    const f = focusId ? incoming.find((t) => t.id === focusId) : null;
+    if (f) s.add(weekOfItem(f));
+    return s;
+  });
+  const toggleWeek = (w: string) => setOpened((prev) => { const n = new Set(prev); if (n.has(w)) n.delete(w); else n.add(w); return n; });
+
+  const openTasks = items.filter((t) => t.kind === "task" && t.status !== "COMPLETE").length;
+  const inProgress = items.filter((t) => t.status === "IN_PROGRESS").length;
+  const overdue = items.filter((t) => t.status !== "COMPLETE" && t.deadlineISO && t.deadlineISO < today).length;
+  const counts = { all: items.length, goal: items.filter((t) => t.kind === "goal").length, task: items.filter((t) => t.kind === "task").length };
+  const canAdd = !!goals || !!tasks?.canEdit;
+  const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
+
+  return (
+    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <section className="studio-head" style={{ background: "var(--studio-blue-tint)", alignItems: "center" }}>
+        <span aria-hidden="true" className="studio-head-deco" style={{ background: "#C9D3FF" }} />
+        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
+          <span aria-hidden="true" style={{ width: 56, height: 56, borderRadius: "50%", flexShrink: 0, background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 18 }}>{initials}</span>
+          <div style={{ minWidth: 0 }}>
+            {switcher && switcher.length > 1 ? <BoardSwitcher title={title} boards={switcher} currentId={boardId} /> : <h1>{title}</h1>}
+            <p>Week of {weekLabel(thisWeek)} &middot; {both ? "weekly goals and tasks together" : goals ? "weekly goals" : "tasks"}</p>
+          </div>
+        </div>
+        <div style={{ position: "relative", display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {goals?.note && (
+            <button type="button" className="btn btn-ghost" style={{ border: 0 }} onClick={() => setNotepad(true)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg>
+              Notepad{goals.note.content.trim() ? " •" : ""}
+            </button>
+          )}
+          {canAdd && (
+            <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => { setAdding(thisWeek); setOpened((p) => new Set(p).add(thisWeek)); }}>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+              Add
+            </button>
+          )}
+        </div>
+      </section>
+
+      <div className="board-tiles">
+        <Tile label="Open tasks" value={openTasks} sub="not completed yet" bg="#fff" />
+        <Tile label="In progress" value={inProgress} sub="goals and tasks" bg="var(--studio-mint)" />
+        <Tile label="Overdue" value={overdue} sub="past their deadline" bg="var(--studio-peach)" />
+      </div>
+
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <div role="group" aria-label="Show" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {both && ([["all", "All"], ["goal", "Weekly goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className="board-chip">
+              {label} <span className="board-chip-n">{counts[k]}</span>
+            </button>
+          ))}
+        </div>
+        <div style={{ position: "relative", flex: "0 1 260px" }}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this board" aria-label="Search this board"
+            style={{ width: "100%", boxSizing: "border-box", minHeight: 40, padding: "0 16px 0 38px", border: 0, borderRadius: 999, background: "#fff", fontFamily: "inherit", fontSize: 14.5, color: "var(--ink)", outline: "none" }} />
+        </div>
+      </div>
+
+      {weeks.map((w) => {
+        const list = byWeek.get(w) ?? [];
+        const open = opened.has(w) || adding === w;
+        const goalsIn = list.filter((t) => t.kind === "goal");
+        const doneGoals = goalsIn.filter((t) => t.status === "COMPLETE").length;
+        const pct = list.length ? Math.round((list.filter((t) => t.status === "COMPLETE").length / list.length) * 100) : 0;
+        const nTasks = list.length - goalsIn.length;
+        return (
+          <section key={w} className="studio-card board-week" style={{ padding: "6px 8px 10px" }}>
+            <button type="button" className="board-week-head" aria-expanded={open} onClick={() => toggleWeek(w)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s", flexShrink: 0 }}><path d="m6 9 6 6 6-6" /></svg>
+              <h2 style={{ margin: 0, fontSize: 20 }}>{w === NO_DATE ? "No deadline" : weekLabel(w)}</h2>
+              {w === thisWeek && <span className="board-this-week">This week</span>}
+              <span style={{ fontSize: 13.5, color: "var(--soft)" }}>
+                {w === NO_DATE
+                  ? `${list.length} waiting for a date`
+                  : [goalsIn.length ? `${goalsIn.length} goal${goalsIn.length === 1 ? "" : "s"}` : null, nTasks ? `${nTasks} task${nTasks === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || "Nothing yet"}
+              </span>
+              {w !== NO_DATE && list.length > 0 && (
+                <span className="board-week-bar" title={`${doneGoals} of ${goalsIn.length} goals done`}>
+                  <span><i style={{ width: `${pct}%` }} /></span>{pct}%
+                </span>
+              )}
+            </button>
+            {open && (
+              <div className="board-scroll-x">
+                <table className="board-studio-table">
+                  <thead>
+                    <tr><th>Task</th><th style={{ width: 92 }}>Assigned by</th><th style={{ width: 120 }}>Start</th><th style={{ width: 150 }}>Deadline</th><th style={{ width: 48 }}>P</th><th style={{ width: 210 }}><span className="sr-only">Actions</span></th></tr>
+                  </thead>
+                  <tbody>
+                    {SECTIONS.map((s) => {
+                      const rows = list.filter((t) => t.status === s.key).sort((a, b) => (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999"));
+                      if (rows.length === 0) return null;
+                      return (
+                        <Fragment key={s.key}>
+                          <tr className="board-grp"><td colSpan={6}><span style={{ background: s.dot }} />{s.label}<em>{rows.length}</em></td></tr>
+                          {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} a={actions} canGoals={!!goals} canTasks={!!tasks} />)}
+                        </Fragment>
+                      );
+                    })}
+                    {list.length === 0 && adding !== w && (
+                      <tr><td colSpan={6} style={{ background: "none", color: "var(--soft)", fontSize: 14, padding: "6px 14px 12px" }}>Nothing here yet.</td></tr>
+                    )}
+                    {adding === w ? (
+                      <AddRow
+                        week={w}
+                        canGoal={!!goals && w !== NO_DATE}
+                        canTask={!!tasks?.canEdit}
+                        defaultKind={filter === "task" || !goals || w === NO_DATE ? "task" : "goal"}
+                        goalsBoardId={goals?.boardId ?? boardId}
+                        tasksBoardId={tasks?.boardId ?? boardId}
+                        onClose={() => setAdding(null)}
+                        onAdded={() => router.refresh()}
+                      />
+                    ) : canAdd && (w === NO_DATE ? !!tasks?.canEdit : true) && (
+                      <tr className="board-addrow"><td colSpan={6}>
+                        <button type="button" onClick={() => setAdding(w)}>+ Add {w === NO_DATE ? "a task" : goals && tasks?.canEdit ? "a goal or task" : goals ? "a goal" : "a task"}{w === NO_DATE ? "" : " to this week"}</button>
+                      </td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        );
+      })}
+
+      {detail && <DetailModal item={detail} onClose={() => setDetail(null)} onSave={(t, d) => {
+        const before = detail;
+        patch(before.id, { title: t, description: d || null });
+        startT(async () => {
+          const saves = [setTaskDescriptionAction(before.id, d)];
+          if (t !== before.title) saves.push(renameTaskAction(before.id, t));
+          const results = await Promise.all(saves);
+          const failed = results.find((r) => !r.ok);
+          if (failed) { setItems(incoming); alert(failed.message || "Couldn't save that."); }
+          router.refresh();
+        });
+      }} />}
+      {notepad && goals?.note && <Notepad note={goals.note} onClose={() => setNotepad(false)} />}
+    </div>
+  );
+}
+
+function Tile({ label, value, sub, bg }: { label: string; value: number; sub: string; bg: string }) {
+  return (
+    <div style={{ borderRadius: 22, padding: "18px 22px", background: bg, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+      <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--soft)" }}>{label}</span>
+      <span style={{ fontFamily: "var(--font-studio-display)", fontWeight: 800, fontSize: 34, letterSpacing: "-0.02em", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{value}</span>
+      <span style={{ fontSize: 13, color: "var(--soft)" }}>{sub}</span>
+    </div>
+  );
+}
+
+type RowActions = {
+  move: (id: string, s: TaskStatus) => void;
+  rename: (id: string, t: string) => void;
+  priority: (id: string, p: string) => void;
+  deadline: (id: string, d: string) => void;
+  start: (id: string, d: string) => void;
+  probability: (id: string, p: number) => void;
+  star: (id: string) => void;
+  switchKind: (id: string, toGoal: boolean) => void;
+  remove: (id: string) => void;
+  open: (id: string) => void;
+};
+
+function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean }) {
+  const ref = useRef<HTMLTableRowElement>(null);
+  const [flash, setFlash] = useState(focus);
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const x = setTimeout(() => setFlash(false), 2600);
+    return () => clearTimeout(x);
+  }, [focus]);
+
+  const late = t.status !== "COMPLETE" && !!t.deadlineISO && t.deadlineISO < today;
+  const daysLate = late ? Math.round((Date.parse(today) - Date.parse(t.deadlineISO!)) / 86400000) : 0;
+  const dueToday = t.status !== "COMPLETE" && t.deadlineISO === today;
+  const quick: [TaskStatus, string][] =
+    t.status === "NOT_STARTED" ? [["IN_PROGRESS", "Start"], ["COMPLETE", "Done"]]
+      : t.status === "IN_PROGRESS" ? [["NOT_STARTED", "To do"], ["COMPLETE", "Done"]]
+        : [["NOT_STARTED", "Reopen"]];
+
+  return (
+    <tr ref={ref} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${flash ? " is-flash" : ""}`}>
+      <td onClick={() => a.open(t.id)} style={{ cursor: "pointer" }}>
+        <div className="board-title">
+          {t.priorityId
+            ? <span onClick={(e) => e.stopPropagation()}><PriorityPill value={t.priorityId} disabled={!t.canEdit} onChange={(v) => a.priority(t.id, v)} /></span>
+            : <span style={{ width: 15 }} />}
+          <span style={{ minWidth: 0 }}><InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap /></span>
+          {t.starred && <span title="Starred" style={{ color: "#E0A100" }}>★</span>}
+          <span className="board-meta">
+            <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>
+            {t.description && <span className="board-desc" title={t.description}>Notes</span>}
+          </span>
+        </div>
+      </td>
+      <td>{t.assignedBy ? <PersonAvatar name={t.assignedBy} /> : <span style={{ color: "var(--faint)" }}>-</span>}</td>
+      <td><DatePicker plain clearable value={t.startDateISO ?? ""} disabled={!t.canEdit} onChange={(v) => a.start(t.id, v)} /></td>
+      <td>
+        <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+          <DatePicker plain clearable value={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(v) => a.deadline(t.id, v)} />
+          {late && <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--studio-red)", whiteSpace: "nowrap" }}>{daysLate}d late</span>}
+          {dueToday && <span style={{ fontSize: 11.5, fontWeight: 700, color: "#7A5200", whiteSpace: "nowrap" }}>today</span>}
+        </span>
+      </td>
+      <td>
+        <button type="button" disabled={!t.canEdit} onClick={() => a.probability(t.id, t.probability >= 1 ? 0 : 1)} title="Probability (click to switch 0 / 1)"
+          style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: t.canEdit ? "pointer" : "default" }}>{t.probability}</button>
+      </td>
+      <td>
+        {t.canEdit && (
+          <span className="board-qa">
+            {quick.map(([to, label]) => (
+              <button key={to} type="button" className={to === "COMPLETE" ? "ok" : undefined} onClick={() => a.move(t.id, to)}>{label}</button>
+            ))}
+            <button type="button" aria-label="More" title="More" onClick={(e) => {
+              const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              setMenu({ top: r.bottom + 6, left: Math.max(8, r.right - 190) });
+            }}>⋯</button>
+          </span>
+        )}
+        {menu && createPortal(
+          <>
+            <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+            <div role="menu" className="board-menu" style={{ top: menu.top, left: menu.left }}>
+              <button type="button" onClick={() => { setMenu(null); a.open(t.id); }}>Open details</button>
+              <button type="button" onClick={() => { setMenu(null); a.star(t.id); }}>{t.starred ? "Remove star" : "Star"}</button>
+              {t.kind === "task" && canGoals && <button type="button" onClick={() => { setMenu(null); a.switchKind(t.id, true); }}>Make it a weekly goal</button>}
+              {t.kind === "goal" && canTasks && <button type="button" onClick={() => { setMenu(null); a.switchKind(t.id, false); }}>Make it a task</button>}
+              <button type="button" style={{ color: "var(--err)" }} onClick={() => { setMenu(null); setConfirming(true); }}>Delete</button>
+            </div>
+          </>,
+          document.body
+        )}
+        {confirming && (
+          <ConfirmDialog title={`Delete this ${t.kind === "goal" ? "goal" : "task"}?`} body={<>&ldquo;{t.title}&rdquo; will be removed. This can&apos;t be undone.</>}
+            confirmLabel="Delete" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); a.remove(t.id); }} />
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdded }: {
+  week: string; canGoal: boolean; canTask: boolean; defaultKind: Kind;
+  goalsBoardId: string; tasksBoardId: string; onClose: () => void; onAdded: () => void;
+}) {
+  const [kind, setKind] = useState<Kind>(canGoal && defaultKind === "goal" ? "goal" : canTask ? "task" : "goal");
+  const [title, setTitle] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [start, setStart] = useState("");
+  const { statuses: priorities } = usePriorities();
+  const defaultPriority = priorities.find((p) => p.id === "prio-normal")?.id ?? priorities[0]?.id ?? "";
+  const [priority, setPriority] = useState(defaultPriority);
+  const [err, setErr] = useState("");
+  const [saving, startSave] = useTransition();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function save(keepOpen: boolean) {
+    const name = title.trim();
+    if (!name || saving) return;
+    setErr("");
+    startSave(async () => {
+      // A task added to a week needs a date in it to show there: the week's
+      // Saturday unless one was picked.
+      const due = deadline || (kind === "task" && week !== NO_DATE ? addDays(week, 5) : "");
+      const res = kind === "goal"
+        ? await addWeeklyGoalAction(goalsBoardId, name, { deadline: due || undefined, startDate: start || undefined, weekOf: week, probability: 0, priorityId: priority || undefined })
+        : await addTaskAction(tasksBoardId, name, "NOT_STARTED", due, { startDate: start, priorityId: priority || undefined });
+      if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
+      setTitle(""); setDeadline(""); setStart(""); setPriority(defaultPriority);
+      onAdded();
+      if (keepOpen) inputRef.current?.focus(); else onClose();
+    });
+  }
+
+  return (
+    <>
+      <tr className="board-row board-new">
+        <td>
+          <div className="board-title">
+            {defaultPriority ? <PriorityPill value={priority} onChange={setPriority} /> : <span style={{ width: 15 }} />}
+            <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} disabled={saving}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(true); } if (e.key === "Escape") onClose(); }}
+              placeholder={kind === "goal" ? "New weekly goal" : "New task"} aria-label="Name"
+              style={{ flex: 1, minWidth: 120, border: 0, outline: "none", background: "transparent", font: "inherit", fontWeight: 600, color: "var(--ink)" }} />
+            {canGoal && canTask && (
+              <span className="board-kind-switch" role="radiogroup" aria-label="Type">
+                {(["goal", "task"] as const).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{k === "goal" ? "Goal" : "Task"}</button>
+                ))}
+              </span>
+            )}
+          </div>
+        </td>
+        <td><span style={{ color: "var(--faint)" }}>-</span></td>
+        <td><DatePicker plain clearable value={start} onChange={setStart} /></td>
+        <td><DatePicker plain clearable value={deadline} onChange={setDeadline} /></td>
+        <td>0</td>
+        <td>
+          <span className="board-qa is-on">
+            <button type="button" className="ok" disabled={saving || !title.trim()} onClick={() => save(false)}>{saving ? "Adding…" : "Add"}</button>
+            <button type="button" onClick={onClose}>Cancel</button>
+          </span>
+        </td>
+      </tr>
+      {err && <tr><td colSpan={6} style={{ background: "none", color: "var(--err)", fontSize: 13, padding: "2px 14px 8px" }}>{err}</td></tr>}
+    </>
+  );
+}
+
+function DetailModal({ item, onClose, onSave }: { item: Item; onClose: () => void; onSave: (title: string, desc: string) => void }) {
+  const [title, setTitle] = useState(item.title);
+  const [desc, setDesc] = useState(item.description ?? "");
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
+      <div role="dialog" aria-modal="true" aria-label="Details" onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)", boxSizing: "border-box", background: "#fff", borderRadius: 22, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+          <span className={`board-kind ${item.kind}`}>{item.kind === "goal" ? "Weekly goal" : "Task"}</span>
+          {item.deadlineISO && <span style={{ fontSize: 13, color: "var(--soft)" }}>Due {short(item.deadlineISO)}</span>}
+        </div>
+        {item.canEdit
+          ? <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" style={{ width: "100%", boxSizing: "border-box", fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700, border: 0, borderBottom: "1.5px solid var(--line)", padding: "2px 0 6px", outline: "none", color: "var(--ink)", background: "none" }} />
+          : <h2 style={{ margin: 0, fontSize: 22 }}>{item.title}</h2>}
+        <label className="studio-label" style={{ marginTop: 18 }} htmlFor="board-desc">Description</label>
+        <textarea id="board-desc" className="studio-input" value={desc} onChange={(e) => setDesc(e.target.value)} disabled={!item.canEdit} rows={6}
+          placeholder={item.canEdit ? "Add a description…" : "No description."} style={{ resize: "vertical", lineHeight: 1.55 }} />
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          {item.canEdit && <button type="button" className="btn" onClick={() => { onSave(title.trim() || item.title, desc); onClose(); }}>Save</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Notepad({ note, onClose }: { note: PersonNote; onClose: () => void }) {
+  const router = useRouter();
+  const [text, setText] = useState(note.content);
+  const [saving, startSave] = useTransition();
+  const [err, setErr] = useState("");
+  const edited = note.updatedAt
+    ? `Last edited ${new Date(note.updatedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${note.updatedBy ? ` by ${note.updatedBy}` : ""}`
+    : "Nothing written yet.";
+  function save() {
+    setErr("");
+    startSave(async () => {
+      const res = await saveWeeklyGoalNoteAction(note.personId, text);
+      if (!res.ok) { setErr(res.message || "Couldn't save the note."); return; }
+      router.refresh();
+      onClose();
+    });
+  }
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
+      <div role="dialog" aria-modal="true" aria-label="Notepad" onClick={(e) => e.stopPropagation()} style={{ width: "min(680px, 100%)", boxSizing: "border-box", background: "#fff", borderRadius: 22, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)" }}>
+        <h2 style={{ margin: "0 0 4px", fontSize: 22 }}>Notepad - {note.personName}</h2>
+        <p style={{ fontSize: 13, color: "var(--soft)", margin: "0 0 14px" }}>{edited}</p>
+        <textarea className="studio-input" autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={14}
+          onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") save(); }}
+          placeholder={`Notes about ${note.personName}'s weekly goals…`} style={{ resize: "vertical", lineHeight: 1.6 }} />
+        {err && <div style={{ color: "var(--err)", fontSize: 13, marginTop: 8 }}>{err}</div>}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" onClick={save} disabled={saving || text === note.content}>{saving ? "Saving…" : "Save"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

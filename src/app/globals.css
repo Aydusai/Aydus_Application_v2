@@ -486,6 +486,55 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
   .perm-people-list { max-height: 260px; }
 }
 
+/* ── Board: weekly goals and tasks in one list (see [person]/board-studio.tsx) ── */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.board-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 640px) { .board-tiles { grid-template-columns: minmax(0, 1fr); } }
+.board-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font-family: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.board-chip-n { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--studio-ground); color: var(--soft); }
+.board-chip[aria-pressed="true"] { background: var(--studio-ink); color: #fff; }
+.board-chip[aria-pressed="true"] .board-chip-n { background: rgba(255,255,255,.18); color: #fff; }
+.board-week-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; padding: 14px 14px 12px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--ink); font-family: inherit; }
+.board-this-week { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--studio-blue); color: #fff; }
+.board-week-bar { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
+.board-week-bar > span { width: 140px; height: 8px; border-radius: 999px; background: var(--studio-ground); overflow: hidden; display: block; }
+.board-week-bar i { display: block; height: 100%; border-radius: 999px; background: var(--studio-blue); }
+.board-scroll-x { overflow-x: auto; position: relative; }
+.board-studio-table { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0 4px; table-layout: fixed; }
+.board-studio-table th { text-align: left; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 700; padding: 0 12px 2px; white-space: nowrap; }
+.board-studio-table td { padding: 10px 12px; background: var(--studio-ground); font-size: 14.5px; vertical-align: middle; }
+.board-studio-table td:first-child { border-radius: 14px 0 0 14px; }
+.board-studio-table td:last-child { border-radius: 0 14px 14px 0; text-align: right; }
+.board-row:hover td { background: #EAECF2; }
+.board-row.is-done .board-title { color: var(--soft); }
+.board-row.is-flash td { background: #FFF1C9; transition: background 1.2s ease; }
+.board-grp td { background: none !important; padding: 12px 12px 2px !important; font-size: 13px; font-weight: 700; color: var(--soft); text-align: left !important; }
+.board-grp td span { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+.board-grp td em { font-style: normal; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--studio-ground); margin-left: 6px; }
+.board-title { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 5px; font-weight: 600; min-width: 0; }
+.board-meta { flex-basis: 100%; display: flex; gap: 6px; padding-left: 25px; }
+.board-kind { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.board-kind.goal { background: var(--studio-blue-tint); color: var(--studio-blue-ink); }
+.board-kind.task { background: #fff; color: var(--soft); }
+.board-desc { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #fff; color: var(--faint); }
+.board-qa { display: inline-flex; gap: 6px; opacity: 0; transition: opacity .12s; }
+.board-row:hover .board-qa, .board-row:focus-within .board-qa, .board-qa.is-on { opacity: 1; }
+@media (hover: none) { .board-qa { opacity: 1; } }
+.board-qa button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.board-qa button.ok { background: var(--studio-mint); color: var(--studio-mint-ink); }
+.board-qa button:disabled { opacity: .5; cursor: default; }
+.board-addrow td { background: none !important; padding: 6px 0 2px !important; text-align: left !important; }
+.board-addrow button { width: 100%; min-height: 44px; padding: 0 16px; border: 1.5px dashed #D3D7E2; border-radius: 14px; background: none; color: var(--soft); font-family: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.board-addrow button:hover { border-color: var(--studio-blue); color: var(--studio-blue); }
+.board-new td { background: #fff !important; box-shadow: inset 0 0 0 1.5px var(--studio-blue-tint); }
+.board-kind-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--studio-ground); }
+.board-kind-switch button { min-height: 26px; padding: 0 11px; border: 0; border-radius: 999px; background: none; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--soft); cursor: pointer; }
+.board-kind-switch button[aria-checked="true"] { background: var(--studio-ink); color: #fff; }
+.board-menu { position: fixed; z-index: 80; min-width: 190px; padding: 6px; border-radius: 16px; background: #fff; box-shadow: 0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05); animation: ui-pop-in .18s var(--ease-out); font-family: var(--font-studio); }
+.board-menu button { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-radius: 10px; background: none; font-family: inherit; font-size: 14px; color: var(--studio-ink); cursor: pointer; }
+.board-menu button:hover { background: var(--studio-ground); }
+@media (prefers-reduced-motion: reduce) { .board-qa, .board-row.is-flash td { transition: none; } }
+
 /* A project card on the Projects page: lifts a touch under the pointer. */
 .project-tile { transition: box-shadow .18s ease, translate .18s var(--ease-out); }
 .project-tile:hover { box-shadow: 0 12px 30px -14px rgba(20, 22, 31, .25); translate: 0 -2px; }
