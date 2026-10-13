@@ -46,7 +46,7 @@ POST /api/channels   <- { channels: [{ channel_id, stage1_email, ...stage4_email
 
 A stage field left out of a POST keeps its current value, so partial updates are
 safe. Addresses outside `ALLOWED_EMAIL_DOMAINS` are stored as blank and reported
-back in `rejected` — the API is not a way around the internal-only rule.
+back in `rejected` - the API is not a way around the internal-only rule.
 
 Set `API_ALLOWED_ORIGINS` only if a browser calls these endpoints directly;
 calling from the internal tool's own backend is safer and needs no CORS.

@@ -185,7 +185,7 @@ function IconClose({ className = "" }: { className?: string }) {
 }
 
 /** The Team Aydus mark: a blue rounded square with the "a". */
-function BrandMark({ size = 36 }: { size?: number }) {
+function BrandMark({ size = 30 }: { size?: number }) {
   return (
     <span aria-hidden="true" style={{ width: size, height: size, borderRadius: Math.round(size * 0.3), background: "var(--studio-blue)", color: "#fff", display: "grid", placeItems: "center", fontFamily: "var(--font-studio-display)", fontWeight: 800, fontSize: Math.round(size * 0.56), flexShrink: 0, lineHeight: 1 }}>
       a
@@ -218,8 +218,8 @@ const TOP_LEVEL_PAGES = new Set([
 
 const ticketBadge: React.CSSProperties = {
   marginLeft: "auto", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
-  minWidth: 24, height: 24, padding: "0 7px", borderRadius: 999,
-  background: "var(--studio-red)", color: "#fff", fontSize: 12.5, fontWeight: 700, lineHeight: 1,
+  minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999,
+  background: "var(--studio-red)", color: "#fff", fontSize: 11, fontWeight: 700, lineHeight: 1,
 };
 
 // A section heading that doubles as a collapse toggle (inherits the section-title look).
@@ -306,7 +306,7 @@ function SpacesGroup({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Search ${title.toLowerCase()}…`}
                 className="sidebar-input"
-                style={{ height: 40, fontSize: 14 }}
+                style={{ height: 34, fontSize: 13 }}
               />
             </div>
           )}
@@ -319,7 +319,7 @@ function SpacesGroup({
                 placeholder={kind === "CAMPAIGN" ? "Campaign name" : "Division name"}
                 disabled={creatingPending}
                 className="sidebar-input"
-                style={{ height: 40, fontSize: 14 }}
+                style={{ height: 34, fontSize: 13 }}
               />
               {createErr && <div style={{ fontSize: 12.5, color: "var(--studio-red-ink)", marginTop: 6, paddingLeft: 6 }}>{createErr}</div>}
             </form>
@@ -364,11 +364,11 @@ function SpacesGroup({
                 onMouseUp={canCreate ? () => setCampDragArmed(null) : undefined}
                 onClick={() => router.push(spaceHref(c))}
                 title={canCreate ? "Drag to reorder" : undefined}
-                style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 2px 0 16px", cursor: canCreate ? "grab" : "pointer" }}
+                style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 2px 0 14px", cursor: canCreate ? "grab" : "pointer" }}
               >
-                <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 3, background: SPACE_DOTS[hashOf(c.id) % SPACE_DOTS.length] }} />
+                <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, background: SPACE_DOTS[hashOf(c.id) % SPACE_DOTS.length] }} />
               </span>
-              <Link href={spaceHref(c)} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 0 0 10px", textDecoration: "none", color: "inherit", minWidth: 0, fontWeight: 600, fontSize: 14.5, letterSpacing: ".02em" }}>
+              <Link href={spaceHref(c)} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 0 0 10px", textDecoration: "none", color: "inherit", minWidth: 0, fontWeight: 600, fontSize: 13, letterSpacing: ".02em" }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: "uppercase" }}>{c.name}</span>
               </Link>
               <button
@@ -376,7 +376,7 @@ function SpacesGroup({
                 aria-label={`Manage people in ${c.name}`}
                 title="Manage people"
                 className="sidebar-icon-btn"
-                style={{ marginRight: 4, color: "inherit", fontSize: 17 }}
+                style={{ marginRight: 3, color: "inherit", fontSize: 15 }}
               >
                 ⋯
               </button>
@@ -707,24 +707,24 @@ export function SidebarNav({
   const navContent = (
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Brand Header - centered logo */}
-      <div style={{ padding: "20px 14px 12px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+      <div style={{ padding: "16px 12px 10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <Link href="/" style={{ textDecoration: "none", color: "var(--studio-ink)", display: "inline-flex", alignItems: "center", gap: 10, minWidth: 0 }} aria-label="Team Aydus home">
           <BrandMark />
-          <span style={{ fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 20, whiteSpace: "nowrap" }}>Team Aydus</span>
+          <span style={{ fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 17, whiteSpace: "nowrap" }}>Team Aydus</span>
         </Link>
         <button
           className="sidebar-collapse-btn"
           onClick={() => setCollapsedPersist(true)}
           title="Collapse menu"
           aria-label="Collapse menu"
-          style={{ width: 40, height: 40, flexShrink: 0, border: 0, borderRadius: 12, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+          style={{ width: 32, height: 32, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
         >
           <IconPanel />
         </button>
         {mobileOpen && (
           <button
             onClick={() => setMobileOpen(false)}
-            style={{ width: 40, height: 40, flexShrink: 0, border: 0, borderRadius: 12, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+            style={{ width: 34, height: 34, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
             aria-label="Close menu"
           >
             <IconClose />
@@ -735,9 +735,9 @@ export function SidebarNav({
       {/* Universal search - jumps to any space, board or menu item already
           loaded into this sidebar. Not a server search: it's instant because
           it only looks at what's already here. */}
-      <div style={{ padding: "0 14px 12px", position: "relative" }}>
+      <div style={{ padding: "0 12px 10px", position: "relative" }}>
         <div style={{ position: "relative" }}>
-          <span style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
+          <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
             <IconSearch />
           </span>
           <input
@@ -748,13 +748,13 @@ export function SidebarNav({
             placeholder="Search spaces, boards…"
             aria-label="Search the menu"
             className="sidebar-input"
-            style={{ paddingLeft: 38 }}
+            style={{ paddingLeft: 34 }}
           />
         </div>
         {globalSearchOpen && (
           <div
             style={{
-              position: "absolute", left: 14, right: 14, top: "calc(100% - 4px)", zIndex: 30,
+              position: "absolute", left: 12, right: 12, top: "calc(100% - 4px)", zIndex: 30,
               background: "var(--studio-card)", border: "1px solid var(--studio-line)", borderRadius: 18,
               boxShadow: "0 18px 44px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6, maxHeight: 320, overflowY: "auto",
             }}
@@ -768,8 +768,8 @@ export function SidebarNav({
                   href={hit.href}
                   onClick={() => { setGlobalSearch(""); setGlobalSearchFocused(false); }}
                   style={{
-                    display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 12,
-                    textDecoration: "none", color: "inherit", fontSize: 14.5,
+                    display: "flex", alignItems: "center", gap: 10, padding: "7px 10px", borderRadius: 10,
+                    textDecoration: "none", color: "inherit", fontSize: 13.5,
                   }}
                   className="sidebar-search-hit"
                 >
@@ -784,7 +784,7 @@ export function SidebarNav({
       </div>
 
       {/* Main Scrollable Navigation Links */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "0 14px 8px" }}>
+      <div style={{ flex: 1, overflowY: "auto", padding: "0 12px 8px" }}>
         {/* Dashboard - every employee gets one, same as their personal board.
             External logins are client/contractor accounts and don't. */}
         {user.userType !== "EXTERNAL" && (
@@ -816,7 +816,7 @@ export function SidebarNav({
               >
                 <Chevron color="var(--studio-soft)" rotate={teamOpen ? 0 : -90} />
                 <span>Team boards</span>
-                <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 24, padding: "0 9px", borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 12.5, fontWeight: 700 }}>
+                <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 20, padding: "0 8px", borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 11.5, fontWeight: 700 }}>
                   {kanban.teamBoards.length}
                 </span>
               </button>
@@ -840,7 +840,7 @@ export function SidebarNav({
                   placeholder="Search team boards…"
                   aria-label="Search team boards"
                   className="sidebar-input"
-                  style={{ height: 40, fontSize: 14 }}
+                  style={{ height: 34, fontSize: 13 }}
                 />
               </div>
             )}
@@ -855,9 +855,9 @@ export function SidebarNav({
                     key={bd.id}
                     href={teamBoardHref(bd)}
                     className={`sidebar-link ${pathname === teamBoardHref(bd) ? "active" : ""}`}
-                    style={{ marginLeft: 22, minHeight: 40, fontSize: 14.5, gap: 10, padding: "0 12px" }}
+                    style={{ marginLeft: 18, minHeight: 32, fontSize: 13, gap: 9, padding: "0 10px" }}
                   >
-                    <span aria-hidden="true" style={{ width: 26, height: 26, flexShrink: 0, borderRadius: "50%", background: tint.bg, color: tint.fg, display: "grid", placeItems: "center", fontSize: 11, fontWeight: 700 }}>
+                    <span aria-hidden="true" style={{ width: 22, height: 22, flexShrink: 0, borderRadius: "50%", background: tint.bg, color: tint.fg, display: "grid", placeItems: "center", fontSize: 9.5, fontWeight: 700 }}>
                       {initialsOf(bd.name)}
                     </span>
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
@@ -890,7 +890,7 @@ export function SidebarNav({
                 aria-label={`Manage people on ${bd.name}`}
                 title="Manage people"
                 className="sidebar-icon-btn"
-                style={{ marginRight: 4, color: "inherit", fontSize: 17 }}
+                style={{ marginRight: 3, color: "inherit", fontSize: 15 }}
               >
                 ⋯
               </button>
@@ -1024,16 +1024,16 @@ export function SidebarNav({
       </div>
 
       {/* User Footer Profile & Sign Out */}
-      <div style={{ padding: "6px 14px 14px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, background: "var(--studio-peach)", borderRadius: 20 }}>
+      <div style={{ padding: "6px 12px 12px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 9, background: "var(--studio-peach)", borderRadius: 16 }}>
           <div
             aria-hidden="true"
-            style={{ width: 44, height: 44, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 15, fontWeight: 700, flexShrink: 0 }}
+            style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 12.5, fontWeight: 700, flexShrink: 0 }}
           >
             {initials}
           </div>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {user.name || user.email}
             </div>
             <DesignationEditor initial={designation} fallback={user.roleLabel} />
@@ -1042,7 +1042,7 @@ export function SidebarNav({
             onClick={() => signOut({ callbackUrl: "/login" })}
             title="Sign out"
             aria-label="Sign out"
-            style={{ width: 40, height: 40, flexShrink: 0, border: 0, borderRadius: "50%", background: "#fff", color: "var(--studio-peach-ink)", cursor: "pointer", display: "grid", placeItems: "center" }}
+            style={{ width: 32, height: 32, flexShrink: 0, border: 0, borderRadius: "50%", background: "#fff", color: "var(--studio-peach-ink)", cursor: "pointer", display: "grid", placeItems: "center" }}
           >
             <IconSignOut />
           </button>
@@ -1061,19 +1061,19 @@ export function SidebarNav({
 
   const railContent = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "stretch" }}>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "18px 0 14px" }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "14px 0 12px" }}>
         <Link href="/" aria-label="Team Aydus home" style={{ textDecoration: "none" }}><BrandMark /></Link>
         <button
           onClick={() => setCollapsedPersist(false)}
           title="Expand menu"
           aria-label="Expand menu"
-          style={{ width: 40, height: 40, border: 0, borderRadius: 12, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+          style={{ width: 32, height: 32, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
         >
           <IconPanel />
         </button>
       </div>
 
-      <div style={{ flex: 1, overflowY: "auto", padding: "0 14px" }}>
+      <div style={{ flex: 1, overflowY: "auto", padding: "0 12px" }}>
         {user.userType !== "EXTERNAL" && (
           <Link href="/dashboard" title="Dashboard" className={`sidebar-link icon-only ${isLinkActive("/dashboard") ? "active" : ""}`}>
             <IconDashboard />
@@ -1110,7 +1110,7 @@ export function SidebarNav({
           <Link key={item.key} href={item.href} title={item.label} className={`sidebar-link icon-only ${isLinkActive(item.href) ? "active" : ""}`} style={{ position: "relative" }}>
             {item.icon}
             {item.key === "tickets" && openTicketCount > 0 && (
-              <span style={{ ...ticketBadge, position: "absolute", top: 3, right: 8, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
+              <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 2, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
                 {openTicketCount}
               </span>
             )}
@@ -1126,7 +1126,7 @@ export function SidebarNav({
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "12px 0 16px" }}>
         <div
           title={user.name || user.email || undefined}
-          style={{ width: 44, height: 44, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 15, fontWeight: 700 }}
+          style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 12.5, fontWeight: 700 }}
         >
           {initials}
         </div>
@@ -1134,7 +1134,7 @@ export function SidebarNav({
           onClick={() => signOut({ callbackUrl: "/login" })}
           title="Sign out"
           aria-label="Sign out"
-          style={{ width: 40, height: 40, border: 0, borderRadius: "50%", background: "var(--studio-ground)", color: "var(--studio-soft)", cursor: "pointer", display: "grid", placeItems: "center" }}
+          style={{ width: 32, height: 32, border: 0, borderRadius: "50%", background: "var(--studio-ground)", color: "var(--studio-soft)", cursor: "pointer", display: "grid", placeItems: "center" }}
         >
           <IconSignOut />
         </button>
@@ -1149,14 +1149,14 @@ export function SidebarNav({
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button
             onClick={() => setMobileOpen(true)}
-            style={{ width: 44, height: 44, border: 0, borderRadius: 12, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-ink)", display: "grid", placeItems: "center" }}
+            style={{ width: 38, height: 38, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-ink)", display: "grid", placeItems: "center" }}
             aria-label="Open menu"
           >
             <IconMenu />
           </button>
           <Link href="/" style={{ display: "inline-flex", alignItems: "center", gap: 9, textDecoration: "none", color: "var(--studio-ink)" }} aria-label="Team Aydus home">
-            <BrandMark size={32} />
-            <span style={{ fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 18 }}>Team Aydus</span>
+            <BrandMark size={28} />
+            <span style={{ fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 16 }}>Team Aydus</span>
           </Link>
         </div>
       </header>
@@ -1191,7 +1191,7 @@ function DesignationEditor({ initial, fallback }: { initial: string | null; fall
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [, startSave] = useTransition();
-  const line: React.CSSProperties = { fontSize: 13, marginTop: 1, color: "var(--studio-peach-ink)" };
+  const line: React.CSSProperties = { fontSize: 12, marginTop: 1, color: "var(--studio-peach-ink)" };
 
   function save() {
     setEditing(false);

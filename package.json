@@ -2,7 +2,7 @@
   "name": "aydus-portal",
   "version": "0.1.0",
   "private": true,
-  "description": "Aydus internal platform — time-off first, more modules to come.",
+  "description": "Aydus internal platform - time-off first, more modules to come.",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && prisma db push --accept-data-loss && tsx prisma/seed.ts && next build",

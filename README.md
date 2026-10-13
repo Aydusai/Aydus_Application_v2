@@ -1,15 +1,15 @@
 # Aydus Portal
 
 The internal platform Aydus runs on. **Time Off** is the first module; **Boards
-(Kanban)**, embedded client-campaign Sheets, and more will follow — each as a new
+(Kanban)**, embedded client-campaign Sheets, and more will follow - each as a new
 module on the same foundation.
 
 ## Stack
-- **Next.js (App Router) + TypeScript** — UI + API in one scalable codebase
-- **MySQL + Prisma** — typed, migration-driven schema
-- **Auth.js (NextAuth v5) + Google Workspace SSO** — `@aydus.co`-only login
-- **RBAC** — Roles × Permissions, toggled by a Super Admin
-- **Docker Compose** — one command to run everything
+- **Next.js (App Router) + TypeScript** - UI + API in one scalable codebase
+- **MySQL + Prisma** - typed, migration-driven schema
+- **Auth.js (NextAuth v5) + Google Workspace SSO** - `@aydus.co`-only login
+- **RBAC** - Roles × Permissions, toggled by a Super Admin
+- **Docker Compose** - one command to run everything
 
 ## Architecture at a glance
 ```
@@ -48,14 +48,14 @@ Fill in:
 
 ## 4. Run it
 
-### Option A — Docker (recommended)
+### Option A - Docker (recommended)
 ```bash
 docker compose up --build
 ```
 This starts MySQL, runs migrations, seeds roles/permissions + your Super Admin,
 and serves the app at **http://localhost:3000**.
 
-### Option B — Local (Node)
+### Option B - Local (Node)
 ```bash
 # start just the database
 docker compose up -d db
@@ -75,12 +75,12 @@ Employees** (Phase 3) or by inserting a `User` row.
 ---
 
 ## How access control works
-- Every route is gated by middleware — anonymous users go to `/login`.
+- Every route is gated by middleware - anonymous users go to `/login`.
 - A signed-in user carries their **role** and **permission keys** in the session.
 - Server components/pages call `requireUser()` / `requirePermission("timeoff.approve")`
   from `src/lib/authz.ts`.
 - The **Super Admin** toggles which permissions each role has (Phase 3 UI). The
-  catalog of permissions lives in `src/lib/rbac.ts` — add one there and reseed.
+  catalog of permissions lives in `src/lib/rbac.ts` - add one there and reseed.
 
 ### Default roles → permissions
 | Permission | Super Admin | Founder | HR | Employee |
@@ -113,24 +113,24 @@ src/app/(portal)/        signed-in shell: dashboard, timeoff, admin
 - **Later** Kanban boards, embedded campaign Sheets, more.
 
 ## Administration (Phase 3)
-- **/admin** — overview with headline stats, gated to admin permissions.
-- **/admin/permissions** — the **Roles × Permissions matrix**. A Super Admin
+- **/admin** - overview with headline stats, gated to admin permissions.
+- **/admin/permissions** - the **Roles × Permissions matrix**. A Super Admin
   (`permissions.manage`) flips toggles to grant/revoke each capability per role.
   `permissions.manage` is locked ON for Super Admin so you can't lock yourself
   out. Changes apply the next time an affected user signs in (permissions are
   cached in their session token).
-- **/admin/employees** — add/edit people: name, email, **join date**, **annual
+- **/admin/employees** - add/edit people: name, email, **join date**, **annual
   leaves**, **role** (needs `roles.assign`), and **Active/Exited** status. Exited
   people can no longer sign in and drop out of approver lists; their records stay.
   Guards prevent changing your own role or deactivating yourself.
 - Every sensitive action writes to the **AuditLog** table.
 
 ## Time-Off module (Phase 2)
-- **/timeoff** — the request form (themed date pickers, live balance & paid/unpaid
+- **/timeoff** - the request form (themed date pickers, live balance & paid/unpaid
   projection) + "Your requests" history. Personalised to the signed-in user.
-- **/timeoff/approvals** — approvers (permission `timeoff.approve`) see pending
+- **/timeoff/approvals** - approvers (permission `timeoff.approve`) see pending
   requests with each person's balance and Approve/Deny inline.
-- **Email** — on submit, approvers get an email with **one-click Approve/Deny**
+- **Email** - on submit, approvers get an email with **one-click Approve/Deny**
   links (token-secured, work without login) *and* a link to the dashboard. On a
   decision the employee is emailed; HR is emailed on approval.
 - Core logic lives in `src/lib/timeoff.ts` (balance, create, decide) and

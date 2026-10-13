@@ -43,9 +43,9 @@ function weekLabel(mondayISO: string): string {
   const sat = new Date(addDays(mondayISO, 5) + "T00:00:00Z");
   const d1 = mon.getUTCDate(), m1 = MONTHS[mon.getUTCMonth()], y1 = mon.getUTCFullYear();
   const d2 = sat.getUTCDate(), m2 = MONTHS[sat.getUTCMonth()], y2 = sat.getUTCFullYear();
-  if (y1 !== y2) return `${d1} ${m1} ${y1} – ${d2} ${m2} ${y2}`;
-  if (m1 !== m2) return `${d1} ${m1} – ${d2} ${m2} ${y1}`;
-  return `${d1} – ${d2} ${m1} ${y1}`;
+  if (y1 !== y2) return `${d1} ${m1} ${y1} - ${d2} ${m2} ${y2}`;
+  if (m1 !== m2) return `${d1} ${m1} - ${d2} ${m2} ${y1}`;
+  return `${d1} - ${d2} ${m1} ${y1}`;
 }
 
 function fmtDeadlineLabel(isoDate: string): string {

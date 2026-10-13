@@ -140,14 +140,14 @@ h1, h2, h3 {
 }
 
 .sidebar-container {
-  width: 272px;
-  min-width: 272px;
-  height: calc(100vh - 32px);
-  margin: 16px 0 16px 16px;
+  width: 244px;
+  min-width: 244px;
+  height: calc(100vh - 24px);
+  margin: 12px 0 12px 12px;
   position: sticky;
-  top: 16px;
+  top: 12px;
   background: var(--studio-card);
-  border-radius: 28px;
+  border-radius: 22px;
   overflow: hidden;
   font-family: var(--font-studio);
   color: var(--studio-ink);
@@ -155,13 +155,13 @@ h1, h2, h3 {
   transition: transform 0.25s ease, width 0.2s ease, min-width 0.2s ease;
 }
 .sidebar-container.collapsed {
-  width: 76px;
-  min-width: 76px;
+  width: 66px;
+  min-width: 66px;
 }
 .sidebar-link.icon-only {
   justify-content: center;
   padding: 0;
-  width: 48px;
+  width: 40px;
   margin: 0 auto 4px;
 }
 /* Rail entries that are buttons rather than links: drop the browser's own
@@ -177,12 +177,12 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 .portal-content {
   flex: 1;
   min-width: 0;
-  min-height: calc(100vh - 32px);
-  margin: 16px;
+  min-height: calc(100vh - 24px);
+  margin: 12px;
   display: flex;
   flex-direction: column;
   background: var(--sheet);
-  border-radius: 28px;
+  border-radius: 22px;
   /* clip, not hidden: hidden would make this a scroll box and break the
      Board's sticky header. */
   overflow: clip;
@@ -219,22 +219,22 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 .portal-content:has(.studio-page) .portal-main { padding: 0; }
 
 .sidebar-section-title {
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--studio-soft);
   font-weight: 700;
-  margin: 18px 6px 4px 14px;
+  margin: 14px 4px 2px 12px;
 }
 
 .sidebar-link {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 0 14px;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--studio-ink);
   text-decoration: none;
@@ -267,7 +267,7 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 /* The round icon buttons in section headings (search, +, ⋯). */
 .sidebar-icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; flex-shrink: 0;
+  width: 30px; height: 30px; flex-shrink: 0;
   border: 0; border-radius: 50%; padding: 0;
   background: none; color: var(--studio-soft); cursor: pointer;
 }
@@ -276,17 +276,17 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 .sidebar-icon-btn.is-on { background: var(--studio-ink); color: #fff; }
 
 .sidebar-input {
-  width: 100%; box-sizing: border-box; height: 44px;
+  width: 100%; box-sizing: border-box; height: 36px;
   border: 0; border-radius: 999px; background: var(--studio-ground);
-  padding: 0 16px; font-family: var(--font-studio); font-size: 15px;
+  padding: 0 14px; font-family: var(--font-studio); font-size: 13.5px;
   color: var(--studio-ink); outline: none;
 }
 .sidebar-input::placeholder { color: var(--studio-faint); }
 
 .mobile-header-bar {
   display: none;
-  height: 64px;
-  padding: 0 16px;
+  height: 56px;
+  padding: 0 14px;
   background: var(--studio-card);
   position: sticky;
   top: 0;
@@ -318,7 +318,7 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
     position: fixed;
     top: 0;
     right: 0;
-    height: 64px;
+    height: 56px;
     padding: 0 14px;
     background: transparent;
     z-index: 35;
@@ -331,7 +331,7 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
     bottom: 0;
     height: 100vh;
     margin: 0;
-    border-radius: 0 28px 28px 0;
+    border-radius: 0 22px 22px 0;
     transform: translateX(-100%);
   }
 
@@ -342,8 +342,8 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 
   /* The phone drawer is always full width; collapsing is a desktop-only idea. */
   .sidebar-container.collapsed {
-    width: 272px;
-    min-width: 272px;
+    width: 260px;
+    min-width: 260px;
   }
   .sidebar-collapse-btn {
     display: none !important;
@@ -374,11 +374,11 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 
 /* Dashboard header: the decoration steps back on narrow screens so it never
    sits behind the text. */
-.studio-hero { padding: 30px 36px; }
-.studio-hero-circle { right: -70px; bottom: -110px; width: 280px; height: 280px; }
+.studio-hero { padding: 22px 28px; }
+.studio-hero-circle { right: -50px; bottom: -90px; width: 200px; height: 200px; }
 @media (max-width: 640px) {
-  .studio-hero { padding: 24px 22px; min-height: 0 !important; }
-  .studio-hero-circle { right: -90px; bottom: -150px; width: 220px; height: 220px; }
+  .studio-hero { padding: 20px 18px; min-height: 0 !important; }
+  .studio-hero-circle { right: -80px; bottom: -120px; width: 180px; height: 180px; }
   .studio-hero-square { display: none; }
 }
 

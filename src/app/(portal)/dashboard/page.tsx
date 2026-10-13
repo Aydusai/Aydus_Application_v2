@@ -220,25 +220,25 @@ export default async function DashboardPage() {
     nOf("today") ? `${nOf("today")} due today` : null,
     nOf("week") ? `${nOf("week")} more this week` : null,
   ].filter(Boolean).join(", ");
-  const greeting = `Hey ${firstName}${pressing ? ` — ${pressing}.` : " — you’re all caught up."}`;
+  const greeting = `Hey ${firstName}, ${pressing ? `${pressing}.` : "you’re all caught up."}`;
 
-  const card: React.CSSProperties = { boxSizing: "border-box", borderRadius: 28, background: "#fff", minWidth: 0 };
+  const card: React.CSSProperties = { boxSizing: "border-box", borderRadius: 20, background: "#fff", minWidth: 0 };
 
   return (
-    <div className="studio-page" style={{ fontFamily: "var(--font-studio)", color: "var(--studio-ink)", display: "flex", flexDirection: "column", gap: 16 }}>
+    <div className="studio-page" style={{ fontFamily: "var(--font-studio)", color: "var(--studio-ink)", display: "flex", flexDirection: "column", gap: 12 }}>
       {/* Header: the date, the page, what's pressing - with the bell and Add Task / Goal */}
-      <section className="studio-hero" style={{ position: "relative", borderRadius: 28, background: "var(--studio-blue)", color: "#fff", display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 24, minHeight: 220, boxSizing: "border-box" }}>
+      <section className="studio-hero" style={{ position: "relative", borderRadius: 22, background: "var(--studio-blue)", color: "#fff", display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 16, minHeight: 140, boxSizing: "border-box" }}>
         {/* Decoration in its own clipped layer, so the bell's panel can hang below the card. */}
-        <div aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: 28, overflow: "hidden", pointerEvents: "none" }}>
+        <div aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: 22, overflow: "hidden", pointerEvents: "none" }}>
           <div className="studio-hero-circle" style={{ position: "absolute", borderRadius: "50%", background: "var(--studio-orange)" }} />
-          <div className="studio-hero-square" style={{ position: "absolute", right: 230, top: 26, width: 52, height: 52, borderRadius: 16, border: "3px solid #fff", opacity: 0.4, transform: "rotate(14deg)" }} />
+          <div className="studio-hero-square" style={{ position: "absolute", right: 170, top: 18, width: 38, height: 38, borderRadius: 12, border: "2.5px solid #fff", opacity: 0.4, transform: "rotate(14deg)" }} />
         </div>
-        <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 8 }}>
-          <span style={{ fontWeight: 600, opacity: 0.9 }}>{dateLine}</span>
-          <h1 style={{ margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 800, fontSize: "clamp(36px, 4.2vw, 56px)", lineHeight: 1, letterSpacing: "-0.02em" }}>Dashboard</h1>
-          <span style={{ fontSize: 18, fontWeight: 500 }}>{greeting}</span>
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 5 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, opacity: 0.9 }}>{dateLine}</span>
+          <h1 style={{ margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 800, fontSize: "clamp(28px, 2.8vw, 38px)", lineHeight: 1, letterSpacing: "-0.02em" }}>Dashboard</h1>
+          <span style={{ fontSize: 15, fontWeight: 500 }}>{greeting}</span>
         </div>
-        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 8 }}>
           <NotificationBell
             onHero
             unread={unread}
@@ -248,7 +248,7 @@ export default async function DashboardPage() {
         </div>
       </section>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 12 }}>
         <StatRingCard title="Tasks" tint="var(--studio-blue-tint)" href={boardHref} segments={statusSegments(false)} empty="No tasks on your board yet." />
         <StatRingCard title="Weekly Goals" tint="var(--studio-peach)" href={myBoard?.slug ? `${boardHref}?view=goals` : boardHref} segments={statusSegments(true)} empty="No weekly goals yet." />
         <StatRingCard
@@ -263,19 +263,19 @@ export default async function DashboardPage() {
         />
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
-        <section style={{ ...card, flex: "3 1 460px", padding: "26px 30px" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
+        <section style={{ ...card, flex: "3 1 440px", padding: "18px 22px" }}>
           <ActionItems items={actionItems} todayISO={todayISO} boardHref={boardHref} />
         </section>
         {alerts && (
-          <section style={{ ...card, flex: "2 1 360px", padding: "26px 28px" }}>
+          <section style={{ ...card, flex: "2 1 340px", padding: "18px 20px" }}>
             <TeamAlerts people={alerts} />
           </section>
         )}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: 16, alignItems: "start" }}>
-        <section style={{ ...card, background: "var(--studio-peach)", padding: "26px 28px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 12, alignItems: "start" }}>
+        <section style={{ ...card, background: "var(--studio-peach)", padding: "18px 20px" }}>
           <OnLeaveToday
             today={onLeaveToday.map((l) => ({
               id: l.id,
@@ -289,7 +289,7 @@ export default async function DashboardPage() {
             }))}
           />
         </section>
-        <section style={{ ...card, background: "var(--studio-mint)", padding: "26px 28px" }}>
+        <section style={{ ...card, background: "var(--studio-mint)", padding: "18px 20px" }}>
           <Birthdays today={birthdaysToday} upcoming={birthdaysUpcoming} />
         </section>
       </div>

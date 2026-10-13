@@ -2312,7 +2312,7 @@ function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: stri
               </Labeled>
             )}
           </div>
-          {format === "PERCENT" && <p className="faint" style={{ fontSize: 12, margin: "-4px 0 0" }}>Tracks 0–100%.</p>}
+          {format === "PERCENT" && <p className="faint" style={{ fontSize: 12, margin: "-4px 0 0" }}>Tracks 0-100%.</p>}
           {format === "CHECK" && <p className="faint" style={{ fontSize: 12, margin: "-4px 0 0" }}>A simple done / not-done milestone.</p>}
         </div>
 

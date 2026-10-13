@@ -411,9 +411,9 @@ export function weekLabel(start: Date): string {
   const d1 = start.getUTCDate(), d2 = end.getUTCDate();
   const m1 = MONTHS_FULL[start.getUTCMonth()], m2 = MONTHS_FULL[end.getUTCMonth()];
   const y1 = start.getUTCFullYear(), y2 = end.getUTCFullYear();
-  if (y1 !== y2) return `${d1} ${m1} ${y1} – ${d2} ${m2} ${y2}`;
-  if (m1 !== m2) return `${d1} ${m1} – ${d2} ${m2} ${y1}`;
-  return `${d1} – ${d2} ${m1} ${y1}`;
+  if (y1 !== y2) return `${d1} ${m1} ${y1} - ${d2} ${m2} ${y2}`;
+  if (m1 !== m2) return `${d1} ${m1} - ${d2} ${m2} ${y1}`;
+  return `${d1} - ${d2} ${m1} ${y1}`;
 }
 
 /** Inclusive count of Mon–Sat days between two dates (Sunday is the only day off). */
@@ -544,7 +544,7 @@ export function leaveWindow(joinDate: Date, ref: Date): LeaveWindow {
   if (start > ref) start = new Date(Date.UTC(ref.getUTCFullYear() - 1, jm, jd));
   const end = new Date(Date.UTC(start.getUTCFullYear() + 1, jm, jd));
   end.setUTCDate(end.getUTCDate() - 1); // inclusive last day
-  return { start, end, label: `${fmtDate(start)} – ${fmtDate(end)}` };
+  return { start, end, label: `${fmtDate(start)} - ${fmtDate(end)}` };
 }
 
 
