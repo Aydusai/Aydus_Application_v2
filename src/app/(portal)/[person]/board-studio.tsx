@@ -9,7 +9,6 @@ import {
   setTaskProbabilityAction, setTaskStartDateAction, toggleTaskStarAction, saveWeeklyGoalNoteAction,
 } from "@/app/actions";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
-import { BoardSwitcher } from "../kanban/kanban-client";
 import type { PersonNote, GoalStatus } from "../weekly-goals/weekly-goals-client";
 import { StatusProvider, PriorityPill, usePriorities } from "../status-list";
 import { InlineTitle } from "../task-list";
@@ -90,7 +89,7 @@ export function BoardStudio(props: {
 }
 
 function BoardInner({
-  title, ownerName, boardId, switcher, goals, tasks, focusId = null,
+  title, ownerName, boardId, goals, tasks, focusId = null,
 }: {
   title: string; ownerName: string; boardId: string;
   switcher: { id: string; label: string; href: string }[] | null;
@@ -113,6 +112,10 @@ function BoardInner({
   const [adding, setAdding] = useState<string | null>(null);
   const [detail, setDetail] = useState<Item | null>(null);
   const [notepad, setNotepad] = useState(false);
+  // Weeks picked in the week menu; null means every week.
+  const [pickedWeeks, setPickedWeeks] = useState<Set<string> | null>(null);
+  const [extraWeeks, setExtraWeeks] = useState<string[]>([]);
+  const [weekMenu, setWeekMenu] = useState(false);
 
   const today = todayISO();
   const thisWeek = mondayOf(today);
@@ -159,6 +162,7 @@ function BoardInner({
   }
   if (!byWeek.has(thisWeek)) byWeek.set(thisWeek, []);
   if (adding && !byWeek.has(adding)) byWeek.set(adding, []);
+  for (const w of extraWeeks) if (!byWeek.has(w)) byWeek.set(w, []);
   // This week, then what's coming (soonest first), then undated, then the past (latest first).
   const weeks = [...byWeek.keys()].sort((a, b) => {
     const rank = (w: string) => (w === thisWeek ? 0 : w === NO_DATE ? 2 : w > thisWeek ? 1 : 3);
@@ -166,6 +170,24 @@ function BoardInner({
     if (ra !== rb) return ra - rb;
     return ra === 1 ? a.localeCompare(b) : b.localeCompare(a);
   });
+
+  const shownWeeks = weeks.filter((w) => !pickedWeeks || pickedWeeks.has(w));
+  const allPicked = !pickedWeeks || weeks.every((w) => pickedWeeks.has(w));
+  const togglePick = (w: string) => setPickedWeeks((prev) => {
+    const n = new Set(prev ?? weeks);
+    if (n.has(w)) n.delete(w); else n.add(w);
+    return weeks.every((x) => n.has(x)) ? null : n;
+  });
+  const createWeek = (iso: string) => {
+    if (!iso) return;
+    const m = mondayOf(iso);
+    setExtraWeeks((prev) => (prev.includes(m) ? prev : [...prev, m]));
+    setPickedWeeks((prev) => (prev ? new Set(prev).add(m) : prev));
+    setWeekMenu(false);
+    setAdding(m);
+  };
+  const weekName = (w: string) => (w === NO_DATE ? "No deadline" : weekLabel(w));
+  const weekButtonLabel = allPicked ? "All weeks" : shownWeeks.length === 0 ? "No weeks" : shownWeeks.length === 1 ? weekName(shownWeeks[0]) : `${shownWeeks.length} weeks`;
 
   const [opened, setOpened] = useState<Set<string>>(() => {
     const s = new Set([thisWeek, NO_DATE]);
@@ -175,9 +197,12 @@ function BoardInner({
   });
   const toggleWeek = (w: string) => setOpened((prev) => { const n = new Set(prev); if (n.has(w)) n.delete(w); else n.add(w); return n; });
 
-  const openTasks = items.filter((t) => t.kind === "task" && t.status !== "COMPLETE").length;
-  const inProgress = items.filter((t) => t.status === "IN_PROGRESS").length;
-  const overdue = items.filter((t) => t.status !== "COMPLETE" && t.deadlineISO && t.deadlineISO < today).length;
+  // The cards count what's on screen: the chosen kind, the search and the chosen weeks.
+  const inView = shownWeeks.flatMap((w) => byWeek.get(w) ?? []);
+  const nTodo = inView.filter((t) => t.status === "NOT_STARTED").length;
+  const nDoing = inView.filter((t) => t.status === "IN_PROGRESS").length;
+  const nDone = inView.filter((t) => t.status === "COMPLETE").length;
+  const what = filter === "goal" || !tasks ? "goals" : filter === "task" || !goals ? "tasks" : "goals and tasks";
   const counts = { all: items.length, goal: items.filter((t) => t.kind === "goal").length, task: items.filter((t) => t.kind === "task").length };
   const canAdd = !!goals || !!tasks?.canEdit;
   const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
@@ -189,7 +214,7 @@ function BoardInner({
         <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
           <span aria-hidden="true" style={{ width: 56, height: 56, borderRadius: "50%", flexShrink: 0, background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 18 }}>{initials}</span>
           <div style={{ minWidth: 0 }}>
-            {switcher && switcher.length > 1 ? <BoardSwitcher title={title} boards={switcher} currentId={boardId} /> : <h1>{title}</h1>}
+            <h1>{title}</h1>
             <p>Week of {weekLabel(thisWeek)} &middot; {both ? "weekly goals and tasks together" : goals ? "weekly goals" : "tasks"}</p>
           </div>
         </div>
@@ -210,13 +235,43 @@ function BoardInner({
       </section>
 
       <div className="board-tiles">
-        <Tile label="Open tasks" value={openTasks} sub="not completed yet" bg="#fff" />
-        <Tile label="In progress" value={inProgress} sub="goals and tasks" bg="var(--studio-mint)" />
-        <Tile label="Overdue" value={overdue} sub="past their deadline" bg="var(--studio-peach)" />
+        <Tile label="To do" value={nTodo} sub={what} bg="#fff" />
+        <Tile label="In progress" value={nDoing} sub={what} bg="var(--studio-peach)" />
+        <Tile label="Completed" value={nDone} sub={what} bg="var(--studio-mint)" />
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <div role="group" aria-label="Show" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ position: "relative" }}>
+            <button type="button" className="board-chip board-weeks-btn" aria-expanded={weekMenu} onClick={() => setWeekMenu((v) => !v)}>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+              {weekButtonLabel}
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" style={{ transform: weekMenu ? "rotate(180deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            {weekMenu && (
+              <>
+                <div onClick={() => setWeekMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
+                <div className="board-menu board-week-menu" role="menu">
+                  <button type="button" role="menuitemcheckbox" aria-checked={allPicked} onClick={() => setPickedWeeks(allPicked ? new Set() : null)} style={{ fontWeight: 700 }}>
+                    <Check on={allPicked} /> All weeks
+                  </button>
+                  <div className="studio-scroll" style={{ maxHeight: 300, overflowY: "auto" }}>
+                    {weeks.map((w) => (
+                      <button key={w} type="button" role="menuitemcheckbox" aria-checked={!pickedWeeks || pickedWeeks.has(w)} onClick={() => togglePick(w)}>
+                        <Check on={!pickedWeeks || pickedWeeks.has(w)} /> {weekName(w)}{w === thisWeek ? " (this week)" : ""}
+                      </button>
+                    ))}
+                  </div>
+                  {canAdd && (
+                    <div style={{ borderTop: "1px solid var(--line)", marginTop: 4, padding: "8px 6px 4px" }}>
+                      <span style={{ display: "block", fontSize: 12.5, color: "var(--soft)", margin: "0 0 6px 6px" }}>Create a week: pick any day in it</span>
+                      <DatePicker value="" onChange={createWeek} />
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
           {both && ([["all", "All"], ["goal", "Weekly goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className="board-chip">
               {label} <span className="board-chip-n">{counts[k]}</span>
@@ -230,7 +285,10 @@ function BoardInner({
         </div>
       </div>
 
-      {weeks.map((w) => {
+      {shownWeeks.length === 0 && (
+        <div className="studio-card" style={{ textAlign: "center", padding: "36px 24px", color: "var(--soft)" }}>No weeks picked. Choose some from the week menu.</div>
+      )}
+      {shownWeeks.map((w) => {
         const list = byWeek.get(w) ?? [];
         const open = opened.has(w) || adding === w;
         const goalsIn = list.filter((t) => t.kind === "goal");
@@ -312,6 +370,14 @@ function BoardInner({
       }} />}
       {notepad && goals?.note && <Notepad note={goals.note} onClose={() => setNotepad(false)} />}
     </div>
+  );
+}
+
+function Check({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 6, flexShrink: 0, display: "inline-grid", placeItems: "center", background: on ? "var(--studio-blue)" : "var(--studio-ground)", boxShadow: on ? "none" : "inset 0 0 0 1.5px #C9CDD8" }}>
+      {on && <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round"><path d="M2 6l3 3 5-5" /></svg>}
+    </span>
   );
 }
 

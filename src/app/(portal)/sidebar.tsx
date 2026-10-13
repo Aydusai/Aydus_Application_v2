@@ -591,7 +591,7 @@ export function SidebarNav({
         )}
 
         {/* Everyone else's Board, for "View team boards" / "Team Weekly Goals access". */}
-        {kanban.teamBoards.length > 0 && (
+        {kanban.teamBoards.length > 0 && (onPersonBoard || onTeamBoard) && (
           <>
             <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
               <button
@@ -602,9 +602,6 @@ export function SidebarNav({
               >
                 <Chevron color="var(--studio-soft)" rotate={teamOpen ? 0 : -90} />
                 <span>Team boards</span>
-                <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 12, fontWeight: 700 }}>
-                  {kanban.teamBoards.length}
-                </span>
               </button>
               {kanban.teamBoards.length > 4 && (
                 <button
@@ -616,6 +613,9 @@ export function SidebarNav({
                   <IconSearch />
                 </button>
               )}
+              <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", marginRight: 10, borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+                {kanban.teamBoards.length}
+              </span>
             </div>
             {teamOpen && teamSearchOpen && (
               <div style={{ padding: "4px 0 8px 22px" }}>
