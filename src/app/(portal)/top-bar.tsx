@@ -54,7 +54,7 @@ export function TopBar({ user }: { user: SessionUser }) {
             <Link href="/timeoff" style={{ textDecoration: "none", color: "var(--soft)" }}>Time Off</Link>
           )}
           {showAdmin && (
-            <Link href="/admin" style={{ textDecoration: "none", color: "var(--soft)" }}>Admin</Link>
+            <Link href="/admin/employees" style={{ textDecoration: "none", color: "var(--soft)" }}>Admin</Link>
           )}
         </nav>
 

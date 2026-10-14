@@ -34,6 +34,10 @@ import {
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
   canCreateSpaces,
+  ADMIN_ACCESS_KEYS,
+  EMPLOYEE_ACCESS_KEYS,
+  FOLDED_PERMISSION_KEYS,
+  type AccessLevel,
   type SubmitResult,
   type DecisionResult,
   type PermissionKey,
@@ -360,6 +364,8 @@ const employeeSchema = z.object({
 
   employmentType: z.enum(["", "FULL_TIME", "INTERNSHIP", "FREELANCE"]).optional(),
   personalEmail: z.union([z.string().trim().email("Enter a valid personal email.").refine(notWorkEmail, WORK_EMAIL_MSG), z.literal("")]).optional(),
+  // Only when adding someone: the permissions they start with.
+  access: z.enum(["ADMIN", "EMPLOYEE"]).optional(),
 }).superRefine((d, ctx) => {
   if (d.userType === "EMPLOYEE" && !d.employmentType) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["employmentType"], message: "Choose an employment type." });
@@ -448,9 +454,11 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
     },
   });
 
-  // Employees start with the default permissions (toggleable later); external
-  // logins start with NONE - the admin turns on only what each one needs.
-  if (d.userType === "EMPLOYEE") {
+  // Employees start with their access level's permissions (Admin: everything;
+  // Employee: the defaults); external logins start with NONE.
+  if (d.userType === "EMPLOYEE" && d.access === "ADMIN" && can(actor, "permissions.manage")) {
+    await applyAccess(created.id, "ADMIN");
+  } else if (d.userType === "EMPLOYEE") {
     const defaultPerms = await prisma.permission.findMany({
       where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
       select: { id: true },
@@ -697,6 +705,7 @@ const inviteSchema = z.object({
   employmentType: z.enum(["FULL_TIME", "INTERNSHIP", "FREELANCE"], { message: "Choose an employment type." }),
   // Where to email the link. Blank means "just give me the link to copy".
   sendTo: z.union([z.string().trim().email("Enter a valid email to send the invite to."), z.literal("")]).optional(),
+  access: z.enum(["ADMIN", "EMPLOYEE"]).optional(),
 });
 
 export type InviteInput = z.infer<typeof inviteSchema>;
@@ -733,6 +742,8 @@ export async function createInviteAction(input: InviteInput): Promise<InviteResu
       email,
       employmentType: d.employmentType,
       sentTo: sendTo,
+      // Granting Admin is a permissions decision, so it needs that permission too.
+      access: d.access === "ADMIN" && can(actor, "permissions.manage") ? "ADMIN" : "EMPLOYEE",
       createdById: actor.id,
       createdByEmail: actor.email,
       expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 3600 * 1000),
@@ -795,7 +806,7 @@ export async function acceptInviteAction(rawToken: string, input: AcceptInviteIn
   if (!role) return { ok: false, message: "The portal isn't set up to add employees yet. Contact the admin." };
 
   const defaultPerms = await prisma.permission.findMany({
-    where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
+    where: { key: { in: (invite.access === "ADMIN" ? ADMIN_ACCESS_KEYS : EMPLOYEE_DEFAULT_PERMISSIONS) as unknown as string[] } },
     select: { id: true },
   });
 
@@ -887,6 +898,39 @@ export async function setGrant(
   });
 
   revalidatePath("/admin/permissions");
+  return { ok: true };
+}
+
+/**
+ * Set someone's permissions to a preset. Admin: every visible permission on.
+ * Employee: Request leave (and Create spaces, which everyone has anyway);
+ * every other visible permission, and the old toggles folded into them, off.
+ * Grants that aren't on the permissions screen any more are left alone.
+ */
+async function applyAccess(userId: string, access: AccessLevel) {
+  const keep = access === "ADMIN" ? ADMIN_ACCESS_KEYS : EMPLOYEE_ACCESS_KEYS;
+  const perms = await prisma.permission.findMany({ where: { key: { in: [...ADMIN_ACCESS_KEYS, ...EMPLOYEE_ACCESS_KEYS, ...FOLDED_PERMISSION_KEYS] } }, select: { id: true, key: true } });
+  const on = perms.filter((p) => keep.includes(p.key)).map((p) => p.id);
+  const off = perms.filter((p) => !keep.includes(p.key)).map((p) => p.id);
+  await prisma.$transaction([
+    prisma.userPermission.deleteMany({ where: { userId, permissionId: { in: off } } }),
+    prisma.userPermission.createMany({ data: on.map((permissionId) => ({ userId, permissionId })), skipDuplicates: true }),
+  ]);
+}
+
+/** Admin or Employee, from the Administration page. */
+export async function setUserAccessAction(userId: string, access: AccessLevel): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "permissions.manage")) return { ok: false, message: "You can't change what people can do." };
+  if (access !== "ADMIN" && access !== "EMPLOYEE") return { ok: false, message: "Unknown access level." };
+  if (userId === actor.id) return { ok: false, message: "You can't change your own access." };
+  const target = await prisma.user.findUnique({ where: { id: userId }, include: { role: true } });
+  if (!target) return { ok: false, message: "Person not found." };
+  if (target.role.name === "SUPER_ADMIN") return { ok: false, message: "The admin account always has everything." };
+  if (target.userType === "EXTERNAL") return { ok: false, message: "External logins are set up one permission at a time." };
+  await applyAccess(userId, access);
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.access", target: target.email, meta: { access } });
+  revalidatePath("/admin/employees");
   return { ok: true };
 }
 

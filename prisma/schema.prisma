@@ -308,6 +308,7 @@ model EmployeeInvite {
   email          String // the work email the account will be created with
   employmentType String // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
   sentTo         String? // where the link was emailed, if it was
+  access         String    @default("EMPLOYEE") // "ADMIN" | "EMPLOYEE": the permissions they start with
   createdById    String?
   createdByEmail String?
   expiresAt      DateTime

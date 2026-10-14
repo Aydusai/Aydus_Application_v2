@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, can, fmtDate } from "@/lib/core";
+import { requireUser, can, fmtDate, accessOf } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AddPersonButton, InvitePersonButton, PendingInvites } from "../admin-client";
 import { StudioHead } from "../../studio";
+import { PeopleSection, type PersonRow } from "../people-table";
 
 const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
   FULL_TIME: "Full time",
@@ -43,6 +44,7 @@ export default async function EmployeesPage() {
     prisma.user.findMany({
       where: { role: { name: { not: "SUPER_ADMIN" } } },
       orderBy: [{ status: "asc" }, { name: "asc" }],
+      include: { userPermissions: { select: { permission: { select: { key: true } } } } },
     }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
     canManage
@@ -54,7 +56,7 @@ export default async function EmployeesPage() {
   ]);
   const now = new Date();
   const pendingInvites = invites.map((i) => ({
-    id: i.id, email: i.email, employmentType: i.employmentType, sentTo: i.sentTo,
+    id: i.id, email: i.email, employmentType: i.employmentType, sentTo: i.sentTo, access: (i.access === "ADMIN" ? "ADMIN" : "EMPLOYEE") as "ADMIN" | "EMPLOYEE",
     createdAt: fmtDate(i.createdAt), expiresAt: fmtDate(i.expiresAt), expired: i.expiresAt < now,
   }));
   // Super Admin is the portal's own account, not a role to hand out. Offering it
@@ -65,6 +67,19 @@ export default async function EmployeesPage() {
     .map((r) => ({ id: r.id, label: r.label }));
 
   const employees = users.filter((u) => u.userType !== "EXTERNAL");
+  const rows: PersonRow[] = employees.map((u) => ({
+    id: u.id,
+    name: u.name?.trim() || u.email,
+    email: u.email,
+    personalEmail: u.personalEmail,
+    type: u.employmentType,
+    joined: u.joinDate ? fmtDate(u.joinDate) : null,
+    birthday: u.dateOfBirth ? fmtDate(u.dateOfBirth) : null,
+    left: u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : null,
+    exited: u.status === "EXITED",
+    access: accessOf(u.userPermissions.map((g) => g.permission.key)),
+    isMe: u.id === user.id,
+  }));
   const externals = users.filter((u) => u.userType === "EXTERNAL");
 
   return (
@@ -74,31 +89,12 @@ export default async function EmployeesPage() {
           <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ textDecoration: "none" }}>
             View KYC documents
           </a>
-          {canManage && <InvitePersonButton />}
-          {canManage && <AddPersonButton roles={roleOptions} />}
+          {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
+          {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
         </div>
       </StudioHead>
 
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <h2 className="studio-card-title">Employees</h2>
-            <span className="studio-count">{employees.filter((u) => u.status !== "EXITED").length}</span>
-          </div>
-        </div>
-        <PeopleTable people={employees.filter((u) => u.status !== "EXITED")} canOpen={canOpen} leave />
-        {/* People who've left, folded away until asked for. */}
-        {employees.some((u) => u.status === "EXITED") && (
-          <details className="people-exited">
-            <summary>
-              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="m9 6 6 6-6 6" /></svg>
-              Exited
-              <span className="studio-count">{employees.filter((u) => u.status === "EXITED").length}</span>
-            </summary>
-            <PeopleTable people={employees.filter((u) => u.status === "EXITED")} canOpen={canOpen} leave />
-          </details>
-        )}
-      </section>
+      <PeopleSection people={rows} canOpen={canOpen} canSetAccess={canPermissions} />
 
       {canManage && <PendingInvites invites={pendingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}
 

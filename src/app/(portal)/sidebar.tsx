@@ -522,7 +522,7 @@ export function SidebarNav({
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
     ...visibleStandalone.map((i) => ({ key: i.key, label: i.label, href: i.href, icon: i.icon })),
-    ...(canAdmin ? [{ key: "admin", label: "Administration", href: "/admin", icon: <IconAdmin /> }] : []),
+    ...(canAdmin ? [{ key: "admin", label: "Administration", href: "/admin/employees", icon: <IconAdmin /> }] : []),
   ];
   const globalMatches = globalSearch.trim()
     ? searchIndex.filter((h) => h.label.toLowerCase().includes(globalSearch.trim().toLowerCase())).slice(0, 12)
@@ -833,7 +833,7 @@ export function SidebarNav({
         ))}
         {canAdmin && (
           <Link
-            href="/admin"
+            href="/admin/employees"
             className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`}
           >
             <IconAdmin />
@@ -932,7 +932,7 @@ export function SidebarNav({
           </Link>
         ))}
         {canAdmin && (
-          <Link href="/admin" title="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`}>
+          <Link href="/admin/employees" title="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`}>
             <IconAdmin />
           </Link>
         )}

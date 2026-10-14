@@ -150,6 +150,20 @@ export const VISIBLE_PERMISSIONS = PERMISSIONS
   .filter((p) => !("hidden" in p && p.hidden))
   .sort((a, b) => Number(a.category === "Administration") - Number(b.category === "Administration"));
 
+/**
+ * Access presets on the Administration page. Admin: every permission on the
+ * permissions screen. Employee: Request leave only. Older hidden toggles that
+ * a visible one took over go with it when someone is set to Employee.
+ */
+export type AccessLevel = "ADMIN" | "EMPLOYEE";
+export const ADMIN_ACCESS_KEYS: string[] = VISIBLE_PERMISSIONS.map((p) => p.key);
+export const EMPLOYEE_ACCESS_KEYS: string[] = ["timeoff.request", "sheets.manage"];
+export const FOLDED_PERMISSION_KEYS: string[] = ["weeklygoals.manage", "dashboard.alerts", "users.view"];
+/** Admin when they hold every visible permission; anything less reads as Employee. */
+export function accessOf(keys: string[]): AccessLevel {
+  return ADMIN_ACCESS_KEYS.every((k) => keys.includes(k)) ? "ADMIN" : "EMPLOYEE";
+}
+
 /** Everyone on the team can create a space; external logins can't. */
 export function canCreateSpaces(user: { role: string; userType?: string | null }): boolean {
   return user.role === "SUPER_ADMIN" || user.userType !== "EXTERNAL";

@@ -184,6 +184,26 @@ function BoardInner({
     open: (id) => { const t = items.find((x) => x.id === id); if (t) setDetail(t); },
     undoCarry: (id) => { setItems((prev) => prev.filter((t) => t.id !== id)); run(() => undoCarryForwardAction(id)); },
   };
+  // Drag a row by its grip onto another section (or its drop zone) to move it there.
+  const [dragging, setDragging] = useState<{ id: string; from: TaskStatus } | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
+  const dnd: Dnd = {
+    start: (id, from) => setDragging({ id, from }),
+    end: () => { setDragging(null); setOverKey(null); },
+    target: (key, status) => ({
+      onDragOver: (e: React.DragEvent) => {
+        if (!dragging) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        if (overKey !== key) setOverKey(key);
+      },
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault();
+        if (dragging && dragging.from !== status) actions.move(dragging.id, status);
+        setDragging(null); setOverKey(null);
+      },
+    }),
+  };
   const carry = (ids: string[]) => new Promise<boolean>((resolve) => {
     startT(async () => {
       const res = await carryForwardAction(ids);
@@ -415,11 +435,19 @@ function BoardInner({
                   <tbody>
                     {SECTIONS.map((s) => {
                       const rows = list.filter((t) => t.status === s.key).sort((a, b) => (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999"));
-                      if (rows.length === 0) return null;
+                      if (rows.length === 0 && !dragging) return null;
+                      const key = `${w}:${s.key}`;
+                      const drop = dnd.target(key, s.key);
+                      const isOver = overKey === key && dragging?.from !== s.key;
                       return (
                         <Fragment key={s.key}>
-                          <tr className="board-grp"><td colSpan={6 - hide.size}><span style={{ background: s.dot }} />{s.label}<em>{rows.length}</em></td></tr>
-                          {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} a={actions} canGoals={!!goals} canTasks={!!tasks} />)}
+                          <tr className={`board-grp${isOver ? " is-over" : ""}`} {...drop}><td colSpan={6 - hide.size}><span style={{ background: s.dot }} />{s.label}<em>{rows.length}</em></td></tr>
+                          {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} a={actions} canGoals={!!goals} canTasks={!!tasks} dnd={dnd} drop={drop} />)}
+                          {dragging && dragging.from !== s.key && (
+                            <tr className={`board-dropzone${isOver ? " is-over" : ""}`} {...drop}>
+                              <td colSpan={6 - hide.size}>Drop here to move to {s.label}</td>
+                            </tr>
+                          )}
                         </Fragment>
                       );
                     })}
@@ -727,7 +755,10 @@ type RowActions = {
   undoCarry: (id: string) => void;
 };
 
-function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean }) {
+type DropHandlers = { onDragOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void };
+type Dnd = { start: (id: string, from: TaskStatus) => void; end: () => void; target: (key: string, status: TaskStatus) => DropHandlers };
+
+function Row({ t, today, focus, a, canGoals, canTasks, dnd, drop }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean; dnd: Dnd; drop: DropHandlers }) {
   const hide = useContext(HiddenCols);
   const ref = useRef<HTMLTableRowElement>(null);
   const [flash, setFlash] = useState(focus);
@@ -749,8 +780,22 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
         : [["NOT_STARTED", "Reopen"]];
 
   return (
-    <tr ref={ref} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}`}>
+    <tr ref={ref} {...drop} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}`}>
       <td onClick={() => a.open(t.id)} style={{ cursor: "pointer" }}>
+        {t.canEdit && (
+          <span className="board-grip" draggable title="Drag to another status" aria-hidden="true"
+            onClick={(e) => e.stopPropagation()}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", t.id);
+              if (ref.current) e.dataTransfer.setDragImage(ref.current, 24, 24);
+              // Let the browser take its snapshot before the drop zones appear.
+              setTimeout(() => dnd.start(t.id, t.status), 0);
+            }}
+            onDragEnd={() => dnd.end()}>
+            <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2.5" cy="3" r="1.5" /><circle cx="7.5" cy="3" r="1.5" /><circle cx="2.5" cy="8" r="1.5" /><circle cx="7.5" cy="8" r="1.5" /><circle cx="2.5" cy="13" r="1.5" /><circle cx="7.5" cy="13" r="1.5" /></svg>
+          </span>
+        )}
         <div className="board-title">
           <span className="board-flag" onClick={(e) => e.stopPropagation()}>
             {t.priorityId ? <PriorityPill value={t.priorityId} disabled={!t.canEdit} onChange={(v) => a.priority(t.id, v)} /> : null}

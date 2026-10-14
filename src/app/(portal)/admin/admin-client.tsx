@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
+import { AccessPicker, AccessChip, TYPE_LABEL, type Access } from "./people-table";
 import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, type EmployeeInput } from "@/app/actions";
 
 // ==========================================
@@ -51,12 +52,15 @@ export function EmployeeForm({
   mode,
   userId,
   initial,
+  canGrantAdmin = false,
 }: {
   roles: RoleOption[];
   mode: "create" | "edit";
   userId?: string;
   initial?: Partial<EmployeeInput>;
   canAssignRole?: boolean;
+  /** Offer Admin / Employee when adding someone (needs Toggle permissions). */
+  canGrantAdmin?: boolean;
 }) {
   const router = useRouter();
   const [name, setName] = useState(initial?.name ?? "");
@@ -70,6 +74,7 @@ export function EmployeeForm({
   const userType: "EMPLOYEE" | "EXTERNAL" = (initial?.userType as "EMPLOYEE" | "EXTERNAL") ?? "EMPLOYEE";
   const [employmentType, setEmploymentType] = useState(initial?.employmentType ?? "");
   const [personalEmail, setPersonalEmail] = useState(initial?.personalEmail ?? "");
+  const [access, setAccess] = useState<Access>("EMPLOYEE");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
   const [pending, startT] = useTransition();
@@ -101,6 +106,7 @@ export function EmployeeForm({
       userType,
       employmentType: employmentType as EmployeeInput["employmentType"],
       personalEmail,
+      ...(isCreate && isEmployee ? { access } : {}),
     };
 
     startT(async () => {
@@ -110,7 +116,7 @@ export function EmployeeForm({
       if (!res.ok) { setError(res.message || "Couldn't save."); return; }
       if (isCreate) {
         setName(""); setEmail(""); setJoinDate(""); setDateOfBirth("");
-        setEmploymentType(""); setPersonalEmail(""); setFormKey((k) => k + 1);
+        setEmploymentType(""); setPersonalEmail(""); setAccess("EMPLOYEE"); setFormKey((k) => k + 1);
         // Includes the one-time temporary password - share it with the employee.
         setOkMsg(res.message || "Employee added.");
         router.refresh();
@@ -166,6 +172,13 @@ export function EmployeeForm({
           </Field>
         )}
       </div>
+
+      {isCreate && isEmployee && canGrantAdmin && (
+        <div style={{ marginTop: 22 }}>
+          <div className="adm-label">Access</div>
+          <AccessPicker value={access} onChange={setAccess} />
+        </div>
+      )}
 
       <div style={{ marginTop: 24 }}>
         <button className="btn" onClick={submit} disabled={pending}>
@@ -238,7 +251,7 @@ export function DobInput({ value, onChange, selectStyle: styleOverride }: { valu
  * the page. The list is what you come here to read; adding someone is
  * occasional, and the form is long enough now to be worth tucking away.
  */
-export function AddPersonButton({ roles }: { roles: RoleOption[] }) {
+export function AddPersonButton({ roles, canGrantAdmin = false }: { roles: RoleOption[]; canGrantAdmin?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -262,7 +275,7 @@ export function AddPersonButton({ roles }: { roles: RoleOption[] }) {
             </div>
             {/* The form keeps its own success banner - it carries the one-time
                 temporary password, so the modal stays open until dismissed. */}
-            <EmployeeForm roles={roles} mode="create" />
+            <EmployeeForm roles={roles} mode="create" canGrantAdmin={canGrantAdmin} />
           </div>
         </div>
       )}
@@ -275,20 +288,21 @@ export function AddPersonButton({ roles }: { roles: RoleOption[] }) {
  * they're employed; the person fills in the rest themselves and picks their
  * own password. The link is shown to copy, and emailed when an address is given.
  */
-export function InvitePersonButton() {
+export function InvitePersonButton({ canGrantAdmin = false }: { canGrantAdmin?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [employmentType, setEmploymentType] = useState("");
   const [sendTo, setSendTo] = useState("");
   const [sendToTouched, setSendToTouched] = useState(false);
+  const [access, setAccess] = useState<Access>("EMPLOYEE");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ url: string; message: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, startT] = useTransition();
 
   function reset() {
-    setEmail(""); setEmploymentType(""); setSendTo(""); setSendToTouched(false);
+    setEmail(""); setEmploymentType(""); setSendTo(""); setSendToTouched(false); setAccess("EMPLOYEE");
     setError(""); setResult(null); setCopied(false);
   }
   function close() { setOpen(false); reset(); }
@@ -302,6 +316,7 @@ export function InvitePersonButton() {
         email,
         employmentType: employmentType as "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
         sendTo: sendTo.trim(),
+        access,
       });
       if (!res.ok || !res.url) { setError(res.message || "Couldn't create the invite."); return; }
       setResult({ url: res.url, message: res.message || "Invite created." });
@@ -376,6 +391,12 @@ export function InvitePersonButton() {
                         onChange={(e) => { setSendTo(e.target.value); setSendToTouched(true); }} />
                     </Field>
                   </div>
+                  {canGrantAdmin && (
+                    <div style={{ marginTop: 20 }}>
+                      <div className="adm-label">Access</div>
+                      <AccessPicker value={access} onChange={setAccess} />
+                    </div>
+                  )}
                   <p className="faint" style={{ fontSize: 12, margin: "14px 0 0" }}>
                     Leave &ldquo;Email the invite to&rdquo; blank to just copy the link and send it yourself.
                   </p>
@@ -396,7 +417,7 @@ export function InvitePersonButton() {
 
 export type PendingInvite = {
   id: string; email: string; employmentType: string; sentTo: string | null;
-  createdAt: string; expiresAt: string; expired: boolean;
+  createdAt: string; expiresAt: string; expired: boolean; access: Access;
 };
 
 /** Invites not yet used or revoked. Links can't be re-shown (only a hash is kept), so the only action is Revoke. */
@@ -419,32 +440,24 @@ export function PendingInvites({ invites, typeLabels }: { invites: PendingInvite
     });
   }
 
-  const th: React.CSSProperties = { textAlign: "left", padding: "0 12px 12px 0", fontWeight: 600 };
-  const td: React.CSSProperties = { padding: "12px 12px 12px 0", fontSize: 14, verticalAlign: "top" };
   return (
-    <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <section className="studio-card adm-card">
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <h2 className="studio-card-title">Pending invites</h2>
         <span className="studio-count">{invites.length}</span>
       </div>
-      {err && <p style={{ color: "var(--err)", fontSize: 13, margin: "0 0 10px" }}>{err}</p>}
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620 }}>
-          <thead>
-            <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-              <th style={th}>Work email</th><th style={th}>Employment type</th><th style={th}>Sent to</th><th style={th}>Expires</th><th style={th} />
-            </tr>
-          </thead>
+      {err && <p style={{ color: "var(--err)", fontSize: 13, margin: 0 }}>{err}</p>}
+      <div className="adm-scroll">
+        <table className="adm-table adm-invites">
           <tbody>
             {invites.map((i) => (
-              <tr key={i.id} style={{ borderTop: "1px solid var(--line)" }}>
-                <td style={td}>{i.email}</td>
-                <td style={td}>{typeLabels[i.employmentType] ?? i.employmentType}</td>
-                <td style={td}>{i.sentTo || <span className="faint">Link only</span>}</td>
-                <td style={td}>{i.expired ? <span className="badge">Expired</span> : i.expiresAt}</td>
-                <td style={{ ...td, textAlign: "right" }}>
-                  <button type="button" className="btn btn-ghost" style={{ padding: "4px 12px", fontSize: 12 }}
-                    disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.email)}>
+              <tr key={i.id} className="adm-row">
+                <td><b style={{ fontWeight: 600 }}>{i.email}</b></td>
+                <td><span className={`adm-type ${({ FULL_TIME: "ft", INTERNSHIP: "in", FREELANCE: "fl" } as Record<string, string>)[i.employmentType] ?? ""}`}>{TYPE_LABEL[i.employmentType] ?? typeLabels[i.employmentType] ?? i.employmentType}</span></td>
+                <td><AccessChip person={{ id: i.id, access: i.access }} canSet={false} /></td>
+                <td className="soft">{i.expired ? <span className="badge">Expired</span> : <>Sent {i.createdAt}{i.sentTo ? ` to ${i.sentTo}` : ""}</>}</td>
+                <td className="r">
+                  <button type="button" className="adm-ghost" disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.email)}>
                     {pending && busyId === i.id ? "Revoking…" : "Revoke"}
                   </button>
                 </td>

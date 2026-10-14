@@ -28,6 +28,7 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }:
   };
   const router = useRouter();
   const [title, setTitle] = useState("");
+  const [desc, setDesc] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [ownerIds, setOwnerIds] = useState<string[]>([initialOwnerId || me.id]);
@@ -62,11 +63,12 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }:
     setErr("");
     startT(async () => {
       const res = spaceId
-        ? await createGoalAction(spaceId, { title: name, format: "CHECK", target: 1, deadline: end || start })
-        : await assignTaskAction({ title: name, deadline: end, startDate: start, ownerIds, kind });
+        ? await createGoalAction(spaceId, { title: name, format: "CHECK", target: 1, deadline: end || start, description: desc.trim().slice(0, 600) })
+        : await assignTaskAction({ title: name, deadline: end, startDate: start, ownerIds, kind, description: desc.trim() });
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
       setDone(`Added “${name}” to ${spaceId ? target : ownerIds.length === 1 && ownerIds[0] === me.id ? "your Board" : target === "Me" ? "your Board" : `${target}'s Board`}.`);
       setTitle("");
+      setDesc("");
       router.refresh();
       inputRef.current?.focus();
     });
@@ -83,6 +85,10 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }:
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </button>
           </div>
+          <textarea className="qa-desc" value={desc} onChange={(e) => setDesc(e.target.value)} rows={2}
+            placeholder="Description (optional)" aria-label="Description" maxLength={2000}
+            autoComplete="off" spellCheck
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }} />
           <div className="qa-chips">
             <button ref={dateBtn} type="button" className={`qa-chip${start || end ? " is-set" : ""}`} onClick={() => setDates(true)}>
               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
