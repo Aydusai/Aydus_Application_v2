@@ -79,6 +79,28 @@ function IconEscalation({ className = "" }: { className?: string }) {
   );
 }
 
+/**
+ * How well a name answers what was typed: the start of the name first, then the
+ * start of any word in it ("har" finds Harshvardhan, not Akshara). Null means no match.
+ */
+function matchRank(label: string, query: string): number | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  const name = label.toLowerCase().replace(/[’']s board$/, "");
+  if (name.startsWith(q)) return 0;
+  const words = name.split(/[^a-z0-9]+/).filter(Boolean);
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (tokens.every((t) => words.some((w) => w.startsWith(t)))) return 1;
+  return null;
+}
+function rankBy<T>(items: T[], label: (t: T) => string, query: string): T[] {
+  return items
+    .map((it, i) => ({ it, i, r: matchRank(label(it), query) }))
+    .filter((x) => x.r !== null)
+    .sort((a, b) => a.r! - b.r! || a.i - b.i)
+    .map((x) => x.it);
+}
+
 function IconTeam({ className = "" }: { className?: string }) {
   return (
     <svg className={className} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
@@ -291,6 +313,8 @@ export function SidebarNav({
   const [kanbanOpen, setKanbanOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [teamSearch, setTeamSearch] = useState("");
+  // The keyboard's place in the team list while searching (-1: not searching).
+  const [teamHit, setTeamHit] = useState(-1);
 
   // Drag-to-reorder Team boards: saved order first, then anyone new,
   // alphabetically (kanban.teamBoards already arrives sorted by name).
@@ -489,7 +513,7 @@ export function SidebarNav({
   const onTeamBoard = kanban.teamBoards.some((b) => pathname === teamBoardHref(b));
   const orderedTeamBoards = teamOrder.map((id) => kanban.teamBoards.find((b) => b.id === id)).filter((b): b is BoardLink => !!b);
   const visibleTeamBoards = teamSearch.trim()
-    ? orderedTeamBoards.filter((b) => b.name.toLowerCase().includes(teamSearch.trim().toLowerCase()))
+    ? rankBy(orderedTeamBoards, (b) => b.name, teamSearch)
     : orderedTeamBoards;
   // Dragging only while the list is whole: reordering a filtered list would
   // shuffle boards you can't see.
@@ -536,7 +560,7 @@ export function SidebarNav({
     ...(canAdmin ? [{ key: "admin", label: "Administration", href: "/admin/employees", icon: <IconAdmin /> }] : []),
   ];
   const globalMatches = globalSearch.trim()
-    ? searchIndex.filter((h) => h.label.toLowerCase().includes(globalSearch.trim().toLowerCase())).slice(0, 12)
+    ? rankBy(searchIndex, (h) => h.label, globalSearch).slice(0, 12)
     : [];
   const globalSearchOpen = globalSearchFocused && globalSearch.trim().length > 0;
 
@@ -623,6 +647,7 @@ export function SidebarNav({
                   onClick={() => { setGlobalSearch(""); setGlobalSearchFocused(false); }}
                   onMouseEnter={() => setHitIndex(i)}
                   aria-selected={i === hitIndex}
+                  ref={i === hitIndex ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
                   style={{
                     display: "flex", alignItems: "center", gap: 10, padding: "7px 10px", borderRadius: 10,
                     textDecoration: "none", color: "inherit", fontSize: 13.5,
@@ -692,15 +717,21 @@ export function SidebarNav({
                 <IconSearch />
                 <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
                   value={teamSearch}
-                  onChange={(e) => setTeamSearch(e.target.value)}
+                  onChange={(e) => { setTeamSearch(e.target.value); setTeamHit(0); }}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && teamSearch.trim() && visibleTeamBoards.length > 0) {
+                    const n = visibleTeamBoards.length;
+                    if (e.key === "ArrowDown" && n) { e.preventDefault(); setTeamHit((i) => (i + 1) % n); }
+                    else if (e.key === "ArrowUp" && n) { e.preventDefault(); setTeamHit((i) => (i - 1 + n) % n); }
+                    else if (e.key === "Enter" && n) {
                       e.preventDefault();
-                      router.push(teamBoardHref(visibleTeamBoards[0]));
-                      setTeamSearch("");
+                      router.push(teamBoardHref(visibleTeamBoards[Math.min(teamHit, n - 1)]));
+                      setTeamSearch(""); setTeamHit(-1); (e.target as HTMLInputElement).blur();
                     }
-                    if (e.key === "Escape") setTeamSearch("");
+                    else if (e.key === "Escape") { setTeamSearch(""); setTeamHit(-1); }
                   }}
+                  onFocus={() => setTeamHit((i) => (i < 0 ? 0 : i))}
+                  onBlur={() => setTimeout(() => setTeamHit(-1), 150)}
+                  role="combobox" aria-expanded aria-autocomplete="list"
                   placeholder="Find a teammate"
                   aria-label="Search team boards"
                 />
@@ -709,14 +740,15 @@ export function SidebarNav({
             {teamSearch.trim() && visibleTeamBoards.length === 0 && (
               <div style={{ fontSize: 13.5, padding: "6px 12px", color: "var(--studio-faint)" }}>No board matches &ldquo;{teamSearch.trim()}&rdquo;.</div>
             )}
-            {visibleTeamBoards.map((bd) => {
+            {visibleTeamBoards.map((bd, bi) => {
                 const tint = AVATAR_TINTS[hashOf(bd.name) % AVATAR_TINTS.length];
                 // Same pattern as the standalone links: the initials are the
                 // drag grip and still open the board on a plain click.
                 return (
                   <div
                     key={bd.id}
-                    className={`sidebar-link ${pathname === teamBoardHref(bd) ? "active" : ""}`}
+                    className={`sidebar-link ${pathname === teamBoardHref(bd) ? "active" : ""}${teamSearch.trim() && bi === teamHit ? " is-hit" : ""}`}
+                    ref={teamSearch.trim() && bi === teamHit ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
                     style={{ minHeight: 36, fontSize: 14, gap: 0, padding: 0, opacity: teamDragId === bd.id ? 0.4 : 1 }}
                     draggable={canDragTeam && teamDragArmed === bd.id}
                     onDragStart={(e) => { setTeamDragId(bd.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", bd.id); } catch { /* noop */ } }}

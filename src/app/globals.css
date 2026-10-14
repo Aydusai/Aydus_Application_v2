@@ -1286,3 +1286,29 @@ button.kb-date:disabled { cursor: inherit; }
 .sidebar-team-search { display: flex; align-items: center; gap: 8px; height: 34px; margin: 2px 0 4px; padding: 0 12px; border-radius: 999px; background: var(--studio-ground); color: var(--faint); cursor: text; }
 .sidebar-team-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font: inherit; font-size: 13.5px; color: var(--ink); padding: 0; }
 .sidebar-team-search:focus-within { box-shadow: 0 0 0 2px var(--studio-blue-tint); }
+
+/* Space goals: the Board's list, with a star tile, owners, progress ring and quick Done. */
+.sg-table .sg-star { border: 0; cursor: pointer; font-size: 15px; line-height: 1; color: var(--faint); font-family: inherit; }
+.sg-table .sg-star.is-on { color: #E0A100; }
+.sg-table .sg-star:hover { color: #E0A100; }
+.sg-commit { border: 0; font-family: inherit; cursor: pointer; background: #fff; color: var(--soft); }
+.sg-commit.is-hard { background: #FDE3E1; color: #9A2B22; }
+.sg-owners { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 4px; border: 0; border-radius: 999px; background: none; cursor: pointer; font-family: inherit; }
+.sg-owners:hover { background: #fff; }
+.sg-av + .sg-av { margin-left: -7px; }
+.sg-av { display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--studio-ground); }
+.sg-more { margin-left: 4px; font-size: 12px; font-weight: 700; color: var(--soft); }
+.sg-none { color: var(--faint); font-size: 14px; }
+.sg-check { width: 28px; height: 28px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #fff; color: transparent; cursor: pointer; box-shadow: inset 0 0 0 2px #D6DAE3; transition: background .15s, box-shadow .15s, color .15s; }
+.sg-check:hover { color: #B8BDCB; box-shadow: inset 0 0 0 2px var(--studio-mint-ink); }
+.sg-check.is-on { background: var(--studio-mint-ink); color: #fff; box-shadow: none; }
+.sg-progress { display: inline-flex; align-items: center; gap: 8px; padding: 3px 8px 3px 3px; border: 0; border-radius: 999px; background: none; cursor: pointer; font-family: inherit; }
+.sg-progress:hover { background: #fff; }
+.sg-progress .p-ring { cursor: inherit; display: inline-block; }
+.sg-value { font-size: 13px; font-weight: 700; color: var(--soft); font-variant-numeric: tabular-nums; }
+.sg-fold button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.sg-fold button svg { color: var(--faint); }
+.sg-select { height: 30px; padding: 0 8px; border: 0; border-radius: 9px; background: #fff; font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.sg-table .board-row.is-done .board-name { text-decoration: line-through; text-decoration-color: #C3C8D6; }
+.sidebar-link.is-hit:not(.active) { background: var(--studio-ground); box-shadow: inset 0 0 0 1.5px var(--studio-blue-tint); }
+.sidebar-link.active.is-hit { box-shadow: 0 0 0 2px var(--studio-blue-tint); }

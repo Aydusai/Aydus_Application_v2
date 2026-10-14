@@ -65,9 +65,11 @@ export function DateRangeCell({
   );
 }
 
-export function RangePanel({ anchor, side, start: s0, end: e0, onClose }: {
+export function RangePanel({ anchor, side, start: s0, end: e0, onClose, single = false }: {
   anchor: HTMLElement | null; side: "start" | "end"; start: string; end: string;
   onClose: (start: string, end: string) => void;
+  /** One date only (a deadline): no start tab, and picking a day is the answer. */
+  single?: boolean;
 }) {
   const [start, setStart] = useState(s0);
   const [end, setEnd] = useState(e0);
@@ -90,6 +92,7 @@ export function RangePanel({ anchor, side, start: s0, end: e0, onClose }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function pick(d: string) {
+    if (single) { setEnd(d); onClose("", d); return; }
     if (active === "start") {
       setStart(d);
       if (end && d > end) setEnd("");
@@ -113,11 +116,11 @@ export function RangePanel({ anchor, side, start: s0, end: e0, onClose }: {
       <div onClick={() => onClose(latest.current.start, latest.current.end)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
       <div role="dialog" aria-label="Pick dates" className="range-panel" style={{ top, left, width: W }}>
         <div className="range-tabs">
-          {(["start", "end"] as const).map((k) => {
+          {(single ? (["end"] as const) : (["start", "end"] as const)).map((k) => {
             const v = k === "start" ? start : end;
             return (
               <button key={k} type="button" aria-pressed={active === k} onClick={() => setActive(k)}>
-                <span>{k === "start" ? "Start date" : "End date"}</span>
+                <span>{k === "start" ? "Start date" : single ? "Deadline" : "End date"}</span>
                 <strong>{v ? fmtDay(v) : "Not set"}</strong>
               </button>
             );
@@ -146,7 +149,7 @@ export function RangePanel({ anchor, side, start: s0, end: e0, onClose }: {
           })}
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
-          <button type="button" className="range-link" onClick={() => { setStart(""); setEnd(""); setActive("start"); }}>Clear</button>
+          <button type="button" className="range-link" onClick={() => { setStart(""); setEnd(""); setActive(single ? "end" : "start"); }}>Clear</button>
           <button type="button" className="range-done" onClick={() => onClose(start, end)}>Done</button>
         </div>
       </div>
