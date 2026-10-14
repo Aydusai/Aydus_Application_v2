@@ -148,6 +148,9 @@ model Goal {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   updates     GoalUpdate[]
+  // The space's board took over its goals: the task this goal was copied to.
+  // The goal row itself is kept as it was.
+  taskId      String?
 
   // DEPRECATED — superseded by `starred`. Kept for one release so the seed can
   // carry existing stars across: db push runs before the seed, so removing it
@@ -389,8 +392,11 @@ model Board {
   id          String        @id @default(cuid())
   name        String
   slug        String?       @unique // URL-safe identifier, e.g. "akshara", "marketing-board"
-  type        String        @default("CUSTOM") // "DEFAULT" | "CUSTOM"
+  type        String        @default("CUSTOM") // "DEFAULT" | "CUSTOM" | "SPACE"
   ownerId     String?       @unique // set for DEFAULT boards (one per user)
+  // Set for SPACE boards: the space whose goals and tasks this board holds
+  // (one per space). Its people are the space's members.
+  campaignId  String?       @unique
   owner       User?         @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   createdById String?
   members     BoardMember[]

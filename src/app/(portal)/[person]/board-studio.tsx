@@ -85,6 +85,8 @@ export function BoardStudio(props: {
   goals: GoalsView | null;
   tasks: TasksView | null;
   focusId?: string | null;
+  /** Inside a space: the space's own header stands in for the Board's. */
+  embedded?: boolean;
 }) {
   const priorities = props.goals?.priorities ?? props.tasks?.priorities ?? [];
   const canEditPriorities = !!(props.goals?.canEditPriorities || props.tasks?.canEditStatuses);
@@ -96,20 +98,20 @@ export function BoardStudio(props: {
 }
 
 function BoardInner({
-  title, ownerName, ownerId, viewerName, boardId, goals, tasks, focusId = null,
+  title, ownerName, ownerId, viewerName, boardId, goals, tasks, focusId = null, embedded = false,
 }: {
   title: string; ownerName: string; ownerId: string; viewerName: string; boardId: string;
   switcher: { id: string; label: string; href: string }[] | null;
-  goals: GoalsView | null; tasks: TasksView | null; focusId?: string | null;
+  goals: GoalsView | null; tasks: TasksView | null; focusId?: string | null; embedded?: boolean;
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
 
   const incoming: Item[] = useMemo(() => [
     // A carried-forward original is a record now: shown, greyed, not edited.
-    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? ownerName, kind: "goal" as const, canEdit: !t.carriedToWeek })),
-    ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? ownerName, kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket && !t.carriedToWeek })),
-  ], [goals, tasks, ownerName]);
+    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), kind: "goal" as const, canEdit: !t.carriedToWeek })),
+    ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket && !t.carriedToWeek })),
+  ], [goals, tasks, ownerName, embedded]);
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}:${t.carriedToWeek}`).join("|");
   const [items, setItems] = useState<Item[]>(incoming);
   useEffect(() => { setItems(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -442,13 +444,16 @@ function BoardInner({
       {label} <span className="board-chip-n">{counts[k]}</span>
     </button>
   ));
-  const openAdd = () => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { ownerId } }));
+  // A person's Board adds through the menu's Add task box; a space's adds in place.
+  const openAdd = () => embedded
+    ? (setAdding("top"), window.scrollTo({ top: 0, behavior: "smooth" }))
+    : window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { ownerId } }));
 
   return (
     <HiddenCols.Provider value={cols.hidden}>
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="board-top" ref={topRef}>
-      <section className="studio-head" style={{ background: "var(--studio-blue-tint)", alignItems: "center" }}>
+      {!embedded && <section className="studio-head" style={{ background: "var(--studio-blue-tint)", alignItems: "center" }}>
         <span aria-hidden="true" className="studio-head-deco" style={{ background: "#C9D3FF" }} />
         <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
           <span aria-hidden="true" style={{ width: 56, height: 56, borderRadius: "50%", flexShrink: 0, background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 18 }}>{initials}</span>
@@ -475,7 +480,7 @@ function BoardInner({
             </button>
           )}
         </div>
-      </section>
+      </section>}
 
       <div className="board-tiles">
         <Tile label="To do" value={nTodo} sub={what} bg="#fff" dot="#C3C8D6" />
@@ -488,14 +493,22 @@ function BoardInner({
           {weekControl(weekMenu, setWeekMenu)}
           {kindChips()}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 420px", minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: embedded ? "1 1 560px" : "0 1 420px", justifyContent: "flex-end", minWidth: 0, flexWrap: embedded ? "wrap" : undefined }}>
         <ViewSwitch view={view} onChange={pickView} />
-        {view === "list" && <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />}
-        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+        <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
+        <div style={{ position: "relative", flex: 1, minWidth: embedded ? 160 : 0 }}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this board" aria-label="Search this board"
             style={{ width: "100%", boxSizing: "border-box", minHeight: 40, padding: "0 16px 0 38px", border: 0, borderRadius: 999, background: "#fff", fontFamily: "inherit", fontSize: 14.5, color: "var(--ink)", outline: "none" }} />
         </div>
+        {embedded && (
+          <>
+            <button type="button" className="board-filter" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
+            </button>
+            {canAdd && <button type="button" className="btn" style={{ background: "var(--studio-blue)", minHeight: 40, padding: "0 16px", flexShrink: 0 }} onClick={openAdd}>+ Add</button>}
+          </>
+        )}
         </div>
       </div>
 
@@ -513,7 +526,7 @@ function BoardInner({
             {weekControl(weekMenuMini, setWeekMenuMini)}
             {kindChips(true)}
             <ViewSwitch small view={view} onChange={pickView} />
-            {view === "list" && <ColumnsFilter small hidden={cols.hidden} toggle={cols.toggle} />}
+            <ColumnsFilter small hidden={cols.hidden} toggle={cols.toggle} />
             <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search this board" className="board-mini-search" />
             {canAdd && <button type="button" className="btn" style={{ background: "var(--studio-blue)", minHeight: 36, padding: "0 14px" }} onClick={openAdd}>+ Add</button>}
           </span>
@@ -542,6 +555,7 @@ function BoardInner({
       )}
       {view === "board" && shownWeeks.length > 0 && (
         <KanbanView
+          hidden={hide}
           today={today}
           lanes={shownWeeks.map((w): KanbanLane => ({
             key: w,

@@ -1487,7 +1487,10 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   // to change.
   const isSuper = actor.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === actor.id;
-  const isMember = board.members.some((m) => m.userId === actor.id);
+  // A space's board belongs to the space: its members are its people.
+  const isMember = board.type === "SPACE" && board.campaignId
+    ? !!(await prisma.campaignMember.findFirst({ where: { campaignId: board.campaignId, userId: actor.id }, select: { userId: true } }))
+    : board.members.some((m) => m.userId === actor.id);
   const own = board.type === "DEFAULT" ? isOwner : isMember;
   // Staff boards only - never the Super Admin's, never an external login's.
   const viewableOwner =

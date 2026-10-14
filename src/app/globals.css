@@ -1126,7 +1126,8 @@ h3 { letter-spacing: -0.01em; line-height: 1.3; }
 /* Menu items: the keyboard focus ring follows the rounded item, not the
    label link inside it (which drew a square box). */
 .sidebar-link:focus-visible, .sidebar-link :focus-visible { outline: none; }
-.sidebar-link:focus-visible, .sidebar-link:has(:focus-visible) { box-shadow: 0 0 0 2px var(--studio-blue, #2847E0); }
+.sidebar-link:focus-visible, .sidebar-link:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--studio-blue, #2847E0); }
+.sidebar-link.active:focus-visible, .sidebar-link.active:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--studio-blue, #2847E0), inset 0 0 0 4px rgba(255,255,255,.85); }
 
 /* Page tabs with a pill that slides to the chosen tab. */
 .studio-tabs.is-sliding { position: relative; isolation: isolate; }

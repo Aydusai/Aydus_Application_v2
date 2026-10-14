@@ -389,6 +389,60 @@ export async function ensureDefaultBoard(
 }
 
 
+/**
+ * A space's Board: the same engine as everyone's Board (weeks, List / Board,
+ * statuses, logs), holding the space's goals and tasks. Made the first time
+ * it's opened; its people are the space's members.
+ *
+ * The space's older goals are copied in once each (marked with goal.taskId),
+ * and the goal rows themselves are left exactly as they were.
+ */
+export async function ensureSpaceBoard(campaign: { id: string; name: string }): Promise<{ id: string }> {
+  let board = await prisma.board.findUnique({ where: { campaignId: campaign.id }, select: { id: true } });
+  if (!board) {
+    try {
+      board = await prisma.board.create({ data: { name: campaign.name, type: "SPACE", campaignId: campaign.id }, select: { id: true } });
+    } catch {
+      board = await prisma.board.findUnique({ where: { campaignId: campaign.id }, select: { id: true } });
+      if (!board) throw new Error("Could not create the space's board.");
+    }
+  }
+  await copySpaceGoals(campaign.id, board.id);
+  return board;
+}
+
+async function copySpaceGoals(campaignId: string, boardId: string) {
+  const goals = await prisma.goal.findMany({ where: { campaignId, taskId: null }, orderBy: { order: "asc" } });
+  if (goals.length === 0) return;
+  const members = goals.some((g) => g.starred)
+    ? (await prisma.campaignMember.findMany({ where: { campaignId }, select: { userId: true } })).map((m) => m.userId)
+    : [];
+  const prios = new Set((await prisma.goalStatus.findMany({ where: { scope: "PRIORITY" }, select: { id: true } })).map((p) => p.id));
+  for (const g of goals) {
+    const f = g.format === "CHECK" ? (g.current >= 1 ? 1 : 0) : g.format === "PERCENT" ? g.current / 100 : g.target > 0 ? g.current / g.target : 0;
+    const status = f >= 1 ? "COMPLETE" : g.current > 0 ? "IN_PROGRESS" : "NOT_STARTED";
+    // What the Board has no column for goes into the description, so nothing is lost.
+    const extra = [
+      g.owner ? `Owner: ${g.owner}` : null,
+      g.format === "NUMBER" ? `Progress: ${g.current} of ${g.target}${g.unit ? ` ${g.unit}` : ""}` : g.format === "PERCENT" ? `Progress: ${g.current}%` : null,
+    ].filter(Boolean).join("\n");
+    const description = [g.description?.trim() || null, extra || null].filter(Boolean).join("\n\n") || null;
+    const priorityId = g.commitment === "NON_NEGOTIABLE" && prios.has("prio-urgent") ? "prio-urgent" : prios.has("prio-normal") ? "prio-normal" : null;
+    const task = await prisma.task.create({
+      data: {
+        boardId, title: g.title, description, status, isWeeklyGoal: true,
+        weekOf: weekMondayOf(g.deadline ?? g.createdAt), deadline: g.deadline, order: g.order,
+        priorityId, createdById: g.createdById, weeklyGoalCampaignId: campaignId,
+        ...(g.starred && members.length ? { stars: { create: members.map((userId) => ({ userId })) } } : {}),
+      },
+      select: { id: true },
+    });
+    // Claim the goal; if another request copied it first, drop this copy.
+    const claimed = await prisma.goal.updateMany({ where: { id: g.id, taskId: null }, data: { taskId: task.id } });
+    if (claimed.count === 0) await prisma.task.delete({ where: { id: task.id } });
+  }
+}
+
 // ==========================================
 // 2. Date & Leave Math Helpers (formerly leave.ts)
 // ==========================================

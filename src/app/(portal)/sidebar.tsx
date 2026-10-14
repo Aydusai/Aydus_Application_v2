@@ -696,7 +696,7 @@ export function SidebarNav({
         )}
 
         {/* Everyone else's Board, for "View team boards" / "Team Weekly Goals access". */}
-        {kanban.teamBoards.length > 0 && (onPersonBoard || onTeamBoard) && (
+        {kanban.teamBoards.length > 0 && (
           <>
             <button
               onClick={toggleTeam}

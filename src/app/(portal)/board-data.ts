@@ -13,9 +13,10 @@ export function boardPath(b: { id: string; slug: string | null; type: string }):
 export async function loadWeeklyGoals(
   user: SessionUser,
   person: { id: string; name: string | null; email: string },
-  boardId: string
+  boardId: string,
+  opts?: { noNote?: boolean }
 ) {
-  const isTeam = user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage");
+  const isTeam = !opts?.noNote && (user.role === "SUPER_ADMIN" || can(user, "weeklygoals.manage"));
   const [note, rows, statuses, priorities] = await Promise.all([
     // The notepad is the team's notes about a person, so only team access sees it.
     isTeam ? prisma.weeklyGoalNote.findUnique({ where: { userId: person.id } }) : Promise.resolve(null),
@@ -88,7 +89,10 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
 
   const isSuper = user.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === user.id;
-  const own = board.type === "DEFAULT" ? isOwner : board.members.some((m) => m.userId === user.id);
+  const own = board.type === "DEFAULT" ? isOwner
+    : board.type === "SPACE" && board.campaignId
+      ? !!(await prisma.campaignMember.findFirst({ where: { campaignId: board.campaignId, userId: user.id }, select: { userId: true } }))
+      : board.members.some((m) => m.userId === user.id);
   // "View team boards" edits anyone's personal board (staff only), like its owner.
   const viewsTeam =
     board.type === "DEFAULT" && !!board.owner && board.owner.role.name !== "SUPER_ADMIN" &&

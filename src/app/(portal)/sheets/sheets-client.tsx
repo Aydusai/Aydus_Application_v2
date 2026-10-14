@@ -3,7 +3,10 @@
 import { useState, useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addLinkAction, updateLinkFieldAction, deleteSheetAction } from "@/app/actions";
-import { SpaceGoalsTable, activeGoalCount, type GoalItem } from "./goals-client";
+import type { GoalItem } from "./goals-client";
+import { BoardStudio } from "../[person]/board-studio";
+import type { BoardTask } from "../kanban/kanban-client";
+import type { GoalStatus } from "../weekly-goals/weekly-goals-client";
 import { ExternalPanel, type ExternalMeta } from "./external-client";
 import { CreatorsPanel, type CreatorItem } from "./creators-client";
 import { CallsPanel, type InterviewItem, type ApplicationItem } from "./calls-client";
@@ -36,6 +39,7 @@ export function CampaignView({
   kind,
   sheets,
   goals,
+  board,
   people,
   externalNotes,
   externalMeta,
@@ -49,6 +53,12 @@ export function CampaignView({
   kind: string;
   sheets: SheetItem[];
   goals: GoalItem[];
+  /** The space's Board: its goals and tasks. */
+  board: {
+    boardId: string; viewerName: string; open: number;
+    goals: { boardId: string; tasks: BoardTask[]; priorities: GoalStatus[]; canEditPriorities: boolean };
+    tasks: { boardId: string; canEdit: boolean; tasks: BoardTask[]; priorities: GoalStatus[]; canEditStatuses: boolean } | null;
+  };
   people: string[];
   externalNotes: string;
   externalMeta: ExternalMeta | null;
@@ -63,7 +73,7 @@ export function CampaignView({
   const isCampaign = SHOW_CAMPAIGN_TABS && kind === "CAMPAIGN";
 
   const tabs: { id: Section; label: string; count?: number }[] = [
-    { id: "goals", label: "Goals", count: activeGoalCount(goals) || undefined },
+    { id: "goals", label: "Goals", count: board.open || undefined },
     ...(isCampaign ? [{ id: "creators" as Section, label: "Creators", count: creators.length || undefined }] : []),
     // No count here - the tab now covers two separate lists (Applications
     // and Interviews), each with its own count on its own toggle below.
@@ -96,15 +106,16 @@ export function CampaignView({
         <CampaignMembersModal campaign={{ id: campaignId, name: campaignName }} onClose={() => setPeopleOpen(false)} />
       )}
 
-      <section className="studio-card">
       {section === "goals" && (
-        <SpaceGoalsTable campaignId={campaignId} goals={goals} people={people} />
+        <BoardStudio embedded title={campaignName} ownerName={campaignName} ownerId="" viewerName={board.viewerName}
+          boardId={board.boardId} switcher={null} goals={board.goals} tasks={board.tasks} />
       )}
+      {section !== "goals" && <section className="studio-card">
       {section === "sheets" && <LinksPanel campaignId={campaignId} links={sheets} />}
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
       {isCampaign && section === "creators" && <CreatorsPanel campaignId={campaignId} creators={creators} />}
       {isCampaign && section === "calls" && <CallsPanel campaignId={campaignId} interviews={interviews} applications={applications} />}
-      </section>
+      </section>}
     </div>
   );
 }

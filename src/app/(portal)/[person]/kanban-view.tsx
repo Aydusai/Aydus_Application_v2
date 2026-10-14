@@ -55,7 +55,7 @@ const range = (start: string | null | undefined, end: string) => {
   return start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))} - ${short(end)}` : `${short(start)} - ${short(end)}`;
 };
 
-export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName, renderKind, onAdd, addKinds, onDates, onProbability, onDelete, onUndoCarry }: {
+export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName, renderKind, onAdd, addKinds, onDates, onProbability, onDelete, onUndoCarry, hidden }: {
   lanes: KanbanLane[];
   today: string;
   onOpen: (id: string) => void;
@@ -76,7 +76,10 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
   onProbability?: (id: string, p: number) => void;
   onDelete?: (id: string) => void;
   onUndoCarry?: (id: string) => void;
+  /** Columns hidden with the filter: the same pieces are hidden on cards. */
+  hidden?: Set<string>;
 }) {
+  const hid = (k: string) => !!hidden?.has(k);
   const root = useRef<HTMLDivElement>(null);
   // Folded weeks: a week where everything is done starts folded; any week can be folded or opened by hand.
   const [fold, setFold] = useState<Record<string, boolean>>({});
@@ -255,8 +258,8 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                               : <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>}
                             {t.carriedToWeek
                               ? <span className="board-carry-tag is-to">Moved to {weekName(t.carriedToWeek)}</span>
-                              : t.deadlineISO && (
-                                <DateChip start={t.startDateISO ?? ""} end={t.deadlineISO} late={late} dueToday={dueToday}
+                              : t.deadlineISO && !hid("deadline") && (
+                                <DateChip start={hid("start") ? "" : t.startDateISO ?? ""} end={t.deadlineISO} late={late} dueToday={dueToday}
                                   title={late ? `${days} day${days === 1 ? "" : "s"} late` : dueToday ? "Due today" : undefined}
                                   disabled={!t.canEdit || !onDates} onChange={(st, en) => onDates?.(t.id, st, en)} />
                               )}
@@ -272,8 +275,8 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
                                 </button>
                               )}
-                              <PPicker small value={t.probability} disabled={!t.canEdit || !!t.carriedToWeek || !onProbability} onChange={(v) => onProbability?.(t.id, v)} />
-                              {by && <PersonAvatar name={by} size={24} />}
+                              {!hid("p") && <PPicker small value={t.probability} disabled={!t.canEdit || !!t.carriedToWeek || !onProbability} onChange={(v) => onProbability?.(t.id, v)} />}
+                              {by && !hid("by") && <PersonAvatar name={by} size={24} />}
                             </span>
                           </span>
                         </div>

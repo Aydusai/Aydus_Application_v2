@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, canCreateSpaces, namesByIds, fmtDate, today } from "@/lib/core";
+import { requireUser, can, canCreateSpaces, namesByIds, fmtDate, today, ensureSpaceBoard } from "@/lib/core";
+import { loadBoardTasks, loadWeeklyGoals } from "../board-data";
 import { prisma } from "@/lib/prisma";
 import { spaceHref } from "@/lib/space-url";
 import { decryptField } from "@/lib/secret-box";
@@ -66,6 +67,20 @@ export default async function SheetsPage({
     const raiserNames = await namesByIds(campaign.goals.map((g) => g.createdById));
     const goals: GoalItem[] = campaign.goals.map((g) => toGoalItem(g, raiserNames));
 
+    // The space's Board: its goals and tasks, on the same engine as everyone's Board.
+    const spaceBoard = await ensureSpaceBoard(campaign);
+    const [boardGoals, boardTasks] = await Promise.all([
+      loadWeeklyGoals(user, { id: "", name: campaign.name, email: "" }, spaceBoard.id, { noNote: true }),
+      loadBoardTasks(user, spaceBoard.id),
+    ]);
+    const board = {
+      boardId: spaceBoard.id,
+      viewerName: user.name?.trim() || user.email || "You",
+      goals: { boardId: spaceBoard.id, tasks: boardGoals.tasks, priorities: boardGoals.priorities, canEditPriorities: boardGoals.canEditPriorities },
+      tasks: boardTasks && { boardId: spaceBoard.id, canEdit: boardTasks.canEdit, tasks: boardTasks.tasks, priorities: boardTasks.priorities, canEditStatuses: boardTasks.canEditStatuses },
+      open: [...boardGoals.tasks, ...(boardTasks?.tasks ?? [])].filter((t) => t.status !== "COMPLETE" && !t.carriedToWeek).length,
+    };
+
     const creators: CreatorItem[] = campaign.creators.map((c) => ({
       id: c.id,
       name: c.name,
@@ -110,6 +125,7 @@ export default async function SheetsPage({
         kind={campaign.kind}
         sheets={links}
         goals={goals}
+        board={board}
         people={people}
         externalNotes={campaign.externalNotes ?? ""}
         externalMeta={
@@ -135,27 +151,34 @@ export default async function SheetsPage({
       goals: { select: { format: true, current: true, target: true, deadline: true } },
     },
   });
+  // Spaces whose Board is made count its goals and tasks; the rest still count their old goals.
+  const spaceBoards = await prisma.board.findMany({
+    where: { type: "SPACE", campaignId: { in: campaigns.map((c) => c.id) } },
+    select: { campaignId: true, tasks: { where: { carriedToId: null, ticketId: null }, select: { status: true, deadline: true } } },
+  });
+  const boardItems = new Map(spaceBoards.map((b) => [b.campaignId!, b.tasks.map((t) => ({ done: t.status === "COMPLETE", deadline: t.deadline }))]));
 
   const now = today();
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const projects: ProjectCard[] = campaigns.map((c) => {
     // The same "finished" rule as the goals table: a CHECK goal is done at 1,
     // a PERCENT goal at 100, a NUMBER goal at its target.
-    const done = (g: (typeof c.goals)[number]) =>
+    const isDone = (g: (typeof c.goals)[number]) =>
       g.format === "CHECK" ? g.current >= 1 : g.format === "PERCENT" ? g.current >= 100 : g.current >= g.target;
-    const open = c.goals.filter((g) => !done(g));
+    const items = boardItems.get(c.id) ?? c.goals.map((g) => ({ done: isDone(g), deadline: g.deadline }));
+    const open = items.filter((g) => !g.done);
     const overdue = open.some((g) => g.deadline && g.deadline < now);
     const status: ProjectStatus =
-      c.goals.length === 0 ? "NO_GOALS" : open.length === 0 ? "DONE" : overdue ? "AT_RISK" : "ON_TRACK";
+      items.length === 0 ? "NO_GOALS" : open.length === 0 ? "DONE" : overdue ? "AT_RISK" : "ON_TRACK";
     return {
       id: c.id,
       name: c.name,
       href: spaceHref(c),
       kind: c.kind === "CAMPAIGN" ? "CAMPAIGN" : "DIVISION",
       status,
-      pct: c.goals.length ? Math.round(((c.goals.length - open.length) / c.goals.length) * 100) : 0,
+      pct: items.length ? Math.round(((items.length - open.length) / items.length) * 100) : 0,
       openGoals: open.length,
-      totalGoals: c.goals.length,
+      totalGoals: items.length,
       members: c._count.members,
       created: `${c.createdAt.getUTCDate()} ${MON[c.createdAt.getUTCMonth()]} ${c.createdAt.getUTCFullYear()}`,
     };
