@@ -16,7 +16,7 @@ import { InlineTitle } from "../task-list";
 import { DateRangeCell } from "../date-range";
 import { PersonAvatar } from "../avatar";
 import { ConfirmDialog } from "../confirm";
-import { KanbanView, pValue, type KanbanLane } from "./kanban-view";
+import { KanbanView, PPicker, pValue, type KanbanLane } from "./kanban-view";
 
 /**
  * A person's Board: weekly goals and tasks in one list, a week at a time.
@@ -554,6 +554,19 @@ function BoardInner({
           onDrop={dropCard}
           laneExtra={(key, laneItems) => carryControl(key, laneItems as Item[])}
           weekName={weekLabel}
+          onDates={(id, st, en) => actions.dates(id, st, en)}
+          onProbability={(id, v) => actions.probability(id, v)}
+          renderKind={(t) => <KindChip kind={t.kind} canSwitch={t.canEdit && !!goals && !!tasks} onSwitch={(k) => actions.switchKind(t.id, k === "goal")} />}
+          addKinds={[...(goals ? ["goal" as const] : []), ...(tasks?.canEdit ? ["task" as const] : [])]}
+          onAdd={async (week, status, name, kind) => {
+            const due = addDays(week, 5);
+            const res = kind === "goal" && goals
+              ? await addWeeklyGoalAction(goals.boardId, name, { deadline: due, weekOf: week, status, priorityId: "prio-normal" })
+              : tasks ? await addTaskAction(tasks.boardId, name, status, due, { priorityId: "prio-normal" }) : { ok: false, message: "You can't add here." };
+            if (!res.ok) return res.message || "Couldn't add that.";
+            router.refresh();
+            return null;
+          }}
         />
       )}
       {view === "list" && shownWeeks.map((w) => {
@@ -693,47 +706,6 @@ function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolea
         document.body
       )}
     </span>
-  );
-}
-
-const P_STEPS = Array.from({ length: 11 }, (_, i) => i / 10);
-function PPicker({ value, disabled, onChange }: { value: number; disabled?: boolean; onChange: (v: number) => void }) {
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
-  const v = pValue(value);
-  useEffect(() => {
-    if (!at) return;
-    const close = () => setAt(null);
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    window.addEventListener("scroll", close, true); window.addEventListener("resize", close); document.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", esc); };
-  }, [at]);
-  return (
-    <>
-      <button type="button" className="board-p" disabled={disabled} aria-haspopup="menu" aria-expanded={!!at} title="Probability, 0 to 1"
-        onClick={(e) => {
-          e.stopPropagation();
-          if (at) { setAt(null); return; }
-          const r = e.currentTarget.getBoundingClientRect();
-          const W = 232, H = 112;
-          setAt({ top: r.bottom + 6 + H > window.innerHeight ? r.top - H - 6 : r.bottom + 6, left: Math.max(8, Math.min(r.left + r.width / 2 - W / 2, window.innerWidth - W - 8)) });
-        }}>
-        {v}
-      </button>
-      {at && createPortal(
-        <>
-          <div onClick={() => setAt(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-          <div role="menu" aria-label="Probability" className="p-picker" style={{ top: at.top, left: at.left }}>
-            <span className="p-picker-label">Probability</span>
-            <div className="p-picker-grid">
-              {P_STEPS.map((s) => (
-                <button key={s} type="button" role="menuitemradio" aria-checked={s === v} onClick={() => { setAt(null); if (s !== v) onChange(s); }}>{s}</button>
-              ))}
-            </div>
-          </div>
-        </>,
-        document.body
-      )}
-    </>
   );
 }
 

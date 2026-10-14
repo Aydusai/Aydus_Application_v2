@@ -1234,3 +1234,35 @@ body.is-row-dragging .kb-cell:hover { background: #E7EAF3; }
 .p-picker-grid button:hover { background: #E3E6EE; }
 .p-picker-grid button[aria-checked="true"] { background: var(--studio-ink); color: #fff; }
 .board-p { font-variant-numeric: tabular-nums; }
+
+/* Kanban: fold any week; all-done weeks start folded. */
+.kb-fold { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
+.kb-chev { flex-shrink: 0; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--studio-ground); color: var(--soft); transition: transform .2s ease, background .15s, color .15s; }
+.kb-fold:hover .kb-chev, .kb-fold:focus-visible .kb-chev { background: var(--studio-blue-tint); color: var(--studio-blue); }
+.kb-fold:focus-visible { outline: none; }
+.kb-fold[aria-expanded="false"] .kb-chev { transform: rotate(-90deg); }
+.kb-folded { grid-column: span 3; display: flex; align-items: center; gap: 14px; min-height: 52px; align-self: start; margin-top: 8px; padding: 0 10px 0 16px; border: 0; border-radius: 16px; background: var(--studio-ground); font: inherit; font-size: 13.5px; color: var(--soft); cursor: pointer; text-align: left; transition: background .15s; }
+.kb-folded:hover { background: #E9EBF2; }
+.kb-folded.is-done { background: var(--studio-mint); color: var(--studio-mint-ink); }
+.kb-folded.is-done:hover { background: #D0F0DF; }
+.kb-folded-tick { width: 24px; height: 24px; border-radius: 50%; background: var(--studio-mint-ink); color: #fff; display: grid; place-items: center; flex-shrink: 0; }
+.kb-folded-n { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.kb-folded-n i { width: 8px; height: 8px; border-radius: 50%; }
+.kb-folded-chev { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.75); display: grid; place-items: center; color: var(--soft); transform: rotate(-90deg); }
+
+/* Kanban: + Add in any week and status. */
+.kb-add { align-self: stretch; min-height: 32px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity .15s, background .15s, color .15s; }
+.kb-cell:hover .kb-add, .kb-add:focus-visible { opacity: 1; }
+.kb-add:hover { background: rgba(255,255,255,.7); color: var(--studio-blue); }
+@media (hover: none) { .kb-add { opacity: 1; } }
+body.is-row-dragging .kb-add { opacity: 0 !important; }
+.kb-composer { background: #fff; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 0 0 2px rgba(40,71,224,.35); }
+.kb-composer input { border: 0; outline: none; background: none; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--ink); padding: 0; min-width: 0; }
+.kb-composer-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kb-composer-hint { font-size: 12px; color: var(--faint); }
+.kb-kind { display: inline-flex; }
+button.kb-date, button.kb-p { border: 0; font-family: inherit; cursor: pointer; }
+button.kb-p { padding: 0; }
+button.kb-date:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px currentColor; }
+button.kb-p:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--studio-mint); }
+button.kb-date:disabled, button.kb-p:disabled { cursor: inherit; }
