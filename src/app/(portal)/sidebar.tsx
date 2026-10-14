@@ -241,6 +241,7 @@ export function SidebarNav({
   sidebarLinkOrder = null,
   teamBoardOrder = null,
   designation = null,
+  accessLabel = "Employee",
   openTicketCount = 0,
   assignees = [],
 }: {
@@ -254,6 +255,8 @@ export function SidebarNav({
   teamBoardOrder?: string | null;
   /** The person's own job title; falls back to their role until set. */
   designation?: string | null;
+  /** Admin, Employee or External: shown under the name. */
+  accessLabel?: string;
   /** Open tickets assigned to this person, shown in red beside "Raise ticket". */
   openTicketCount?: number;
   /** Who "Add task" can give work to. */
@@ -466,7 +469,8 @@ export function SidebarNav({
   // The Knowledge Base is out of the menu for now. Its documents and grants
   // are kept; /knowledge still opens for anyone who had access.
   const canDocs = false;
-  const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
+  // Administration is for Admin access only (worked out on the server).
+  const canAdmin = accessLabel === "Admin";
   // Its own sidebar link, not a tab under Administration - the people who
   // manage it aren't necessarily the people who manage employees or
   // permissions, and nesting it made it a click harder to find for them.
@@ -855,7 +859,7 @@ export function SidebarNav({
             <div style={{ fontSize: 14.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {user.name || user.email}
             </div>
-            <DesignationEditor initial={designation} fallback={user.roleLabel} />
+            <div style={{ fontSize: 12.5, color: "var(--studio-peach-ink, #8A3A0E)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{accessLabel}</div>
           </div>
           <button
             onClick={() => signOut({ callbackUrl: "/login" })}

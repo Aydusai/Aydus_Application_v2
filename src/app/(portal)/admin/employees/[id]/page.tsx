@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireUser, can, toISODate, VISIBLE_PERMISSIONS } from "@/lib/core";
+import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix } from "../../admin-client";
 import { StudioHead } from "../../../studio";
@@ -8,7 +8,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const user = await requireUser();
   const canManage = can(user, "users.manage");
   const canPermissions = can(user, "permissions.manage");
-  if (!canManage && !canPermissions) redirect("/?denied=1");
+  if ((!canManage && !canPermissions) || !isAdminAccess(user)) redirect("/?denied=1");
 
   const { id } = await params;
   const [employee, roles] = await Promise.all([

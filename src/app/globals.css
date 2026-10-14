@@ -1084,7 +1084,8 @@ h3 { letter-spacing: -0.01em; line-height: 1.3; }
 .adm-type.fl { background: var(--studio-peach); color: #A2400F; }
 .adm-type.ex { background: #fff; color: var(--studio-faint); }
 .adm-invites .adm-type { margin-top: 0; }
-.adm-mails { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.adm-mails { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.adm-mails > span { max-width: 100%; }
 .adm-mails > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-mails .soft { font-size: 12.5px; color: var(--studio-soft); }
 .adm-acc { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 116px; min-height: 30px; padding: 0 11px; box-sizing: border-box; border: 0; border-radius: 999px; font-family: var(--font-studio); font-size: 12.5px; font-weight: 700; }

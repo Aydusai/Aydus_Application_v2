@@ -164,6 +164,11 @@ export function accessOf(keys: string[]): AccessLevel {
   return ADMIN_ACCESS_KEYS.every((k) => keys.includes(k)) ? "ADMIN" : "EMPLOYEE";
 }
 
+/** Administration is for Admin access only (and the Super Admin). */
+export function isAdminAccess(user: { role: string; permissions: string[] }): boolean {
+  return user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN";
+}
+
 /** Everyone on the team can create a space; external logins can't. */
 export function canCreateSpaces(user: { role: string; userType?: string | null }): boolean {
   return user.role === "SUPER_ADMIN" || user.userType !== "EXTERNAL";

@@ -90,7 +90,6 @@ export function EmployeeForm({
   function submit() {
     setError(""); setOkMsg("");
     if (isEmployee && !employmentType) { setError("Choose an employment type."); return; }
-    if (isCreate && !dateOfBirth) { setError("Enter a date of birth."); return; }
     if (!joinDate) { setError("Choose a join date."); return; }
     if (/@aydus\.co$/i.test(personalEmail.trim())) { setError("Personal email can't be an aydus.co address. Use their own email, like Gmail."); return; }
 
@@ -134,27 +133,27 @@ export function EmployeeForm({
 
       <div key={formKey} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
         {isEmployee && (
-          <Field label="Employment type">
+          <Field label="Employment type" required>
             <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
           </Field>
         )}
-        <Field label="Full name">
+        <Field label="Full name" required>
           <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" />
         </Field>
-        <Field label="Work email">
+        <Field label="Work email" required>
           <input style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@aydus.co" />
         </Field>
         {isEmployee && (
-          <Field label="Personal email (optional)">
+          <Field label="Personal email">
             <input style={inputStyle} value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" />
           </Field>
         )}
         {isEmployee && (
-          <Field label={isCreate ? "Date of birth" : "Date of birth (optional)"}>
+          <Field label="Date of birth">
             <DobInput value={dateOfBirth} onChange={setDateOfBirth} />
           </Field>
         )}
-        <Field label="Join date">
+        <Field label="Join date" required>
           <DatePicker line value={joinDate} onChange={setJoinDate} />
         </Field>
         {/* Everyone starts Active. Status is only changed later, from Edit. */}
@@ -379,14 +378,14 @@ export function InvitePersonButton({ canGrantAdmin = false }: { canGrantAdmin?: 
               ) : (
                 <>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 22 }}>
-                    <Field label="Work email">
+                    <Field label="Work email" required>
                       <input style={inputStyle} value={email} placeholder="jane@aydus.co"
                         onChange={(e) => { setEmail(e.target.value); if (!sendToTouched) setSendTo(e.target.value); }} />
                     </Field>
-                    <Field label="Employment type">
+                    <Field label="Employment type" required>
                       <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
                     </Field>
-                    <Field label="Email the invite to (optional)">
+                    <Field label="Email the invite to">
                       <input style={inputStyle} value={sendTo} placeholder="jane@gmail.com"
                         onChange={(e) => { setSendTo(e.target.value); setSendToTouched(true); }} />
                     </Field>
@@ -566,11 +565,13 @@ export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; us
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, required = false, children }: { label: string; required?: boolean; children: React.ReactNode }) {
   return (
     <div>
       <label style={{ display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 9px" }}>
         {label}
+        {required && <span aria-hidden="true" style={{ color: "var(--studio-red, #D9362B)", marginLeft: 3 }}>*</span>}
+        {required && <span className="sr-only"> (required)</span>}
       </label>
       {children}
     </div>

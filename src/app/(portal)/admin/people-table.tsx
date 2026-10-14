@@ -86,7 +86,7 @@ function Table({ rows, canOpen, canSetAccess, last, empty }: { rows: PersonRow[]
           <col /><col style={{ width: 170 }} /><col style={{ width: 290 }} /><col style={{ width: 130 }} /><col style={{ width: 130 }} /><col style={{ width: 56 }} />
         </colgroup>
         <thead>
-          <tr><th>Name</th><th className="c">Access</th><th>Email</th><th className="c">Joined</th><th className="c">{last === "left" ? "Left" : "Birthday"}</th><th><span className="sr-only">Options</span></th></tr>
+          <tr><th>Name</th><th className="c">Access</th><th className="c">Email</th><th className="c">Joined</th><th className="c">{last === "left" ? "Left" : "Birthday"}</th><th><span className="sr-only">Options</span></th></tr>
         </thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={6} className="adm-empty">{empty}</td></tr>}
@@ -102,7 +102,7 @@ function Table({ rows, canOpen, canSetAccess, last, empty }: { rows: PersonRow[]
                 </span>
               </td>
               <td className="c"><AccessChip person={p} canSet={canSetAccess && !p.exited && !(p.isMe && p.access === "ADMIN")} isMe={p.isMe} /></td>
-              <td>
+              <td className="c">
                 <span className="adm-mails">
                   <span>{p.email}</span>
                   {p.personalEmail && <span className="soft">{p.personalEmail}</span>}

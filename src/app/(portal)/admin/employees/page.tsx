@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, can, fmtDate, accessOf } from "@/lib/core";
+import { requireUser, can, fmtDate, accessOf, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AddPersonButton, InvitePersonButton, PendingInvites } from "../admin-client";
 import { StudioHead } from "../../studio";
@@ -33,7 +33,7 @@ export default async function EmployeesPage() {
   const canManage = can(user, "users.manage");
   const canPermissions = can(user, "permissions.manage");
   const canView = canManage || canPermissions || can(user, "users.view");
-  if (!canView) redirect("/?denied=1");
+  if (!canView || !isAdminAccess(user)) redirect("/?denied=1");
   // ⋯ opens a person's page: details and password (manage), permissions (toggle permissions).
   const canOpen = canManage || canPermissions;
 

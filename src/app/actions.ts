@@ -413,7 +413,6 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
   const d = parsed.data;
   const email = d.email.toLowerCase();
-  if (!d.dateOfBirth) return { ok: false, message: "Date of birth is required." };
 
   if (await prisma.user.findUnique({ where: { email } })) {
     return { ok: false, message: "A user with that email already exists." };
@@ -443,7 +442,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       email,
       userType: d.userType,
       joinDate: jd,
-      dateOfBirth: parseISODate(d.dateOfBirth),
+      dateOfBirth: d.dateOfBirth ? parseISODate(d.dateOfBirth) : null,
       exitDate,
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces } from "@/lib/core";
+import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, accessOf } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
 import { PortalTopbar, type NotificationItem } from "./notifications";
@@ -118,6 +118,7 @@ export default async function PortalLayout({ children }: { children: React.React
         sidebarLinkOrder={account?.sidebarLinkOrder ?? null}
         teamBoardOrder={account?.teamBoardOrder ?? null}
         designation={account?.designation ?? null}
+        accessLabel={user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee"}
         openTicketCount={openTickets}
         assignees={assignees.map((a) => ({ id: a.id, name: a.name?.trim() || a.email }))}
       />
