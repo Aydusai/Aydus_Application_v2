@@ -870,10 +870,13 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
         )}
         <div className="board-title">
           <span className="board-flag" onClick={(e) => e.stopPropagation()}>
-            {t.priorityId ? <PriorityPill value={t.priorityId} disabled={!t.canEdit} onChange={(v) => a.priority(t.id, v)} /> : null}
+            {t.priorityId ? <PriorityPill badge value={t.priorityId} disabled={!t.canEdit} onChange={(v) => a.priority(t.id, v)} /> : <span className="prio-badge is-empty" aria-hidden="true" />}
           </span>
-          <span style={{ minWidth: 0 }}><InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap /></span>
-          {t.starred && <span title="Starred" style={{ color: "#E0A100" }}>★</span>}
+          <span className="board-stack">
+          <span className="board-name">
+            <InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap />
+            {t.starred && <span title="Starred" style={{ color: "#E0A100", marginLeft: 6 }}>★</span>}
+          </span>
           <span className="board-meta" onClick={(e) => e.stopPropagation()}>
             <KindChip kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} />
             {t.description && <button type="button" className="board-desc" title={t.description} onClick={() => a.open(t.id)}>Description</button>}
@@ -884,6 +887,7 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
                 From {weekLabel(t.carriedFromWeek)}
               </span>
             )}
+          </span>
           </span>
         </div>
       </td>

@@ -1148,3 +1148,20 @@ body.is-row-dragging .board-qa, body.is-row-dragging .board-due { opacity: 0 !im
 .board-grp.is-empty td { opacity: .6; }
 @media (hover: none) { .board-grip { display: grid; opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .board-row, .board-grp { transition: none !important; } }
+
+/* Board rows: the priority flag in a small white tile, centred on the row,
+   with the title and its tags stacked beside it. */
+.board-studio-table .board-title { display: flex; flex-wrap: nowrap; align-items: center; gap: 14px; }
+.board-studio-table .board-flag { width: 34px; height: 34px; flex-shrink: 0; display: grid; place-items: center; }
+.prio-badge { width: 34px; height: 34px; padding: 0; margin: 0; border: 0; border-radius: 11px; background: #fff; display: grid; place-items: center; transition: background .15s, box-shadow .15s; }
+button.prio-badge:hover:not(:disabled) { box-shadow: 0 0 0 1.5px rgba(20,22,31,.12); }
+.prio-badge.is-empty { background: transparent; }
+.board-studio-table .board-title > .board-stack { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; line-height: normal; text-align: left; }
+.board-stack .board-meta { justify-content: flex-start; }
+.board-name { display: flex; align-items: center; min-height: 22px; line-height: 1.45; min-width: 0; }
+.board-name > :first-child { flex: 1; min-width: 0; }
+.board-name input { flex: 1; width: 100%; min-width: 0; margin: -4px 0 !important; padding: 4px 10px !important; border-radius: 10px !important; font: inherit; font-weight: 600; box-sizing: border-box; }
+.board-studio-table .board-meta { padding-left: 0; flex-basis: auto; flex-wrap: wrap; }
+.board-row.is-lifted .prio-badge, .board-row.is-carried .prio-badge { background: var(--ground); }
+.board-name button, .board-name > span { text-align: left; }
+.board-name > :first-child { justify-content: flex-start; }
