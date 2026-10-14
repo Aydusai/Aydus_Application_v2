@@ -66,6 +66,7 @@ export function DatePicker({
   align = "left",
   compact = false,
   plain = false,
+  line = false,
   clearable = false,
   disabled = false,
 }: {
@@ -82,6 +83,8 @@ export function DatePicker({
   compact?: boolean;
   /** Just the date as text (or "-"), no box or icon; one click opens the calendar. */
   plain?: boolean;
+  /** An underlined field like the form inputs beside it, no box. */
+  line?: boolean;
   /** Offer "Clear date" in the calendar. */
   clearable?: boolean;
   disabled?: boolean;
@@ -163,7 +166,14 @@ export function DatePicker({
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
         style={
-          plain
+          line
+            ? {
+                width: "100%", textAlign: "left", fontFamily: "var(--font-serif)", fontSize: 18,
+                color: value ? "var(--ink)" : "var(--faint)", background: "transparent", border: 0,
+                borderBottom: `1px solid ${open ? "var(--soft)" : "var(--line)"}`, borderRadius: 0,
+                padding: "6px 30px 11px 2px", cursor: disabled ? "default" : "pointer", position: "relative",
+              }
+            : plain
             ? {
                 textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5,
                 color: value ? "var(--ink)" : "var(--faint)", background: "none", border: 0,
@@ -188,7 +198,7 @@ export function DatePicker({
       >
         {value ? fmtNice(value) : compact || plain ? "-" : "Select a date"}
         {!plain && (
-          <span style={{ position: "absolute", right: compact ? 6 : 12, top: compact ? 7 : 13, color: "var(--soft)" }}>
+          <span style={{ position: "absolute", right: line ? 4 : compact ? 6 : 12, top: line ? 12 : compact ? 7 : 13, color: "var(--soft)" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" />
             </svg>

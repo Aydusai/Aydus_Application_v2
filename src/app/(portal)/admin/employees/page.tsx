@@ -69,23 +69,35 @@ export default async function EmployeesPage() {
 
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Administration" tint="blue" subtitle="Everyone on the team. Open someone with ⋯ to edit their details, reset their password or change what they can do." />
+      <StudioHead title="Administration" tint="blue" subtitle="Everyone on the team. Open someone with ⋯ to edit their details, reset their password or change what they can do.">
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ textDecoration: "none" }}>
+            View KYC documents
+          </a>
+          {canManage && <InvitePersonButton />}
+          {canManage && <AddPersonButton roles={roleOptions} />}
+        </div>
+      </StudioHead>
 
       <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <h2 className="studio-card-title">Employees</h2>
-            <span className="studio-count">{employees.length}</span>
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ textDecoration: "none" }}>
-              View KYC documents
-            </a>
-            {canManage && <InvitePersonButton />}
-            {canManage && <AddPersonButton roles={roleOptions} />}
+            <span className="studio-count">{employees.filter((u) => u.status !== "EXITED").length}</span>
           </div>
         </div>
-        <PeopleTable people={employees} canOpen={canOpen} leave />
+        <PeopleTable people={employees.filter((u) => u.status !== "EXITED")} canOpen={canOpen} leave />
+        {/* People who've left, folded away until asked for. */}
+        {employees.some((u) => u.status === "EXITED") && (
+          <details className="people-exited">
+            <summary>
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="m9 6 6 6-6 6" /></svg>
+              Exited
+              <span className="studio-count">{employees.filter((u) => u.status === "EXITED").length}</span>
+            </summary>
+            <PeopleTable people={employees.filter((u) => u.status === "EXITED")} canOpen={canOpen} leave />
+          </details>
+        )}
       </section>
 
       {canManage && <PendingInvites invites={pendingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}

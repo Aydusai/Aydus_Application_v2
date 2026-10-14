@@ -337,6 +337,10 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A personal email has to be outside the company domain. */
+const notWorkEmail = (v: string) => !/@aydus\.co$/i.test(v.trim());
+const WORK_EMAIL_MSG = "Personal email can't be an aydus.co address. Use their own email, like Gmail.";
+
 const employeeSchema = z.object({
   name: z.string().trim().min(1, "Name is required."),
   email: z.string().trim().email("A valid email is required."),
@@ -355,7 +359,7 @@ const employeeSchema = z.object({
   userType: z.enum(["EMPLOYEE", "EXTERNAL"]).default("EMPLOYEE"),
 
   employmentType: z.enum(["", "FULL_TIME", "INTERNSHIP", "FREELANCE"]).optional(),
-  personalEmail: z.union([z.string().trim().email("Enter a valid personal email."), z.literal("")]).optional(),
+  personalEmail: z.union([z.string().trim().email("Enter a valid personal email.").refine(notWorkEmail, WORK_EMAIL_MSG), z.literal("")]).optional(),
 }).superRefine((d, ctx) => {
   if (d.userType === "EMPLOYEE" && !d.employmentType) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["employmentType"], message: "Choose an employment type." });
@@ -764,7 +768,7 @@ export async function revokeInviteAction(id: string): Promise<Result> {
 
 const acceptSchema = z.object({
   name: z.string().trim().min(1, "Enter your full name.").max(120),
-  personalEmail: z.string().trim().email("Enter a valid personal email."),
+  personalEmail: z.string().trim().email("Enter a valid personal email.").refine(notWorkEmail, WORK_EMAIL_MSG),
   dateOfBirth: z.string().trim().regex(ISO_DATE, "Enter your date of birth."),
   joinDate: z.string().trim().regex(ISO_DATE, "Enter your joining date."),
   password: z.string().min(8, "Password must be at least 8 characters.").max(200),

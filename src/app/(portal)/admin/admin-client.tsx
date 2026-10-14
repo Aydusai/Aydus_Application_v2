@@ -87,6 +87,7 @@ export function EmployeeForm({
     if (isEmployee && !employmentType) { setError("Choose an employment type."); return; }
     if (isCreate && !dateOfBirth) { setError("Enter a date of birth."); return; }
     if (!joinDate) { setError("Choose a join date."); return; }
+    if (/@aydus\.co$/i.test(personalEmail.trim())) { setError("Personal email can't be an aydus.co address. Use their own email, like Gmail."); return; }
 
     const payload: EmployeeInput = {
       name,
@@ -148,7 +149,7 @@ export function EmployeeForm({
           </Field>
         )}
         <Field label="Join date">
-          <DatePicker value={joinDate} onChange={setJoinDate} />
+          <DatePicker line value={joinDate} onChange={setJoinDate} />
         </Field>
         {/* Everyone starts Active. Status is only changed later, from Edit. */}
         {!isCreate && (
@@ -161,7 +162,7 @@ export function EmployeeForm({
         )}
         {!isCreate && status === "EXITED" && (
           <Field label="Exit date">
-            <DatePicker value={exitDate} onChange={setExitDate} />
+            <DatePicker line value={exitDate} onChange={setExitDate} />
           </Field>
         )}
       </div>
@@ -467,37 +468,51 @@ const modal: React.CSSProperties = {
 };
 
 export function ResetPasswordButton({ userId, userEmail }: { userId: string; userEmail: string }) {
-  const [msg, setMsg] = useState("");
+  const [temp, setTemp] = useState("");
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
   const [pending, startT] = useTransition();
 
   const handleReset = () => {
     if (!confirm(`Generate a new temporary password for ${userEmail}?\n\nThey'll be asked to set their own password at next sign-in.`)) return;
+    setErr(""); setTemp(""); setCopied(false);
     startT(async () => {
       const res = await resetEmployeePasswordAction(userId);
-      // Stays on screen (no auto-dismiss) so the admin can copy the temp
-      // password and pass it to the employee.
-      setMsg(res.message || "Password reset.");
+      if (!res.ok) { setErr(res.message || "Couldn't reset the password."); return; }
+      // Stays on screen until dismissed, so it can be copied and passed on.
+      setTemp((res.message || "").replace(/^Password reset to:\s*/, ""));
     });
   };
 
+  async function copy() {
+    try { await navigator.clipboard.writeText(temp); } catch {
+      // No clipboard access: select the text so Ctrl/Cmd+C works.
+      const el = document.getElementById(`temp-pass-${userId}`);
+      if (el) { const r = document.createRange(); r.selectNodeContents(el); const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(r); }
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  }
+
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-      {msg && (
-        <span
-          className="badge badge-ok"
-          style={{ fontSize: 11, userSelect: "all", cursor: "text", textTransform: "none", letterSpacing: 0 }}
-          onClick={() => setMsg("")}
-          title="Copy this, then click to dismiss"
-        >
-          {msg}
+    <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+      {err && <span className="badge badge-err" style={{ fontSize: 12, textTransform: "none", letterSpacing: 0 }}>{err}</span>}
+      {temp && (
+        <span className="temp-pass" role="status">
+          <span className="temp-pass-label">New password</span>
+          <code id={`temp-pass-${userId}`}>{temp}</code>
+          <button type="button" onClick={copy} className={copied ? "is-done" : ""} aria-label="Copy password">
+            {copied
+              ? <svg aria-hidden="true" width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M2 6l3 3 5-5" /></svg>
+              : <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>}
+            {copied ? "Copied" : "Copy"}
+          </button>
+          <button type="button" onClick={() => setTemp("")} aria-label="Dismiss" title="Dismiss" className="temp-pass-x">
+            <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
         </span>
       )}
-      <button
-        type="button"
-        className="btn btn-ghost"
-        onClick={handleReset}
-        disabled={pending}
-      >
+      <button type="button" className="btn btn-ghost" onClick={handleReset} disabled={pending}>
         {pending ? "Resetting…" : "Reset password"}
       </button>
     </div>
