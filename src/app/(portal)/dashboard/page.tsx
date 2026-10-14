@@ -26,17 +26,21 @@ export default async function DashboardPage() {
   // The Team view of Action items: Team alerts, or anyone who can open team boards.
   const seesAlerts = isSuper || can(user, "dashboard.alerts") || can(user, "kanban.view_team");
 
-  const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems, openTickets, notifRows, unread] = await Promise.all([
+  // This month (India time), for the Notices card.
+  const istMonth = new Date(Date.now() + 5.5 * 3600 * 1000);
+  const monthStart = new Date(Date.UTC(istMonth.getUTCFullYear(), istMonth.getUTCMonth(), 1));
+  const monthEnd = new Date(Date.UTC(istMonth.getUTCFullYear(), istMonth.getUTCMonth() + 1, 0));
+  const [onLeaveToday, monthLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems, openTickets, notifRows, unread] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { id: true, name: true, email: true } } },
       orderBy: { startDate: "asc" },
     }),
     prisma.leaveRequest.findMany({
-      where: { status: "APPROVED", startDate: { gt: todayDate } },
+      where: { status: "APPROVED", startDate: { lte: monthEnd }, endDate: { gte: monthStart } },
       select: { id: true, startDate: true, endDate: true, user: { select: { name: true, email: true } } },
       orderBy: { startDate: "asc" },
-      take: 20,
+      take: 100,
     }),
     // Your own board, split into plain tasks and weekly goals; ticket cards are
     // counted under Tickets instead.
@@ -221,7 +225,10 @@ export default async function DashboardPage() {
     nOf("today") ? `${nOf("today")} due today` : null,
     nOf("week") ? `${nOf("week")} more this week` : null,
   ].filter(Boolean).join(", ");
-  const greeting = `Hey ${firstName}, ${pressing ? `${pressing}.` : "you’re all caught up."}`;
+  // A plain hello, by the time of day in India. The numbers live in Action items.
+  void pressing;
+  const hour = istNow.getUTCHours();
+  const greeting = `${hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, ${firstName}.`;
 
   const card: React.CSSProperties = { boxSizing: "border-box", borderRadius: 22, background: "#fff", minWidth: 0 };
 
@@ -263,23 +270,36 @@ export default async function DashboardPage() {
         />
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "flex-start" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "stretch" }}>
         <section style={{ ...card, flex: "3 1 450px", padding: "22px 26px" }}>
           <ActionHub items={actionItems} todayISO={todayISO} boardHref={boardHref} team={alerts} />
         </section>
-        <section style={{ ...card, flex: "2 1 340px", padding: "22px 24px" }}>
+        <section style={{ ...card, flex: "2 1 340px", padding: "22px 24px", display: "flex", flexDirection: "column" }}>
           <Notices
-            leaveToday={onLeaveToday.map((l) => ({ id: l.id, name: l.user.name?.trim() || l.user.email, when: `until ${fmtDate(l.endDate)}` }))}
-            birthdaysToday={birthdaysToday}
-            upcoming={[
-              ...upcomingLeave.map((l) => ({
-                kind: "leave" as const, id: l.id, name: l.user.name?.trim() || l.user.email,
-                when: `${fmtDate(l.startDate)} - ${fmtDate(l.endDate)}`, sortKey: l.startDate.toISOString().slice(0, 10),
-              })),
-              ...birthdays.filter((bd) => bd.days > 0 && bd.days <= 30).map((bd) => ({
-                kind: "birthday" as const, id: bd.id, name: bd.name,
-                when: `${bd.label} · ${bd.days === 1 ? "tomorrow" : `in ${bd.days} days`}`, sortKey: bd.nextISO,
-              })),
+            monthLabel={MONTHS_FULL[istNow.getUTCMonth()]}
+            items={[
+              ...monthLeave.map((l) => {
+                const startISO = l.startDate.toISOString().slice(0, 10);
+                const endISO = l.endDate.toISOString().slice(0, 10);
+                const one = startISO === endISO;
+                return {
+                  kind: "leave" as const, id: l.id, name: l.user.name?.trim() || l.user.email,
+                  when: one ? `On leave ${fmtDate(l.startDate)}` : `On leave ${fmtDate(l.startDate)} - ${fmtDate(l.endDate)}`,
+                  sortKey: startISO,
+                  now: startISO <= todayISO && endISO >= todayISO,
+                  past: endISO < todayISO,
+                };
+              }),
+              // Birthdays falling in this month, earlier ones included.
+              ...birthdays
+                .filter((bd) => bd.nextISO.slice(5, 7) === todayISO.slice(5, 7))
+                .map((bd) => {
+                  const dateISO = `${todayISO.slice(0, 4)}-${bd.nextISO.slice(5)}`;
+                  return {
+                    kind: "birthday" as const, id: bd.id, name: bd.name,
+                    when: `Birthday ${bd.label}`, sortKey: dateISO, now: dateISO === todayISO, past: dateISO < todayISO,
+                  };
+                }),
             ].sort((x, y) => x.sortKey.localeCompare(y.sortKey))}
           />
         </section>

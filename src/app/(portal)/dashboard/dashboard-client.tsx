@@ -779,18 +779,14 @@ export function ActionHub({ items, todayISO, boardHref, team }: { items: ActionI
     : <ActionItems items={items} todayISO={todayISO} boardHref={boardHref} title={title} />;
 }
 
-export type NoticeEntry = { id: string; name: string; when: string; sortKey: string };
-
 /**
- * The notice board: who's away and whose birthday it is today, then what's
- * coming up - leave and birthdays together, soonest first.
+ * The notice board: this month's time off and birthdays, in date order.
+ * Today's are marked; the ones already past are dimmed.
  */
-export function Notices({ leaveToday, birthdaysToday, upcoming }: {
-  leaveToday: LeaveEntry[]; birthdaysToday: LeaveEntry[];
-  upcoming: (NoticeEntry & { kind: "leave" | "birthday" })[];
+export function Notices({ monthLabel, items }: {
+  monthLabel: string;
+  items: { kind: "leave" | "birthday"; id: string; name: string; when: string; sortKey: string; now: boolean; past: boolean }[];
 }) {
-  const [view, setView] = useState<"today" | "upcoming">("today");
-  const todayCount = leaveToday.length + birthdaysToday.length;
   const icon = (kind: "leave" | "birthday") => (
     <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, flexShrink: 0, display: "grid", placeItems: "center", background: kind === "leave" ? "var(--studio-peach)" : "var(--studio-mint)", color: kind === "leave" ? "var(--studio-peach-ink)" : "var(--studio-mint-ink)" }}>
       {kind === "leave"
@@ -798,42 +794,30 @@ export function Notices({ leaveToday, birthdaysToday, upcoming }: {
         : <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" /></svg>}
     </span>
   );
-  const row = (key: string, kind: "leave" | "birthday", name: string, line: string) => (
-    <div key={key} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 16, background: "var(--studio-ground)" }}>
-      {icon(kind)}
-      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", lineHeight: 1.35 }}>
-        <span style={{ fontSize: 15, fontWeight: 700 }}>{name}</span>
-        <span style={{ fontSize: 13.5, color: "var(--studio-soft)" }}>{line}</span>
-      </span>
-    </div>
-  );
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, flex: 1, minHeight: 0 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <h2 style={cardTitle}>Notices</h2>
-        <div role="group" aria-label="Notices view" style={{ display: "inline-flex", gap: 4, padding: 4, borderRadius: 999, background: "var(--studio-ground)" }}>
-          {([["today", "Today", todayCount], ["upcoming", "Upcoming", upcoming.length]] as const).map(([k, label, n]) => (
-            <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 30, padding: "0 13px", border: 0, borderRadius: 999, cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700, background: view === k ? "var(--studio-ink)" : "transparent", color: view === k ? "#fff" : "var(--studio-ink)" }}>
-              {label} <span style={{ opacity: 0.7, fontWeight: 600 }}>{n}</span>
-            </button>
+        <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--studio-soft)" }}>{monthLabel}</span>
+      </div>
+      {items.length === 0 ? (
+        <div style={{ flex: 1, display: "grid", placeItems: "center", textAlign: "center", padding: 20, borderRadius: 18, background: "var(--studio-ground)" }}>
+          <span style={{ fontSize: 16, fontWeight: 600, color: "var(--studio-soft)" }}>No notices.</span>
+        </div>
+      ) : (
+        <div className="studio-scroll" style={{ display: "flex", flexDirection: "column", gap: 8, flex: "1 1 0", minHeight: 260, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
+          {items.map((it) => (
+            <div key={`${it.kind}-${it.id}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 16, background: "var(--studio-ground)", opacity: it.past ? 0.55 : 1 }}>
+              {icon(it.kind)}
+              <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", lineHeight: 1.35 }}>
+                <span style={{ fontSize: 15, fontWeight: 700 }}>{it.name}</span>
+                <span style={{ fontSize: 13.5, color: "var(--studio-soft)" }}>{it.when}</span>
+              </span>
+              {it.now && <span style={{ flexShrink: 0, height: 24, padding: "0 10px", borderRadius: 999, background: "var(--studio-ink)", color: "#fff", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>Today</span>}
+            </div>
           ))}
         </div>
-      </div>
-      <div className="studio-scroll" style={{ display: "flex", flexDirection: "column", gap: 8, height: 430, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
-        {view === "today" ? (
-          todayCount === 0
-            ? <p style={{ fontSize: 15, margin: 0, color: "var(--studio-soft)" }}>No notices today: everyone&rsquo;s in, and no birthdays.</p>
-            : <>
-                {birthdaysToday.map((b) => row(`b-${b.id}`, "birthday", b.name, "Birthday today"))}
-                {leaveToday.map((l) => row(`l-${l.id}`, "leave", l.name, `On leave ${l.when}`))}
-              </>
-        ) : upcoming.length === 0 ? (
-          <p style={{ fontSize: 15, margin: 0, color: "var(--studio-soft)" }}>Nothing coming up.</p>
-        ) : (
-          upcoming.map((u) => row(`${u.kind}-${u.id}`, u.kind, u.name, u.kind === "leave" ? `On leave ${u.when}` : `Birthday ${u.when}`))
-        )}
-      </div>
+      )}
     </div>
   );
 }
