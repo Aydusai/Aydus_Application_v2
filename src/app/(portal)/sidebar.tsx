@@ -364,6 +364,23 @@ export function SidebarNav({
   // Keyboard: arrows move through the results, Enter opens the highlighted one.
   const [hitIndex, setHitIndex] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const isNarrowRef = useRef(false);
+  isNarrowRef.current = isNarrow;
+  // Ctrl+F / ⌘F: the menu's search, from anywhere in the portal (instead of
+  // the browser's find). Opens the menu first if it's collapsed or hidden.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        if (isNarrowRef.current) setMobileOpen(true); else setCollapsedPersist(false);
+        setFocusSearchSoon(true);
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // From the collapsed menu's search icon: open the menu and put the cursor in search.
   const [focusSearchSoon, setFocusSearchSoon] = useState(false);
   useEffect(() => {

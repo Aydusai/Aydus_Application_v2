@@ -780,8 +780,8 @@ export function ActionHub({ items, todayISO, boardHref, team }: { items: ActionI
 }
 
 /**
- * The notice board: this month's time off and birthdays, in date order.
- * Today's are marked; the ones already past are dimmed.
+ * The notice board: time off and birthdays from today to the end of the
+ * month, in date order. Today's are marked.
  */
 export function Notices({ monthLabel, items }: {
   monthLabel: string;
@@ -802,7 +802,7 @@ export function Notices({ monthLabel, items }: {
       </div>
       {items.length === 0 ? (
         <div style={{ flex: 1, display: "grid", placeItems: "center", textAlign: "center", padding: 20, borderRadius: 18, background: "var(--studio-ground)" }}>
-          <span style={{ fontSize: 16, fontWeight: 600, color: "var(--studio-soft)" }}>No notices.</span>
+          <span style={{ fontSize: 16, fontWeight: 600, color: "var(--studio-soft)" }}>Quiet month. No cake :(</span>
         </div>
       ) : (
         <div className="studio-scroll" style={{ display: "flex", flexDirection: "column", gap: 8, flex: "1 1 0", minHeight: 260, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>

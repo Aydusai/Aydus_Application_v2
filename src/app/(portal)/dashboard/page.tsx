@@ -37,7 +37,8 @@ export default async function DashboardPage() {
       orderBy: { startDate: "asc" },
     }),
     prisma.leaveRequest.findMany({
-      where: { status: "APPROVED", startDate: { lte: monthEnd }, endDate: { gte: monthStart } },
+      // From today to the end of this month: ongoing leave counts, finished leave doesn't.
+      where: { status: "APPROVED", startDate: { lte: monthEnd }, endDate: { gte: todayDate } },
       select: { id: true, startDate: true, endDate: true, user: { select: { name: true, email: true } } },
       orderBy: { startDate: "asc" },
       take: 100,
@@ -228,7 +229,8 @@ export default async function DashboardPage() {
   // A plain hello, by the time of day in India. The numbers live in Action items.
   void pressing;
   const hour = istNow.getUTCHours();
-  const greeting = `${hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, ${firstName}.`;
+  void hour;
+  const greeting = `Hey ${firstName}, good to see you!`;
 
   const card: React.CSSProperties = { boxSizing: "border-box", borderRadius: 22, background: "#fff", minWidth: 0 };
 
@@ -292,7 +294,8 @@ export default async function DashboardPage() {
               }),
               // Birthdays falling in this month, earlier ones included.
               ...birthdays
-                .filter((bd) => bd.nextISO.slice(5, 7) === todayISO.slice(5, 7))
+                // Still to come this month (today included).
+                .filter((bd) => bd.nextISO.slice(0, 7) === todayISO.slice(0, 7))
                 .map((bd) => {
                   const dateISO = `${todayISO.slice(0, 4)}-${bd.nextISO.slice(5)}`;
                   return {
