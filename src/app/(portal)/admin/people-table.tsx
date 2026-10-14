@@ -20,7 +20,7 @@ export type PersonRow = {
   left: string | null;
   exited: boolean;
   access: Access;
-  /** The viewer: their own access can't be changed from here. */
+  /** The viewer: they can raise themselves to Admin, never lower themselves. */
   isMe: boolean;
 };
 
@@ -101,7 +101,7 @@ function Table({ rows, canOpen, canSetAccess, last, empty }: { rows: PersonRow[]
                   </span>
                 </span>
               </td>
-              <td className="c"><AccessChip person={p} canSet={canSetAccess && !p.isMe && !p.exited} /></td>
+              <td className="c"><AccessChip person={p} canSet={canSetAccess && !p.exited && !(p.isMe && p.access === "ADMIN")} isMe={p.isMe} /></td>
               <td>
                 <span className="adm-mails">
                   <span>{p.email}</span>
@@ -124,7 +124,7 @@ const PERSON = <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24
 const DOWN = <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="m6 9 6 6 6-6" /></svg>;
 
 /** Admin (shield) or Employee (person). Click to switch, where allowed. */
-export function AccessChip({ person, canSet }: { person: { id: string; access: Access }; canSet: boolean }) {
+export function AccessChip({ person, canSet, isMe = false }: { person: { id: string; access: Access }; canSet: boolean; isMe?: boolean }) {
   const router = useRouter();
   const [access, setAccess] = useState<Access>(person.access);
   useEffect(() => setAccess(person.access), [person.access]);
@@ -170,7 +170,8 @@ export function AccessChip({ person, canSet }: { person: { id: string; access: A
           <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
           <div role="menu" className="adm-menu" style={{ top: menu.top, left: menu.left }}>
             {(["ADMIN", "EMPLOYEE"] as const).map((k) => (
-              <button key={k} type="button" role="menuitemradio" aria-checked={access === k} onClick={() => pick(k)}>
+              <button key={k} type="button" role="menuitemradio" aria-checked={access === k} onClick={() => pick(k)}
+                disabled={isMe && k === "EMPLOYEE" && access === "ADMIN"}>
                 <span className="adm-radio" aria-hidden="true" />
                 {k === "ADMIN" ? "Admin" : "Employee"}
               </button>

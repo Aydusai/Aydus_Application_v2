@@ -923,7 +923,8 @@ export async function setUserAccessAction(userId: string, access: AccessLevel): 
   const actor = await requireUser();
   if (!can(actor, "permissions.manage")) return { ok: false, message: "You can't change what people can do." };
   if (access !== "ADMIN" && access !== "EMPLOYEE") return { ok: false, message: "Unknown access level." };
-  if (userId === actor.id) return { ok: false, message: "You can't change your own access." };
+  // Raising yourself to Admin is fine; lowering yourself could lock you out.
+  if (userId === actor.id && access !== "ADMIN") return { ok: false, message: "You can't remove your own Admin access. Ask another admin." };
   const target = await prisma.user.findUnique({ where: { id: userId }, include: { role: true } });
   if (!target) return { ok: false, message: "Person not found." };
   if (target.role.name === "SUPER_ADMIN") return { ok: false, message: "The admin account always has everything." };
