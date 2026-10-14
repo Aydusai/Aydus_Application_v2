@@ -144,7 +144,10 @@ export const PERMISSIONS = [
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
 
 /** Toggles shown on the permissions screen (hidden ones stay in the catalog). */
-export const VISIBLE_PERMISSIONS = PERMISSIONS.filter((p) => !("hidden" in p && p.hidden));
+// Administration goes last: it's the rarest to hand out.
+export const VISIBLE_PERMISSIONS = PERMISSIONS
+  .filter((p) => !("hidden" in p && p.hidden))
+  .sort((a, b) => Number(a.category === "Administration") - Number(b.category === "Administration"));
 
 /** Everyone on the team can create a space; external logins can't. */
 export function canCreateSpaces(user: { role: string; userType?: string | null }): boolean {
