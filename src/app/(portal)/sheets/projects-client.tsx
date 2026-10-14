@@ -157,7 +157,6 @@ function ProjectTile({ p, canDelete }: { p: ProjectCard; canDelete: boolean }) {
           <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
           <div role="menu" className="board-menu" style={{ top: menu.top, left: menu.left }}>
             <button type="button" onClick={() => { setMenu(null); setRenaming(true); }}>Rename</button>
-            <button type="button" onClick={() => { setMenu(null); setPeople(true); }}>People</button>
             {canDelete && <button type="button" style={{ color: "var(--err)" }} onClick={() => { setMenu(null); setDeleting(true); }}>Delete</button>}
           </div>
         </>,
