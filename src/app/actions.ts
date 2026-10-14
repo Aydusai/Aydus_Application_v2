@@ -1723,7 +1723,7 @@ export async function addTaskAction(
     data: {
       boardId, title: t, status: st, goalStatusId: picked?.id ?? null, priorityId: await priorityOrNull(opts?.priorityId),
       deadline: due, startDate: start, order: (last?.order ?? 0) + 1, createdById: actor.id,
-      ...(opts?.probability === 1 ? { probability: 1 } : {}),
+      ...(opts?.probability ? { probability: clampProbability(opts.probability) } : {}),
     },
   });
   await logBoard(boardId, actor, `added task ${q(t)}${due ? `, due ${fmtDate(due)}` : ""}`);
@@ -1756,9 +1756,10 @@ export async function addTaskAction(
   return { ok: true };
 }
 
-/** A weekly goal's probability: 0 or 1. */
+/** A goal or task's probability: 0 to 1 in tenths. */
 function clampProbability(v: number): number {
-  return Number.isFinite(v) && v >= 0.5 ? 1 : 0;
+  if (!Number.isFinite(v)) return 0;
+  return Math.min(1, Math.max(0, Math.round(v * 10) / 10));
 }
 
 /** A priority id that exists, or null (shows as Normal). */

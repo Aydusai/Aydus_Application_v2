@@ -627,20 +627,25 @@ export function InlineTitle({ title, canEdit, onRename, wrap = false }: {
   }
 
   if (editing) {
+    // The box is exactly the title's size and sits where the title sat: a
+    // hidden copy of the text sets its width, so nothing moves when you click.
     return (
-      <input
-        autoFocus
-        value={draft}
-        maxLength={300}
-        onClick={(e) => e.stopPropagation()}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => done(true)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") { e.preventDefault(); done(true); }
-          if (e.key === "Escape") { setDraft(title); done(false); }
-        }}
-        style={{ ...plain, cursor: "text", flex: 1, minWidth: 80, padding: "1px 6px", margin: "-2px 0 -2px -7px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--sheet)", outline: "none" }}
-      />
+      <span className="inline-title-edit" onClick={(e) => e.stopPropagation()}>
+        <span aria-hidden="true" className="inline-title-sizer">{draft || " "}</span>
+        <input
+          autoFocus
+          value={draft}
+          maxLength={300}
+          size={1}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => done(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); done(true); }
+            if (e.key === "Escape") { setDraft(title); done(false); }
+          }}
+          aria-label="Title"
+        />
+      </span>
     );
   }
   return (

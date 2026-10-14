@@ -27,6 +27,15 @@ export type KanbanItem = {
   description?: string | null;
 };
 
+/**
+ * P (probability) on its 0 to 1 scale, in tenths. Older items were scored out
+ * of 10; those read as tenths (7 shows as 0.7) without rewriting anything.
+ */
+export function pValue(v: number): number {
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  return v > 1 ? Math.min(1, Math.round(v) / 10) : Math.round(v * 10) / 10;
+}
+
 export type KanbanLane = { key: string; label: string; isThisWeek: boolean; items: KanbanItem[] };
 
 const COLS: { key: TaskStatus; label: string; dot: string }[] = [
@@ -193,7 +202,7 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                                   {late ? `${days} day${days === 1 ? "" : "s"} late` : dueToday ? "Due today" : short(t.deadlineISO)}
                                 </span>
                               )}
-                            {t.probability >= 1 && <span className="kb-p">P1</span>}
+                            {pValue(t.probability) > 0 && <span className="kb-p">P {pValue(t.probability)}</span>}
                             {t.carriedFromWeek && !t.carriedToWeek && (
                               <span className="board-carry-tag is-from">
                                 <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M4 12h13M12 6l6 6-6 6" /></svg>

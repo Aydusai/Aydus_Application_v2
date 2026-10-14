@@ -16,7 +16,7 @@ import { InlineTitle } from "../task-list";
 import { DateRangeCell } from "../date-range";
 import { PersonAvatar } from "../avatar";
 import { ConfirmDialog } from "../confirm";
-import { KanbanView, type KanbanLane } from "./kanban-view";
+import { KanbanView, pValue, type KanbanLane } from "./kanban-view";
 
 /**
  * A person's Board: weekly goals and tasks in one list, a week at a time.
@@ -696,6 +696,47 @@ function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolea
   );
 }
 
+const P_STEPS = Array.from({ length: 11 }, (_, i) => i / 10);
+function PPicker({ value, disabled, onChange }: { value: number; disabled?: boolean; onChange: (v: number) => void }) {
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const v = pValue(value);
+  useEffect(() => {
+    if (!at) return;
+    const close = () => setAt(null);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close); document.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", esc); };
+  }, [at]);
+  return (
+    <>
+      <button type="button" className="board-p" disabled={disabled} aria-haspopup="menu" aria-expanded={!!at} title="Probability, 0 to 1"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (at) { setAt(null); return; }
+          const r = e.currentTarget.getBoundingClientRect();
+          const W = 232, H = 112;
+          setAt({ top: r.bottom + 6 + H > window.innerHeight ? r.top - H - 6 : r.bottom + 6, left: Math.max(8, Math.min(r.left + r.width / 2 - W / 2, window.innerWidth - W - 8)) });
+        }}>
+        {v}
+      </button>
+      {at && createPortal(
+        <>
+          <div onClick={() => setAt(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="menu" aria-label="Probability" className="p-picker" style={{ top: at.top, left: at.left }}>
+            <span className="p-picker-label">Probability</span>
+            <div className="p-picker-grid">
+              {P_STEPS.map((s) => (
+                <button key={s} type="button" role="menuitemradio" aria-checked={s === v} onClick={() => { setAt(null); if (s !== v) onChange(s); }}>{s}</button>
+              ))}
+            </div>
+          </div>
+        </>,
+        document.body
+      )}
+    </>
+  );
+}
+
 /** List or Board (kanban). */
 function ViewSwitch({ view, onChange, small = false }: { view: "list" | "board"; onChange: (v: "list" | "board") => void; small?: boolean }) {
   return (
@@ -980,7 +1021,7 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
         <DateRangeCell short which="end" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} />
       </td>}
       {!hide.has("p") && <td className="c">
-        <button type="button" className="board-p" disabled={!t.canEdit} onClick={() => a.probability(t.id, t.probability >= 1 ? 0 : 1)} title="Probability: click to switch between 0 and 1">{t.probability >= 1 ? 1 : 0}</button>
+        <PPicker value={t.probability} disabled={!t.canEdit} onChange={(v) => a.probability(t.id, v)} />
       </td>}
       <td>
         {/* How it stands against its deadline, at the row's end; the row's
@@ -1031,7 +1072,7 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
   const weekEnd = week && week !== NO_DATE ? addDays(week, 5) : "";
   const [deadline, setDeadline] = useState(weekEnd);
   const [start, setStart] = useState("");
-  const [prob, setProb] = useState<0 | 1>(0);
+  const [prob, setProb] = useState(0);
   const { statuses: priorities } = usePriorities();
   const defaultPriority = priorities.find((p) => p.id === "prio-normal")?.id ?? priorities[0]?.id ?? "";
   const [priority, setPriority] = useState(defaultPriority);
@@ -1081,7 +1122,7 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
         {!hide.has("by") && <td className="c"><span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span></td>}
         {!hide.has("start") && <td className="c"><DateRangeCell short which="start" start={start} end={deadline} placeholder="Start" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>}
         {!hide.has("deadline") && <td className="c"><DateRangeCell short which="end" start={start} end={deadline} placeholder="End" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>}
-        {!hide.has("p") && <td className="c"><button type="button" className="board-p is-edit" onClick={() => setProb((p) => (p ? 0 : 1))} title="Probability: click to switch between 0 and 1">{prob}</button></td>}
+        {!hide.has("p") && <td className="c"><PPicker value={prob} onChange={setProb} /></td>}
         <td>
           <span className="board-qa is-on">
             <button type="button" className="ok" disabled={!ready} title={hasDate ? undefined : "Pick a start date or an end date"} onClick={() => save(false)}>{saving ? "Adding…" : "Add"}</button>
