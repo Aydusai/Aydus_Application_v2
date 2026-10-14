@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { ActionHub, Notices, type ActionItem, type AlertPerson } from "./dashboard-client";
+import { Notices } from "./dashboard-client";
+import { ActionTimeline, type TimelineItem } from "./action-timeline";
 import { NotificationBell } from "../notifications";
 import { StatRingCard } from "./stat-ring";
 
@@ -65,10 +66,10 @@ export default async function DashboardPage() {
     myBoard
       ? prisma.task.findMany({
           where: { boardId: myBoard.id, ticketId: null, carriedToId: null, status: { not: "COMPLETE" } },
-          select: { id: true, title: true, isWeeklyGoal: true, deadline: true, weekOf: true },
+          select: { id: true, title: true, status: true, isWeeklyGoal: true, deadline: true, weekOf: true },
           take: 300,
         })
-      : Promise.resolve([] as { id: string; title: string; isWeeklyGoal: boolean; deadline: Date | null; weekOf: string | null }[]),
+      : Promise.resolve([] as { id: string; title: string; status: string; isWeeklyGoal: boolean; deadline: Date | null; weekOf: string | null }[]),
     // ...and the open tickets you can see: your own, or everyone's with "See all tickets".
     prisma.ticket.findMany({
       where: { status: "UNRESOLVED", ...(seesAllTickets ? {} : { raisedById: user.id }) },
@@ -91,7 +92,7 @@ export default async function DashboardPage() {
   const dow = istNow.getUTCDay();
   const weekMonday = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate() + (dow === 0 ? -6 : 1 - dow))).toISOString().slice(0, 10);
   const weekSunday = new Date(Date.parse(weekMonday + "T00:00:00Z") + 6 * 86400000).toISOString().slice(0, 10);
-  const groupOf = (dueISO: string | null, weekly: boolean, weekOf: string | null): ActionItem["group"] => {
+  const groupOf = (dueISO: string | null, weekly: boolean, weekOf: string | null): TimelineItem["group"] => {
     if (dueISO) {
       if (dueISO < todayISO) return "overdue";
       if (dueISO === todayISO) return "today";
@@ -102,14 +103,21 @@ export default async function DashboardPage() {
     return "later";
   };
   const GROUP_ORDER = { overdue: 0, today: 1, week: 2, later: 3 } as const;
-  const actionItems: ActionItem[] = [
+  const myBoardHref = myBoard?.slug ? `/${myBoard.slug}` : "/kanban";
+  const actionItems: TimelineItem[] = [
     ...openItems.map((t) => {
-      const dueISO = t.deadline ? t.deadline.toISOString().slice(0, 10) : null;
-      return { id: t.id, title: t.title, kind: (t.isWeeklyGoal ? "WG" : "T") as ActionItem["kind"], dueISO, group: groupOf(dueISO, t.isWeeklyGoal, t.weekOf) };
+      // A goal without a deadline is due at the end of its week.
+      const dueISO = t.deadline
+        ? t.deadline.toISOString().slice(0, 10)
+        : t.isWeeklyGoal && t.weekOf ? new Date(Date.parse(t.weekOf + "T00:00:00Z") + 5 * 86400000).toISOString().slice(0, 10) : null;
+      return {
+        id: t.id, title: t.title, kind: (t.isWeeklyGoal ? "WG" : "T") as TimelineItem["kind"], dueISO, group: groupOf(dueISO, t.isWeeklyGoal, t.weekOf),
+        status: t.status as TimelineItem["status"], href: `${myBoardHref}?focus=${t.id}`, canSet: true,
+      };
     }),
     ...openTickets.map((t) => {
       const dueISO = t.deadline ? t.deadline.toISOString().slice(0, 10) : null;
-      return { id: t.id, title: t.title, kind: "TK" as const, dueISO, group: groupOf(dueISO, false, null) };
+      return { id: t.id, title: t.title, kind: "TK" as const, dueISO, group: groupOf(dueISO, false, null), status: "NOT_STARTED" as const, href: `/tickets?focus=${t.id}`, canSet: true };
     }),
   ]
     .sort((a, b) =>
@@ -143,10 +151,9 @@ export default async function DashboardPage() {
     { label: "Completed", count: countOf(weekly, "COMPLETE"), color: STATUS_COLORS.COMPLETE },
   ];
   // ── Alerts: everyone else's Boards, for leads ──
-  const alerts = seesAlerts ? await loadTeamAlerts() : null;
-  async function loadTeamAlerts(): Promise<AlertPerson[]> {
-    const lastMonday = new Date(Date.parse(weekMonday + "T00:00:00Z") - 7 * 86400000).toISOString().slice(0, 10);
-    const todayStart = new Date(todayISO + "T00:00:00Z");
+  // ── The Team view: everyone else's open work, on the same timeline ──
+  const team = seesAlerts ? await loadTeamItems() : null;
+  async function loadTeamItems(): Promise<TimelineItem[]> {
     const boards = await prisma.board.findMany({
       where: {
         type: "DEFAULT",
@@ -157,59 +164,31 @@ export default async function DashboardPage() {
         slug: true,
         owner: { select: { id: true, name: true, email: true } },
         tasks: {
-          where: {
-            ticketId: null,
-            OR: [
-              // Open and due today or earlier...
-              { status: { not: "COMPLETE" }, carriedToId: null, deadline: { lte: todayStart } },
-              // ...or a weekly goal from a past week with no deadline...
-              { status: { not: "COMPLETE" }, carriedToId: null, isWeeklyGoal: true, deadline: null, weekOf: { lt: weekMonday } },
-              // ...plus last week's goals, for "missed last week".
-              { isWeeklyGoal: true, weekOf: lastMonday },
-            ],
-          },
+          where: { ticketId: null, carriedToId: null, status: { not: "COMPLETE" } },
           select: { id: true, title: true, status: true, isWeeklyGoal: true, deadline: true, weekOf: true },
+          take: 200,
         },
       },
     });
-    const onLeave = new Set(onLeaveToday.map((l) => l.user.id));
     const opensGoals = isSuper || can(user, "kanban.view_team") || can(user, "weeklygoals.manage");
     const opensTasks = isSuper || can(user, "kanban.view_team");
-    const DAY = 86400000;
-
-    return boards
-      .filter((b) => b.owner)
-      .map((b) => {
-        const base = b.slug ? `/${b.slug}` : null;
-        const hrefFor = (id: string, weekly: boolean) =>
-          base && (weekly ? opensGoals : opensTasks) ? `${base}?view=${weekly ? "goals" : "tasks"}&focus=${id}` : null;
-        const overdue: AlertPerson["overdue"] = [];
-        const today: AlertPerson["today"] = [];
-        for (const t of b.tasks) {
-          if (t.status === "COMPLETE") continue;
-          // A goal without a deadline is due at the end of its week.
-          const dueISO = t.deadline
-            ? t.deadline.toISOString().slice(0, 10)
-            : t.isWeeklyGoal && t.weekOf ? new Date(Date.parse(t.weekOf + "T00:00:00Z") + 6 * DAY).toISOString().slice(0, 10) : null;
-          if (!dueISO || dueISO > todayISO) continue;
-          const item = { id: t.id, title: t.title, kind: (t.isWeeklyGoal ? "WG" : "T") as "WG" | "T", dueISO, href: hrefFor(t.id, t.isWeeklyGoal) };
-          if (dueISO < todayISO) overdue.push({ ...item, daysLate: Math.round((Date.parse(todayISO) - Date.parse(dueISO)) / DAY) });
-          // Due today and not even started is the one worth a nudge.
-          else if (t.status === "NOT_STARTED") today.push({ ...item, daysLate: 0 });
-        }
-        overdue.sort((x, y) => y.daysLate - x.daysLate);
-        const lastWeek = b.tasks.filter((t) => t.isWeeklyGoal && t.weekOf === lastMonday);
-        return {
-          id: b.owner!.id,
-          name: b.owner!.name?.trim() || b.owner!.email,
-          goalsHref: base && opensGoals ? `${base}?view=goals` : null,
-          onLeave: onLeave.has(b.owner!.id),
-          overdue,
-          today,
-          lastWeek: { done: lastWeek.filter((t) => t.status === "COMPLETE").length, total: lastWeek.length },
-        };
-      })
-      .sort((a, c) => a.name.localeCompare(c.name));
+    const out: TimelineItem[] = [];
+    for (const b of boards) {
+      if (!b.owner) continue;
+      const who = b.owner.name?.trim() || b.owner.email;
+      for (const t of b.tasks) {
+        // A goal without a deadline is due at the end of its week.
+        const dueISO = t.deadline
+          ? t.deadline.toISOString().slice(0, 10)
+          : t.isWeeklyGoal && t.weekOf ? new Date(Date.parse(t.weekOf + "T00:00:00Z") + 5 * 86400000).toISOString().slice(0, 10) : null;
+        const opens = t.isWeeklyGoal ? opensGoals : opensTasks;
+        out.push({
+          id: t.id, title: t.title, kind: t.isWeeklyGoal ? "WG" : "T", dueISO, group: groupOf(dueISO, t.isWeeklyGoal, t.weekOf),
+          status: t.status as TimelineItem["status"], href: b.slug && opens ? `/${b.slug}?focus=${t.id}` : null, canSet: opens, who,
+        });
+      }
+    }
+    return out;
   }
 
   const ticketCount = (status: string) => ticketGroups.find((g) => g.status === status)?._count._all ?? 0;
@@ -220,7 +199,7 @@ export default async function DashboardPage() {
   const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const dateLine = `${DAYS_FULL[istNow.getUTCDay()]}, ${istNow.getUTCDate()} ${MONTHS_FULL[istNow.getUTCMonth()]}`;
   const firstName = (user.name?.trim() || user.email || "").split(/\s+/)[0];
-  const nOf = (g: ActionItem["group"]) => actionItems.filter((i) => i.group === g).length;
+  const nOf = (g: TimelineItem["group"]) => actionItems.filter((i) => i.group === g).length;
   const pressing = [
     nOf("overdue") ? `${nOf("overdue")} overdue` : null,
     nOf("today") ? `${nOf("today")} due today` : null,
@@ -274,7 +253,7 @@ export default async function DashboardPage() {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "stretch" }}>
         <section style={{ ...card, flex: "3 1 450px", padding: "22px 26px" }}>
-          <ActionHub items={actionItems} todayISO={todayISO} boardHref={boardHref} team={alerts} />
+          <ActionTimeline items={actionItems} todayISO={todayISO} team={team} />
         </section>
         <section style={{ ...card, flex: "2 1 340px", padding: "22px 24px", display: "flex", flexDirection: "column" }}>
           <Notices

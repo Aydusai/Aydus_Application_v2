@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -642,9 +642,20 @@ function Tile({ label, value, sub, bg, dot }: { label: string; value: number; su
  * (all ticked) lets some stay behind. The originals stay, greyed out.
  */
 function CarryForward({ week, to, items, onCarry }: { week: string; to: string; items: Item[]; onCarry: (ids: string[]) => Promise<boolean> }) {
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [at, setAt] = useState<{ top: number; left: number; above: number } | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const popRef = useRef<HTMLDivElement>(null);
+  // Opens below the button; when that would run off the screen, above it.
+  useLayoutEffect(() => {
+    const el = popRef.current;
+    if (!at || !el) return;
+    const h = el.offsetHeight;
+    if (at.top + h > window.innerHeight - 8) {
+      const top = Math.max(8, at.above - 8 - h);
+      if (top !== at.top) setAt({ ...at, top });
+    }
+  }, [at]);
   useEffect(() => {
     if (!at) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAt(null); };
@@ -662,7 +673,7 @@ function CarryForward({ week, to, items, onCarry }: { week: string; to: string; 
           if (at) { setAt(null); return; }
           const r = e.currentTarget.getBoundingClientRect();
           setOff(new Set());
-          setAt({ top: r.bottom + 8, left: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)) });
+          setAt({ top: r.bottom + 8, above: r.top, left: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)) });
         }}>
         <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h13M12 6l6 6-6 6" /><path d="M20 5v14" /></svg>
         Carry forward <em>{items.length}</em>
@@ -670,7 +681,7 @@ function CarryForward({ week, to, items, onCarry }: { week: string; to: string; 
       {at && createPortal(
         <>
           <div onClick={() => setAt(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-          <div role="dialog" aria-label="Carry forward" className="board-carry-pop" style={{ top: at.top, left: at.left, width: W }}>
+          <div ref={popRef} role="dialog" aria-label="Carry forward" className="board-carry-pop" style={{ top: at.top, left: at.left, width: W }}>
             <h3>Carry to {weekLabel(to)}</h3>
             <p>Untick anything you want to leave on {weekLabel(week)}. The originals stay there, greyed out.</p>
             <div className="board-carry-list studio-scroll">
