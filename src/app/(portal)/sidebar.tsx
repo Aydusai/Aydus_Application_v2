@@ -79,6 +79,14 @@ function IconEscalation({ className = "" }: { className?: string }) {
   );
 }
 
+function IconTeam({ className = "" }: { className?: string }) {
+  return (
+    <svg className={className} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <circle cx="9" cy="8" r="3.2" /><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5" /><path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17.5 14.6c2 .6 3.2 2.3 3.5 4.9" />
+    </svg>
+  );
+}
+
 function IconSearch({ className = "" }: { className?: string }) {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -282,7 +290,6 @@ export function SidebarNav({
   // Collapsible section toggles - default closed; state persisted in localStorage
   const [kanbanOpen, setKanbanOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
-  const [teamSearchOpen, setTeamSearchOpen] = useState(false);
   const [teamSearch, setTeamSearch] = useState("");
 
   // Drag-to-reorder Team boards: saved order first, then anyone new,
@@ -666,56 +673,43 @@ export function SidebarNav({
         {/* Everyone else's Board, for "View team boards" / "Team Weekly Goals access". */}
         {kanban.teamBoards.length > 0 && (onPersonBoard || onTeamBoard) && (
           <>
-            <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-              <button
-                onClick={toggleTeam}
-                aria-expanded={teamOpen}
-                className="sidebar-link"
-                style={{ flex: 1, border: "none", cursor: "pointer", textAlign: "left", fontFamily: "inherit", marginBottom: 0 }}
-              >
-                <Chevron color="var(--studio-soft)" rotate={teamOpen ? 0 : -90} />
-                <span>Team boards</span>
-              </button>
-              {kanban.teamBoards.length > 4 && (
-                <button
-                  onClick={() => { const next = !teamSearchOpen; setTeamSearchOpen(next); if (!next) setTeamSearch(""); setTeamOpen(true); persistToggles({ team: true }); }}
-                  aria-label="Search team boards"
-                  title="Search team boards"
-                  className={`sidebar-icon-btn${teamSearchOpen ? " is-on" : ""}`}
-                >
-                  <IconSearch />
-                </button>
-              )}
-              <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", marginRight: 10, borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
-                {kanban.teamBoards.length}
-              </span>
-            </div>
-            {teamOpen && teamSearchOpen && (
-              <div style={{ padding: "4px 0 8px 22px" }}>
+            <button
+              onClick={toggleTeam}
+              aria-expanded={teamOpen}
+              className={`sidebar-link${onTeamBoard && !teamOpen ? " active" : ""}`}
+              style={{ width: "100%", border: "none", cursor: "pointer", textAlign: "left", fontFamily: "inherit", marginBottom: 0 }}
+            >
+              <IconTeam />
+              <span>Team boards</span>
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
+                style={{ flexShrink: 0, marginLeft: -6, opacity: .5, transform: teamOpen ? "rotate(90deg)" : "none", transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
+              <span className="sidebar-count" style={{ marginLeft: "auto" }}>{kanban.teamBoards.length}</span>
+            </button>
+            {teamOpen && (
+            <div className="sidebar-team-list">
+            {kanban.teamBoards.length > 4 && (
+              <label className="sidebar-team-search">
+                <IconSearch />
                 <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
-                  autoFocus
                   value={teamSearch}
                   onChange={(e) => setTeamSearch(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && teamSearch.trim() && visibleTeamBoards.length > 0) {
                       e.preventDefault();
                       router.push(teamBoardHref(visibleTeamBoards[0]));
-                      setTeamSearch(""); setTeamSearchOpen(false);
+                      setTeamSearch("");
                     }
-                    if (e.key === "Escape") { setTeamSearch(""); setTeamSearchOpen(false); }
+                    if (e.key === "Escape") setTeamSearch("");
                   }}
-                  placeholder="Search team boards…"
+                  placeholder="Find a teammate"
                   aria-label="Search team boards"
-                  className="sidebar-input"
-                  style={{ height: 36, fontSize: 13.5 }}
                 />
-              </div>
+              </label>
             )}
-            {teamOpen && teamSearch.trim() && visibleTeamBoards.length === 0 && (
-              <div style={{ fontSize: 13.5, padding: "6px 14px 6px 34px", color: "var(--studio-faint)" }}>No board matches &ldquo;{teamSearch.trim()}&rdquo;.</div>
+            {teamSearch.trim() && visibleTeamBoards.length === 0 && (
+              <div style={{ fontSize: 13.5, padding: "6px 12px", color: "var(--studio-faint)" }}>No board matches &ldquo;{teamSearch.trim()}&rdquo;.</div>
             )}
-            {teamOpen &&
-              visibleTeamBoards.map((bd) => {
+            {visibleTeamBoards.map((bd) => {
                 const tint = AVATAR_TINTS[hashOf(bd.name) % AVATAR_TINTS.length];
                 // Same pattern as the standalone links: the initials are the
                 // drag grip and still open the board on a plain click.
@@ -723,7 +717,7 @@ export function SidebarNav({
                   <div
                     key={bd.id}
                     className={`sidebar-link ${pathname === teamBoardHref(bd) ? "active" : ""}`}
-                    style={{ marginLeft: 20, minHeight: 36, fontSize: 14, gap: 0, padding: 0, opacity: teamDragId === bd.id ? 0.4 : 1 }}
+                    style={{ minHeight: 36, fontSize: 14, gap: 0, padding: 0, opacity: teamDragId === bd.id ? 0.4 : 1 }}
                     draggable={canDragTeam && teamDragArmed === bd.id}
                     onDragStart={(e) => { setTeamDragId(bd.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", bd.id); } catch { /* noop */ } }}
                     onDragOver={(e) => { e.preventDefault(); teamDragOver(bd.id); }}
@@ -747,6 +741,8 @@ export function SidebarNav({
                   </div>
                 );
               })}
+            </div>
+            )}
           </>
         )}
 
