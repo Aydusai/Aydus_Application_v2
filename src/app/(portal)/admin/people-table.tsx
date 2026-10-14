@@ -102,7 +102,7 @@ function Table({ rows, canOpen, canSetAccess, last, empty }: { rows: PersonRow[]
                 </span>
               </td>
               <td className="c"><AccessChip person={p} canSet={canSetAccess && !p.exited && !(p.isMe && p.access === "ADMIN")} isMe={p.isMe} /></td>
-              <td className="c">
+              <td>
                 <span className="adm-mails">
                   <span>{p.email}</span>
                   {p.personalEmail && <span className="soft">{p.personalEmail}</span>}
