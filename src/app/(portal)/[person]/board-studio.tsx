@@ -75,6 +75,8 @@ type GoalsView = { boardId: string; tasks: BoardTask[]; note?: PersonNote; prior
 export function BoardStudio(props: {
   title: string;
   ownerName: string;
+  /** The Board's person: "Add" opens the menu's Add task box with them picked. */
+  ownerId: string;
   /** Who's looking: a new row is assigned by them. */
   viewerName: string;
   boardId: string;
@@ -93,9 +95,9 @@ export function BoardStudio(props: {
 }
 
 function BoardInner({
-  title, ownerName, viewerName, boardId, goals, tasks, focusId = null,
+  title, ownerName, ownerId, viewerName, boardId, goals, tasks, focusId = null,
 }: {
-  title: string; ownerName: string; viewerName: string; boardId: string;
+  title: string; ownerName: string; ownerId: string; viewerName: string; boardId: string;
   switcher: { id: string; label: string; href: string }[] | null;
   goals: GoalsView | null; tasks: TasksView | null; focusId?: string | null;
 }) {
@@ -239,7 +241,7 @@ function BoardInner({
             </button>
           )}
           {canAdd && (
-            <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => setAdding("top")}>
+            <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { ownerId } }))}>
               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
               Add
             </button>
@@ -339,7 +341,7 @@ function BoardInner({
               )}
             </button>
             {open && (
-              <div className="board-scroll-x board-week-scroll studio-scroll">
+              <div className="board-scroll-x">
                 <table className="board-studio-table">
                   <BoardCols />
                   <tbody>
@@ -429,14 +431,14 @@ function BoardCols() {
     <>
       <colgroup>
         <col />
-        <col style={{ width: 120 }} />
-        <col style={{ width: 140 }} />
-        <col style={{ width: 170 }} />
-        <col style={{ width: 70 }} />
-        <col style={{ width: 200 }} />
+        <col style={{ width: 150 }} />
+        <col style={{ width: 150 }} />
+        <col style={{ width: 150 }} />
+        <col style={{ width: 150 }} />
+        <col style={{ width: 210 }} />
       </colgroup>
       <thead>
-        <tr><th>Task</th><th className="c">Assigned by</th><th>Start date</th><th>Deadline</th><th className="c">P</th><th><span className="sr-only">Actions</span></th></tr>
+        <tr><th>Task</th><th className="c">Assigned by</th><th className="c">Start date</th><th className="c">Deadline</th><th className="c">P</th><th><span className="sr-only">Actions</span></th></tr>
       </thead>
     </>
   );
@@ -510,8 +512,8 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
         </div>
       </td>
       <td className="c">{(t.createdByName ?? t.assignedBy) ? <span style={{ display: "inline-flex" }}><PersonAvatar name={(t.createdByName ?? t.assignedBy)!} /></span> : <span style={{ color: "var(--faint)" }}>-</span>}</td>
-      <td><DateRangeCell which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>
-      <td>
+      <td className="c"><DateRangeCell which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>
+      <td className="c">
         <DateRangeCell which="end" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} />
       </td>
       <td className="c">
@@ -612,8 +614,8 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
           </div>
         </td>
         <td className="c"><span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span></td>
-        <td><DateRangeCell which="start" start={start} end={deadline} placeholder="Start date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
-        <td><DateRangeCell which="end" start={start} end={deadline} placeholder="End date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
+        <td className="c"><DateRangeCell which="start" start={start} end={deadline} placeholder="Start date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
+        <td className="c"><DateRangeCell which="end" start={start} end={deadline} placeholder="End date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
         <td className="c"><button type="button" className="board-p is-edit" onClick={() => setProb((p) => (p ? 0 : 1))} title="Probability: click to switch between 0 and 1">{prob}</button></td>
         <td>
           <span className="board-qa is-on">
@@ -693,6 +695,7 @@ function Notepad({ note, onClose }: { note: PersonNote; onClose: () => void }) {
 function LogsPanel({ boardId, title, onClose }: { boardId: string; title: string; onClose: () => void }) {
   const [logs, setLogs] = useState<{ id: string; text: string; actorName: string | null; at: string }[] | null>(null);
   const [err, setErr] = useState("");
+  const [query, setQuery] = useState("");
   useEffect(() => {
     let alive = true;
     listBoardLogsAction(boardId).then((res) => {
@@ -706,7 +709,8 @@ function LogsPanel({ boardId, title, onClose }: { boardId: string; title: string
 
   // Grouped by day, in the viewer's time.
   const days = new Map<string, typeof logs>();
-  for (const l of logs ?? []) {
+  const ql = query.trim().toLowerCase();
+  for (const l of (logs ?? []).filter((x) => !ql || `${x.actorName ?? ""} ${x.text}`.toLowerCase().includes(ql))) {
     const d = new Date(l.at);
     const key = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
     if (!days.has(key)) days.set(key, []);
@@ -725,9 +729,14 @@ function LogsPanel({ boardId, title, onClose }: { boardId: string; title: string
             <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
         </div>
-        <div className="studio-scroll" style={{ flex: 1, overflowY: "auto", marginTop: 16, paddingRight: 4 }}>
+        <div style={{ position: "relative", marginTop: 14 }}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search the logs" className="studio-input" style={{ paddingLeft: 38, borderRadius: 999 }} />
+        </div>
+        <div className="studio-scroll" style={{ flex: 1, overflowY: "auto", marginTop: 12, paddingRight: 4 }}>
           {err && <div className="badge-err" style={{ display: "block", padding: "10px 12px", borderRadius: 12, fontSize: 13.5, textTransform: "none", letterSpacing: 0 }}>{err}</div>}
           {!logs && !err && <p style={{ color: "var(--soft)", fontSize: 14 }}>Loading…</p>}
+          {logs && logs.length > 0 && days.size === 0 && <p style={{ color: "var(--soft)", fontSize: 14, margin: "8px 2px" }}>Nothing matches &ldquo;{query.trim()}&rdquo;.</p>}
           {logs && logs.length === 0 && (
             <div style={{ padding: "28px 18px", borderRadius: 16, background: "var(--studio-ground)", textAlign: "center", color: "var(--soft)", fontSize: 14 }}>
               Nothing logged yet. Adds, edits, moves and deletes show up here from now on.

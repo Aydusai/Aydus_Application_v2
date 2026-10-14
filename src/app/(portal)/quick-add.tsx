@@ -13,12 +13,24 @@ export type QuickSpace = { id: string; name: string };
  * few) get it on their Board as a task or weekly goal; a space gets it as a
  * goal. Enter adds it.
  */
-export function QuickAdd({ me, people, spaces, onClose }: { me: QuickPerson; people: QuickPerson[]; spaces: QuickSpace[]; onClose: () => void }) {
+export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }: {
+  me: QuickPerson; people: QuickPerson[]; spaces: QuickSpace[];
+  /** Opened from someone's Board: they're picked to start with. */
+  initialOwnerId?: string | null;
+  onClose: () => void;
+}) {
+  // Play the closing animation, then unmount.
+  const [closing, setClosing] = useState(false);
+  const onClose = () => {
+    if (closing) return;
+    setClosing(true);
+    setTimeout(close, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 190);
+  };
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [ownerIds, setOwnerIds] = useState<string[]>([me.id]);
+  const [ownerIds, setOwnerIds] = useState<string[]>([initialOwnerId || me.id]);
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [kind, setKind] = useState<"TASK" | "GOAL">("TASK");
   const [dates, setDates] = useState(false);
@@ -33,7 +45,7 @@ export function QuickAdd({ me, people, spaces, onClose }: { me: QuickPerson; peo
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !dates && !assign) onClose(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [dates, assign, onClose]);
+  }, [dates, assign]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const everyone = useMemo(() => [me, ...people.filter((p) => p.id !== me.id)], [me, people]);
   const nameOf = (id: string) => everyone.find((p) => p.id === id)?.name ?? "Someone";
@@ -61,7 +73,7 @@ export function QuickAdd({ me, people, spaces, onClose }: { me: QuickPerson; peo
   }
 
   return (
-    <div onClick={onClose} className="qa-scrim">
+    <div onClick={onClose} className={`qa-scrim${closing ? " is-closing" : ""}`}>
       <div role="dialog" aria-modal="true" aria-label="Add task" onClick={(e) => e.stopPropagation()} className="qa-box">
         <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div className="qa-line">

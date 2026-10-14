@@ -552,11 +552,10 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
   .board-top { position: sticky; top: 44px; z-index: 20; background: var(--studio-ground); box-shadow: 0 -44px 0 var(--studio-ground), 0 10px 14px -12px rgba(20,22,31,.18); padding-bottom: 12px; margin-bottom: -2px; }
 }
 .board-top { display: flex; flex-direction: column; gap: 14px; }
-/* An open week is a fixed-height card: its dates stay at the top, the column
-   headings stick under them, and the rows scroll inside. */
-.board-week-scroll { max-height: min(560px, 62vh); overflow: auto; overscroll-behavior: contain; }
-.board-week-scroll thead th { position: sticky; top: 0; z-index: 3; background: #fff; padding-top: 8px; padding-bottom: 8px; }
+/* An open week grows with what's in it; nothing inside it is pinned. */
+/* Every column but Task is the same width, and centred, so the gaps match. */
 .board-studio-table th.c, .board-studio-table td.c { text-align: center; }
+.board-studio-table td.c .range-cell { width: 100%; justify-content: center; }
 .board-flag { display: inline-flex; align-items: center; width: 16px; height: 22px; flex-shrink: 0; }
 .board-title > span:nth-child(2) { display: inline-flex; align-items: center; min-height: 22px; line-height: 1.45; flex: 1 1 220px; min-width: 0; }
 /* Renaming in place: the box spans the title's whole width. */
@@ -618,8 +617,18 @@ button.board-desc:hover { color: var(--studio-ink); }
 .sidebar-add:hover { background: var(--studio-blue-tint); }
 
 /* Add task: a box near the top of the screen, like a to-do app's quick add. */
-.qa-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(20,22,31,.32); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; animation: ui-scrim-in .18s ease; }
-.qa-box { width: min(680px, 100%); box-sizing: border-box; background: #fff; border-radius: 22px; padding: 14px; font-family: var(--font-studio); color: var(--studio-ink); box-shadow: 0 30px 70px -24px rgba(20,22,31,.4); animation: ui-pop-in .2s var(--ease-out); }
+.qa-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(20,22,31,.32); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; animation: qa-scrim-in .26s ease both; }
+.qa-box { width: min(680px, 100%); box-sizing: border-box; background: #fff; border-radius: 22px; padding: 14px; font-family: var(--font-studio); color: var(--studio-ink); box-shadow: 0 30px 70px -24px rgba(20,22,31,.4); animation: qa-box-in .34s cubic-bezier(.16, 1, .3, 1) both; transform-origin: 50% 0; }
+.qa-scrim.is-closing { animation: qa-scrim-out .2s ease both; }
+.qa-scrim.is-closing .qa-box { animation: qa-box-out .2s cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes qa-scrim-in { from { opacity: 0; } }
+@keyframes qa-scrim-out { to { opacity: 0; } }
+@keyframes qa-box-in { from { opacity: 0; transform: translateY(-14px) scale(.97); } }
+@keyframes qa-box-out { to { opacity: 0; transform: translateY(-8px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) {
+  .qa-box, .qa-scrim.is-closing .qa-box { animation-name: qa-scrim-in; }
+  .qa-scrim.is-closing .qa-box { animation-name: qa-scrim-out; }
+}
 .qa-line { display: flex; align-items: center; gap: 10px; }
 .qa-plus { width: 34px; height: 34px; border-radius: 10px; background: var(--studio-ground); display: grid; place-items: center; font-size: 20px; color: var(--studio-soft); flex-shrink: 0; }
 .qa-line input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font-family: inherit; font-size: 17px; color: var(--studio-ink); padding: 8px 0; }
