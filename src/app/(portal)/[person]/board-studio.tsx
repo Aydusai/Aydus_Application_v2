@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -115,6 +115,8 @@ function BoardInner({
   const both = !!goals && !!tasks;
   const [filter, setFilter] = useState<"all" | Kind>("all");
   const [query, setQuery] = useState("");
+  const cols = useHiddenCols();
+  const hide = cols.hidden;
   const [adding, setAdding] = useState<string | null>(null);
   const [detail, setDetail] = useState<Item | null>(null);
   const [notepad, setNotepad] = useState(false);
@@ -262,6 +264,7 @@ function BoardInner({
   const openAdd = () => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { ownerId } }));
 
   return (
+    <HiddenCols.Provider value={cols.hidden}>
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="board-top" ref={topRef}>
       <section className="studio-head" style={{ background: "var(--studio-blue-tint)", alignItems: "center" }}>
@@ -270,7 +273,7 @@ function BoardInner({
           <span aria-hidden="true" style={{ width: 56, height: 56, borderRadius: "50%", flexShrink: 0, background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 18 }}>{initials}</span>
           <div style={{ minWidth: 0 }}>
             <h1>{title}</h1>
-            <p>Week of {weekLabel(thisWeek)} &middot; {both ? "weekly goals and tasks together" : goals ? "weekly goals" : "tasks"}</p>
+            <p>Week of {weekLabel(thisWeek)} &middot; {both && filter === "all" ? "weekly goals and tasks" : (filter === "goal" || !tasks) ? "weekly goals" : "tasks"}</p>
           </div>
         </div>
         <div style={{ position: "relative", display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -304,10 +307,13 @@ function BoardInner({
           {weekControl(weekMenu, setWeekMenu)}
           {kindChips()}
         </div>
-        <div style={{ position: "relative", flex: "0 1 260px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 310px", minWidth: 0 }}>
+        <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
+        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this board" aria-label="Search this board"
+          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this board" aria-label="Search this board"
             style={{ width: "100%", boxSizing: "border-box", minHeight: 40, padding: "0 16px 0 38px", border: 0, borderRadius: 999, background: "#fff", fontFamily: "inherit", fontSize: 14.5, color: "var(--ink)", outline: "none" }} />
+        </div>
         </div>
       </div>
 
@@ -324,7 +330,8 @@ function BoardInner({
           <span className="board-mini-tools">
             {weekControl(weekMenuMini, setWeekMenuMini)}
             {kindChips(true)}
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search this board" className="board-mini-search" />
+            <ColumnsFilter small hidden={cols.hidden} toggle={cols.toggle} />
+            <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search this board" className="board-mini-search" />
             {canAdd && <button type="button" className="btn" style={{ background: "var(--studio-blue)", minHeight: 36, padding: "0 14px" }} onClick={openAdd}>+ Add</button>}
           </span>
         </div>
@@ -384,13 +391,13 @@ function BoardInner({
                       if (rows.length === 0) return null;
                       return (
                         <Fragment key={s.key}>
-                          <tr className="board-grp"><td colSpan={6}><span style={{ background: s.dot }} />{s.label}<em>{rows.length}</em></td></tr>
+                          <tr className="board-grp"><td colSpan={6 - hide.size}><span style={{ background: s.dot }} />{s.label}<em>{rows.length}</em></td></tr>
                           {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} a={actions} canGoals={!!goals} canTasks={!!tasks} />)}
                         </Fragment>
                       );
                     })}
                     {list.length === 0 && adding !== w && (
-                      <tr><td colSpan={6} style={{ background: "none", color: "var(--soft)", fontSize: 14, padding: "6px 14px 12px" }}>Nothing here yet.</td></tr>
+                      <tr><td colSpan={6 - hide.size} style={{ background: "none", color: "var(--soft)", fontSize: 14, padding: "6px 14px 12px" }}>Nothing here yet.</td></tr>
                     )}
                     {adding === w ? (
                       <AddRow
@@ -405,7 +412,7 @@ function BoardInner({
                         onAdded={() => router.refresh()}
                       />
                     ) : canAdd && (w === NO_DATE ? !!tasks?.canEdit : true) && (
-                      <tr className="board-addrow"><td colSpan={6}>
+                      <tr className="board-addrow"><td colSpan={6 - hide.size}>
                         <button type="button" onClick={() => setAdding(w)}>+ Add {w === NO_DATE ? "a task" : goals && tasks?.canEdit ? "a goal or task" : goals ? "a goal" : "a task"}{w === NO_DATE ? "" : " to this week"}</button>
                       </td></tr>
                     )}
@@ -432,6 +439,7 @@ function BoardInner({
       {notepad && goals?.note && <Notepad note={goals.note} onClose={() => setNotepad(false)} />}
       {logsOpen && <LogsPanel boardId={tasks?.boardId ?? goals?.boardId ?? boardId} title={title} onClose={() => setLogsOpen(false)} />}
     </div>
+    </HiddenCols.Provider>
   );
 }
 
@@ -484,20 +492,97 @@ function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolea
   );
 }
 
+/** Columns that can be hidden from the filter button. Remembered per browser. */
+type ColKey = "by" | "start" | "deadline" | "p";
+const HIDEABLE: { key: ColKey; label: string }[] = [
+  { key: "by", label: "Assigned by" },
+  { key: "start", label: "Start date" },
+  { key: "deadline", label: "Deadline" },
+  { key: "p", label: "P (probability)" },
+];
+const HIDDEN_KEY = "aydus.board.hiddenColumns";
+const HiddenCols = createContext<Set<ColKey>>(new Set());
+
+function useHiddenCols() {
+  const [hidden, setHidden] = useState<Set<ColKey>>(new Set());
+  useEffect(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]") as ColKey[];
+      setHidden(new Set(raw.filter((k) => HIDEABLE.some((c) => c.key === k))));
+    } catch { /* private browsing */ }
+  }, []);
+  const toggle = (k: ColKey) => setHidden((prev) => {
+    const next = new Set(prev);
+    if (next.has(k)) next.delete(k); else next.add(k);
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next])); } catch { /* private browsing */ }
+    return next;
+  });
+  return { hidden, toggle };
+}
+
+/** The round filter button beside the board's search: Hide columns. */
+function ColumnsFilter({ hidden, toggle, small = false }: { hidden: Set<ColKey>; toggle: (k: ColKey) => void; small?: boolean }) {
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const n = hidden.size;
+  useEffect(() => {
+    if (!at) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAt(null); };
+    const off = () => setAt(null);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("resize", off);
+    return () => { document.removeEventListener("keydown", esc); window.removeEventListener("resize", off); };
+  }, [at]);
+  return (
+    <>
+      <button type="button" className={`board-filter${n ? " is-on" : ""}${small ? " is-small" : ""}`} aria-label="Hide columns" title="Hide columns" aria-expanded={!!at}
+        onClick={(e) => {
+          if (at) { setAt(null); return; }
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt({ top: r.bottom + 8, left: Math.max(8, Math.min(r.right - 220, window.innerWidth - 228)) });
+        }}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
+        {n > 0 && <em>{n}</em>}
+      </button>
+      {at && createPortal(
+        <>
+          <div onClick={() => setAt(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div className="board-filter-pop" role="menu" aria-label="Hide columns" style={{ top: at.top, left: at.left }}>
+            <span className="board-kind-pop-label">Hide columns</span>
+            {HIDEABLE.map((c) => (
+              <button key={c.key} type="button" role="menuitemcheckbox" aria-checked={hidden.has(c.key)} onClick={() => toggle(c.key)}>
+                <Check on={hidden.has(c.key)} />{c.label}
+              </button>
+            ))}
+          </div>
+        </>,
+        document.body
+      )}
+    </>
+  );
+}
+
 /** Column widths and headings, shared by every week's table so they line up. */
 function BoardCols() {
+  const hide = useContext(HiddenCols);
   return (
     <>
       <colgroup>
         <col />
-        <col style={{ width: 70 }} />
-        <col style={{ width: 86 }} />
-        <col style={{ width: 86 }} />
-        <col style={{ width: 44 }} />
+        {!hide.has("by") && <col style={{ width: 70 }} />}
+        {!hide.has("start") && <col style={{ width: 86 }} />}
+        {!hide.has("deadline") && <col style={{ width: 86 }} />}
+        {!hide.has("p") && <col style={{ width: 44 }} />}
         <col style={{ width: 176 }} />
       </colgroup>
       <thead>
-        <tr><th>Task</th><th className="c" title="Assigned by">By</th><th className="c">Start</th><th className="c">Deadline</th><th className="c">P</th><th><span className="sr-only">Actions</span></th></tr>
+        <tr>
+          <th>Task</th>
+          {!hide.has("by") && <th className="c" title="Assigned by">By</th>}
+          {!hide.has("start") && <th className="c">Start</th>}
+          {!hide.has("deadline") && <th className="c">Deadline</th>}
+          {!hide.has("p") && <th className="c">P</th>}
+          <th><span className="sr-only">Actions</span></th>
+        </tr>
       </thead>
     </>
   );
@@ -515,7 +600,7 @@ function Tile({ label, value, sub, bg, dot }: { label: string; value: number; su
   const plain = bg === "#fff";
   return (
     <div className={`board-tile${plain ? " is-plain" : ""}`} style={{ background: bg }}>
-      <span className="board-tile-ic" aria-hidden="true"><i style={{ borderColor: dot }} /></span>
+      <span className="board-tile-ic" aria-hidden="true"><i style={{ background: dot }} /></span>
       <span className="board-tile-text">
         <span className="board-tile-label">{label}</span>
         <span className="board-tile-sub">{sub}</span>
@@ -540,6 +625,7 @@ type RowActions = {
 };
 
 function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean }) {
+  const hide = useContext(HiddenCols);
   const ref = useRef<HTMLTableRowElement>(null);
   const [flash, setFlash] = useState(focus);
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
@@ -574,14 +660,14 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
           </span>
         </div>
       </td>
-      <td className="c">{(t.createdByName ?? t.assignedBy) ? <span style={{ display: "inline-flex" }}><PersonAvatar name={(t.createdByName ?? t.assignedBy)!} /></span> : <span style={{ color: "var(--faint)" }}>-</span>}</td>
-      <td className="c"><DateRangeCell short which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>
-      <td className="c">
+      {!hide.has("by") && <td className="c">{(t.createdByName ?? t.assignedBy) ? <span style={{ display: "inline-flex" }}><PersonAvatar name={(t.createdByName ?? t.assignedBy)!} /></span> : <span style={{ color: "var(--faint)" }}>-</span>}</td>}
+      {!hide.has("start") && <td className="c"><DateRangeCell short which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>}
+      {!hide.has("deadline") && <td className="c">
         <DateRangeCell short which="end" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} />
-      </td>
-      <td className="c">
+      </td>}
+      {!hide.has("p") && <td className="c">
         <button type="button" className="board-p" disabled={!t.canEdit} onClick={() => a.probability(t.id, t.probability >= 1 ? 0 : 1)} title="Probability: click to switch between 0 and 1">{t.probability >= 1 ? 1 : 0}</button>
-      </td>
+      </td>}
       <td>
         {/* How it stands against its deadline, at the row's end; the row's
             buttons take its place while the pointer is over the row. */}
@@ -623,6 +709,7 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
   week: string | null; viewerName: string; canGoal: boolean; canTask: boolean; defaultKind: Kind;
   goalsBoardId: string; tasksBoardId: string; onClose: () => void; onAdded: (week: string | null) => void;
 }) {
+  const hide = useContext(HiddenCols);
   const [kind, setKind] = useState<Kind>(canGoal && defaultKind === "goal" ? "goal" : canTask ? "task" : "goal");
   const [title, setTitle] = useState("");
   // Added from a week: due that week's Saturday until changed.
@@ -676,10 +763,10 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
             )}
           </div>
         </td>
-        <td className="c"><span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span></td>
-        <td className="c"><DateRangeCell short which="start" start={start} end={deadline} placeholder="Start" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
-        <td className="c"><DateRangeCell short which="end" start={start} end={deadline} placeholder="End" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
-        <td className="c"><button type="button" className="board-p is-edit" onClick={() => setProb((p) => (p ? 0 : 1))} title="Probability: click to switch between 0 and 1">{prob}</button></td>
+        {!hide.has("by") && <td className="c"><span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span></td>}
+        {!hide.has("start") && <td className="c"><DateRangeCell short which="start" start={start} end={deadline} placeholder="Start" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>}
+        {!hide.has("deadline") && <td className="c"><DateRangeCell short which="end" start={start} end={deadline} placeholder="End" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>}
+        {!hide.has("p") && <td className="c"><button type="button" className="board-p is-edit" onClick={() => setProb((p) => (p ? 0 : 1))} title="Probability: click to switch between 0 and 1">{prob}</button></td>}
         <td>
           <span className="board-qa is-on">
             <button type="button" className="ok" disabled={!ready} title={hasDate ? undefined : "Pick a start date or an end date"} onClick={() => save(false)}>{saving ? "Adding…" : "Add"}</button>
@@ -688,7 +775,7 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
         </td>
       </tr>
       {(err || (!hasDate && title.trim())) && (
-        <tr><td colSpan={6} style={{ background: "none", color: err ? "var(--err)" : "var(--soft)", fontSize: 13, padding: "2px 14px 8px", textAlign: "left" }}>{err || "Pick a start date or an end date to add it."}</td></tr>
+        <tr><td colSpan={6 - hide.size} style={{ background: "none", color: err ? "var(--err)" : "var(--soft)", fontSize: 13, padding: "2px 14px 8px", textAlign: "left" }}>{err || "Pick a start date or an end date to add it."}</td></tr>
       )}
     </>
   );
@@ -794,7 +881,7 @@ function LogsPanel({ boardId, title, onClose }: { boardId: string; title: string
         </div>
         <div style={{ position: "relative", marginTop: 14 }}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search the logs" className="studio-input" style={{ paddingLeft: 38, borderRadius: 999 }} />
+          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search the logs" className="studio-input" style={{ paddingLeft: 38, borderRadius: 999 }} />
         </div>
         <div className="studio-scroll" style={{ flex: 1, overflowY: "auto", marginTop: 12, paddingRight: 4 }}>
           {err && <div className="badge-err" style={{ display: "block", padding: "10px 12px", borderRadius: 12, fontSize: 13.5, textTransform: "none", letterSpacing: 0 }}>{err}</div>}

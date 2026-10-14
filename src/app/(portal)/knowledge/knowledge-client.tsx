@@ -264,7 +264,7 @@ function ShareModal({
           to what they already have.
         </p>
 
-        <input
+        <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search names…"

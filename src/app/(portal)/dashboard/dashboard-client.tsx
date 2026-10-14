@@ -801,7 +801,7 @@ export function Notices({ monthLabel, items }: {
         <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--studio-soft)" }}>{monthLabel}</span>
       </div>
       {items.length === 0 ? (
-        <div style={{ flex: 1, display: "grid", placeItems: "center", textAlign: "center", padding: 20, borderRadius: 18, background: "var(--studio-ground)" }}>
+        <div style={{ flex: 1, display: "grid", placeItems: "center", textAlign: "center", padding: 20 }}>
           <span style={{ fontSize: 16, fontWeight: 600, color: "var(--studio-soft)" }}>Quiet month. No cake :(</span>
         </div>
       ) : (

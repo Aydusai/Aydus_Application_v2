@@ -48,7 +48,7 @@ export function ProjectsGrid({ projects, canCreate }: { projects: ProjectCard[];
           {projects.length > 0 && (
             <div style={{ position: "relative", flex: "1 1 150px", maxWidth: 300 }}>
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-              <input
+              <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

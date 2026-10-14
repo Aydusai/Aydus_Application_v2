@@ -93,7 +93,7 @@ export function BoardMembersModal({
           Tick people who can see and use this board. Everyone on it can add, move, and remove tasks.
         </p>
 
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people…" style={inp} />
+        <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people…" style={inp} />
 
         <div style={{ marginTop: 12, maxHeight: "50vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
           {people === null ? (

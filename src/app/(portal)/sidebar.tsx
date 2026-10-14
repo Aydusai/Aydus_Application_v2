@@ -557,7 +557,7 @@ export function SidebarNav({
           <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
             <IconSearch />
           </span>
-          <input
+          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
             ref={searchRef}
             value={globalSearch}
             onChange={(e) => { setGlobalSearch(e.target.value); setHitIndex(0); }}
@@ -689,7 +689,7 @@ export function SidebarNav({
             </div>
             {teamOpen && teamSearchOpen && (
               <div style={{ padding: "4px 0 8px 22px" }}>
-                <input
+                <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
                   autoFocus
                   value={teamSearch}
                   onChange={(e) => setTeamSearch(e.target.value)}

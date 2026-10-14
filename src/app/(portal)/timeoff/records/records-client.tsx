@@ -420,7 +420,7 @@ function SearchSelect({
             boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6,
           }}
         >
-          <input
+          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -537,7 +537,7 @@ function PersonFilter({
             boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6,
           }}
         >
-          <input
+          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}

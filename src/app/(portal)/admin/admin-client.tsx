@@ -675,7 +675,7 @@ export function PermissionMatrix({
         {!single && <aside className="studio-card perm-people" style={{ padding: 12 }}>
           <div style={{ position: "relative", marginBottom: 8 }}>
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-            <input className="studio-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people" aria-label="Search people" style={{ paddingLeft: 36, borderRadius: 999 }} />
+            <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" className="studio-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people" aria-label="Search people" style={{ paddingLeft: 36, borderRadius: 999 }} />
           </div>
           <div className="studio-scroll perm-people-list" role="listbox" aria-label="People">
             {shownPeople.length === 0 && <div className="faint" style={{ fontSize: 13.5, padding: "12px 10px" }}>No one matches.</div>}

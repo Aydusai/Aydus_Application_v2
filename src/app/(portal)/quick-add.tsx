@@ -78,7 +78,7 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }:
         <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div className="qa-line">
             <span aria-hidden="true" className="qa-plus">+</span>
-            <input ref={inputRef} autoFocus value={title} onChange={(e) => { setTitle(e.target.value); setDone(""); }} placeholder="Task name, e.g. Call the supplier tomorrow morning" aria-label="Task name" maxLength={300} />
+            <input ref={inputRef} autoComplete="off" spellCheck={false} data-1p-ignore autoFocus value={title} onChange={(e) => { setTitle(e.target.value); setDone(""); }} placeholder="Task name, e.g. Call the supplier tomorrow morning" aria-label="Task name" maxLength={300} />
             <button type="submit" className="qa-go" aria-label="Add" title="Add (Enter)" disabled={pending || !title.trim()}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </button>
@@ -142,7 +142,7 @@ function AssignMenu({ me, people, spaces, ownerIds, spaceId, onPeople, onSpace, 
     <>
       <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 1 }} />
       <div className="qa-menu" role="listbox" aria-label="Assign to">
-        <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }} placeholder="Search people or spaces" className="studio-input" style={{ borderRadius: 999, minHeight: 38 }}
+        <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }} placeholder="Search people or spaces" className="studio-input" style={{ borderRadius: 999, minHeight: 38 }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setHi((i) => Math.min(rows.length - 1, i + 1)); }
             else if (e.key === "ArrowUp") { e.preventDefault(); setHi((i) => Math.max(0, i - 1)); }

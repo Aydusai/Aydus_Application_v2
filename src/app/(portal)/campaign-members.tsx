@@ -72,7 +72,7 @@ export function CampaignMembersModal({
         </p>
         {err && <div className="badge-err" style={bannerStyle}>{err}</div>}
 
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search people" className="studio-input" style={{ borderRadius: 999 }} />
+        <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search people" className="studio-input" style={{ borderRadius: 999 }} />
 
         <div className="studio-scroll" style={{ marginTop: 10, maxHeight: "50vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
           {people === null ? (
