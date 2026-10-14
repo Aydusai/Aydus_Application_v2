@@ -16,6 +16,7 @@ import { InlineTitle } from "../task-list";
 import { DateRangeCell } from "../date-range";
 import { PersonAvatar } from "../avatar";
 import { ConfirmDialog } from "../confirm";
+import { KanbanView, type KanbanLane } from "./kanban-view";
 
 /**
  * A person's Board: weekly goals and tasks in one list, a week at a time.
@@ -116,6 +117,10 @@ function BoardInner({
   const both = !!goals && !!tasks;
   const [filter, setFilter] = useState<"all" | Kind>("all");
   const [query, setQuery] = useState("");
+  // List or Board (kanban), remembered in this browser.
+  const [view, setView] = useState<"list" | "board">("list");
+  useEffect(() => { try { if (localStorage.getItem("aydus.board.view") === "board") setView("board"); } catch { /* private browsing */ } }, []);
+  const pickView = (v: "list" | "board") => { setView(v); try { localStorage.setItem("aydus.board.view", v); } catch { /* private browsing */ } };
   const cols = useHiddenCols();
   const hide = cols.hidden;
   const [adding, setAdding] = useState<string | null>(null);
@@ -279,6 +284,48 @@ function BoardInner({
     grip.addEventListener("pointerup", onUp);
     grip.addEventListener("pointercancel", onCancel);
   };
+  // Kanban: a card dropped into another week and/or status, at a position.
+  const dropCard = (id: string, week: string, status: TaskStatus, ids: string[]) => {
+    const t = items.find((x) => x.id === id);
+    if (!t) return;
+    const from = weekOfItem(t);
+    const patchDates: { start?: string; end?: string } = {};
+    if (week !== from) {
+      if (week === NO_DATE) {
+        if (t.kind === "goal") { alert("A weekly goal needs a week. Drop it into one of the weeks."); return; }
+        patchDates.start = ""; patchDates.end = "";
+      } else {
+        const delta = from === NO_DATE ? 0 : Math.round((Date.parse(week) - Date.parse(from)) / 86400000);
+        patchDates.end = t.deadlineISO && from !== NO_DATE ? addDays(t.deadlineISO, delta) : addDays(week, 5);
+        patchDates.start = t.startDateISO && from !== NO_DATE ? addDays(t.startDateISO, delta) : (t.startDateISO ?? "");
+      }
+    }
+    const pos = new Map(ids.map((x, i) => [x, i]));
+    setItems((prev) => prev.map((x) => {
+      if (!pos.has(x.id)) return x;
+      if (x.id !== id) return { ...x, order: pos.get(x.id)! };
+      return {
+        ...x, order: pos.get(x.id)!, status,
+        ...("end" in patchDates ? { deadlineISO: patchDates.end || null, deadline: patchDates.end ? short(patchDates.end) : null, startDateISO: patchDates.start || null, ...(x.kind === "goal" && week !== NO_DATE ? { weekOf: week } : {}) } : {}),
+      };
+    }));
+    startT(async () => {
+      const fail = (m?: string) => { setItems(incoming); alert(m || "Couldn't move that."); router.refresh(); };
+      if (status !== t.status) { const r = await moveTaskAction(id, status); if (!r.ok) return fail(r.message); }
+      if ("end" in patchDates) {
+        // Later week: deadline first, so the start never passes it; earlier: start first.
+        const later = (patchDates.end ?? "") > (t.deadlineISO ?? "");
+        const steps = [
+          () => (t.deadlineISO ?? "") !== patchDates.end ? setTaskDeadlineAction(id, patchDates.end!) : null,
+          () => (t.startDateISO ?? "") !== patchDates.start ? setTaskStartDateAction(id, patchDates.start!) : null,
+        ];
+        for (const step of later ? steps : [...steps].reverse()) { const p = step(); if (p) { const r = await p; if (!r.ok) return fail(r.message); } }
+      }
+      const boards = Array.from(new Set([goals?.boardId, tasks?.boardId].filter(Boolean) as string[]));
+      for (const b of boards) await reorderTasksAction(b, ids);
+      router.refresh();
+    });
+  };
   const commitDrag = (t: Item, status: TaskStatus, ids: string[]) => {
     const pos = new Map(ids.map((id, i) => [id, i]));
     setItems((prev) => prev.map((x) => (pos.has(x.id) ? { ...x, order: pos.get(x.id)!, ...(x.id === t.id ? { status } : {}) } : x)));
@@ -428,8 +475,9 @@ function BoardInner({
           {weekControl(weekMenu, setWeekMenu)}
           {kindChips()}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 310px", minWidth: 0 }}>
-        <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 420px", minWidth: 0 }}>
+        <ViewSwitch view={view} onChange={pickView} />
+        {view === "list" && <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />}
         <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this board" aria-label="Search this board"
@@ -451,7 +499,8 @@ function BoardInner({
           <span className="board-mini-tools">
             {weekControl(weekMenuMini, setWeekMenuMini)}
             {kindChips(true)}
-            <ColumnsFilter small hidden={cols.hidden} toggle={cols.toggle} />
+            <ViewSwitch small view={view} onChange={pickView} />
+            {view === "list" && <ColumnsFilter small hidden={cols.hidden} toggle={cols.toggle} />}
             <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search this board" className="board-mini-search" />
             {canAdd && <button type="button" className="btn" style={{ background: "var(--studio-blue)", minHeight: 36, padding: "0 14px" }} onClick={openAdd}>+ Add</button>}
           </span>
@@ -478,7 +527,21 @@ function BoardInner({
       {shownWeeks.length === 0 && (
         <div className="studio-card" style={{ textAlign: "center", padding: "36px 24px", color: "var(--soft)" }}>No weeks picked. Choose some from the week menu.</div>
       )}
-      {shownWeeks.map((w) => {
+      {view === "board" && shownWeeks.length > 0 && (
+        <KanbanView
+          today={today}
+          lanes={shownWeeks.map((w): KanbanLane => ({
+            key: w,
+            label: weekName(w),
+            isThisWeek: w === thisWeek,
+            items: [...(byWeek.get(w) ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999")),
+          }))}
+          onOpen={actions.open}
+          onPriority={actions.priority}
+          onDrop={dropCard}
+        />
+      )}
+      {view === "list" && shownWeeks.map((w) => {
         const list = byWeek.get(w) ?? [];
         const open = opened.has(w) || adding === w;
         const goalsIn = list.filter((t) => t.kind === "goal");
@@ -625,6 +688,22 @@ function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolea
         </span>,
         document.body
       )}
+    </span>
+  );
+}
+
+/** List or Board (kanban). */
+function ViewSwitch({ view, onChange, small = false }: { view: "list" | "board"; onChange: (v: "list" | "board") => void; small?: boolean }) {
+  return (
+    <span className={`board-view-switch${small ? " is-small" : ""}`} role="group" aria-label="View">
+      <button type="button" aria-pressed={view === "list"} onClick={() => onChange("list")} title="List">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>
+        {!small && "List"}
+      </button>
+      <button type="button" aria-pressed={view === "board"} onClick={() => onChange("board")} title="Board">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></svg>
+        {!small && "Board"}
+      </button>
     </span>
   );
 }
