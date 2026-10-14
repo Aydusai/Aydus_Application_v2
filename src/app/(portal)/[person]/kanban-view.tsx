@@ -17,6 +17,7 @@ export type KanbanItem = {
   kind: "goal" | "task";
   status: TaskStatus;
   deadlineISO: string | null;
+  startDateISO?: string | null;
   priorityId?: string;
   probability: number;
   createdByName?: string | null;
@@ -45,6 +46,11 @@ const COLS: { key: TaskStatus; label: string; dot: string }[] = [
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (iso: string) => { const d = new Date(iso + "T00:00:00Z"); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+/** "12 - 13 Oct", "30 Sep - 2 Oct", or just the deadline when there's no start. */
+const range = (start: string | null | undefined, end: string) => {
+  if (!start || start >= end) return short(end);
+  return start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))} - ${short(end)}` : `${short(start)} - ${short(end)}`;
+};
 
 export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName }: {
   lanes: KanbanLane[];
@@ -192,24 +198,32 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                           </span>
                           <span className="kb-meta">
                             <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>
-                            {t.description && (
-                              <button type="button" className="board-desc" title={t.description} onClick={(e) => { e.stopPropagation(); onOpen(t.id); }}>Description</button>
-                            )}
                             {t.carriedToWeek
                               ? <span className="board-carry-tag is-to">Moved to {weekName(t.carriedToWeek)}</span>
                               : t.deadlineISO && (
-                                <span className={`kb-date${late ? " late" : dueToday ? " today" : ""}`}>
-                                  {late ? `${days} day${days === 1 ? "" : "s"} late` : dueToday ? "Due today" : short(t.deadlineISO)}
+                                <span className={`kb-date${late ? " late" : dueToday ? " today" : ""}`}
+                                  title={late ? `${days} day${days === 1 ? "" : "s"} late` : dueToday ? "Due today" : undefined}>
+                                  <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                                  {range(t.startDateISO, t.deadlineISO)}
                                 </span>
                               )}
-                            {pValue(t.probability) > 0 && <span className="kb-p">P {pValue(t.probability)}</span>}
                             {t.carriedFromWeek && !t.carriedToWeek && (
                               <span className="board-carry-tag is-from">
                                 <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M4 12h13M12 6l6 6-6 6" /></svg>
                                 From {weekName(t.carriedFromWeek)}
                               </span>
                             )}
-                            {by && <span className="kb-by"><PersonAvatar name={by} size={24} /></span>}
+                            <span className="kb-right">
+                              {t.description && (
+                                <button type="button" className="kb-desc" title={t.description} aria-label="Description" onClick={(e) => { e.stopPropagation(); onOpen(t.id); }}>
+                                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
+                                </button>
+                              )}
+                              <span className="kb-p" style={{ "--v": pValue(t.probability) } as React.CSSProperties} title={`P ${pValue(t.probability)}`}>
+                                <span>{pValue(t.probability)}</span>
+                              </span>
+                              {by && <PersonAvatar name={by} size={24} />}
+                            </span>
                           </span>
                         </div>
                       );
