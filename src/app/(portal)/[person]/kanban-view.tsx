@@ -24,6 +24,7 @@ export type KanbanItem = {
   canEdit: boolean;
   carriedToWeek?: string | null;
   carriedFromWeek?: string | null;
+  description?: string | null;
 };
 
 export type KanbanLane = { key: string; label: string; isThisWeek: boolean; items: KanbanItem[] };
@@ -182,6 +183,9 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                           </span>
                           <span className="kb-meta">
                             <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>
+                            {t.description && (
+                              <button type="button" className="board-desc" title={t.description} onClick={(e) => { e.stopPropagation(); onOpen(t.id); }}>Description</button>
+                            )}
                             {t.carriedToWeek
                               ? <span className="board-carry-tag is-to">Moved to {weekName(t.carriedToWeek)}</span>
                               : t.deadlineISO && (

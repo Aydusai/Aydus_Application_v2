@@ -1213,3 +1213,4 @@ body.is-row-dragging .kb-cell:hover { background: #E7EAF3; }
 .kb-card.is-carried .kb-title { color: var(--faint); font-weight: 500; }
 .kb-card.is-carried .prio-badge, .kb-card.is-carried .board-kind, .kb-card.is-carried .kb-by { opacity: .45; }
 .kb-card .board-carry-tag.is-to { box-shadow: inset 0 0 0 1px var(--line); }
+.kb-card .board-desc { background: var(--studio-ground); }
