@@ -23,6 +23,7 @@ export type KanbanItem = {
   assignedBy: string | null;
   canEdit: boolean;
   carriedToWeek?: string | null;
+  carriedFromWeek?: string | null;
 };
 
 export type KanbanLane = { key: string; label: string; isThisWeek: boolean; items: KanbanItem[] };
@@ -35,13 +36,17 @@ const COLS: { key: TaskStatus; label: string; dot: string }[] = [
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (iso: string) => { const d = new Date(iso + "T00:00:00Z"); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 
-export function KanbanView({ lanes, today, onOpen, onPriority, onDrop }: {
+export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName }: {
   lanes: KanbanLane[];
   today: string;
   onOpen: (id: string) => void;
   onPriority: (id: string, priorityId: string) => void;
   /** Where a card was dropped: its week, its status, and the new order of that cell. */
   onDrop: (id: string, week: string, status: TaskStatus, orderedIds: string[]) => void;
+  /** Under a week's name: its Carry forward button, for past weeks. */
+  laneExtra?: (week: string, items: KanbanItem[]) => React.ReactNode;
+  /** "12 - 17 Oct" for a week's Monday. */
+  weekName: (monday: string) => string;
 }) {
   const root = useRef<HTMLDivElement>(null);
 
@@ -146,7 +151,8 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop }: {
               <div key={`${lane.key}-name`} className="kb-lane">
                 <b>{lane.label}</b>
                 {lane.isThisWeek && <span className="board-this-week">This week</span>}
-                <span>{total ? `${done} of ${total} done` : "Nothing yet"}</span>
+                <span className="kb-lane-count">{total ? `${done} of ${total} done` : lane.items.length ? "All carried forward" : "Nothing yet"}</span>
+                {laneExtra?.(lane.key, lane.items)}
               </div>,
               ...COLS.map((c) => {
                 const cards = lane.items.filter((t) => t.status === c.key);
@@ -177,13 +183,19 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop }: {
                           <span className="kb-meta">
                             <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>
                             {t.carriedToWeek
-                              ? <span className="kb-date">Moved on</span>
+                              ? <span className="board-carry-tag is-to">Moved to {weekName(t.carriedToWeek)}</span>
                               : t.deadlineISO && (
                                 <span className={`kb-date${late ? " late" : dueToday ? " today" : ""}`}>
                                   {late ? `${days} day${days === 1 ? "" : "s"} late` : dueToday ? "Due today" : short(t.deadlineISO)}
                                 </span>
                               )}
                             {t.probability >= 1 && <span className="kb-p">P1</span>}
+                            {t.carriedFromWeek && !t.carriedToWeek && (
+                              <span className="board-carry-tag is-from">
+                                <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M4 12h13M12 6l6 6-6 6" /></svg>
+                                From {weekName(t.carriedFromWeek)}
+                              </span>
+                            )}
                             {by && <span className="kb-by"><PersonAvatar name={by} size={24} /></span>}
                           </span>
                         </div>

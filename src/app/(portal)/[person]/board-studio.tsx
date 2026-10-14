@@ -284,6 +284,19 @@ function BoardInner({
     grip.addEventListener("pointerup", onUp);
     grip.addEventListener("pointercancel", onCancel);
   };
+  // A past week's Carry forward button (or "Carried forward" once it's all moved).
+  const carryControl = (w: string, list: Item[]) => {
+    if (w === NO_DATE || w >= thisWeek) return null;
+    // Unfinished here and not yet carried: what Carry forward offers.
+    const left = items.filter((t) => weekOfItem(t) === w && t.status !== "COMPLETE" && !t.carriedToWeek && t.canEdit && !t.isTicket);
+    if (left.length) return <CarryForward week={w} to={thisWeek} items={left} onCarry={carry} />;
+    return list.some((t) => t.carriedToWeek) ? (
+      <span className="board-carried">
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="m5 12 5 5 9-10" /></svg>
+        Carried forward
+      </span>
+    ) : null;
+  };
   // Kanban: a card dropped into another week and/or status, at a position.
   const dropCard = (id: string, week: string, status: TaskStatus, ids: string[]) => {
     const t = items.find((x) => x.id === id);
@@ -539,6 +552,8 @@ function BoardInner({
           onOpen={actions.open}
           onPriority={actions.priority}
           onDrop={dropCard}
+          laneExtra={(key, laneItems) => carryControl(key, laneItems as Item[])}
+          weekName={weekLabel}
         />
       )}
       {view === "list" && shownWeeks.map((w) => {
@@ -561,18 +576,7 @@ function BoardInner({
                   : [goalsIn.length ? `${goalsIn.length} goal${goalsIn.length === 1 ? "" : "s"}` : null, nTasks ? `${nTasks} task${nTasks === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || "Nothing yet"}
               </span>
             </button>
-            {w !== NO_DATE && w < thisWeek && (() => {
-              // Unfinished here and not yet carried: what Carry forward offers.
-              const left = items.filter((t) => weekOfItem(t) === w && t.status !== "COMPLETE" && !t.carriedToWeek && t.canEdit && !t.isTicket);
-              const moved = list.some((t) => t.carriedToWeek);
-              if (left.length) return <CarryForward week={w} to={thisWeek} items={left} onCarry={carry} />;
-              return moved ? (
-                <span className="board-carried">
-                  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="m5 12 5 5 9-10" /></svg>
-                  Carried forward
-                </span>
-              ) : null;
-            })()}
+            {carryControl(w, list)}
             {w !== NO_DATE && list.length > 0 && (
               <span className="board-week-bar" title={`${doneGoals} of ${goalsIn.length} goals done`}>
                 <span><i style={{ width: `${pct}%` }} /></span>{pct}%
