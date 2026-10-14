@@ -1201,9 +1201,6 @@ body.is-row-dragging .kb-cell:hover { background: #E7EAF3; }
 .kb-date.late { background: var(--studio-red-tint); color: var(--studio-red, #D9362B); }
 .kb-date.today { background: #FFF1C9; color: #7A5200; }
 .kb-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
-/* P as a ring that fills from 0 to 1. */
-.kb-p { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0; background: conic-gradient(var(--studio-mint-ink) calc(var(--v) * 1turn), #E8EAF0 0); }
-.kb-p > span { position: absolute; inset: 3px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 9px; font-weight: 800; color: var(--studio-mint-ink); }
 .kb-desc { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--faint); cursor: pointer; }
 .kb-desc:hover { background: var(--studio-ground); color: var(--ink); }
 .kb-card.is-done .kb-title { text-decoration: line-through; text-decoration-color: #C3C8D6; }
@@ -1227,13 +1224,26 @@ body.is-row-dragging .kb-cell:hover { background: #E7EAF3; }
 .board-name > .inline-title-edit { flex: 0 1 auto; }
 
 /* P picker: 0 to 1 in tenths. */
-.p-picker { position: fixed; z-index: 80; width: 232px; padding: 10px; border-radius: 16px; background: #fff; box-shadow: 0 24px 60px -18px rgba(20,22,31,.32), 0 0 0 1px rgba(20,22,31,.06); animation: ui-pop-in .16s var(--ease-out); font-family: var(--font-studio); }
-.p-picker-label { display: block; padding: 0 4px 8px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
-.p-picker-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.p-picker-grid button { min-height: 30px; border: 0; border-radius: 9px; background: var(--studio-ground); font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; }
-.p-picker-grid button:hover { background: #E3E6EE; }
-.p-picker-grid button[aria-checked="true"] { background: var(--studio-ink); color: #fff; }
-.board-p { font-variant-numeric: tabular-nums; }
+.p-picker { position: fixed; z-index: 80; width: 264px; box-sizing: border-box; padding: 12px 16px 12px; border-radius: 18px; background: #fff; box-shadow: 0 24px 60px -18px rgba(20,22,31,.32), 0 0 0 1px rgba(20,22,31,.06); animation: ui-pop-in .16s var(--ease-out); font-family: var(--font-studio); }
+.p-picker-label { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px; font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.p-picker-label b { font-size: 13px; letter-spacing: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+.p-slider { position: relative; height: 30px; margin: 0 6px; cursor: pointer; touch-action: none; outline: none; border-radius: 8px; }
+.p-slider:focus-visible .p-slider-thumb { box-shadow: 0 2px 8px rgba(20,22,31,.25), 0 0 0 2px var(--studio-mint-ink), 0 0 0 5px var(--studio-mint); }
+.p-slider-track, .p-slider-fill { position: absolute; left: 0; top: 13px; height: 4px; border-radius: 4px; }
+.p-slider-track { right: 0; background: #E8EAF0; }
+.p-slider-fill { background: var(--studio-mint-ink); }
+.p-slider-tick { position: absolute; top: 12px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #D6DAE3; }
+.p-slider-tick.on { box-shadow: 0 0 0 1.5px var(--studio-mint-ink); }
+.p-slider-thumb { position: absolute; top: 4px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(20,22,31,.25), 0 0 0 2px var(--studio-mint-ink); transition: left .1s ease; pointer-events: none; }
+.p-slider-ends { display: flex; justify-content: space-between; padding: 2px 2px 0; font-size: 11px; font-weight: 700; color: var(--faint); }
+/* P as a ring that fills from 0 to 1. */
+.p-ring { position: relative; flex-shrink: 0; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; vertical-align: middle; cursor: pointer; background: conic-gradient(var(--studio-mint-ink) calc(var(--v) * 1turn), #E8EAF0 0); transition: box-shadow .15s; }
+.p-ring > span { position: absolute; inset: 3px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-family: inherit; font-size: 10px; font-weight: 800; color: var(--studio-mint-ink); font-variant-numeric: tabular-nums; }
+.p-ring.is-small { width: 24px; height: 24px; }
+.p-ring.is-small > span { font-size: 9px; }
+.p-ring:hover:not(:disabled), .p-ring[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--studio-mint); }
+.p-ring:disabled { cursor: default; }
+.board-row.is-carried .p-ring { opacity: .45; }
 
 /* Kanban: fold any week; all-done weeks start folded. */
 .kb-fold { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
@@ -1261,8 +1271,10 @@ body.is-row-dragging .kb-add { opacity: 0 !important; }
 .kb-composer-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kb-composer-hint { font-size: 12px; color: var(--faint); }
 .kb-kind { display: inline-flex; }
-button.kb-date, button.kb-p { border: 0; font-family: inherit; cursor: pointer; }
-button.kb-p { padding: 0; }
+button.kb-date { border: 0; font-family: inherit; cursor: pointer; }
 button.kb-date:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px currentColor; }
-button.kb-p:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--studio-mint); }
-button.kb-date:disabled, button.kb-p:disabled { cursor: inherit; }
+button.kb-date:disabled { cursor: inherit; }
+.kb-more { flex-shrink: 0; align-self: flex-start; margin: -2px -6px 0 auto; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity .15s, background .15s, color .15s; }
+.kb-card:hover .kb-more, .kb-more:focus-visible, .kb-more.is-open { opacity: 1; }
+.kb-more:hover, .kb-more.is-open { background: var(--studio-ground); color: var(--ink); }
+@media (hover: none) { .kb-more { opacity: 1; } }

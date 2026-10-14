@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RangePanel } from "../date-range";
+import { ConfirmDialog } from "../confirm";
 import type { TaskStatus } from "../kanban/kanban-client";
 import { PriorityPill } from "../status-list";
 import { PersonAvatar } from "../avatar";
@@ -54,7 +55,7 @@ const range = (start: string | null | undefined, end: string) => {
   return start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))} - ${short(end)}` : `${short(start)} - ${short(end)}`;
 };
 
-export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName, renderKind, onAdd, addKinds, onDates, onProbability }: {
+export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName, renderKind, onAdd, addKinds, onDates, onProbability, onDelete, onUndoCarry }: {
   lanes: KanbanLane[];
   today: string;
   onOpen: (id: string) => void;
@@ -73,6 +74,8 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
   addKinds?: ("goal" | "task")[];
   onDates?: (id: string, start: string, end: string) => void;
   onProbability?: (id: string, p: number) => void;
+  onDelete?: (id: string) => void;
+  onUndoCarry?: (id: string) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   // Folded weeks: a week where everything is done starts folded; any week can be folded or opened by hand.
@@ -241,6 +244,10 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                               {t.priorityId && <PriorityPill badge value={t.priorityId} disabled={!t.canEdit} onChange={(v) => onPriority(t.id, v)} />}
                             </span>
                             <span className="kb-title">{t.title}</span>
+                            {t.canEdit && onDelete && (
+                              <CardMenu item={t} onOpen={() => onOpen(t.id)} onDelete={() => onDelete(t.id)}
+                                onUndoCarry={t.carriedFromWeek && onUndoCarry ? () => onUndoCarry(t.id) : undefined} />
+                            )}
                           </span>
                           <span className="kb-meta">
                             {renderKind && !t.carriedToWeek
@@ -265,7 +272,7 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
                                 </button>
                               )}
-                              <PPicker ring value={t.probability} disabled={!t.canEdit || !!t.carriedToWeek || !onProbability} onChange={(v) => onProbability?.(t.id, v)} />
+                              <PPicker small value={t.probability} disabled={!t.canEdit || !!t.carriedToWeek || !onProbability} onChange={(v) => onProbability?.(t.id, v)} />
                               {by && <PersonAvatar name={by} size={24} />}
                             </span>
                           </span>
@@ -331,40 +338,69 @@ function Composer({ kinds, hint, onAdd, onClose }: {
   );
 }
 
-const P_STEPS = Array.from({ length: 11 }, (_, i) => i / 10);
-/** P, 0 to 1 in tenths: a pill in the List, a ring on kanban cards. Click it to pick. */
-export function PPicker({ value, disabled, onChange, ring = false }: { value: number; disabled?: boolean; onChange: (v: number) => void; ring?: boolean }) {
+/** P, 0 to 1 in tenths: a ring that fills as it grows. Click it for a slider with a stop at every tenth. */
+export function PPicker({ value, disabled, onChange, small = false }: { value: number; disabled?: boolean; onChange: (v: number) => void; small?: boolean }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const v = pValue(value);
+  const [draft, setDraft] = useState(v);
+  const track = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!at) return;
     const close = () => setAt(null);
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    window.addEventListener("scroll", close, true); window.addEventListener("resize", close); document.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", esc); };
+    window.addEventListener("resize", close); window.addEventListener("scroll", close, true); document.addEventListener("keydown", esc);
+    track.current?.focus();
+    return () => { window.removeEventListener("resize", close); window.removeEventListener("scroll", close, true); document.removeEventListener("keydown", esc); };
   }, [at]);
+  const commit = (x: number) => { if (x !== v) onChange(x); };
+  const fromX = (clientX: number) => {
+    const r = track.current!.getBoundingClientRect();
+    return Math.round(Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * 10) / 10;
+  };
   return (
     <>
-      <button type="button" className={ring ? "kb-p" : "board-p"} style={ring ? ({ "--v": v } as React.CSSProperties) : undefined} disabled={disabled} aria-haspopup="menu" aria-expanded={!!at} title="Probability, 0 to 1"
+      <button type="button" className={`p-ring${small ? " is-small" : ""}`} style={{ "--v": v } as React.CSSProperties} disabled={disabled}
+        aria-haspopup="dialog" aria-expanded={!!at} title={`P ${v}`} aria-label={`Probability ${v}`}
         onClick={(e) => {
           e.stopPropagation();
           if (at) { setAt(null); return; }
           const r = e.currentTarget.getBoundingClientRect();
-          const W = 232, H = 112;
+          const W = 264, H = 96;
+          setDraft(v);
           setAt({ top: r.bottom + 6 + H > window.innerHeight ? r.top - H - 6 : r.bottom + 6, left: Math.max(8, Math.min(r.left + r.width / 2 - W / 2, window.innerWidth - W - 8)) });
         }}>
-        {ring ? <span>{v}</span> : v}
+        <span>{v}</span>
       </button>
       {at && createPortal(
         <>
-          <div onClick={() => setAt(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-          <div role="menu" aria-label="Probability" className="p-picker" style={{ top: at.top, left: at.left }}>
-            <span className="p-picker-label">Probability</span>
-            <div className="p-picker-grid">
-              {P_STEPS.map((s) => (
-                <button key={s} type="button" role="menuitemradio" aria-checked={s === v} onClick={() => { setAt(null); if (s !== v) onChange(s); }}>{s}</button>
-              ))}
+          <div onClick={() => setAt(null)} onPointerDown={(e) => e.stopPropagation()} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="dialog" aria-label="Probability" className="p-picker" style={{ top: at.top, left: at.left }} onClick={(e) => e.stopPropagation()}>
+            <span className="p-picker-label">Probability <b>{draft}</b></span>
+            <div ref={track} className="p-slider" role="slider" tabIndex={0} aria-label="Probability" aria-valuemin={0} aria-valuemax={1} aria-valuenow={draft}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                const el = e.currentTarget;
+                el.setPointerCapture(e.pointerId);
+                let cur = fromX(e.clientX);
+                setDraft(cur);
+                const move = (ev: PointerEvent) => { cur = fromX(ev.clientX); setDraft(cur); };
+                const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); commit(cur); };
+                el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+              }}
+              onKeyDown={(e) => {
+                const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 0.1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -0.1 : 0;
+                if (e.key === "Enter") { setAt(null); return; }
+                if (!step) return;
+                e.preventDefault();
+                const n = Math.round(Math.min(1, Math.max(0, draft + step)) * 10) / 10;
+                setDraft(n); commit(n);
+              }}>
+              <span className="p-slider-track" />
+              <span className="p-slider-fill" style={{ width: `${draft * 100}%` }} />
+              {Array.from({ length: 11 }, (_, i) => <span key={i} className={`p-slider-tick${i / 10 <= draft ? " on" : ""}`} style={{ left: `${i * 10}%` }} />)}
+              <span className="p-slider-thumb" style={{ left: `${draft * 100}%` }} />
             </div>
+            <span className="p-slider-ends"><span>0</span><span>0.5</span><span>1</span></span>
           </div>
         </>,
         document.body
@@ -387,6 +423,47 @@ function DateChip({ start, end, late, dueToday, title, disabled, onChange }: {
         {range(start, end)}
       </button>
       {open && <RangePanel anchor={ref.current} side="end" start={start} end={end} onClose={(s, e2) => { setOpen(false); if (s !== start || e2 !== end) onChange(s, e2); }} />}
+    </>
+  );
+}
+
+/** ⋯ on a card: open it, undo a carry forward, or delete it (after a confirm). */
+function CardMenu({ item, onOpen, onDelete, onUndoCarry }: { item: KanbanItem; onOpen: () => void; onDelete: () => void; onUndoCarry?: () => void }) {
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close); document.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", esc); };
+  }, [menu]);
+  return (
+    <>
+      <button type="button" className={`kb-more${menu ? " is-open" : ""}`} aria-label="More" title="More" aria-haspopup="menu" aria-expanded={!!menu}
+        onClick={(e) => {
+          e.stopPropagation();
+          const r = e.currentTarget.getBoundingClientRect();
+          setMenu({ top: r.bottom + 156 > window.innerHeight ? r.top - 150 : r.bottom + 6, left: Math.max(8, Math.min(r.right - 190, window.innerWidth - 198)) });
+        }}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+      </button>
+      {menu && createPortal(
+        <>
+          <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="menu" className="board-menu" style={{ top: menu.top, left: menu.left }}>
+            <button type="button" role="menuitem" onClick={() => { setMenu(null); onOpen(); }}>Open details</button>
+            {onUndoCarry && <button type="button" role="menuitem" onClick={() => { setMenu(null); onUndoCarry(); }}>Undo carry forward</button>}
+            <button type="button" role="menuitem" style={{ color: "var(--err)" }} onClick={() => { setMenu(null); setConfirming(true); }}>Delete</button>
+          </div>
+        </>,
+        document.body
+      )}
+      {confirming && createPortal(
+        <ConfirmDialog title={`Delete this ${item.kind === "goal" ? "goal" : "task"}?`} body={<>&ldquo;{item.title}&rdquo; will be removed. This can&apos;t be undone.</>}
+          confirmLabel="Delete" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); onDelete(); }} />,
+        document.body
+      )}
     </>
   );
 }

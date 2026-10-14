@@ -556,6 +556,8 @@ function BoardInner({
           weekName={weekLabel}
           onDates={(id, st, en) => actions.dates(id, st, en)}
           onProbability={(id, v) => actions.probability(id, v)}
+          onDelete={(id) => actions.remove(id)}
+          onUndoCarry={(id) => actions.undoCarry(id)}
           renderKind={(t) => <KindChip kind={t.kind} canSwitch={t.canEdit && !!goals && !!tasks} onSwitch={(k) => actions.switchKind(t.id, k === "goal")} />}
           addKinds={[...(goals ? ["goal" as const] : []), ...(tasks?.canEdit ? ["task" as const] : [])]}
           onAdd={async (week, status, name, kind) => {
