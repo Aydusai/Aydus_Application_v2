@@ -122,6 +122,17 @@ function BoardInner({
   // Weeks picked in the week menu; null means every week.
   const [pickedWeeks, setPickedWeeks] = useState<Set<string> | null>(null);
   const [weekMenu, setWeekMenu] = useState(false);
+  const [weekMenuMini, setWeekMenuMini] = useState(false);
+  // Once the full header has scrolled away, a slim copy locks to the top.
+  const topRef = useRef<HTMLDivElement>(null);
+  const [mini, setMini] = useState(false);
+  useEffect(() => {
+    const el = topRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setMini(!e.isIntersecting), { rootMargin: "-60px 0px 0px 0px", threshold: 0 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const today = todayISO();
   const thisWeek = mondayOf(today);
@@ -217,9 +228,42 @@ function BoardInner({
   const canAdd = !!goals || !!tasks?.canEdit;
   const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
 
+  const weekControl = (open: boolean, setOpen: (v: boolean | ((x: boolean) => boolean)) => void) => (
+          <div style={{ position: "relative" }}>
+            <button type="button" className="board-chip board-weeks-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+              {weekButtonLabel}
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" style={{ transform: open ? "rotate(180deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            {open && (
+              <>
+                <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
+                <div className="board-menu board-week-menu" role="menu">
+                  <button type="button" role="menuitemcheckbox" aria-checked={allPicked} onClick={() => setPickedWeeks(allPicked ? new Set() : null)} style={{ fontWeight: 700 }}>
+                    <Check on={allPicked} /> All weeks
+                  </button>
+                  <div className="studio-scroll" style={{ maxHeight: 300, overflowY: "auto" }}>
+                    {weeks.map((w) => (
+                      <button key={w} type="button" role="menuitemcheckbox" aria-checked={!pickedWeeks || pickedWeeks.has(w)} onClick={() => togglePick(w)}>
+                        <Check on={!pickedWeeks || pickedWeeks.has(w)} /> {weekName(w)}{w === thisWeek ? " (this week)" : ""}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+  );
+  const kindChips = (short = false) => both && ([["all", "All"], ["goal", short ? "Goals" : "Weekly goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
+    <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className="board-chip">
+      {label} <span className="board-chip-n">{counts[k]}</span>
+    </button>
+  ));
+  const openAdd = () => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { ownerId } }));
+
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="board-top">
+      <div className="board-top" ref={topRef}>
       <section className="studio-head" style={{ background: "var(--studio-blue-tint)", alignItems: "center" }}>
         <span aria-hidden="true" className="studio-head-deco" style={{ background: "#C9D3FF" }} />
         <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
@@ -241,7 +285,7 @@ function BoardInner({
             </button>
           )}
           {canAdd && (
-            <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { ownerId } }))}>
+            <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={openAdd}>
               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
               Add
             </button>
@@ -250,42 +294,15 @@ function BoardInner({
       </section>
 
       <div className="board-tiles">
-        <Tile label="To do" value={nTodo} sub={what} bg="#fff" />
-        <Tile label="In progress" value={nDoing} sub={what} bg="var(--studio-peach)" />
-        <Tile label="Completed" value={nDone} sub={what} bg="var(--studio-mint)" />
+        <Tile label="To do" value={nTodo} sub={what} bg="#fff" dot="#C3C8D6" />
+        <Tile label="In progress" value={nDoing} sub={what} bg="var(--studio-peach)" dot="#F5B700" />
+        <Tile label="Completed" value={nDone} sub={what} bg="var(--studio-mint)" dot="var(--studio-mint-ink)" />
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <div role="group" aria-label="Show" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <div style={{ position: "relative" }}>
-            <button type="button" className="board-chip board-weeks-btn" aria-expanded={weekMenu} onClick={() => setWeekMenu((v) => !v)}>
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-              {weekButtonLabel}
-              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" style={{ transform: weekMenu ? "rotate(180deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>
-            </button>
-            {weekMenu && (
-              <>
-                <div onClick={() => setWeekMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
-                <div className="board-menu board-week-menu" role="menu">
-                  <button type="button" role="menuitemcheckbox" aria-checked={allPicked} onClick={() => setPickedWeeks(allPicked ? new Set() : null)} style={{ fontWeight: 700 }}>
-                    <Check on={allPicked} /> All weeks
-                  </button>
-                  <div className="studio-scroll" style={{ maxHeight: 300, overflowY: "auto" }}>
-                    {weeks.map((w) => (
-                      <button key={w} type="button" role="menuitemcheckbox" aria-checked={!pickedWeeks || pickedWeeks.has(w)} onClick={() => togglePick(w)}>
-                        <Check on={!pickedWeeks || pickedWeeks.has(w)} /> {weekName(w)}{w === thisWeek ? " (this week)" : ""}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-          {both && ([["all", "All"], ["goal", "Weekly goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
-            <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className="board-chip">
-              {label} <span className="board-chip-n">{counts[k]}</span>
-            </button>
-          ))}
+          {weekControl(weekMenu, setWeekMenu)}
+          {kindChips()}
         </div>
         <div style={{ position: "relative", flex: "0 1 260px" }}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -294,6 +311,23 @@ function BoardInner({
         </div>
       </div>
 
+      </div>
+
+      {/* The slim bar: title, counts, filters and Add, locked under the top bar. */}
+      <div className="board-mini-anchor" aria-hidden={!mini}>
+        <div className={`board-mini${mini ? " is-on" : ""}`} inert={!mini ? true : undefined}>
+          <span className="board-mini-counts">
+            <span><i style={{ background: "#C3C8D6" }} />To do <b>{nTodo}</b></span>
+            <span><i style={{ background: "#F5B700" }} />In progress <b>{nDoing}</b></span>
+            <span><i style={{ background: "var(--studio-mint-ink)" }} />Completed <b>{nDone}</b></span>
+          </span>
+          <span className="board-mini-tools">
+            {weekControl(weekMenuMini, setWeekMenuMini)}
+            {kindChips(true)}
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search this board" className="board-mini-search" />
+            {canAdd && <button type="button" className="btn" style={{ background: "var(--studio-blue)", minHeight: 36, padding: "0 14px" }} onClick={openAdd}>+ Add</button>}
+          </span>
+        </div>
       </div>
 
       {adding === "top" && (
@@ -452,12 +486,14 @@ function Check({ on }: { on: boolean }) {
   );
 }
 
-function Tile({ label, value, sub, bg }: { label: string; value: number; sub: string; bg: string }) {
+function Tile({ label, value, sub, bg, dot }: { label: string; value: number; sub: string; bg: string; dot: string }) {
   return (
-    <div style={{ borderRadius: 22, padding: "18px 22px", background: bg, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-      <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--soft)" }}>{label}</span>
-      <span style={{ fontFamily: "var(--font-studio-display)", fontWeight: 800, fontSize: 34, letterSpacing: "-0.02em", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{value}</span>
-      <span style={{ fontSize: 13, color: "var(--soft)" }}>{sub}</span>
+    <div className="board-tile" style={{ background: bg }}>
+      <span className="board-tile-sub">{sub}</span>
+      <span className="board-tile-row">
+        <span className="board-tile-label"><i style={{ background: dot }} />{label}</span>
+        <span className="board-tile-n">{value}</span>
+      </span>
     </div>
   );
 }

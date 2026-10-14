@@ -106,7 +106,7 @@ function KindLegend({ kinds }: { kinds: ActionItem["kind"][] }) {
  * Your open weekly goals and tasks, most urgent first: overdue, due today, this
  * week, then later (folded). Clicking one opens it on your Board, highlighted.
  */
-export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[]; todayISO: string; boardHref: string }) {
+export function ActionItems({ items, todayISO, boardHref, title }: { items: ActionItem[]; todayISO: string; boardHref: string; title?: React.ReactNode }) {
   const [showLater, setShowLater] = useState(false);
 
   const count = (g: ActionItem["group"]) => items.filter((i) => i.group === g).length;
@@ -151,7 +151,7 @@ export function ActionItems({ items, todayISO, boardHref }: { items: ActionItem[
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px 16px" }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <h2 style={cardTitle}>Action items</h2>
+          {title ?? <h2 style={cardTitle}>Action items</h2>}
           {summary && <span style={{ fontSize: 13.5, fontWeight: 600, color: count("overdue") ? "var(--studio-red-ink)" : "var(--studio-soft)" }}>{summary}</span>}
         </div>
         <KindLegend kinds={["WG", "T", "TK"]} />
@@ -215,7 +215,7 @@ const missedLastWeek = (p: AlertPerson) => p.lastWeek.total > 0 && p.lastWeek.do
  * Where the team needs a nudge: overdue work and untouched work due today,
  * person by person, then who missed last week's goals.
  */
-export function TeamAlerts({ people }: { people: AlertPerson[] }) {
+export function TeamAlerts({ people, title }: { people: AlertPerson[]; title?: React.ReactNode }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (key: string) => setOpen((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
@@ -295,7 +295,7 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px 16px" }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <h2 style={cardTitle}>Team alerts</h2>
+          {title ?? <h2 style={cardTitle}>Team alerts</h2>}
           {summary && <span style={{ fontSize: 13.5, fontWeight: 600, color: overdueCount ? "var(--studio-red-ink)" : "var(--studio-soft)" }}>{summary}</span>}
         </div>
         <KindLegend kinds={["WG", "T"]} />
@@ -304,7 +304,7 @@ export function TeamAlerts({ people }: { people: AlertPerson[] }) {
       {allClear ? (
         <p style={{ fontSize: 15, margin: 0, color: "var(--studio-soft)" }}>All clear across the team.</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="studio-scroll" style={{ display: "flex", flexDirection: "column", gap: 10, height: 430, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
           {overduePeople.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={groupLabel("var(--studio-red-ink)")}>Overdue <span style={countNote}>{overdueCount}</span></div>
@@ -751,3 +751,89 @@ const fInp: React.CSSProperties = {
   width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
   background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8, padding: "10px 12px", outline: "none",
 };
+
+/**
+ * One Action items card. Everyone sees their own; people who can open team
+ * boards switch to the Team view - who's overdue, who's due today, who missed
+ * last week.
+ */
+export function ActionHub({ items, todayISO, boardHref, team }: { items: ActionItem[]; todayISO: string; boardHref: string; team: AlertPerson[] | null }) {
+  const [view, setView] = useState<"you" | "team">("you");
+  const title = (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <h2 style={cardTitle}>Action items</h2>
+      {team && (
+        <div role="group" aria-label="Whose action items" style={{ display: "inline-flex", gap: 4, padding: 4, borderRadius: 999, background: "var(--studio-ground)" }}>
+          {([["you", "You"], ["team", "Team"]] as const).map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+              style={{ minHeight: 30, padding: "0 14px", border: 0, borderRadius: 999, cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700, background: view === k ? "var(--studio-ink)" : "transparent", color: view === k ? "#fff" : "var(--studio-ink)" }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  return view === "team" && team
+    ? <TeamAlerts people={team} title={title} />
+    : <ActionItems items={items} todayISO={todayISO} boardHref={boardHref} title={title} />;
+}
+
+export type NoticeEntry = { id: string; name: string; when: string; sortKey: string };
+
+/**
+ * The notice board: who's away and whose birthday it is today, then what's
+ * coming up - leave and birthdays together, soonest first.
+ */
+export function Notices({ leaveToday, birthdaysToday, upcoming }: {
+  leaveToday: LeaveEntry[]; birthdaysToday: LeaveEntry[];
+  upcoming: (NoticeEntry & { kind: "leave" | "birthday" })[];
+}) {
+  const [view, setView] = useState<"today" | "upcoming">("today");
+  const todayCount = leaveToday.length + birthdaysToday.length;
+  const icon = (kind: "leave" | "birthday") => (
+    <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, flexShrink: 0, display: "grid", placeItems: "center", background: kind === "leave" ? "var(--studio-peach)" : "var(--studio-mint)", color: kind === "leave" ? "var(--studio-peach-ink)" : "var(--studio-mint-ink)" }}>
+      {kind === "leave"
+        ? <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+        : <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" /></svg>}
+    </span>
+  );
+  const row = (key: string, kind: "leave" | "birthday", name: string, line: string) => (
+    <div key={key} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 16, background: "var(--studio-ground)" }}>
+      {icon(kind)}
+      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", lineHeight: 1.35 }}>
+        <span style={{ fontSize: 15, fontWeight: 700 }}>{name}</span>
+        <span style={{ fontSize: 13.5, color: "var(--studio-soft)" }}>{line}</span>
+      </span>
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <h2 style={cardTitle}>Notices</h2>
+        <div role="group" aria-label="Notices view" style={{ display: "inline-flex", gap: 4, padding: 4, borderRadius: 999, background: "var(--studio-ground)" }}>
+          {([["today", "Today", todayCount], ["upcoming", "Upcoming", upcoming.length]] as const).map(([k, label, n]) => (
+            <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 30, padding: "0 13px", border: 0, borderRadius: 999, cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700, background: view === k ? "var(--studio-ink)" : "transparent", color: view === k ? "#fff" : "var(--studio-ink)" }}>
+              {label} <span style={{ opacity: 0.7, fontWeight: 600 }}>{n}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="studio-scroll" style={{ display: "flex", flexDirection: "column", gap: 8, height: 430, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
+        {view === "today" ? (
+          todayCount === 0
+            ? <p style={{ fontSize: 15, margin: 0, color: "var(--studio-soft)" }}>No notices today: everyone&rsquo;s in, and no birthdays.</p>
+            : <>
+                {birthdaysToday.map((b) => row(`b-${b.id}`, "birthday", b.name, "Birthday today"))}
+                {leaveToday.map((l) => row(`l-${l.id}`, "leave", l.name, `On leave ${l.when}`))}
+              </>
+        ) : upcoming.length === 0 ? (
+          <p style={{ fontSize: 15, margin: 0, color: "var(--studio-soft)" }}>Nothing coming up.</p>
+        ) : (
+          upcoming.map((u) => row(`${u.kind}-${u.id}`, u.kind, u.name, u.kind === "leave" ? `On leave ${u.when}` : `Birthday ${u.when}`))
+        )}
+      </div>
+    </div>
+  );
+}

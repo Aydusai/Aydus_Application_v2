@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { OnLeaveToday, Birthdays, ActionItems, TeamAlerts, type ActionItem, type AlertPerson } from "./dashboard-client";
+import { ActionHub, Notices, type ActionItem, type AlertPerson } from "./dashboard-client";
 import { NotificationBell } from "../notifications";
 import { StatRingCard } from "./stat-ring";
 
@@ -23,7 +23,8 @@ export default async function DashboardPage() {
   const isSuper = user.role === "SUPER_ADMIN";
   const seesAllTickets = isSuper || can(user, "tickets.view_all");
   // Alerts: granted per person, never by default.
-  const seesAlerts = isSuper || can(user, "dashboard.alerts");
+  // The Team view of Action items: Team alerts, or anyone who can open team boards.
+  const seesAlerts = isSuper || can(user, "dashboard.alerts") || can(user, "kanban.view_team");
 
   const [onLeaveToday, upcomingLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems, openTickets, notifRows, unread] = await Promise.all([
     prisma.leaveRequest.findMany({
@@ -121,7 +122,7 @@ export default async function DashboardPage() {
       const dob = u.dateOfBirth!;
       let next = Date.UTC(ist.getUTCFullYear(), dob.getUTCMonth(), dob.getUTCDate());
       if (next < todayUTC) next = Date.UTC(ist.getUTCFullYear() + 1, dob.getUTCMonth(), dob.getUTCDate());
-      return { id: u.id, name: u.name?.trim() || u.email, days: Math.round((next - todayUTC) / DAY), label: `${dob.getUTCDate()} ${MONTHS[dob.getUTCMonth()]}` };
+      return { id: u.id, name: u.name?.trim() || u.email, days: Math.round((next - todayUTC) / DAY), label: `${dob.getUTCDate()} ${MONTHS[dob.getUTCMonth()]}`, nextISO: new Date(next).toISOString().slice(0, 10) };
     })
     .sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
   const birthdaysToday = birthdays.filter((b) => b.days === 0).map((b) => ({ id: b.id, name: b.name, when: b.label }));
@@ -264,32 +265,23 @@ export default async function DashboardPage() {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "flex-start" }}>
         <section style={{ ...card, flex: "3 1 450px", padding: "22px 26px" }}>
-          <ActionItems items={actionItems} todayISO={todayISO} boardHref={boardHref} />
+          <ActionHub items={actionItems} todayISO={todayISO} boardHref={boardHref} team={alerts} />
         </section>
-        {alerts && (
-          <section style={{ ...card, flex: "2 1 350px", padding: "22px 24px" }}>
-            <TeamAlerts people={alerts} />
-          </section>
-        )}
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(310px, 100%), 1fr))", gap: 14, alignItems: "start" }}>
-        <section style={{ ...card, background: "var(--studio-peach)", padding: "22px 24px" }}>
-          <OnLeaveToday
-            today={onLeaveToday.map((l) => ({
-              id: l.id,
-              name: l.user.name?.trim() || l.user.email,
-              when: `until ${fmtDate(l.endDate)}`,
-            }))}
-            upcoming={upcomingLeave.map((l) => ({
-              id: l.id,
-              name: l.user.name?.trim() || l.user.email,
-              when: `${fmtDate(l.startDate)} → ${fmtDate(l.endDate)}`,
-            }))}
+        <section style={{ ...card, flex: "2 1 340px", padding: "22px 24px" }}>
+          <Notices
+            leaveToday={onLeaveToday.map((l) => ({ id: l.id, name: l.user.name?.trim() || l.user.email, when: `until ${fmtDate(l.endDate)}` }))}
+            birthdaysToday={birthdaysToday}
+            upcoming={[
+              ...upcomingLeave.map((l) => ({
+                kind: "leave" as const, id: l.id, name: l.user.name?.trim() || l.user.email,
+                when: `${fmtDate(l.startDate)} - ${fmtDate(l.endDate)}`, sortKey: l.startDate.toISOString().slice(0, 10),
+              })),
+              ...birthdays.filter((bd) => bd.days > 0 && bd.days <= 30).map((bd) => ({
+                kind: "birthday" as const, id: bd.id, name: bd.name,
+                when: `${bd.label} · ${bd.days === 1 ? "tomorrow" : `in ${bd.days} days`}`, sortKey: bd.nextISO,
+              })),
+            ].sort((x, y) => x.sortKey.localeCompare(y.sortKey))}
           />
-        </section>
-        <section style={{ ...card, background: "var(--studio-mint)", padding: "22px 24px" }}>
-          <Birthdays today={birthdaysToday} upcoming={birthdaysUpcoming} />
         </section>
       </div>
     </div>
