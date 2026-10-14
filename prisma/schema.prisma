@@ -443,6 +443,13 @@ model Task {
   // Deleting the ticket removes the task with it.
   ticketId    String?
   ticket      Ticket?    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  // Carry forward: an unfinished item copied into a later week. The original
+  // keeps its place (greyed out) and points at the copy; the copy remembers
+  // where it came from. Weeks are the Monday's ISO date.
+  carriedToId     String?
+  carriedToWeek   String?
+  carriedFromId   String?
+  carriedFromWeek String?
 
   @@index([boardId])
   @@index([ticketId])

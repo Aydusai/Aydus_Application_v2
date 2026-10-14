@@ -7,7 +7,7 @@ import {
   addTaskAction, addWeeklyGoalAction, deleteTaskAction, moveTaskAction, renameTaskAction,
   setTaskDeadlineAction, setTaskDescriptionAction, setTaskIsGoalAction, setTaskPriorityAction,
   setTaskProbabilityAction, setTaskStartDateAction, toggleTaskStarAction, saveWeeklyGoalNoteAction,
-  listBoardLogsAction,
+  listBoardLogsAction, carryForwardAction, undoCarryForwardAction,
 } from "@/app/actions";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 import type { PersonNote, GoalStatus } from "../weekly-goals/weekly-goals-client";
@@ -105,10 +105,11 @@ function BoardInner({
   const [, startT] = useTransition();
 
   const incoming: Item[] = useMemo(() => [
-    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? ownerName, kind: "goal" as const, canEdit: true })),
-    ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? ownerName, kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket })),
+    // A carried-forward original is a record now: shown, greyed, not edited.
+    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? ownerName, kind: "goal" as const, canEdit: !t.carriedToWeek })),
+    ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? ownerName, kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket && !t.carriedToWeek })),
   ], [goals, tasks, ownerName]);
-  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}`).join("|");
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}:${t.carriedToWeek}`).join("|");
   const [items, setItems] = useState<Item[]>(incoming);
   useEffect(() => { setItems(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -181,7 +182,17 @@ function BoardInner({
     },
     remove: (id) => { setItems((prev) => prev.filter((t) => t.id !== id)); run(() => deleteTaskAction(id)); },
     open: (id) => { const t = items.find((x) => x.id === id); if (t) setDetail(t); },
+    undoCarry: (id) => { setItems((prev) => prev.filter((t) => t.id !== id)); run(() => undoCarryForwardAction(id)); },
   };
+  const carry = (ids: string[]) => new Promise<boolean>((resolve) => {
+    startT(async () => {
+      const res = await carryForwardAction(ids);
+      if (!res.ok) alert(res.message || "Couldn't carry those forward.");
+      else setOpened((prev) => new Set(prev).add(thisWeek));
+      router.refresh();
+      resolve(res.ok);
+    });
+  });
 
   // ── group: week, then section ──
   const q = query.trim().toLowerCase();
@@ -221,12 +232,14 @@ function BoardInner({
   const toggleWeek = (w: string) => setOpened((prev) => { const n = new Set(prev); if (n.has(w)) n.delete(w); else n.add(w); return n; });
 
   // The cards count what's on screen: the chosen kind, the search and the chosen weeks.
-  const inView = shownWeeks.flatMap((w) => byWeek.get(w) ?? []);
+  // A carried-forward original is counted once, as its copy in the later week.
+  const inView = shownWeeks.flatMap((w) => byWeek.get(w) ?? []).filter((t) => !t.carriedToWeek);
   const nTodo = inView.filter((t) => t.status === "NOT_STARTED").length;
   const nDoing = inView.filter((t) => t.status === "IN_PROGRESS").length;
   const nDone = inView.filter((t) => t.status === "COMPLETE").length;
   const what = filter === "goal" || !tasks ? "goals" : filter === "task" || !goals ? "tasks" : "goals and tasks";
-  const counts = { all: items.length, goal: items.filter((t) => t.kind === "goal").length, task: items.filter((t) => t.kind === "task").length };
+  const live = items.filter((t) => !t.carriedToWeek);
+  const counts = { all: live.length, goal: live.filter((t) => t.kind === "goal").length, task: live.filter((t) => t.kind === "task").length };
   const canAdd = !!goals || !!tasks?.canEdit;
   const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
 
@@ -366,6 +379,7 @@ function BoardInner({
         const nTasks = list.length - goalsIn.length;
         return (
           <section key={w} className="studio-card board-week" style={{ padding: "6px 8px 10px" }}>
+            <div className="board-week-top">
             <button type="button" className="board-week-head" aria-expanded={open} onClick={() => toggleWeek(w)}>
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s", flexShrink: 0 }}><path d="m6 9 6 6 6-6" /></svg>
               <h2 style={{ margin: 0, fontSize: 20 }}>{w === NO_DATE ? "No deadline" : weekLabel(w)}</h2>
@@ -375,12 +389,25 @@ function BoardInner({
                   ? `${list.length} waiting for a date`
                   : [goalsIn.length ? `${goalsIn.length} goal${goalsIn.length === 1 ? "" : "s"}` : null, nTasks ? `${nTasks} task${nTasks === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || "Nothing yet"}
               </span>
-              {w !== NO_DATE && list.length > 0 && (
-                <span className="board-week-bar" title={`${doneGoals} of ${goalsIn.length} goals done`}>
-                  <span><i style={{ width: `${pct}%` }} /></span>{pct}%
-                </span>
-              )}
             </button>
+            {w !== NO_DATE && w < thisWeek && (() => {
+              // Unfinished here and not yet carried: what Carry forward offers.
+              const left = items.filter((t) => weekOfItem(t) === w && t.status !== "COMPLETE" && !t.carriedToWeek && t.canEdit && !t.isTicket);
+              const moved = list.some((t) => t.carriedToWeek);
+              if (left.length) return <CarryForward week={w} to={thisWeek} items={left} onCarry={carry} />;
+              return moved ? (
+                <span className="board-carried">
+                  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="m5 12 5 5 9-10" /></svg>
+                  Carried forward
+                </span>
+              ) : null;
+            })()}
+            {w !== NO_DATE && list.length > 0 && (
+              <span className="board-week-bar" title={`${doneGoals} of ${goalsIn.length} goals done`}>
+                <span><i style={{ width: `${pct}%` }} /></span>{pct}%
+              </span>
+            )}
+            </div>
             {open && (
               <div className="board-scroll-x">
                 <table className="board-studio-table">
@@ -610,6 +637,70 @@ function Tile({ label, value, sub, bg, dot }: { label: string; value: number; su
   );
 }
 
+/**
+ * On a past week's card: move what's unfinished into this week. A checklist
+ * (all ticked) lets some stay behind. The originals stay, greyed out.
+ */
+function CarryForward({ week, to, items, onCarry }: { week: string; to: string; items: Item[]; onCarry: (ids: string[]) => Promise<boolean> }) {
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!at) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAt(null); };
+    const close = () => setAt(null);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("resize", close);
+    return () => { document.removeEventListener("keydown", esc); window.removeEventListener("resize", close); };
+  }, [at]);
+  const picked = items.filter((t) => !off.has(t.id));
+  const W = 340;
+  return (
+    <>
+      <button type="button" className="board-carry-btn" aria-expanded={!!at} aria-haspopup="dialog"
+        onClick={(e) => {
+          if (at) { setAt(null); return; }
+          const r = e.currentTarget.getBoundingClientRect();
+          setOff(new Set());
+          setAt({ top: r.bottom + 8, left: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)) });
+        }}>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h13M12 6l6 6-6 6" /><path d="M20 5v14" /></svg>
+        Carry forward <em>{items.length}</em>
+      </button>
+      {at && createPortal(
+        <>
+          <div onClick={() => setAt(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="dialog" aria-label="Carry forward" className="board-carry-pop" style={{ top: at.top, left: at.left, width: W }}>
+            <h3>Carry to {weekLabel(to)}</h3>
+            <p>Untick anything you want to leave on {weekLabel(week)}. The originals stay there, greyed out.</p>
+            <div className="board-carry-list studio-scroll">
+              {items.map((t) => {
+                const on = !off.has(t.id);
+                return (
+                  <button key={t.id} type="button" role="checkbox" aria-checked={on} className="board-carry-pick"
+                    onClick={() => setOff((prev) => { const n = new Set(prev); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); return n; })}>
+                    <Check on={on} />
+                    <span className="t">{t.title}</span>
+                    <span className={`st${t.status === "IN_PROGRESS" ? " ip" : ""}`}>{t.status === "IN_PROGRESS" ? "In progress" : "To do"}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="board-carry-foot">
+              <button type="button" className="ghost" onClick={() => setAt(null)}>Cancel</button>
+              <button type="button" className="go" disabled={!picked.length || busy}
+                onClick={async () => { setBusy(true); const ok = await onCarry(picked.map((t) => t.id)); setBusy(false); if (ok) setAt(null); }}>
+                {busy ? "Carrying…" : `Carry forward ${picked.length}`}
+              </button>
+            </div>
+          </div>
+        </>,
+        document.body
+      )}
+    </>
+  );
+}
+
 type RowActions = {
   move: (id: string, s: TaskStatus) => void;
   rename: (id: string, t: string) => void;
@@ -622,6 +713,7 @@ type RowActions = {
   switchKind: (id: string, toGoal: boolean) => void;
   remove: (id: string) => void;
   open: (id: string) => void;
+  undoCarry: (id: string) => void;
 };
 
 function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean }) {
@@ -637,16 +729,16 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
     return () => clearTimeout(x);
   }, [focus]);
 
-  const late = t.status !== "COMPLETE" && !!t.deadlineISO && t.deadlineISO < today;
+  const late = t.status !== "COMPLETE" && !t.carriedToWeek && !!t.deadlineISO && t.deadlineISO < today;
   const daysLate = late ? Math.round((Date.parse(today) - Date.parse(t.deadlineISO!)) / 86400000) : 0;
-  const dueToday = t.status !== "COMPLETE" && t.deadlineISO === today;
+  const dueToday = t.status !== "COMPLETE" && !t.carriedToWeek && t.deadlineISO === today;
   const quick: [TaskStatus, string][] =
     t.status === "NOT_STARTED" ? [["IN_PROGRESS", "Start"], ["COMPLETE", "Done"]]
       : t.status === "IN_PROGRESS" ? [["NOT_STARTED", "To do"], ["COMPLETE", "Done"]]
         : [["NOT_STARTED", "Reopen"]];
 
   return (
-    <tr ref={ref} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${flash ? " is-flash" : ""}`}>
+    <tr ref={ref} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}`}>
       <td onClick={() => a.open(t.id)} style={{ cursor: "pointer" }}>
         <div className="board-title">
           <span className="board-flag" onClick={(e) => e.stopPropagation()}>
@@ -657,6 +749,13 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
           <span className="board-meta" onClick={(e) => e.stopPropagation()}>
             <KindChip kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} />
             {t.description && <button type="button" className="board-desc" title={t.description} onClick={() => a.open(t.id)}>Description</button>}
+            {t.carriedToWeek && <span className="board-carry-tag is-to">Moved to {weekLabel(t.carriedToWeek)}</span>}
+            {t.carriedFromWeek && !t.carriedToWeek && (
+              <span className="board-carry-tag is-from">
+                <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M4 12h13M12 6l6 6-6 6" /></svg>
+                From {weekLabel(t.carriedFromWeek)}
+              </span>
+            )}
           </span>
         </div>
       </td>
@@ -690,6 +789,7 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
             <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
             <div role="menu" className="board-menu" style={{ top: menu.top, left: menu.left }}>
               <button type="button" onClick={() => { setMenu(null); a.open(t.id); }}>Open details</button>
+              {t.carriedFromWeek && <button type="button" onClick={() => { setMenu(null); a.undoCarry(t.id); }}>Undo carry forward</button>}
               <button type="button" style={{ color: "var(--err)" }} onClick={() => { setMenu(null); setConfirming(true); }}>Delete</button>
             </div>
           </>,

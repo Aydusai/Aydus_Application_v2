@@ -46,7 +46,7 @@ export default async function DashboardPage() {
     // Your own board, split into plain tasks and weekly goals; ticket cards are
     // counted under Tickets instead.
     myBoard
-      ? prisma.task.groupBy({ by: ["isWeeklyGoal", "status"], where: { boardId: myBoard.id, ticketId: null }, _count: { _all: true } })
+      ? prisma.task.groupBy({ by: ["isWeeklyGoal", "status"], where: { boardId: myBoard.id, ticketId: null, carriedToId: null }, _count: { _all: true } })
       : Promise.resolve([] as { isWeeklyGoal: boolean; status: string; _count: { _all: number } }[]),
     // Tickets you raised.
     prisma.ticket.groupBy({ by: ["status"], where: { raisedById: user.id }, _count: { _all: true } }),
@@ -64,7 +64,7 @@ export default async function DashboardPage() {
     // Action items: your open weekly goals and tasks...
     myBoard
       ? prisma.task.findMany({
-          where: { boardId: myBoard.id, ticketId: null, status: { not: "COMPLETE" } },
+          where: { boardId: myBoard.id, ticketId: null, carriedToId: null, status: { not: "COMPLETE" } },
           select: { id: true, title: true, isWeeklyGoal: true, deadline: true, weekOf: true },
           take: 300,
         })
@@ -161,9 +161,9 @@ export default async function DashboardPage() {
             ticketId: null,
             OR: [
               // Open and due today or earlier...
-              { status: { not: "COMPLETE" }, deadline: { lte: todayStart } },
+              { status: { not: "COMPLETE" }, carriedToId: null, deadline: { lte: todayStart } },
               // ...or a weekly goal from a past week with no deadline...
-              { status: { not: "COMPLETE" }, isWeeklyGoal: true, deadline: null, weekOf: { lt: weekMonday } },
+              { status: { not: "COMPLETE" }, carriedToId: null, isWeeklyGoal: true, deadline: null, weekOf: { lt: weekMonday } },
               // ...plus last week's goals, for "missed last week".
               { isWeeklyGoal: true, weekOf: lastMonday },
             ],

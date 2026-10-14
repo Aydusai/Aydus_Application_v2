@@ -1887,9 +1887,94 @@ export async function deleteTaskAction(taskId: string): Promise<Result> {
   const gate = await taskEditAccess(actor, taskId);
   if (!gate.ok) return gate;
   if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
+  // A carried-forward copy going away puts its original back in play.
+  await prisma.task.updateMany({ where: { carriedToId: taskId }, data: { carriedToId: null, carriedToWeek: null } });
   await prisma.task.delete({ where: { id: taskId } });
   await logBoard(gate.task.boardId, actor, `deleted ${kindWord(gate.task.isWeeklyGoal)} ${q(gate.task.title)}`, taskId);
   revalidatePath("/kanban");
+  return { ok: true };
+}
+
+/** The week a Board shows an item under (its Monday), or null for "No date". */
+function itemWeek(t: { deadline: Date | null; startDate: Date | null; isWeeklyGoal: boolean; weekOf: string | null }): string | null {
+  if (t.deadline) return _weekMonday(t.deadline.toISOString().slice(0, 10));
+  if (t.isWeeklyGoal && t.weekOf) return t.weekOf;
+  return t.startDate ? _weekMonday(t.startDate.toISOString().slice(0, 10)) : null;
+}
+
+/**
+ * Carry unfinished goals and tasks from a past week into this one. Each gets a
+ * copy in this week (start today, due the end of this week, same status and
+ * details); the original stays on its week, greyed out, pointing at the copy.
+ * Nothing is deleted.
+ */
+export async function carryForwardAction(taskIds: string[]): Promise<Result & { carried?: number }> {
+  const actor = await requireUser();
+  const ids = Array.from(new Set(taskIds)).slice(0, 200);
+  if (ids.length === 0) return { ok: false, message: "Pick something to carry forward." };
+
+  const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  const thisWeek = _weekMonday(todayIST);
+  const sat = new Date(thisWeek + "T00:00:00Z");
+  sat.setUTCDate(sat.getUTCDate() + 5);
+  const endISO = sat.toISOString().slice(0, 10) < todayIST ? todayIST : sat.toISOString().slice(0, 10);
+
+  let carried = 0;
+  for (const id of ids) {
+    const gate = await taskEditAccess(actor, id);
+    if (!gate.ok) continue;
+    const t = await prisma.task.findUnique({ where: { id } });
+    if (!t || t.status === "COMPLETE" || t.carriedToId || t.ticketId) continue;
+    const from = itemWeek(t);
+    if (!from || from >= thisWeek) continue;
+
+    const last = await prisma.task.findFirst({ where: { boardId: t.boardId, isWeeklyGoal: t.isWeeklyGoal }, orderBy: { order: "desc" }, select: { order: true } });
+    await prisma.$transaction(async (tx) => {
+      const copy = await tx.task.create({
+        data: {
+          boardId: t.boardId,
+          title: t.title,
+          description: t.description,
+          status: t.status,
+          order: (last?.order ?? 0) + 1,
+          probability: t.probability,
+          isWeeklyGoal: t.isWeeklyGoal,
+          weekOf: t.isWeeklyGoal ? thisWeek : t.weekOf,
+          weeklyGoalCampaignId: t.weeklyGoalCampaignId,
+          deadline: new Date(endISO + "T00:00:00Z"),
+          startDate: new Date(todayIST + "T00:00:00Z"),
+          goalStatusId: t.goalStatusId,
+          priorityId: t.priorityId,
+          createdById: t.createdById,
+          carriedFromId: t.id,
+          carriedFromWeek: from,
+        },
+      });
+      await tx.task.update({ where: { id: t.id }, data: { carriedToId: copy.id, carriedToWeek: thisWeek } });
+    });
+    await logBoard(t.boardId, actor, `carried ${kindWord(t.isWeeklyGoal)} ${q(t.title)} forward to this week`, t.id);
+    carried++;
+  }
+  if (carried === 0) return { ok: false, message: "Nothing left to carry forward there." };
+  revalidatePath("/kanban");
+  revalidatePath("/dashboard");
+  return { ok: true, carried };
+}
+
+/** Undo a carry forward: remove the copy, and the original is live again. */
+export async function undoCarryForwardAction(copyId: string): Promise<Result> {
+  const actor = await requireUser();
+  const gate = await taskEditAccess(actor, copyId);
+  if (!gate.ok) return gate;
+  const copy = await prisma.task.findUnique({ where: { id: copyId }, select: { carriedFromId: true } });
+  if (!copy?.carriedFromId) return { ok: false, message: "This wasn't carried forward." };
+  await prisma.$transaction([
+    prisma.task.updateMany({ where: { id: copy.carriedFromId, carriedToId: copyId }, data: { carriedToId: null, carriedToWeek: null } }),
+    prisma.task.delete({ where: { id: copyId } }),
+  ]);
+  await logBoard(gate.task.boardId, actor, `undid carrying ${q(gate.task.title)} forward`, copy.carriedFromId);
+  revalidatePath("/kanban");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 

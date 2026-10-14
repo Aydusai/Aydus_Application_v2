@@ -41,6 +41,10 @@ export interface BoardTask {
   editable?: boolean;
   /** Stands for a ticket assigned to the board's owner. */
   isTicket?: boolean;
+  /** Carried forward to this week (Monday ISO); the row is greyed out. */
+  carriedToWeek?: string | null;
+  /** Carried in from this week (Monday ISO). */
+  carriedFromWeek?: string | null;
 }
 
 export type Space = { id: string; label: string; kind: string };
