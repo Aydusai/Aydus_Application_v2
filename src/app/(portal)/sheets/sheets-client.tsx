@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition } from "react";
+import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addLinkAction, updateLinkFieldAction, deleteSheetAction } from "@/app/actions";
 import type { GoalItem } from "./goals-client";
@@ -13,7 +13,7 @@ import { CallsPanel, type InterviewItem, type ApplicationItem } from "./calls-cl
 import { ConfirmDialog } from "../confirm";
 import { CampaignMembersModal } from "../campaign-members";
 import { StudioHead } from "../studio";
-import { Th, td, TextCell, cellInputStyle, ensureUrl } from "./table-cells";
+import { ensureUrl } from "./table-cells";
 
 export type SheetItem = {
   id: string;
@@ -99,17 +99,15 @@ export function CampaignView({
           })}
         </div>
         {section === "goals" && (
-          <button type="button" className="btn btn-ghost" style={{ border: 0 }} onClick={() => setLogsOpen(true)}>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
-            Logs
+          <button type="button" className="btn btn-ghost btn-round" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
           </button>
         )}
-        <button type="button" className="btn btn-ghost" onClick={() => setPeopleOpen(true)}>
+        <button type="button" className="btn btn-ghost btn-round" title="People" aria-label="People" onClick={() => setPeopleOpen(true)}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-          People
         </button>
         {section === "goals" && (
-          <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => window.dispatchEvent(new Event("aydus:space-add"))}>
+          <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { spaceId: campaignId } }))}>
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             Add
           </button>
@@ -124,8 +122,8 @@ export function CampaignView({
         <BoardStudio embedded title={campaignName} ownerName={campaignName} ownerId="" viewerName={board.viewerName}
           boardId={board.boardId} switcher={null} goals={board.goals} tasks={board.tasks} people={board.people} />
       )}
-      {section !== "goals" && <section className="studio-card">
       {section === "sheets" && <LinksPanel campaignId={campaignId} links={sheets} />}
+      {section !== "goals" && section !== "sheets" && <section className="studio-card">
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
       {isCampaign && section === "creators" && <CreatorsPanel campaignId={campaignId} creators={creators} />}
       {isCampaign && section === "calls" && <CallsPanel campaignId={campaignId} interviews={interviews} applications={applications} />}
@@ -138,174 +136,117 @@ export function CampaignView({
 // are short values, and letting them stretch across the full row width (the
 // old CSS-grid "1fr 2fr" did exactly that) just put a lot of empty space
 // between a short name, "Link", and the × all the way at the far right.
-const LINK_COLUMN_WIDTHS = [220, 90, 40];
-
-// ── Links section: a plain Link Name / Link table, "+ Add" appends a blank row ──
+/**
+ * A space's links: a white row each - its number, its name, and the link
+ * (click to open) with a copy button beside it. Click the name to rename,
+ * change the link or delete it.
+ */
 function LinksPanel({ campaignId, links }: { campaignId: string; links: SheetItem[] }) {
-  const router = useRouter();
-  const [adding, startAdd] = useTransition();
-
-  function addRow() {
-    startAdd(async () => {
-      const res = await addLinkAction(campaignId);
-      if (!res.ok) alert(res.message || "Couldn’t add that.");
-      else router.refresh();
-    });
-  }
-
+  const [editing, setEditing] = useState<SheetItem | "new" | null>(null);
   return (
-    <div>
-      {links.length > 0 && (
-        <table style={{ borderCollapse: "collapse", width: "auto", tableLayout: "fixed", marginBottom: 14 }}>
-          <colgroup>
-            {LINK_COLUMN_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}
-          </colgroup>
-          <thead>
-            <tr style={{ fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--soft)" }}>
-              <Th>Link Name</Th>
-              <Th>Link</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {links.map((l) => (
-              <LinkRow key={l.id} link={l} />
-            ))}
-          </tbody>
-        </table>
-      )}
-      {links.length === 0 && (
-        <div style={{ padding: "26px 20px", marginBottom: 14, borderRadius: 16, background: "var(--panel)", textAlign: "center" }}>
-          <div style={{ fontSize: 15.5, fontWeight: 700, marginBottom: 4 }}>No links yet</div>
-          <div style={{ fontSize: 14, color: "var(--soft)" }}>Keep this space&rsquo;s sheets, docs and dashboards one click away.</div>
+    <div className="lk2">
+      {links.map((l, i) => (
+        <div key={l.id} className="lk2-row">
+          <span className="lk2-num">{i + 1}</span>
+          <button type="button" className="lk2-name" title="Rename, change or delete" onClick={() => setEditing(l)}>
+            {l.title || <span style={{ color: "var(--faint)", fontWeight: 500 }}>Untitled</span>}
+          </button>
+          <span className="lk2-link">
+            {l.url ? (
+              <>
+                <a href={ensureUrl(l.url)} target="_blank" rel="noopener noreferrer" title={l.url}>{l.url.replace(/^https?:\/\/(www\.)?/i, "")}</a>
+                <CopyButton text={ensureUrl(l.url)} />
+              </>
+            ) : (
+              <button type="button" className="lk2-empty" onClick={() => setEditing(l)}>Add link…</button>
+            )}
+          </span>
         </div>
-      )}
-      <button type="button" className="btn" onClick={addRow} disabled={adding}>
-        {adding ? "Adding…" : "+ Add link"}
-      </button>
+      ))}
+      <button type="button" className="lk2-add" onClick={() => setEditing("new")}>+ Add a link</button>
+      {editing && <LinkModal campaignId={campaignId} link={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }
 
-function LinkRow({ link }: { link: SheetItem }) {
-  const router = useRouter();
-  const [, startSave] = useTransition();
-  const [deleting, setDeleting] = useState(false);
-  const [pending, startDelete] = useTransition();
-
-  function save(field: "title" | "url", value: string) {
-    startSave(async () => {
-      const res = await updateLinkFieldAction(link.id, field, value);
-      if (!res.ok) alert(res.message || "Couldn’t save that.");
-      else router.refresh();
-    });
-  }
-
-  function remove() {
-    startDelete(async () => {
-      const res = await deleteSheetAction(link.id);
-      if (!res.ok) { alert(res.message || "Couldn’t delete that."); return; }
-      setDeleting(false);
-      router.refresh();
-    });
-  }
-
+function CopyButton({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
   return (
-    <tr style={{ borderTop: "1px solid var(--line)" }}>
-      <td style={{ ...td, overflow: "hidden" }}>
-        <TextCell value={link.title} placeholder="Name" onSave={(v) => save("title", v)} />
-      </td>
-      <td style={td}>
-        <LinkCell value={link.url} onSave={(v) => save("url", v)} />
-      </td>
-      <td style={td}>
-        <button
-          type="button"
-          onClick={() => setDeleting(true)}
-          title="Delete this link"
-          style={{ background: "none", border: 0, cursor: "pointer", color: "var(--faint)", fontSize: 16, padding: "0 4px", lineHeight: 1 }}
-        >
-          ×
-        </button>
-        {deleting && (
-          <ConfirmDialog
-            title="Delete this link?"
-            body={<>&ldquo;{link.title || link.url || "This row"}&rdquo; will be removed. This can&rsquo;t be undone.</>}
-            confirmLabel="Delete"
-            pending={pending}
-            onCancel={() => setDeleting(false)}
-            onConfirm={remove}
-          />
-        )}
-      </td>
-    </tr>
+    <button type="button" className={`lk2-copy${done ? " is-done" : ""}`} title="Copy link" aria-label="Copy link"
+      onClick={() => {
+        navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1200); }).catch(() => {});
+      }}>
+      {done
+        ? <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        : <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a1 1 0 0 1 1-1h10" /></svg>}
+      <span className="lk2-tip">Copied</span>
+    </button>
   );
 }
 
-/** Plain text (or "Add link…") until clicked, then a box - same click-to-edit
- *  convention as everywhere else, so a saved link reads as a clickable link
- *  instead of staying an open input box. */
-function LinkCell({ value, onSave }: { value: string; onSave: (v: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  const ref = useRef<HTMLInputElement>(null);
+/** Add a link, or rename / change / delete one. */
+function LinkModal({ campaignId, link, onClose }: { campaignId: string; link: SheetItem | null; onClose: () => void }) {
+  const router = useRouter();
+  const [title, setTitle] = useState(link?.title ?? "");
+  const [url, setUrl] = useState(link?.url ?? "");
+  const [err, setErr] = useState("");
+  const [pending, startT] = useTransition();
+  const [deleting, setDeleting] = useState(false);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
 
-  useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
-  useEffect(() => { if (editing) ref.current?.focus(); }, [editing]);
-
-  function commit() {
-    setEditing(false);
-    if (draft !== value) onSave(draft);
-  }
-
-  if (editing) {
-    return (
-      <input
-        ref={ref}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") ref.current?.blur();
-          if (e.key === "Escape") { setDraft(value); setEditing(false); }
-        }}
-        placeholder="https://…"
-        style={cellInputStyle}
-      />
-    );
-  }
-
-  if (!value) {
-    return (
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        style={{ all: "unset", cursor: "text", fontSize: 13.5, color: "var(--faint)" }}
-        title="Click to add a link"
-      >
-        Add link…
-      </button>
-    );
+  function save() {
+    if (!title.trim() && !url.trim()) { setErr("Give it a name or a link."); return; }
+    setErr("");
+    startT(async () => {
+      let id = link?.id;
+      if (!id) {
+        const made = await addLinkAction(campaignId);
+        if (!made.ok) { setErr(made.message || "Couldn’t add that."); return; }
+        id = made.id;
+      }
+      const saves = [];
+      if (title.trim() !== (link?.title ?? "")) saves.push(updateLinkFieldAction(id, "title", title.trim()));
+      if (url.trim() !== (link?.url ?? "")) saves.push(updateLinkFieldAction(id, "url", url.trim()));
+      const failed = (await Promise.all(saves)).find((r) => !r.ok);
+      if (failed) { setErr(failed.message || "Couldn’t save that."); return; }
+      router.refresh();
+      onClose();
+    });
   }
 
   return (
-    <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <a
-        href={ensureUrl(value)}
-        target="_blank"
-        rel="noopener noreferrer"
-        style={{ fontSize: 13.5, fontWeight: 600, color: "var(--link, #4b3fd6)" }}
-      >
-        Link
-      </a>
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        title="Click to edit"
-        style={{ all: "unset", cursor: "pointer", color: "var(--faint)", fontSize: 12, lineHeight: 1 }}
-      >
-        ✎
-      </button>
-    </span>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
+      <div role="dialog" aria-modal="true" aria-label={link ? "Edit link" : "Add a link"} onClick={(e) => e.stopPropagation()}
+        style={{ width: "min(480px, 100%)", boxSizing: "border-box", background: "#fff", borderRadius: 22, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", fontFamily: "var(--font-studio)" }}>
+        <h3 style={{ margin: "0 0 16px", fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700 }}>{link ? "Edit link" : "Add a link"}</h3>
+        <label className="studio-label" htmlFor="lk-name">Name</label>
+        <input id="lk-name" autoFocus className="studio-input" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. P&L 2026"
+          onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
+        <label className="studio-label" htmlFor="lk-url" style={{ marginTop: 14 }}>Link</label>
+        <input id="lk-url" className="studio-input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" inputMode="url"
+          onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
+        {err && <div style={{ marginTop: 10, fontSize: 13, color: "var(--err)" }}>{err}</div>}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 20 }}>
+          {link && <button type="button" className="btn btn-ghost" style={{ color: "var(--err)", border: 0, paddingLeft: 0 }} onClick={() => setDeleting(true)}>Delete</button>}
+          <span style={{ flex: 1 }} />
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" disabled={pending} onClick={save}>{pending ? "Saving…" : link ? "Save" : "Add"}</button>
+        </div>
+      </div>
+      {deleting && link && (
+        <ConfirmDialog title="Delete this link?" body={<>&ldquo;{link.title || link.url || "This link"}&rdquo; will be removed. This can&rsquo;t be undone.</>}
+          confirmLabel="Delete" pending={pending} onCancel={() => setDeleting(false)}
+          onConfirm={() => startT(async () => {
+            const res = await deleteSheetAction(link.id);
+            if (!res.ok) { setErr(res.message || "Couldn’t delete that."); setDeleting(false); return; }
+            router.refresh();
+            onClose();
+          })} />
+      )}
+    </div>
   );
 }

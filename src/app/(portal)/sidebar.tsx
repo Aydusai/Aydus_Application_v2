@@ -298,9 +298,13 @@ export function SidebarNav({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState(false);
   const [quickOwner, setQuickOwner] = useState<string | null>(null);
+  const [quickSpace, setQuickSpace] = useState<string | null>(null);
   // A Board's own Add opens this same box, with that Board's person picked.
   useEffect(() => {
-    const open = (e: Event) => { setQuickOwner((e as CustomEvent<{ ownerId?: string }>).detail?.ownerId ?? null); setQuickAdd(true); };
+    const open = (e: Event) => {
+      const d = (e as CustomEvent<{ ownerId?: string; spaceId?: string }>).detail;
+      setQuickOwner(d?.ownerId || null); setQuickSpace(d?.spaceId || null); setQuickAdd(true);
+    };
     window.addEventListener("aydus:quick-add", open);
     return () => window.removeEventListener("aydus:quick-add", open);
   }, []);
@@ -667,7 +671,7 @@ export function SidebarNav({
 
       {canQuickAdd && (
         <div style={{ padding: "0 12px 6px" }}>
-          <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(null); setQuickAdd(true); setMobileOpen(false); }}>
+          <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
             <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
             Add task
           </button>
@@ -925,7 +929,7 @@ export function SidebarNav({
         </button>
         {canQuickAdd && (
           <button
-            onClick={() => { setQuickOwner(null); setQuickAdd(true); }}
+            onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); }}
             title="Add task"
             aria-label="Add task"
             style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-blue)", cursor: "pointer", color: "#fff", display: "grid", placeItems: "center" }}
@@ -1021,7 +1025,7 @@ export function SidebarNav({
       </aside>
 
       {quickAdd && (
-        <QuickAdd me={me} initialOwnerId={quickOwner} people={assignees} spaces={campaigns.map((c) => ({ id: c.id, name: c.name }))} onClose={() => setQuickAdd(false)} />
+        <QuickAdd me={me} initialOwnerId={quickOwner} initialSpaceId={quickSpace} people={assignees} spaces={campaigns.map((c) => ({ id: c.id, name: c.name }))} onClose={() => setQuickAdd(false)} />
       )}
       {boardMembersFor && (
         <BoardMembersModal board={boardMembersFor} canDelete={user.role === "SUPER_ADMIN"} onClose={() => setBoardMembersFor(null)} />

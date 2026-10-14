@@ -421,10 +421,9 @@ function BoardInner({
 
   const weekControl = (open: boolean, setOpen: (v: boolean | ((x: boolean) => boolean)) => void) => (
           <div style={{ position: "relative" }}>
-            <button type="button" className="board-chip board-weeks-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-              {weekButtonLabel}
-              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" style={{ transform: open ? "rotate(180deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>
+            <button type="button" className={`board-filter board-weeks-icon${pickedWeeks ? " is-on" : ""}`} aria-expanded={open} title={`Weeks: ${weekButtonLabel}`} aria-label={`Weeks: ${weekButtonLabel}`} onClick={() => setOpen((v) => !v)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+              {pickedWeeks && <em>{pickedWeeks.size}</em>}
             </button>
             {open && (
               <>
@@ -476,9 +475,8 @@ function BoardInner({
           </div>
         </div>
         <div style={{ position: "relative", display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-ghost" style={{ border: 0 }} onClick={() => setLogsOpen(true)}>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
-            Logs
+          <button type="button" className="btn btn-ghost btn-round" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
           </button>
           {goals?.note && (
             <button type="button" className="btn btn-ghost" style={{ border: 0 }} onClick={() => setNotepad(true)}>
@@ -624,7 +622,8 @@ function BoardInner({
             {open && (
               <div className="board-scroll-x">
                 <table className="board-studio-table">
-                  <BoardCols />
+                  {/* An empty week has no rows to label. */}
+                  <BoardCols noHead={list.length === 0 && adding !== w} />
                   <tbody>
                     {SECTIONS.map((s) => {
                       // Hand-set order first; deadline breaks ties.
@@ -879,7 +878,7 @@ function ColumnsFilter({ hidden, toggle, small = false }: { hidden: Set<ColKey>;
 }
 
 /** Column widths and headings, shared by every week's table so they line up. */
-function BoardCols() {
+function BoardCols({ noHead = false }: { noHead?: boolean } = {}) {
   const hide = useContext(HiddenCols);
   const people = useContext(SpacePeople);
   return (
@@ -892,7 +891,7 @@ function BoardCols() {
         {!hide.has("p") && <col style={{ width: 44 }} />}
         <col style={{ width: 176 }} />
       </colgroup>
-      <thead>
+      {!noHead && <thead>
         <tr>
           <th>Task</th>
           {!hide.has("by") && (people ? <th className="c">Assigned to</th> : <th className="c" title="Assigned by">By</th>)}
@@ -901,7 +900,7 @@ function BoardCols() {
           {!hide.has("p") && <th className="c">P</th>}
           <th><span className="sr-only">Actions</span></th>
         </tr>
-      </thead>
+      </thead>}
     </>
   );
 }

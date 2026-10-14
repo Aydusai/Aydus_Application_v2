@@ -42,6 +42,7 @@ import {
   type DecisionResult,
   type PermissionKey,
   namesByIds,
+  ensureSpaceBoard,
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, hashInviteToken } from "@/lib/invites";
@@ -2043,6 +2044,37 @@ export async function setTaskAssigneesAction(taskId: string, userIds: string[]):
   await logBoard(gate.task.boardId, actor, ids.length
     ? `assigned ${q(gate.task.title)} to ${ids.map((id) => names.get(id)).filter(Boolean).join(", ")}`
     : `cleared who ${q(gate.task.title)} is assigned to`, taskId);
+  revalidatePath("/sheets");
+  return { ok: true };
+}
+
+/** Add task, aimed at a space: onto that space's Board, as a weekly goal or a task. */
+export async function addToSpaceAction(campaignId: string, input: { title: string; description?: string; start?: string; end?: string; kind: "TASK" | "GOAL" }): Promise<Result> {
+  const actor = await requireUser();
+  if (!(await isCampaignManager(actor.id, actor.role, campaignId))) return { ok: false, message: "You don’t have access to this space." };
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true, name: true } });
+  if (!campaign) return { ok: false, message: "Space not found." };
+  const board = await ensureSpaceBoard(campaign);
+  const t = (input.title || "").trim();
+  if (!t) return { ok: false, message: "Enter a name." };
+  if (t.length > 300) return { ok: false, message: "That name is too long." };
+  const start = input.start && /^\d{4}-\d{2}-\d{2}$/.test(input.start) ? input.start : "";
+  const end = input.end && /^\d{4}-\d{2}-\d{2}$/.test(input.end) ? input.end : "";
+  if (!start && !end) return { ok: false, message: "Pick a start date or an end date." };
+  const description = input.description?.trim().slice(0, 2000) || undefined;
+  if (input.kind === "GOAL") {
+    return addWeeklyGoalAction(board.id, t, { deadline: end || undefined, startDate: start || undefined, weekOf: end || start, description, campaignId, priorityId: "prio-normal" });
+  }
+  const last = await prisma.task.findFirst({ where: { boardId: board.id, status: "NOT_STARTED" }, orderBy: { order: "desc" }, select: { order: true } });
+  const deadline = end ? parseISODate(end) : null;
+  await prisma.task.create({
+    data: {
+      boardId: board.id, title: t, description: description ?? null, status: "NOT_STARTED",
+      priorityId: await priorityOrNull("prio-normal"), deadline, startDate: start ? parseISODate(start) : null,
+      order: (last?.order ?? 0) + 1, createdById: actor.id,
+    },
+  });
+  await logBoard(board.id, actor, `added task ${q(t)}${deadline ? `, due ${fmtDate(deadline)}` : ""}`);
   revalidatePath("/sheets");
   return { ok: true };
 }

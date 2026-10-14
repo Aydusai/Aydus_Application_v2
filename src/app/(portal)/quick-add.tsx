@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { assignTaskAction, createGoalAction } from "@/app/actions";
+import { assignTaskAction, addToSpaceAction } from "@/app/actions";
 import { RangePanel, fmtDay } from "./date-range";
 
 export type QuickPerson = { id: string; name: string };
@@ -13,10 +13,12 @@ export type QuickSpace = { id: string; name: string };
  * few) get it on their Board as a task or weekly goal; a space gets it as a
  * goal. Enter adds it.
  */
-export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }: {
+export function QuickAdd({ me, people, spaces, initialOwnerId, initialSpaceId, onClose: close }: {
   me: QuickPerson; people: QuickPerson[]; spaces: QuickSpace[];
   /** Opened from someone's Board: they're picked to start with. */
   initialOwnerId?: string | null;
+  /** Opened from a space: that space is picked to start with. */
+  initialSpaceId?: string | null;
   onClose: () => void;
 }) {
   // Play the closing animation, then unmount.
@@ -31,8 +33,8 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }:
   const [desc, setDesc] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [ownerIds, setOwnerIds] = useState<string[]>([initialOwnerId || me.id]);
-  const [spaceId, setSpaceId] = useState<string | null>(null);
+  const [ownerIds, setOwnerIds] = useState<string[]>(initialSpaceId ? [] : [initialOwnerId || me.id]);
+  const [spaceId, setSpaceId] = useState<string | null>(initialSpaceId ?? null);
   const [kind, setKind] = useState<"TASK" | "GOAL">("TASK");
   const [dates, setDates] = useState(false);
   const [assign, setAssign] = useState(false);
@@ -63,7 +65,7 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }:
     setErr("");
     startT(async () => {
       const res = spaceId
-        ? await createGoalAction(spaceId, { title: name, format: "CHECK", target: 1, deadline: end || start, description: desc.trim().slice(0, 600) })
+        ? await addToSpaceAction(spaceId, { title: name, description: desc.trim(), start, end, kind })
         : await assignTaskAction({ title: name, deadline: end, startDate: start, ownerIds, kind, description: desc.trim() });
       if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
       setDone(`Added “${name}” to ${spaceId ? target : ownerIds.length === 1 && ownerIds[0] === me.id ? "your Board" : target === "Me" ? "your Board" : `${target}'s Board`}.`);
@@ -109,7 +111,7 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, onClose: close }:
                 />
               )}
             </span>
-            {!spaceId && (
+            {(
               <span className="qa-kind" role="radiogroup" aria-label="Type">
                 {(["TASK", "GOAL"] as const).map((k) => (
                   <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{k === "TASK" ? "Task" : "Weekly goal"}</button>

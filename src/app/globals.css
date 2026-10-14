@@ -1336,3 +1336,31 @@ button.kb-date:disabled { cursor: inherit; }
 .board-week .board-addrow button { opacity: 0; transition: opacity .15s ease, border-color .15s, color .15s; }
 .board-week:hover .board-addrow button, .board-addrow button:focus-visible { opacity: 1; }
 @media (hover: none) { .board-week .board-addrow button { opacity: 1; } }
+
+/* Icon-only buttons: Logs in the header, Weeks in the toolbar. */
+.btn.btn-round { width: 46px; padding: 0; justify-content: center; border: 0; }
+.board-filter.board-weeks-icon[aria-expanded="true"] { background: var(--studio-ink); color: #fff; }
+
+/* A space's links (C2): white rows on the page's grey. */
+.lk2 { display: flex; flex-direction: column; gap: 8px; }
+.lk2-row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 12px 0 16px; border-radius: 18px; background: #fff; transition: transform .15s, box-shadow .15s; }
+.lk2-row:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -18px rgba(20,22,31,.35); }
+.lk2-num { width: 26px; height: 26px; border-radius: 9px; background: var(--studio-ground); display: grid; place-items: center; font-size: 12px; font-weight: 800; color: var(--soft); flex-shrink: 0; }
+.lk2-name { flex: 0 1 auto; max-width: 40%; border: 0; background: none; padding: 0; font: inherit; font-size: 15.5px; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk2-name:hover { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.lk2-link { margin-left: auto; display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 58%; }
+.lk2-link a { color: var(--soft); font-size: 13.5px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lk2-link a:hover { color: var(--studio-blue); text-decoration: underline; text-underline-offset: 3px; }
+.lk2-empty { border: 0; background: none; padding: 0; font: inherit; font-size: 13.5px; color: var(--faint); cursor: pointer; }
+.lk2-copy { position: relative; width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border: 0; border-radius: 9px; background: none; color: var(--faint); cursor: pointer; transition: background .12s, color .12s; }
+.lk2-copy:hover { background: var(--studio-ground); color: var(--ink); }
+.lk2-copy.is-done { color: var(--studio-mint-ink); }
+.lk2-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; padding: 4px 8px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.lk2-copy.is-done .lk2-tip { opacity: 1; }
+.lk2-add { min-height: 52px; border: 1.5px dashed #D3D7E2; border-radius: 18px; background: rgba(255,255,255,.5); color: var(--soft); font: inherit; font-size: 14px; font-weight: 600; text-align: left; padding: 0 18px; cursor: pointer; transition: border-color .15s, color .15s; }
+.lk2-add:hover { border-color: var(--studio-blue); color: var(--studio-blue); }
+@media (max-width: 600px) {
+  .lk2-row { flex-wrap: wrap; padding-block: 10px; gap: 6px 12px; }
+  .lk2-name { max-width: calc(100% - 40px); }
+  .lk2-link { max-width: 100%; margin-left: 40px; }
+}
