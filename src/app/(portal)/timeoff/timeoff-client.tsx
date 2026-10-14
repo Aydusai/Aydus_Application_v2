@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { submitLeaveAction, decideLeaveAction, deleteLeaveRecordAction } from "@/app/actions";
 import type { LeaveStatus } from "@/lib/core";
+import { SlidingTabs } from "../sliding-tabs";
 
 // ==========================================
 // 0. Tabs
@@ -25,15 +26,7 @@ export function TimeOffNav({ canRequest, canViewRecords }: { canRequest: boolean
   // A lone tab is just a label - nothing to switch between.
   if (items.length < 2) return null;
 
-  return (
-    <nav className="studio-tabs" aria-label="Time Off">
-      {items.map((i) => (
-        <Link key={i.href} href={i.href} aria-current={i.active ? "page" : undefined} className={`studio-tab${i.active ? " is-active" : ""}`}>
-          {i.label}
-        </Link>
-      ))}
-    </nav>
-  );
+  return <SlidingTabs label="Time Off" items={items} />;
 }
 
 
