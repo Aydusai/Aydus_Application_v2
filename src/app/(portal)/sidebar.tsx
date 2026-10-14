@@ -469,8 +469,8 @@ export function SidebarNav({
   // The Knowledge Base is out of the menu for now. Its documents and grants
   // are kept; /knowledge still opens for anyone who had access.
   const canDocs = false;
-  // Administration is for Admin access only (worked out on the server).
-  const canAdmin = accessLabel === "Admin";
+  // Administration: Admin access, or an Administration permission on its own.
+  const canAdmin = user.role === "SUPER_ADMIN" || can(user, "users.manage") || can(user, "permissions.manage");
   // Its own sidebar link, not a tab under Administration - the people who
   // manage it aren't necessarily the people who manage employees or
   // permissions, and nesting it made it a click harder to find for them.
