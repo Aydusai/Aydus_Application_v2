@@ -891,9 +891,9 @@ export async function setGrant(
 }
 
 /** Hidden toggles now covered by a visible one: switching that off clears them too. */
-const FOLDED_INTO: Record<string, string> = {
-  "kanban.view_team": "weeklygoals.manage",
-  "users.manage": "users.view",
+const FOLDED_INTO: Record<string, string[]> = {
+  "kanban.view_team": ["weeklygoals.manage", "dashboard.alerts"],
+  "users.manage": ["users.view"],
 };
 
 export async function setUserGrant(
@@ -933,7 +933,7 @@ export async function setUserGrant(
     const folded = FOLDED_INTO[permissionKey];
     if (folded) {
       await prisma.userPermission.deleteMany({
-        where: { userId: targetUser.id, permission: { key: folded } },
+        where: { userId: targetUser.id, permission: { key: { in: folded } } },
       });
     }
   }
