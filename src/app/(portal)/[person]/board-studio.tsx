@@ -7,7 +7,7 @@ import {
   addTaskAction, addWeeklyGoalAction, deleteTaskAction, moveTaskAction, renameTaskAction,
   setTaskDeadlineAction, setTaskDescriptionAction, setTaskIsGoalAction, setTaskPriorityAction,
   setTaskProbabilityAction, setTaskStartDateAction, toggleTaskStarAction, saveWeeklyGoalNoteAction,
-  listBoardLogsAction, carryForwardAction, undoCarryForwardAction,
+  listBoardLogsAction, carryForwardAction, undoCarryForwardAction, reorderTasksAction,
 } from "@/app/actions";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
 import type { PersonNote, GoalStatus } from "../weekly-goals/weekly-goals-client";
@@ -184,25 +184,113 @@ function BoardInner({
     open: (id) => { const t = items.find((x) => x.id === id); if (t) setDetail(t); },
     undoCarry: (id) => { setItems((prev) => prev.filter((t) => t.id !== id)); run(() => undoCarryForwardAction(id)); },
   };
-  // Drag a row by its grip onto another section (or its drop zone) to move it there.
-  const [dragging, setDragging] = useState<{ id: string; from: TaskStatus } | null>(null);
-  const [overKey, setOverKey] = useState<string | null>(null);
-  const dnd: Dnd = {
-    start: (id, from) => setDragging({ id, from }),
-    end: () => { setDragging(null); setOverKey(null); },
-    target: (key, status) => ({
-      onDragOver: (e: React.DragEvent) => {
-        if (!dragging) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        if (overKey !== key) setOverKey(key);
-      },
-      onDrop: (e: React.DragEvent) => {
-        e.preventDefault();
-        if (dragging && dragging.from !== status) actions.move(dragging.id, status);
-        setDragging(null); setOverKey(null);
-      },
-    }),
+  // Drag a row by its grip: it lifts and follows the pointer, the rows around
+  // it glide apart to show where it will land, and letting go settles it there
+  // - in its own status (a new order) or another one (moved and placed).
+  const startDrag = (e: React.PointerEvent<HTMLElement>, t: Item) => {
+    if (e.button !== 0) return;
+    const tr = e.currentTarget.closest("tr") as HTMLTableRowElement | null;
+    const tbody = tr?.parentElement;
+    if (!tr || !tbody) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const grip = e.currentTarget;
+    grip.setPointerCapture(e.pointerId);
+    const els = Array.from(tbody.querySelectorAll<HTMLElement>("tr.board-grp, tr.board-row"));
+    const d = els.indexOf(tr);
+    if (d < 0) return;
+    const sy0 = window.scrollY;
+    const rects = els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + sy0, h: r.height }; });
+    const gap = rects[d].h + 4; // the row plus the table's 4px spacing
+    const startY = e.pageY;
+    let k = d + 1; // the dragged row lands before element k (in the original layout)
+    let lastPageY = e.pageY;
+    let raf = 0;
+
+    tr.classList.add("is-lifted");
+    document.body.classList.add("is-row-dragging");
+    els.forEach((el, i) => { if (i !== d) el.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)"; });
+
+    const layout = () => {
+      const dy = lastPageY - startY;
+      tr.style.transform = `translateY(${dy}px)`;
+      const mid = rects[d].top + rects[d].h / 2 + dy;
+      let next = els.length;
+      for (let i = 0; i < els.length; i++) {
+        if (i === d) continue;
+        // Compare with where the rows sit now that the dragged one has left its place.
+        if (rects[i].top + rects[i].h / 2 - (i > d ? gap : 0) > mid) { next = i; break; }
+      }
+      k = Math.max(1, next);
+      els.forEach((el, i) => {
+        if (i === d) return;
+        const shift = (i > d ? -gap : 0) + (i >= k ? gap : 0);
+        el.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    // Near the top or bottom of the window, scroll so the drag can keep going.
+    const edgeScroll = () => {
+      const y = lastPageY - window.scrollY;
+      const step = y < 80 ? -Math.ceil((80 - y) / 6) : y > window.innerHeight - 80 ? Math.ceil((y - window.innerHeight + 80) / 6) : 0;
+      if (step) { window.scrollBy(0, step); lastPageY += step; layout(); }
+      raf = requestAnimationFrame(edgeScroll);
+    };
+    raf = requestAnimationFrame(edgeScroll);
+
+    const onMove = (ev: PointerEvent) => { lastPageY = ev.pageY; layout(); };
+    const finish = (ev: PointerEvent, cancel: boolean) => {
+      cancelAnimationFrame(raf);
+      grip.removeEventListener("pointermove", onMove);
+      grip.removeEventListener("pointerup", onUp);
+      grip.removeEventListener("pointercancel", onCancel);
+      try { grip.releasePointerCapture(ev.pointerId); } catch { /* already released */ }
+      // Where it lands: just after the element before k (skipping itself).
+      let prev = k - 1;
+      if (prev === d) prev -= 1;
+      const prevEl = els[prev];
+      const moved = !cancel && !(k === d || k === d + 1);
+      const land = !moved ? 0 : k > d
+        ? rects[k - 1].top + rects[k - 1].h - (rects[d].top + rects[d].h)
+        : rects[k].top - rects[d].top;
+      tr.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)";
+      tr.style.transform = `translateY(${land}px)`;
+      const settle = () => {
+        tr.classList.remove("is-lifted");
+        document.body.classList.remove("is-row-dragging");
+        els.forEach((el) => { el.style.transition = "none"; el.style.transform = ""; });
+        requestAnimationFrame(() => els.forEach((el) => { el.style.transition = ""; }));
+        if (!moved || !prevEl) return;
+        const status = (prevEl.dataset.status ?? t.status) as TaskStatus;
+        // The new order of the section it lands in.
+        const order = els
+          .map((el, i) => ({ el, i }))
+          .filter(({ el, i }) => i !== d && el.classList.contains("board-row") && el.dataset.status === status)
+          .map(({ el, i }) => ({ id: el.dataset.id!, i }));
+        const at = prevEl.classList.contains("board-grp") ? 0 : order.findIndex((o) => o.i === prev) + 1;
+        const ids = order.map((o) => o.id);
+        ids.splice(at, 0, t.id);
+        commitDrag(t, status, ids);
+      };
+      setTimeout(settle, land ? 200 : 0);
+    };
+    const onUp = (ev: PointerEvent) => finish(ev, false);
+    const onCancel = (ev: PointerEvent) => finish(ev, true);
+    grip.addEventListener("pointermove", onMove);
+    grip.addEventListener("pointerup", onUp);
+    grip.addEventListener("pointercancel", onCancel);
+  };
+  const commitDrag = (t: Item, status: TaskStatus, ids: string[]) => {
+    const pos = new Map(ids.map((id, i) => [id, i]));
+    setItems((prev) => prev.map((x) => (pos.has(x.id) ? { ...x, order: pos.get(x.id)!, ...(x.id === t.id ? { status } : {}) } : x)));
+    startT(async () => {
+      if (status !== t.status) {
+        const res = await moveTaskAction(t.id, status);
+        if (!res.ok) { setItems(incoming); alert(res.message || "Couldn't move that."); router.refresh(); return; }
+      }
+      const boards = Array.from(new Set([goals?.boardId, tasks?.boardId].filter(Boolean) as string[]));
+      for (const b of boards) await reorderTasksAction(b, ids);
+      router.refresh();
+    });
   };
   const carry = (ids: string[]) => new Promise<boolean>((resolve) => {
     startT(async () => {
@@ -434,20 +522,14 @@ function BoardInner({
                   <BoardCols />
                   <tbody>
                     {SECTIONS.map((s) => {
-                      const rows = list.filter((t) => t.status === s.key).sort((a, b) => (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999"));
-                      if (rows.length === 0 && !dragging) return null;
-                      const key = `${w}:${s.key}`;
-                      const drop = dnd.target(key, s.key);
-                      const isOver = overKey === key && dragging?.from !== s.key;
+                      // Hand-set order first; deadline breaks ties.
+                      const rows = list.filter((t) => t.status === s.key).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999"));
+                      // Empty statuses still show their heading (once the week has anything), so a row can be dropped there.
+                      if (rows.length === 0 && list.length === 0) return null;
                       return (
                         <Fragment key={s.key}>
-                          <tr className={`board-grp${isOver ? " is-over" : ""}`} {...drop}><td colSpan={6 - hide.size}><span style={{ background: s.dot }} />{s.label}<em>{rows.length}</em></td></tr>
-                          {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} a={actions} canGoals={!!goals} canTasks={!!tasks} dnd={dnd} drop={drop} />)}
-                          {dragging && dragging.from !== s.key && (
-                            <tr className={`board-dropzone${isOver ? " is-over" : ""}`} {...drop}>
-                              <td colSpan={6 - hide.size}>Drop here to move to {s.label}</td>
-                            </tr>
-                          )}
+                          <tr className={`board-grp${rows.length ? "" : " is-empty"}`} data-status={s.key}><td colSpan={6 - hide.size}><span style={{ background: s.dot }} />{s.label}<em>{rows.length}</em></td></tr>
+                          {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} a={actions} canGoals={!!goals} canTasks={!!tasks} onGrip={startDrag} />)}
                         </Fragment>
                       );
                     })}
@@ -755,10 +837,7 @@ type RowActions = {
   undoCarry: (id: string) => void;
 };
 
-type DropHandlers = { onDragOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void };
-type Dnd = { start: (id: string, from: TaskStatus) => void; end: () => void; target: (key: string, status: TaskStatus) => DropHandlers };
-
-function Row({ t, today, focus, a, canGoals, canTasks, dnd, drop }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean; dnd: Dnd; drop: DropHandlers }) {
+function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean; onGrip: (e: React.PointerEvent<HTMLElement>, t: Item) => void }) {
   const hide = useContext(HiddenCols);
   const ref = useRef<HTMLTableRowElement>(null);
   const [flash, setFlash] = useState(focus);
@@ -780,19 +859,12 @@ function Row({ t, today, focus, a, canGoals, canTasks, dnd, drop }: { t: Item; t
         : [["NOT_STARTED", "Reopen"]];
 
   return (
-    <tr ref={ref} {...drop} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}`}>
+    <tr ref={ref} data-id={t.id} data-status={t.status} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}`}>
       <td onClick={() => a.open(t.id)} style={{ cursor: "pointer" }}>
         {t.canEdit && (
-          <span className="board-grip" draggable title="Drag to another status" aria-hidden="true"
+          <span className="board-grip" title="Drag to reorder or move" aria-hidden="true"
             onClick={(e) => e.stopPropagation()}
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", t.id);
-              if (ref.current) e.dataTransfer.setDragImage(ref.current, 24, 24);
-              // Let the browser take its snapshot before the drop zones appear.
-              setTimeout(() => dnd.start(t.id, t.status), 0);
-            }}
-            onDragEnd={() => dnd.end()}>
+            onPointerDown={(e) => onGrip(e, t)}>
             <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2.5" cy="3" r="1.5" /><circle cx="7.5" cy="3" r="1.5" /><circle cx="2.5" cy="8" r="1.5" /><circle cx="7.5" cy="8" r="1.5" /><circle cx="2.5" cy="13" r="1.5" /><circle cx="7.5" cy="13" r="1.5" /></svg>
           </span>
         )}

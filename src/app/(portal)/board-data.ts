@@ -50,6 +50,7 @@ export async function loadWeeklyGoals(
     campaignId: t.weeklyGoalCampaignId ?? null,
     carriedToWeek: t.carriedToId ? t.carriedToWeek : null,
     carriedFromWeek: t.carriedFromWeek ?? null,
+    order: t.order,
   }));
 
   const personNote: PersonNote | undefined = isTeam
@@ -119,6 +120,7 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
     isTicket: !!t.ticketId,
     carriedToWeek: t.carriedToId ? t.carriedToWeek : null,
     carriedFromWeek: t.carriedFromWeek ?? null,
+    order: t.order,
   }));
 
   return {

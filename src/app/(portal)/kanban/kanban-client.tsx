@@ -45,6 +45,8 @@ export interface BoardTask {
   carriedToWeek?: string | null;
   /** Carried in from this week (Monday ISO). */
   carriedFromWeek?: string | null;
+  /** Hand-set position within its status (lower first). */
+  order?: number;
 }
 
 export type Space = { id: string; label: string; kind: string };
