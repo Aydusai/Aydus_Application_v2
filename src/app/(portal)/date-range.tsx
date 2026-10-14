@@ -22,7 +22,7 @@ export function fmtDay(v: string): string {
 const todayISO = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 
 export function DateRangeCell({
-  which, start, end, onChange, disabled = false, placeholder = "-", extra,
+  which, start, end, onChange, disabled = false, placeholder = "-", extra, short = false,
 }: {
   /** Which date this cell shows (and which side the panel starts on). */
   which: "start" | "end";
@@ -33,6 +33,8 @@ export function DateRangeCell({
   placeholder?: string;
   /** Shown after the date, e.g. "2d late". */
   extra?: React.ReactNode;
+  /** "12 Oct" without the year (the week's heading already says when). */
+  short?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -47,7 +49,7 @@ export function DateRangeCell({
         className={`range-cell${value ? "" : " is-empty"}`}
         style={{ cursor: disabled ? "default" : "pointer", color: value ? "var(--ink)" : "var(--faint)" }}
       >
-        {value ? fmtDay(value) : placeholder}
+        {value ? (short ? fmtDay(value).replace(/ \d{4}$/, "") : fmtDay(value)) : placeholder}
         {extra}
       </button>
       {open && (

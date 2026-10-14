@@ -436,24 +436,49 @@ function BoardInner({
 }
 
 /**
- * "Goal" / "Task" under a title. Click it and it opens out to offer the
- * other kind, so a goal becomes a task (or back) in place.
+ * "Goal" / "Task" under a title. Click it and a small "Change to" menu
+ * offers the other kind, so a goal becomes a task (or back) in place.
  */
 function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolean; onSwitch: (k: Kind) => void }) {
   const [open, setOpen] = useState(false);
+  const [at, setAt] = useState({ top: 0, left: 0 });
+  const ref = useRef<HTMLSpanElement>(null);
+  const pop = useRef<HTMLSpanElement>(null);
   const other: Kind = kind === "goal" ? "task" : "goal";
   const name = (k: Kind) => (k === "goal" ? "Goal" : "Task");
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { const n = e.target as Node; if (!ref.current?.contains(n) && !pop.current?.contains(n)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const off = () => setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("scroll", off, true);
+    window.addEventListener("resize", off);
+    return () => {
+      document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", off, true); window.removeEventListener("resize", off);
+    };
+  }, [open]);
   if (!canSwitch) return <span className={`board-kind ${kind}`}>{name(kind)}</span>;
   return (
-    <span className={`board-kind-pick${open ? " is-open" : ""}`} onMouseLeave={() => setOpen(false)}>
-      <button type="button" className={`board-kind ${kind}`} aria-expanded={open} title={`Change to a ${name(other).toLowerCase()}`} onClick={() => setOpen((v) => !v)}>
+    <span ref={ref} className="board-kind-pick">
+      <button type="button" className={`board-kind ${kind}`} aria-haspopup="menu" aria-expanded={open} title="Change type"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt({ top: r.bottom + 112 > window.innerHeight ? r.top - 104 : r.bottom + 6, left: Math.min(r.left, window.innerWidth - 168) });
+          setOpen((v) => !v);
+        }}>
         {name(kind)}
-        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" style={{ transform: open ? "rotate(-90deg)" : "none", transition: "transform .15s" }}><path d="m9 6 6 6-6 6" /></svg>
       </button>
-      {open && (
-        <button type="button" className={`board-kind ${other} board-kind-alt`} onClick={() => { setOpen(false); onSwitch(other); }}>
-          Make it a {name(other).toLowerCase()}
-        </button>
+      {open && createPortal(
+        <span ref={pop} className="board-kind-pop" role="menu" style={{ top: at.top, left: at.left }}>
+          <span className="board-kind-pop-label">Change to</span>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onSwitch(other); }}>
+            <i className={other} aria-hidden="true" />{other === "goal" ? "Weekly goal" : "Task"}
+          </button>
+        </span>,
+        document.body
       )}
     </span>
   );
@@ -465,14 +490,14 @@ function BoardCols() {
     <>
       <colgroup>
         <col />
-        <col style={{ width: 150 }} />
-        <col style={{ width: 150 }} />
-        <col style={{ width: 150 }} />
-        <col style={{ width: 150 }} />
-        <col style={{ width: 210 }} />
+        <col style={{ width: 70 }} />
+        <col style={{ width: 86 }} />
+        <col style={{ width: 86 }} />
+        <col style={{ width: 44 }} />
+        <col style={{ width: 176 }} />
       </colgroup>
       <thead>
-        <tr><th>Task</th><th className="c">Assigned by</th><th className="c">Start date</th><th className="c">Deadline</th><th className="c">P</th><th><span className="sr-only">Actions</span></th></tr>
+        <tr><th>Task</th><th className="c" title="Assigned by">By</th><th className="c">Start</th><th className="c">Deadline</th><th className="c">P</th><th><span className="sr-only">Actions</span></th></tr>
       </thead>
     </>
   );
@@ -487,13 +512,15 @@ function Check({ on }: { on: boolean }) {
 }
 
 function Tile({ label, value, sub, bg, dot }: { label: string; value: number; sub: string; bg: string; dot: string }) {
+  const plain = bg === "#fff";
   return (
-    <div className="board-tile" style={{ background: bg }}>
-      <span className="board-tile-sub">{sub}</span>
-      <span className="board-tile-row">
-        <span className="board-tile-label"><i style={{ background: dot }} />{label}</span>
-        <span className="board-tile-n">{value}</span>
+    <div className={`board-tile${plain ? " is-plain" : ""}`} style={{ background: bg }}>
+      <span className="board-tile-ic" aria-hidden="true"><i style={{ borderColor: dot }} /></span>
+      <span className="board-tile-text">
+        <span className="board-tile-label">{label}</span>
+        <span className="board-tile-sub">{sub}</span>
       </span>
+      <strong className="board-tile-n">{value}</strong>
     </div>
   );
 }
@@ -548,9 +575,9 @@ function Row({ t, today, focus, a, canGoals, canTasks }: { t: Item; today: strin
         </div>
       </td>
       <td className="c">{(t.createdByName ?? t.assignedBy) ? <span style={{ display: "inline-flex" }}><PersonAvatar name={(t.createdByName ?? t.assignedBy)!} /></span> : <span style={{ color: "var(--faint)" }}>-</span>}</td>
-      <td className="c"><DateRangeCell which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>
+      <td className="c"><DateRangeCell short which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>
       <td className="c">
-        <DateRangeCell which="end" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} />
+        <DateRangeCell short which="end" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} />
       </td>
       <td className="c">
         <button type="button" className="board-p" disabled={!t.canEdit} onClick={() => a.probability(t.id, t.probability >= 1 ? 0 : 1)} title="Probability: click to switch between 0 and 1">{t.probability >= 1 ? 1 : 0}</button>
@@ -650,8 +677,8 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
           </div>
         </td>
         <td className="c"><span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span></td>
-        <td className="c"><DateRangeCell which="start" start={start} end={deadline} placeholder="Start date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
-        <td className="c"><DateRangeCell which="end" start={start} end={deadline} placeholder="End date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
+        <td className="c"><DateRangeCell short which="start" start={start} end={deadline} placeholder="Start" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
+        <td className="c"><DateRangeCell short which="end" start={start} end={deadline} placeholder="End" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>
         <td className="c"><button type="button" className="board-p is-edit" onClick={() => setProb((p) => (p ? 0 : 1))} title="Probability: click to switch between 0 and 1">{prob}</button></td>
         <td>
           <span className="board-qa is-on">

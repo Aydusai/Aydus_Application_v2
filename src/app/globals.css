@@ -507,7 +507,7 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 .board-week-bar > span { width: 140px; height: 8px; border-radius: 999px; background: var(--studio-ground); overflow: hidden; display: block; }
 .board-week-bar i { display: block; height: 100%; border-radius: 999px; background: var(--studio-blue); }
 .board-scroll-x { overflow-x: auto; position: relative; }
-.board-studio-table { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0 4px; table-layout: fixed; }
+.board-studio-table { width: 100%; min-width: 720px; border-collapse: separate; border-spacing: 0 4px; table-layout: fixed; }
 .board-studio-table th { text-align: left; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 700; padding: 0 12px 2px; white-space: nowrap; }
 .board-studio-table td { padding: 10px 12px; background: var(--studio-ground); font-size: 14.5px; vertical-align: middle; }
 .board-studio-table td:first-child { border-radius: 14px 0 0 14px; }
@@ -554,12 +554,15 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 /* The Board's header, cards and filters stay put; only the weeks scroll
    under them (on screens tall enough to spare the room). */
 /* Compact count cards: what they count on top, the label and number on one line. */
-.board-tile { border-radius: 20px; padding: 14px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.board-tile-sub { font-size: 12.5px; font-weight: 600; color: var(--soft); }
-.board-tile-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.board-tile-label { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
-.board-tile-label i, .board-mini-counts i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.board-tile-n { font-family: var(--font-studio-display); font-weight: 800; font-size: 30px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.board-tile { border-radius: 20px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.board-tile-ic { width: 42px; height: 42px; flex-shrink: 0; border-radius: 14px; background: rgba(255,255,255,.7); display: grid; place-items: center; }
+.board-tile-ic i { width: 14px; height: 14px; border-radius: 50%; border: 3px solid; box-sizing: border-box; }
+.board-tile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.board-tile-label { font-size: 16px; font-weight: 700; }
+.board-tile-sub { font-size: 12.5px; font-weight: 600; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-mini-counts i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.board-tile-n { min-width: 52px; height: 42px; padding: 0 12px; box-sizing: border-box; flex-shrink: 0; border-radius: 14px; background: #fff; display: grid; place-items: center; font-family: var(--font-studio-display); font-weight: 800; font-size: 24px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.board-tile.is-plain .board-tile-ic, .board-tile.is-plain .board-tile-n { background: var(--studio-ground); }
 /* The slim bar that takes over once the header scrolls away. Its anchor has
    no height, so showing it never moves the page. */
 .board-mini-anchor { position: sticky; top: 50px; z-index: 30; height: 0; margin: -14px 0 0; }
@@ -597,7 +600,12 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 .board-kind { border: 0; font-family: inherit; display: inline-flex; align-items: center; gap: 4px; }
 button.board-kind { cursor: pointer; }
 .board-kind-pick { display: inline-flex; align-items: center; gap: 4px; }
-.board-kind-alt { animation: ui-pop-in .16s var(--ease-out); }
+.board-kind-pop { position: fixed; z-index: 80; font-family: var(--font-studio); display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding: 6px; border-radius: 14px; background: #fff; box-shadow: 0 18px 44px -14px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05); animation: ui-pop-in .16s var(--ease-out); }
+.board-kind-pop-label { padding: 4px 8px 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.board-kind-pop button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; }
+.board-kind-pop button:hover, .board-kind-pop button:focus-visible { background: var(--studio-ground); }
+.board-kind-pop i { width: 8px; height: 8px; border-radius: 50%; background: #C3C8D6; }
+.board-kind-pop i.goal { background: var(--studio-blue); }
 button.board-desc { border: 0; font-family: inherit; cursor: pointer; }
 button.board-desc:hover { color: var(--studio-ink); }
 .range-cell:not(:disabled):hover { color: var(--studio-blue) !important; }
