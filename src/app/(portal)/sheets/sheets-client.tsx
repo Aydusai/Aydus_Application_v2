@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addLinkAction, updateLinkFieldAction, deleteSheetAction } from "@/app/actions";
 import type { GoalItem } from "./goals-client";
-import { BoardStudio } from "../[person]/board-studio";
+import { BoardStudio, LogsPanel } from "../[person]/board-studio";
 import type { BoardTask } from "../kanban/kanban-client";
 import type { GoalStatus } from "../weekly-goals/weekly-goals-client";
 import { ExternalPanel, type ExternalMeta } from "./external-client";
@@ -55,7 +55,7 @@ export function CampaignView({
   goals: GoalItem[];
   /** The space's Board: its goals and tasks. */
   board: {
-    boardId: string; viewerName: string; open: number;
+    boardId: string; viewerName: string; open: number; people: { id: string; name: string }[];
     goals: { boardId: string; tasks: BoardTask[]; priorities: GoalStatus[]; canEditPriorities: boolean };
     tasks: { boardId: string; canEdit: boolean; tasks: BoardTask[]; priorities: GoalStatus[]; canEditStatuses: boolean } | null;
   };
@@ -70,6 +70,7 @@ export function CampaignView({
 }) {
   const [section, setSection] = useState<Section>("goals");
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [logsOpen, setLogsOpen] = useState(false);
   const isCampaign = SHOW_CAMPAIGN_TABS && kind === "CAMPAIGN";
 
   const tabs: { id: Section; label: string; count?: number }[] = [
@@ -97,18 +98,31 @@ export function CampaignView({
             );
           })}
         </div>
+        {section === "goals" && (
+          <button type="button" className="btn btn-ghost" style={{ border: 0 }} onClick={() => setLogsOpen(true)}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
+            Logs
+          </button>
+        )}
         <button type="button" className="btn btn-ghost" onClick={() => setPeopleOpen(true)}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
           People
         </button>
+        {section === "goals" && (
+          <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => window.dispatchEvent(new Event("aydus:space-add"))}>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            Add
+          </button>
+        )}
       </StudioHead>
+      {logsOpen && <LogsPanel boardId={board.boardId} title={campaignName} onClose={() => setLogsOpen(false)} />}
       {peopleOpen && (
         <CampaignMembersModal campaign={{ id: campaignId, name: campaignName }} onClose={() => setPeopleOpen(false)} />
       )}
 
       {section === "goals" && (
         <BoardStudio embedded title={campaignName} ownerName={campaignName} ownerId="" viewerName={board.viewerName}
-          boardId={board.boardId} switcher={null} goals={board.goals} tasks={board.tasks} />
+          boardId={board.boardId} switcher={null} goals={board.goals} tasks={board.tasks} people={board.people} />
       )}
       {section !== "goals" && <section className="studio-card">
       {section === "sheets" && <LinksPanel campaignId={campaignId} links={sheets} />}

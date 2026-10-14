@@ -441,6 +441,8 @@ model Task {
   goalStatusId String?
   goalStatus   GoalStatus? @relation("TaskStatusPick", fields: [goalStatusId], references: [id], onDelete: SetNull)
   // Urgent / High / Normal / Low, from the shared PRIORITY list. Null shows as Normal.
+  // Who it's assigned to, on a space's board: user ids, comma-separated.
+  assignedTo   String?
   priorityId   String?
   priority     GoalStatus? @relation("TaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
   createdById String?

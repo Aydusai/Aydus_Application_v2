@@ -41,6 +41,7 @@ import {
   type SubmitResult,
   type DecisionResult,
   type PermissionKey,
+  namesByIds,
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, hashInviteToken } from "@/lib/invites";
@@ -2023,6 +2024,26 @@ export async function undoCarryForwardAction(copyId: string): Promise<Result> {
   await logBoard(gate.task.boardId, actor, `undid carrying ${q(gate.task.title)} forward`, copy.carriedFromId);
   revalidatePath("/kanban");
   revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** On a space's board: who a goal or task is assigned to (members of the space only). */
+export async function setTaskAssigneesAction(taskId: string, userIds: string[]): Promise<Result> {
+  const actor = await requireUser();
+  const gate = await taskEditAccess(actor, taskId);
+  if (!gate.ok) return gate;
+  const board = await prisma.board.findUnique({ where: { id: gate.task.boardId }, select: { type: true, campaignId: true } });
+  if (!board || board.type !== "SPACE" || !board.campaignId) return { ok: false, message: "Assigning is for a space's goals and tasks." };
+  const members = await prisma.campaignMember.findMany({ where: { campaignId: board.campaignId, userId: { in: userIds } }, select: { userId: true } });
+  const ok = new Set(members.map((m) => m.userId));
+  const ids = Array.from(new Set(userIds)).filter((id) => ok.has(id)).slice(0, 20);
+  // Empty, not null, once someone has cleared it: null means never set.
+  await prisma.task.update({ where: { id: taskId }, data: { assignedTo: ids.join(",") } });
+  const names = await namesByIds(ids);
+  await logBoard(gate.task.boardId, actor, ids.length
+    ? `assigned ${q(gate.task.title)} to ${ids.map((id) => names.get(id)).filter(Boolean).join(", ")}`
+    : `cleared who ${q(gate.task.title)} is assigned to`, taskId);
+  revalidatePath("/sheets");
   return { ok: true };
 }
 

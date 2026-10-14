@@ -55,7 +55,7 @@ const range = (start: string | null | undefined, end: string) => {
   return start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))} - ${short(end)}` : `${short(start)} - ${short(end)}`;
 };
 
-export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName, renderKind, onAdd, addKinds, onDates, onProbability, onDelete, onUndoCarry, hidden }: {
+export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName, renderKind, onAdd, addKinds, onDates, onProbability, onDelete, onUndoCarry, hidden, renderBy }: {
   lanes: KanbanLane[];
   today: string;
   onOpen: (id: string) => void;
@@ -78,6 +78,8 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
   onUndoCarry?: (id: string) => void;
   /** Columns hidden with the filter: the same pieces are hidden on cards. */
   hidden?: Set<string>;
+  /** In place of the By face: a space's Assigned to picker. */
+  renderBy?: (item: KanbanItem) => React.ReactNode;
 }) {
   const hid = (k: string) => !!hidden?.has(k);
   const root = useRef<HTMLDivElement>(null);
@@ -276,7 +278,9 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                                 </button>
                               )}
                               {!hid("p") && <PPicker small value={t.probability} disabled={!t.canEdit || !!t.carriedToWeek || !onProbability} onChange={(v) => onProbability?.(t.id, v)} />}
-                              {by && !hid("by") && <PersonAvatar name={by} size={24} />}
+                              {!hid("by") && (renderBy
+                                ? <span onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} style={{ display: "inline-flex" }}>{renderBy(t)}</span>
+                                : by && <PersonAvatar name={by} size={24} />)}
                             </span>
                           </span>
                         </div>

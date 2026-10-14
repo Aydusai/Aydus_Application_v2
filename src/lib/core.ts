@@ -411,7 +411,24 @@ export async function ensureSpaceBoard(campaign: { id: string; name: string }): 
   return board;
 }
 
+/** A goal's free-text owner ("Akshara, Deepak") as the space members it names. */
+async function ownersAsIds(campaignId: string, owner: string | null): Promise<string | null> {
+  const names = (owner ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (names.length === 0) return null;
+  const members = await prisma.campaignMember.findMany({ where: { campaignId }, select: { userId: true, user: { select: { name: true, email: true } } } });
+  const ids = members
+    .filter((m) => names.some((n) => (m.user.name ?? "").trim().toLowerCase() === n || (m.user.name ?? "").trim().toLowerCase().split(/\s+/)[0] === n || m.user.email.toLowerCase() === n))
+    .map((m) => m.userId);
+  return ids.length ? ids.join(",") : null;
+}
+
 async function copySpaceGoals(campaignId: string, boardId: string) {
+  // Goals copied before Assigned to existed: their owners become who they're assigned to (once).
+  const copied = await prisma.goal.findMany({ where: { campaignId, taskId: { not: null }, owner: { not: null } }, select: { taskId: true, owner: true } });
+  for (const g of copied) {
+    const ids = await ownersAsIds(campaignId, g.owner);
+    if (ids) await prisma.task.updateMany({ where: { id: g.taskId!, assignedTo: null }, data: { assignedTo: ids } });
+  }
   const goals = await prisma.goal.findMany({ where: { campaignId, taskId: null }, orderBy: { order: "asc" } });
   if (goals.length === 0) return;
   const members = goals.some((g) => g.starred)
@@ -433,6 +450,7 @@ async function copySpaceGoals(campaignId: string, boardId: string) {
         boardId, title: g.title, description, status, isWeeklyGoal: true,
         weekOf: weekMondayOf(g.deadline ?? g.createdAt), deadline: g.deadline, order: g.order,
         priorityId, createdById: g.createdById, weeklyGoalCampaignId: campaignId,
+        assignedTo: await ownersAsIds(campaignId, g.owner),
         ...(g.starred && members.length ? { stars: { create: members.map((userId) => ({ userId })) } } : {}),
       },
       select: { id: true },

@@ -47,6 +47,8 @@ export interface BoardTask {
   carriedFromWeek?: string | null;
   /** Hand-set position within its status (lower first). */
   order?: number;
+  /** On a space's board: who it's assigned to. */
+  assignees?: { id: string; name: string }[];
 }
 
 export type Space = { id: string; label: string; kind: string };

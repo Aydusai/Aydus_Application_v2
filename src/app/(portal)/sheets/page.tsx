@@ -74,6 +74,11 @@ export default async function SheetsPage({
       loadBoardTasks(user, spaceBoard.id),
     ]);
     const board = {
+      // Who goals and tasks can be assigned to: the same people as the Owner options.
+      people: campaign.members
+        .filter((m) => m.user.role.name !== "SUPER_ADMIN" && (isSuper || m.user.userType !== "EXTERNAL"))
+        .map((m) => ({ id: m.userId, name: m.user.name?.trim() || m.user.email }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
       boardId: spaceBoard.id,
       viewerName: user.name?.trim() || user.email || "You",
       goals: { boardId: spaceBoard.id, tasks: boardGoals.tasks, priorities: boardGoals.priorities, canEditPriorities: boardGoals.canEditPriorities },

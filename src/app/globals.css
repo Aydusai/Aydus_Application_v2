@@ -1313,3 +1313,26 @@ button.kb-date:disabled { cursor: inherit; }
 .sg-table .board-row.is-done .board-name { text-decoration: line-through; text-decoration-color: #C3C8D6; }
 .sidebar-link.is-hit:not(.active) { background: var(--studio-ground); box-shadow: inset 0 0 0 1.5px var(--studio-blue-tint); }
 .sidebar-link.active.is-hit { box-shadow: 0 0 0 2px var(--studio-blue-tint); }
+
+/* Assigned to (a space's Board) */
+.assign-cell { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; min-width: 30px; padding: 0 4px; border: 0; border-radius: 999px; background: none; cursor: pointer; font-family: inherit; }
+.assign-cell:hover:not(:disabled) { background: #fff; }
+.assign-cell:disabled { cursor: default; }
+.assign-av { display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--studio-ground); }
+.assign-av + .assign-av { margin-left: -7px; }
+.assign-more { margin-left: 4px; font-size: 12px; font-weight: 700; color: var(--soft); }
+.assign-none { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px #D3D7E2; color: var(--faint); font-size: 15px; font-weight: 600; }
+.assign-cell:disabled .assign-none { box-shadow: none; }
+.assign-pop { position: fixed; z-index: 80; width: 240px; max-height: 300px; display: flex; flex-direction: column; padding: 8px; border-radius: 16px; background: #fff; box-shadow: 0 24px 60px -18px rgba(20,22,31,.32), 0 0 0 1px rgba(20,22,31,.06); animation: ui-pop-in .16s var(--ease-out); font-family: var(--font-studio); }
+.assign-find { margin: 0 2px 6px; height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--studio-ground); font: inherit; font-size: 13.5px; outline: none; }
+.assign-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.assign-list button { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; color: var(--ink); text-align: left; cursor: pointer; }
+.assign-list button > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assign-list button:hover { background: var(--studio-ground); }
+.assign-list button svg { color: var(--studio-blue); opacity: 0; }
+.assign-list button[aria-checked="true"] svg { opacity: 1; }
+.kb-card .assign-av { box-shadow: 0 0 0 2px #fff; }
+/* "+ Add … to this week" shows when the pointer is over its week. */
+.board-week .board-addrow button { opacity: 0; transition: opacity .15s ease, border-color .15s, color .15s; }
+.board-week:hover .board-addrow button, .board-addrow button:focus-visible { opacity: 1; }
+@media (hover: none) { .board-week .board-addrow button { opacity: 1; } }

@@ -9,6 +9,10 @@ export function boardPath(b: { id: string; slug: string | null; type: string }):
   return b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`;
 }
 
+const idsOf = (v: string | null) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []);
+const assigneesOf = (v: string | null, names: Map<string, string>) =>
+  idsOf(v).filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id)! }));
+
 /** Everything the Weekly goals half needs for one person's board. */
 export async function loadWeeklyGoals(
   user: SessionUser,
@@ -28,9 +32,10 @@ export async function loadWeeklyGoals(
     loadGoalStatuses("GOAL"),
     loadGoalStatuses("PRIORITY"),
   ]);
-  const raisers = await namesByIds(rows.map((t) => t.createdById));
+  const raisers = await namesByIds([...rows.map((t) => t.createdById), ...rows.flatMap((t) => idsOf(t.assignedTo))]);
 
   const tasks: BoardTask[] = rows.map((t) => ({
+    assignees: assigneesOf(t.assignedTo, raisers),
     id: t.id,
     title: t.title,
     status: t.status as BoardTask["status"],
@@ -99,9 +104,10 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
     board.owner.userType === "EMPLOYEE" && can(user, "kanban.view_team");
   const canEdit = isSuper || own || viewsTeam;
   const selfId = board.type === "DEFAULT" ? board.ownerId : user.id;
-  const raisers = await namesByIds(board.tasks.map((t) => t.createdById));
+  const raisers = await namesByIds([...board.tasks.map((t) => t.createdById), ...board.tasks.flatMap((t) => idsOf(t.assignedTo))]);
 
   const tasks: BoardTask[] = board.tasks.map((t) => ({
+    assignees: assigneesOf(t.assignedTo, raisers),
     id: t.id,
     title: t.title,
     status: t.status as BoardTask["status"],

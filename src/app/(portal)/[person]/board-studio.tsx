@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   addTaskAction, addWeeklyGoalAction, deleteTaskAction, moveTaskAction, renameTaskAction,
   setTaskDeadlineAction, setTaskDescriptionAction, setTaskIsGoalAction, setTaskPriorityAction,
-  setTaskProbabilityAction, setTaskStartDateAction, toggleTaskStarAction, saveWeeklyGoalNoteAction,
+  setTaskProbabilityAction, setTaskStartDateAction, setTaskAssigneesAction, toggleTaskStarAction, saveWeeklyGoalNoteAction,
   listBoardLogsAction, carryForwardAction, undoCarryForwardAction, reorderTasksAction,
 } from "@/app/actions";
 import type { BoardTask, TaskStatus } from "../kanban/kanban-client";
@@ -87,12 +87,16 @@ export function BoardStudio(props: {
   focusId?: string | null;
   /** Inside a space: the space's own header stands in for the Board's. */
   embedded?: boolean;
+  /** A space's members: the By column becomes Assigned to, picked from these. */
+  people?: { id: string; name: string }[];
 }) {
   const priorities = props.goals?.priorities ?? props.tasks?.priorities ?? [];
   const canEditPriorities = !!(props.goals?.canEditPriorities || props.tasks?.canEditStatuses);
   return (
     <StatusProvider scope="PRIORITY" statuses={priorities} canEdit={canEditPriorities}>
-      <BoardInner {...props} />
+      <SpacePeople.Provider value={props.people ?? null}>
+        <BoardInner {...props} />
+      </SpacePeople.Provider>
     </StatusProvider>
   );
 }
@@ -106,13 +110,14 @@ function BoardInner({
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
+  const spacePeople = useContext(SpacePeople);
 
   const incoming: Item[] = useMemo(() => [
     // A carried-forward original is a record now: shown, greyed, not edited.
     ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), kind: "goal" as const, canEdit: !t.carriedToWeek })),
     ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket && !t.carriedToWeek })),
   ], [goals, tasks, ownerName, embedded]);
-  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}:${t.carriedToWeek}`).join("|");
+  const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}:${t.carriedToWeek}:${(t.assignees ?? []).map((x) => x.id).join(",")}`).join("|");
   const [items, setItems] = useState<Item[]>(incoming);
   useEffect(() => { setItems(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -179,6 +184,7 @@ function BoardInner({
       });
     },
     probability: (id, p) => { patch(id, { probability: p }); run(() => setTaskProbabilityAction(id, p)); },
+    assign: (id, people) => { patch(id, { assignees: people }); run(() => setTaskAssigneesAction(id, people.map((x) => x.id))); },
     star: (id) => {
       setItems((prev) => prev.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
       run(() => toggleTaskStarAction(id));
@@ -444,6 +450,13 @@ function BoardInner({
       {label} <span className="board-chip-n">{counts[k]}</span>
     </button>
   ));
+  // In a space, the space's header holds Add: it asks for the row here.
+  useEffect(() => {
+    if (!embedded) return;
+    const add = () => { setAdding("top"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    window.addEventListener("aydus:space-add", add);
+    return () => window.removeEventListener("aydus:space-add", add);
+  }, [embedded]);
   // A person's Board adds through the menu's Add task box; a space's adds in place.
   const openAdd = () => embedded
     ? (setAdding("top"), window.scrollTo({ top: 0, behavior: "smooth" }))
@@ -493,22 +506,14 @@ function BoardInner({
           {weekControl(weekMenu, setWeekMenu)}
           {kindChips()}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: embedded ? "1 1 560px" : "0 1 420px", justifyContent: "flex-end", minWidth: 0, flexWrap: embedded ? "wrap" : undefined }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 420px", minWidth: 0 }}>
         <ViewSwitch view={view} onChange={pickView} />
         <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
-        <div style={{ position: "relative", flex: 1, minWidth: embedded ? 160 : 0 }}>
+        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this board" aria-label="Search this board"
             style={{ width: "100%", boxSizing: "border-box", minHeight: 40, padding: "0 16px 0 38px", border: 0, borderRadius: 999, background: "#fff", fontFamily: "inherit", fontSize: 14.5, color: "var(--ink)", outline: "none" }} />
         </div>
-        {embedded && (
-          <>
-            <button type="button" className="board-filter" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
-            </button>
-            {canAdd && <button type="button" className="btn" style={{ background: "var(--studio-blue)", minHeight: 40, padding: "0 16px", flexShrink: 0 }} onClick={openAdd}>+ Add</button>}
-          </>
-        )}
         </div>
       </div>
 
@@ -556,6 +561,10 @@ function BoardInner({
       {view === "board" && shownWeeks.length > 0 && (
         <KanbanView
           hidden={hide}
+          renderBy={spacePeople ? (k) => {
+            const t = k as Item;
+            return <AssigneeCell size={22} value={t.assignees ?? []} people={spacePeople} disabled={!t.canEdit} onChange={(v) => actions.assign(t.id, v)} />;
+          } : undefined}
           today={today}
           lanes={shownWeeks.map((w): KanbanLane => ({
             key: w,
@@ -629,9 +638,6 @@ function BoardInner({
                         </Fragment>
                       );
                     })}
-                    {list.length === 0 && adding !== w && (
-                      <tr><td colSpan={6 - hide.size} style={{ background: "none", color: "var(--soft)", fontSize: 14, padding: "6px 14px 12px" }}>Nothing here yet.</td></tr>
-                    )}
                     {adding === w ? (
                       <AddRow
                         week={w}
@@ -725,6 +731,65 @@ function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolea
   );
 }
 
+/** Who a space's goal or task is assigned to: faces, and a member list to tick. */
+function AssigneeCell({ value, people, disabled, onChange, size = 26 }: {
+  value: { id: string; name: string }[]; people: { id: string; name: string }[]; disabled?: boolean;
+  onChange: (v: { id: string; name: string }[]) => void; size?: number;
+}) {
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    if (!at) return;
+    const off = () => setAt(null);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") off(); };
+    window.addEventListener("resize", off); document.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("resize", off); document.removeEventListener("keydown", esc); };
+  }, [at]);
+  const picked = new Set(value.map((v) => v.id));
+  const shown = people.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <>
+      <button type="button" className="assign-cell" disabled={disabled} title={value.length ? value.map((v) => v.name).join(", ") : disabled ? "Not assigned" : "Assign"}
+        onClick={(e) => {
+          e.stopPropagation();
+          const r = e.currentTarget.getBoundingClientRect();
+          const H = Math.min(300, 70 + people.length * 38);
+          setQ("");
+          setAt({ top: r.bottom + 6 + H > window.innerHeight ? r.top - H - 6 : r.bottom + 6, left: Math.max(8, Math.min(r.left + r.width / 2 - 120, window.innerWidth - 248)) });
+        }}>
+        {value.length === 0 ? <span className="assign-none">{disabled ? "-" : "+"}</span> : (
+          <>
+            {value.slice(0, 2).map((v) => <span key={v.id} className="assign-av"><PersonAvatar name={v.name} size={size} /></span>)}
+            {value.length > 2 && <span className="assign-more">+{value.length - 2}</span>}
+          </>
+        )}
+      </button>
+      {at && createPortal(
+        <>
+          <div onClick={(e) => { e.stopPropagation(); setAt(null); }} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="dialog" aria-label="Assign to" className="assign-pop" style={{ top: at.top, left: at.left }} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <span className="board-kind-pop-label">Assign to</span>
+            {people.length > 6 && <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find someone" aria-label="Find someone" className="assign-find" />}
+            <div className="assign-list">
+              {shown.length === 0 && <span style={{ padding: "8px 10px", fontSize: 13.5, color: "var(--faint)" }}>{people.length ? "No one matches." : "No one is in this space yet."}</span>}
+              {shown.map((p) => (
+                <button key={p.id} type="button" role="menuitemcheckbox" aria-checked={picked.has(p.id)}
+                  onClick={() => onChange(picked.has(p.id) ? value.filter((v) => v.id !== p.id) : [...value, p])}>
+                  <PersonAvatar name={p.name} size={24} />
+                  <span>{p.name}</span>
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                </button>
+              ))}
+            </div>
+          </div>
+        </>,
+        document.body
+      )}
+    </>
+  );
+}
+export { AssigneeCell };
+
 /** List or Board (kanban). */
 function ViewSwitch({ view, onChange, small = false }: { view: "list" | "board"; onChange: (v: "list" | "board") => void; small?: boolean }) {
   return (
@@ -751,6 +816,8 @@ const HIDEABLE: { key: ColKey; label: string }[] = [
 ];
 const HIDDEN_KEY = "aydus.board.hiddenColumns";
 const HiddenCols = createContext<Set<ColKey>>(new Set());
+/** A space's members, when the Board is a space's: who items can be assigned to. */
+const SpacePeople = createContext<{ id: string; name: string }[] | null>(null);
 
 function useHiddenCols() {
   const [hidden, setHidden] = useState<Set<ColKey>>(new Set());
@@ -771,6 +838,7 @@ function useHiddenCols() {
 
 /** The round filter button beside the board's search: Hide columns. */
 function ColumnsFilter({ hidden, toggle, small = false }: { hidden: Set<ColKey>; toggle: (k: ColKey) => void; small?: boolean }) {
+  const people = useContext(SpacePeople);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const n = hidden.size;
   useEffect(() => {
@@ -799,7 +867,7 @@ function ColumnsFilter({ hidden, toggle, small = false }: { hidden: Set<ColKey>;
             <span className="board-kind-pop-label">Hide columns</span>
             {HIDEABLE.map((c) => (
               <button key={c.key} type="button" role="menuitemcheckbox" aria-checked={hidden.has(c.key)} onClick={() => toggle(c.key)}>
-                <Check on={hidden.has(c.key)} />{c.label}
+                <Check on={hidden.has(c.key)} />{c.key === "by" && people ? "Assigned to" : c.label}
               </button>
             ))}
           </div>
@@ -813,11 +881,12 @@ function ColumnsFilter({ hidden, toggle, small = false }: { hidden: Set<ColKey>;
 /** Column widths and headings, shared by every week's table so they line up. */
 function BoardCols() {
   const hide = useContext(HiddenCols);
+  const people = useContext(SpacePeople);
   return (
     <>
       <colgroup>
         <col />
-        {!hide.has("by") && <col style={{ width: 70 }} />}
+        {!hide.has("by") && <col style={{ width: people ? 104 : 70 }} />}
         {!hide.has("start") && <col style={{ width: 86 }} />}
         {!hide.has("deadline") && <col style={{ width: 86 }} />}
         {!hide.has("p") && <col style={{ width: 44 }} />}
@@ -826,7 +895,7 @@ function BoardCols() {
       <thead>
         <tr>
           <th>Task</th>
-          {!hide.has("by") && <th className="c" title="Assigned by">By</th>}
+          {!hide.has("by") && (people ? <th className="c">Assigned to</th> : <th className="c" title="Assigned by">By</th>)}
           {!hide.has("start") && <th className="c">Start</th>}
           {!hide.has("deadline") && <th className="c">Deadline</th>}
           {!hide.has("p") && <th className="c">P</th>}
@@ -942,6 +1011,7 @@ type RowActions = {
   start: (id: string, d: string) => void;
   dates: (id: string, start: string, end: string) => void;
   probability: (id: string, p: number) => void;
+  assign: (id: string, people: { id: string; name: string }[]) => void;
   star: (id: string) => void;
   switchKind: (id: string, toGoal: boolean) => void;
   remove: (id: string) => void;
@@ -951,6 +1021,7 @@ type RowActions = {
 
 function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean; onGrip: (e: React.PointerEvent<HTMLElement>, t: Item) => void }) {
   const hide = useContext(HiddenCols);
+  const people = useContext(SpacePeople);
   const ref = useRef<HTMLTableRowElement>(null);
   const [flash, setFlash] = useState(focus);
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
@@ -1003,7 +1074,8 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
           </span>
         </div>
       </td>
-      {!hide.has("by") && <td className="c">{(t.createdByName ?? t.assignedBy) ? <span style={{ display: "inline-flex" }}><PersonAvatar name={(t.createdByName ?? t.assignedBy)!} /></span> : <span style={{ color: "var(--faint)" }}>-</span>}</td>}
+      {!hide.has("by") && people && <td className="c"><AssigneeCell value={t.assignees ?? []} people={people} disabled={!t.canEdit} onChange={(v) => a.assign(t.id, v)} /></td>}
+      {!hide.has("by") && !people && <td className="c">{(t.createdByName ?? t.assignedBy) ? <span style={{ display: "inline-flex" }}><PersonAvatar name={(t.createdByName ?? t.assignedBy)!} /></span> : <span style={{ color: "var(--faint)" }}>-</span>}</td>}
       {!hide.has("start") && <td className="c"><DateRangeCell short which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>}
       {!hide.has("deadline") && <td className="c">
         <DateRangeCell short which="end" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} />
@@ -1054,6 +1126,7 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
   goalsBoardId: string; tasksBoardId: string; onClose: () => void; onAdded: (week: string | null) => void;
 }) {
   const hide = useContext(HiddenCols);
+  const people = useContext(SpacePeople);
   const [kind, setKind] = useState<Kind>(canGoal && defaultKind === "goal" ? "goal" : canTask ? "task" : "goal");
   const [title, setTitle] = useState("");
   // Added from a week: due that week's Saturday until changed.
@@ -1107,7 +1180,7 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
             )}
           </div>
         </td>
-        {!hide.has("by") && <td className="c"><span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span></td>}
+        {!hide.has("by") && <td className="c">{people ? <span style={{ color: "var(--faint)" }}>-</span> : <span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span>}</td>}
         {!hide.has("start") && <td className="c"><DateRangeCell short which="start" start={start} end={deadline} placeholder="Start" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>}
         {!hide.has("deadline") && <td className="c"><DateRangeCell short which="end" start={start} end={deadline} placeholder="End" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>}
         {!hide.has("p") && <td className="c"><PPicker value={prob} onChange={setProb} /></td>}
@@ -1186,7 +1259,7 @@ function Notepad({ note, onClose }: { note: PersonNote; onClose: () => void }) {
 }
 
 /** Everything that changed on this Board, newest first. */
-function LogsPanel({ boardId, title, onClose }: { boardId: string; title: string; onClose: () => void }) {
+export function LogsPanel({ boardId, title, onClose }: { boardId: string; title: string; onClose: () => void }) {
   const [logs, setLogs] = useState<{ id: string; text: string; actorName: string | null; at: string }[] | null>(null);
   const [err, setErr] = useState("");
   const [query, setQuery] = useState("");
