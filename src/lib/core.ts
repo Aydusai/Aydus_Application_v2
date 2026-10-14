@@ -99,11 +99,13 @@ export const PERMISSIONS = [
   // board is trusted to keep it moving too, the same as a shared board's
   // members. Deleting the board itself is still out of reach: only its owner
   // and the Super Admin can do that.
-  { key: "kanban.view_team", label: "View team boards", category: "Kanban", description: "Open anyone's Board and edit it - their tasks and their weekly goals." },
+  { key: "kanban.view_team", label: "Team boards", category: "Team Boards", description: "Open anyone's Board and edit it: their weekly goals and their tasks." },
 
   // Weekly Goals - the page under Dashboard where goals are set for anyone.
   // Covers weekly goals only; other tasks on someone's board stay theirs.
-  { key: "weeklygoals.manage", label: "Team Weekly Goals access", category: "Weekly Goals", description: "See everyone's weekly goals and set, edit or remove them. Without it, people see and update only their own." },
+  // Folded into "Team boards" now that a Board holds goals and tasks together.
+  // Kept in the catalog (hidden) so existing grants aren't deleted by the seed.
+  { key: "weeklygoals.manage", label: "Team Weekly Goals access", category: "Weekly Goals", description: "See everyone's weekly goals and set, edit or remove them. Without it, people see and update only their own.", hidden: true },
 
   // Dashboard - off for everyone; turned on per person for leads.
   { key: "dashboard.alerts", label: "Team alerts", category: "Dashboard", description: "See the Alerts card on the Dashboard: overdue and due-today work across everyone's Boards, and who missed last week's goals." },
@@ -113,20 +115,24 @@ export const PERMISSIONS = [
 
 
 
-  // Knowledge Base - creating a doc is the gate. Reading one is decided per
+  // Knowledge Base - no longer in the menu, so both are hidden from the
+  // permissions screen. Kept so the grants and documents stay as they were.
+  // Creating a doc is the gate. Reading one is decided per
   // document by its own reader list, so there's nothing else to grant here.
-  { key: "docs.view", label: "Knowledge base access", category: "Knowledge Base", description: "See the Knowledge Base and open the documents shared with them. Off hides it entirely." },
-  { key: "docs.manage", label: "Create documents", category: "Knowledge Base", description: "Create documents, and choose who can read or edit each one." },
+  { key: "docs.view", label: "Knowledge base access", category: "Knowledge Base", description: "See the Knowledge Base and open the documents shared with them. Off hides it entirely.", hidden: true },
+  { key: "docs.manage", label: "Create documents", category: "Knowledge Base", description: "Create documents, and choose who can read or edit each one.", hidden: true },
 
-  // Sheets
-  { key: "sheets.manage", label: "Create spaces", category: "Spaces", description: "Create new spaces. Access to each space's sheets is then managed per-space (member list)." },
+  // Spaces - everyone on the team can create one now (see canCreateSpaces), so
+  // this is hidden. Kept so the seed doesn't delete the existing grants.
+  { key: "sheets.manage", label: "Create spaces", category: "Spaces", description: "Create new spaces. Access to each space's sheets is then managed per-space (member list).", hidden: true },
 
   // Administration
   // "Assign roles" and "View audit log" were dropped: Employee is the only
   // assignable role now that Super Admin is off the table, and the audit trail
   // has no screen to read it from - both toggles governed nothing.
-  { key: "users.view", label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone." },
-  { key: "users.manage", label: "Manage employees", category: "Administration", description: "Add, edit, and deactivate employees; set join date & entitlement." },
+  // Folded into "Employees" (users.manage); hidden but kept so grants stay.
+  { key: "users.view", label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone.", hidden: true },
+  { key: "users.manage", label: "Employees", category: "Administration", description: "See the employee and external login lists, add, edit and deactivate people, and set join date and leave entitlement." },
   { key: "permissions.manage", label: "Toggle permissions", category: "Administration", description: "Control what each person can do (this screen)." },
 
   // Integrations - the escalation ladder lists internal email addresses and
@@ -136,6 +142,14 @@ export const PERMISSIONS = [
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
+
+/** Toggles shown on the permissions screen (hidden ones stay in the catalog). */
+export const VISIBLE_PERMISSIONS = PERMISSIONS.filter((p) => !("hidden" in p && p.hidden));
+
+/** Everyone on the team can create a space; external logins can't. */
+export function canCreateSpaces(user: { role: string; userType?: string | null }): boolean {
+  return user.role === "SUPER_ADMIN" || user.userType !== "EXTERNAL";
+}
 
 /** The statuses every Board starts with, one per task state, for goals and for tasks. */
 export const GOAL_STATUS_BUILTINS = [

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, ensureDefaultBoard, defaultBoardName } from "@/lib/core";
+import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
 import { PortalTopbar, type NotificationItem } from "./notifications";
@@ -9,7 +9,7 @@ export default async function PortalLayout({ children }: { children: React.React
 
   const isSuper = user.role === "SUPER_ADMIN";
   const isExternal = user.userType === "EXTERNAL";
-  const canCreateCampaign = user.permissions.includes("sheets.manage");
+  const canCreateCampaign = canCreateSpaces(user);
 
   // All of the layout's data in ONE parallel wave (was 5 sequential Neon round
   // trips, which stacked up into a visible lag on every navigation).

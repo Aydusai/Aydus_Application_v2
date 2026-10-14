@@ -463,10 +463,9 @@ export function SidebarNav({
   const canTimeOff =
     can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_records");
   const canTickets = user.userType !== "EXTERNAL";
-  // Mirrors canUseKnowledgeBase in lib/core (server-only, so not importable here).
-  const canDocs =
-    user.role === "SUPER_ADMIN" ||
-    (user.userType !== "EXTERNAL" && (can(user, "docs.view") || can(user, "docs.manage")));
+  // The Knowledge Base is out of the menu for now. Its documents and grants
+  // are kept; /knowledge still opens for anyone who had access.
+  const canDocs = false;
   const canAdmin = can(user, "permissions.manage") || can(user, "users.manage") || can(user, "users.view");
   // Its own sidebar link, not a tab under Administration - the people who
   // manage it aren't necessarily the people who manage employees or

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, namesByIds, fmtDate, today } from "@/lib/core";
+import { requireUser, can, canCreateSpaces, namesByIds, fmtDate, today } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { spaceHref } from "@/lib/space-url";
 import { decryptField } from "@/lib/secret-box";
@@ -18,7 +18,7 @@ export default async function SheetsPage({
   const user = await requireUser();
   const { c, space, k } = await searchParams;
   const isSuper = user.role === "SUPER_ADMIN";
-  const canCreate = can(user, "sheets.manage");
+  const canCreate = canCreateSpaces(user);
 
   // ── A specific campaign ──
   if (c || space) {

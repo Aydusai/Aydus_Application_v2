@@ -33,6 +33,7 @@ import {
   sendInviteEmail,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   LOCKED_FOR_SUPER_ADMIN,
+  canCreateSpaces,
   type SubmitResult,
   type DecisionResult,
   type PermissionKey,
@@ -885,6 +886,12 @@ export async function setGrant(
   return { ok: true };
 }
 
+/** Hidden toggles now covered by a visible one: switching that off clears them too. */
+const FOLDED_INTO: Record<string, string> = {
+  "kanban.view_team": "weeklygoals.manage",
+  "users.manage": "users.view",
+};
+
 export async function setUserGrant(
   userId: string,
   permissionKey: string,
@@ -917,6 +924,14 @@ export async function setUserGrant(
     await prisma.userPermission.deleteMany({
       where: { userId: targetUser.id, permissionId: perm.id },
     });
+    // "Team boards" took over Team Weekly Goals, and "Employees" took over
+    // the view-only list: switching one off takes the hidden one away too.
+    const folded = FOLDED_INTO[permissionKey];
+    if (folded) {
+      await prisma.userPermission.deleteMany({
+        where: { userId: targetUser.id, permission: { key: folded } },
+      });
+    }
   }
 
   await audit({
@@ -954,7 +969,7 @@ export async function createCampaignAction(
   kind: "DIVISION" | "CAMPAIGN" = "DIVISION"
 ): Promise<CampaignResult> {
   const actor = await requireUser();
-  if (!can(actor, "sheets.manage")) return { ok: false, message: "You can’t create spaces." };
+  if (!canCreateSpaces(actor)) return { ok: false, message: "You can’t create spaces." };
   const n = (name || "").trim();
   if (!n) return { ok: false, message: "Enter a space name." };
   if (n.length > 80) return { ok: false, message: "Space name is too long." };
@@ -976,7 +991,7 @@ export async function createCampaignAction(
 export async function deleteCampaignAction(campaignId: string): Promise<Result> {
   const actor = await requireUser();
   // Deleting a campaign requires the "create campaigns" permission (not just membership).
-  if (!can(actor, "sheets.manage")) {
+  if (!canCreateSpaces(actor)) {
     return { ok: false, message: "Only people who can create spaces may delete them." };
   }
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
@@ -1011,7 +1026,7 @@ export async function renameCampaignAction(campaignId: string, name: string): Pr
 /** Persist a new sidebar order for spaces (by id sequence). Manage-permission only. */
 export async function reorderCampaignsAction(orderedIds: string[]): Promise<Result> {
   const actor = await requireUser();
-  if (!can(actor, "sheets.manage")) {
+  if (!canCreateSpaces(actor)) {
     return { ok: false, message: "You can’t reorder spaces." };
   }
   const existing = await prisma.campaign.findMany({ select: { id: true } });

@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireUser, can, toISODate, PERMISSIONS } from "@/lib/core";
+import { requireUser, can, toISODate, VISIBLE_PERMISSIONS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix } from "../../admin-client";
 import { StudioHead } from "../../../studio";
@@ -82,7 +82,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           <PermissionMatrix
             single
             employees={[{ id: employee.id, name: employee.name, email: employee.email }]}
-            permissions={PERMISSIONS.map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
+            permissions={VISIBLE_PERMISSIONS.map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
             grants={grants}
           />
         </>
