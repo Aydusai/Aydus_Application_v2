@@ -1065,7 +1065,6 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
           <span className="board-stack">
           <span className="board-name">
             <InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap />
-            {t.starred && <span title="Starred" style={{ color: "#E0A100", marginLeft: 6 }}>★</span>}
           </span>
           <span className="board-meta">
             <KindChip kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} />
