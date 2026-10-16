@@ -711,8 +711,9 @@ export function SidebarNav({
               <IconTeam />
               <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                 Team boards
-                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
-                  style={{ display: "block", flexShrink: 0, opacity: .5, transform: teamOpen ? "rotate(90deg)" : "none", transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
+                {/* Centred on the letters' cap height, which sits a touch above the line box's middle. */}
+                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
+                  style={{ display: "block", flexShrink: 0, opacity: .55, transform: `translateY(-1px)${teamOpen ? " rotate(90deg)" : ""}`, transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
               </span>
               <span className="sidebar-count" style={{ marginLeft: "auto" }}>{kanban.teamBoards.length}</span>
             </button>

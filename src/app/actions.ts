@@ -503,13 +503,17 @@ export async function resetEmployeePasswordAction(
 
   await prisma.user.update({
     where: { id: userId },
-    // Temporary password - the employee must set their own on next sign-in.
-    data: { passwordHash: hashPassword(passToSet), mustChangePassword: true },
+    // A temporary password beside their own: their current password keeps
+    // working, and signing in with this one asks them to set a new one.
+    // Someone who has never set their own (still on a temporary one) just gets the new one.
+    data: target.mustChangePassword
+      ? { passwordHash: hashPassword(passToSet), tempPasswordHash: null }
+      : { tempPasswordHash: hashPassword(passToSet) },
   });
 
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.reset_password", target: target.email });
   revalidatePath("/admin/employees");
-  return { ok: true, message: `Password reset to: ${passToSet}` };
+  return { ok: true, message: `Temporary password: ${passToSet}` };
 }
 
 /**
@@ -548,7 +552,7 @@ export async function changeOwnPasswordAction(
 
   await prisma.user.update({
     where: { id: dbUser.id },
-    data: { passwordHash: hashPassword(trimmed), mustChangePassword: false },
+    data: { passwordHash: hashPassword(trimmed), mustChangePassword: false, tempPasswordHash: null },
   });
 
   await audit({ actorId: dbUser.id, actorEmail: dbUser.email, action: "user.change_own_password", target: dbUser.email });
@@ -605,7 +609,7 @@ export async function resetPasswordWithTokenAction(rawToken: string, newPassword
   await prisma.$transaction([
     prisma.user.update({
       where: { id: record.userId },
-      data: { passwordHash: hashPassword(pw), mustChangePassword: false },
+      data: { passwordHash: hashPassword(pw), mustChangePassword: false, tempPasswordHash: null },
     }),
     prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
   ]);

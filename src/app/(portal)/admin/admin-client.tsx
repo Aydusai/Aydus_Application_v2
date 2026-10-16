@@ -486,13 +486,13 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
   const [pending, startT] = useTransition();
 
   const handleReset = () => {
-    if (!confirm(`Generate a new temporary password for ${userEmail}?\n\nThey'll be asked to set their own password at next sign-in.`)) return;
+    if (!confirm(`Generate a new temporary password for ${userEmail}?\n\nTheir current password keeps working. If they sign in with the temporary one instead, they'll be asked to set a new password.`)) return;
     setErr(""); setTemp(""); setCopied(false);
     startT(async () => {
       const res = await resetEmployeePasswordAction(userId);
       if (!res.ok) { setErr(res.message || "Couldn't reset the password."); return; }
       // Stays on screen until dismissed, so it can be copied and passed on.
-      setTemp((res.message || "").replace(/^Password reset to:\s*/, ""));
+      setTemp((res.message || "").replace(/^(Password reset to|Temporary password):\s*/, ""));
     });
   };
 
@@ -511,7 +511,7 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
       {err && <span className="badge badge-err" style={{ fontSize: 12, textTransform: "none", letterSpacing: 0 }}>{err}</span>}
       {temp && (
         <span className="temp-pass" role="status">
-          <span className="temp-pass-label">New password</span>
+          <span className="temp-pass-label">Temporary password</span>
           <code id={`temp-pass-${userId}`}>{temp}</code>
           <button type="button" onClick={copy} className={copied ? "is-done" : ""} aria-label="Copy password">
             {copied

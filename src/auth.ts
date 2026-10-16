@@ -122,12 +122,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // anyone sign in as ANY active user (including Super Admin) even after
         // that user had changed their password. An account with no password
         // hash set can no longer be claimed by simply logging in.
-        if (!verifyPassword(inputPassword, dbUser.passwordHash)) {
+        const ownOk = verifyPassword(inputPassword, dbUser.passwordHash);
+        // An admin's Reset password leaves the real password working: the
+        // temporary one is a second way in that leads to "Set your password".
+        const tempOk = !ownOk && !!dbUser.tempPasswordHash && verifyPassword(inputPassword, dbUser.tempPasswordHash);
+        if (!ownOk && !tempOk) {
           return null;
+        }
+        if (tempOk) {
+          await prisma.user.update({ where: { id: dbUser.id }, data: { mustChangePassword: true } }).catch(() => {});
+        } else if (dbUser.tempPasswordHash) {
+          // They remembered their own: the temporary one is no longer needed.
+          await prisma.user.update({ where: { id: dbUser.id }, data: { tempPasswordHash: null, mustChangePassword: false } }).catch(() => {});
         }
 
         // Transparently upgrade legacy/weak hashes on successful sign-in.
-        if (needsRehash(dbUser.passwordHash)) {
+        if (ownOk && needsRehash(dbUser.passwordHash)) {
           await prisma.user
             .update({ where: { id: dbUser.id }, data: { passwordHash: hashPassword(inputPassword) } })
             .catch(() => {});

@@ -1023,6 +1023,7 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
   const hide = useContext(HiddenCols);
   const people = useContext(SpacePeople);
   const ref = useRef<HTMLTableRowElement>(null);
+  const titleWasOpen = useRef(false);
   const [flash, setFlash] = useState(focus);
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -1044,7 +1045,10 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
   return (
     <tr ref={ref} data-id={t.id} data-status={t.status}
       // Anywhere on the row that isn't a control opens the popup (title and description).
+      // A click that only closes an open title box shouldn't also open the popup.
+      onPointerDownCapture={() => { titleWasOpen.current = !!document.querySelector(".inline-title-edit"); }}
       onClick={(e) => {
+        if (titleWasOpen.current) { titleWasOpen.current = false; return; }
         const el = e.target as HTMLElement;
         if (!e.currentTarget.contains(el) || el.closest("button, a, input, textarea, select, label, [role=button], [role=menu], [role=dialog], [role=alertdialog], .board-grip, .inline-title-edit")) return;
         a.open(t.id);

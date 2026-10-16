@@ -26,6 +26,10 @@ model User {
   // Forces the user to set their own password before using the portal.
   // True for new accounts and after an admin resets a password.
   mustChangePassword Boolean @default(true)
+  // A temporary password an admin set with Reset password. It sits beside the
+  // real one: signing in with the real password still works (and clears this);
+  // signing in with this one asks for a new password.
+  tempPasswordHash   String?
   status             String  @default("ACTIVE") // UserStatus enum workaround for sqlite
   // "EMPLOYEE" (staff, gets a personal board + default perms) or "EXTERNAL"
   // (client/contractor login — no personal board, no permissions until granted).
