@@ -27,7 +27,14 @@ export default async function EscalationPage() {
       <StudioHead
         title="Slack escalation"
         tint="blue"
-        subtitle="When a client message goes unanswered in Slack, these people are emailed, one escalation at a time, until someone replies."
+        subtitle={
+          <>
+            When a client message goes unanswered in Slack, these people are emailed, one escalation at a time, until someone replies.
+            <span style={{ display: "block", marginTop: 8 }}>
+              Add the bot into the Slack channels you need: <code className="studio-code">/invite @Mention Relay</code>
+            </span>
+          </>
+        }
       >
         <LadderInfoButton />
       </StudioHead>

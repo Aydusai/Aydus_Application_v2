@@ -1367,3 +1367,4 @@ button.kb-date:disabled { cursor: inherit; }
 .linkified { color: var(--studio-blue); text-decoration: underline; text-decoration-color: rgba(40,71,224,.35); text-underline-offset: 3px; overflow-wrap: anywhere; }
 .linkified:hover { text-decoration-color: currentColor; }
 .desc-read { display: block; box-sizing: border-box; }
+.studio-code { display: inline-block; padding: 1px 8px; border-radius: 7px; background: rgba(255,255,255,.75); color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; font-weight: 600; white-space: nowrap; }
