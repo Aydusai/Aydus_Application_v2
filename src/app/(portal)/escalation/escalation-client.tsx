@@ -330,7 +330,7 @@ function ChannelCard({
           return (
             <div key={st.stage}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--soft)", marginBottom: 6 }}>
-                <span>Step {i + 1}, after</span>
+                <span>Escalation {i + 1}, after</span>
                 <TimeField
                   minutes={row.minutes[i]}
                   onChange={(m) => onMinutes(i, m)}
