@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, can } from "@/lib/core";
 import { fetchEscalationChannels } from "@/lib/slack-relay";
-import { EscalationClient } from "./escalation-client";
+import { EscalationClient, LadderInfoButton } from "./escalation-client";
 import { StudioHead } from "../studio";
 
 /**
@@ -27,8 +27,10 @@ export default async function EscalationPage() {
       <StudioHead
         title="Slack escalation"
         tint="blue"
-        subtitle="When a client message goes unanswered in Slack, these people are emailed, one step at a time, until someone replies."
-      />
+        subtitle="When a client message goes unanswered in Slack, these people are emailed, one escalation at a time, until someone replies."
+      >
+        <LadderInfoButton />
+      </StudioHead>
       <EscalationClient initial={initial} />
     </div>
   );

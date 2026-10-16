@@ -68,7 +68,25 @@ const rowEqual = (a: Row, b: Row) =>
 const ladderValid = (mins: number[]) =>
   mins.every((m, i) => Number.isInteger(m) && m >= 1 && m <= MAX_MINUTES && (i === 0 || m > mins[i - 1]));
 
+/** The info button in the page's header: opens How the ladder works. */
+export function LadderInfoButton() {
+  return (
+    <button type="button" className="btn btn-ghost btn-round" title="How the ladder works" aria-label="How the ladder works"
+      onClick={() => window.dispatchEvent(new Event("aydus:ladder-info"))}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></svg>
+    </button>
+  );
+}
+
 export function EscalationClient({ initial }: { initial: LoadResult }) {
+  const [ladderOpen, setLadderOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setLadderOpen(true);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setLadderOpen(false); };
+    window.addEventListener("aydus:ladder-info", open);
+    document.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("aydus:ladder-info", open); document.removeEventListener("keydown", esc); };
+  }, []);
   const [snapshot, setSnapshot] = useState<EscalationSnapshot | null>(initial.ok ? initial.data : null);
   const [loadError, setLoadError] = useState<string | null>(initial.ok ? null : initial.message);
   const [values, setValues] = useState<Record<string, Row>>(
@@ -204,8 +222,16 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {ladderOpen && (
+        <div onClick={() => setLadderOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
+          <div role="dialog" aria-modal="true" aria-label="How the ladder works" onClick={(e) => e.stopPropagation()}
+            style={{ width: "min(860px, 100%)", maxHeight: "calc(100dvh - 40px)", overflowY: "auto", boxSizing: "border-box", background: "#fff", borderRadius: 22, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", position: "relative" }}>
+            <button type="button" aria-label="Close" onClick={() => setLadderOpen(false)}
+              style={{ position: "absolute", top: 18, right: 18, width: 34, height: 34, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--soft)", display: "grid", placeItems: "center" }}>
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            </button>
       {/* The default ladder, step by step. */}
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <h2 className="studio-card-title">How the ladder works</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))", gap: 10 }}>
           {stages.map((st, i) => (
@@ -216,8 +242,8 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
               </div>
               <div style={{ fontSize: 14, lineHeight: 1.45 }}>
                 {i === 0
-                  ? "The person tagged in the message, plus whoever is set for step 1."
-                  : `Whoever is set for step ${i + 1}, plus everyone from step ${joinEscalationNumbers(Array.from({ length: i }, (_, k) => k + 1))}.`}
+                  ? "The person tagged in the message, plus whoever is set for escalation 1."
+                  : `Whoever is set for escalation ${i + 1}, plus everyone from escalation ${joinEscalationNumbers(Array.from({ length: i }, (_, k) => k + 1))}.`}
               </div>
             </div>
           ))}
@@ -236,10 +262,13 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
         <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 4, fontSize: 13.5, color: "var(--soft)", lineHeight: 1.5 }}>
           <li>Only {domainList || "internal"} addresses are accepted. This ladder is internal-only.</li>
           <li>Each box takes more than one address. Separate them with commas.</li>
-          <li>Each channel can set its own timings: change the time above any box. Each step has to come after the one before it.</li>
+          <li>Each channel can set its own timings: change the time above any box. Each escalation has to come after the one before it.</li>
           <li>Add a channel by inviting the bot into it: <code>/invite @Mention Relay</code> in Slack.</li>
         </ul>
       </section>
+          </div>
+        </div>
+      )}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
