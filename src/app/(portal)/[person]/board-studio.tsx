@@ -890,7 +890,7 @@ function BoardCols({ noHead = false }: { noHead?: boolean } = {}) {
         {!hide.has("start") && <col style={{ width: 86 }} />}
         {!hide.has("deadline") && <col style={{ width: 86 }} />}
         {!hide.has("p") && <col style={{ width: 44 }} />}
-        <col style={{ width: 176 }} />
+        <col className="board-col-actions" style={{ width: 176 }} />
       </colgroup>
       {!noHead && <thead>
         <tr>
@@ -1101,8 +1101,8 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
         )}
         {t.canEdit && (
           <span className="board-qa">
-            {quick.map(([to, label]) => (
-              <button key={to} type="button" className={to === "COMPLETE" ? "ok" : undefined} onClick={() => a.move(t.id, to)}>{label}</button>
+            {quick.map(([to, label], qi) => (
+              <button key={to} type="button" className={`${to === "COMPLETE" ? "ok" : ""}${qi === 0 && quick.length > 1 ? " qa-first" : ""}`} onClick={() => a.move(t.id, to)}>{label}</button>
             ))}
             <button type="button" aria-label="More" title="More" onClick={(e) => {
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();

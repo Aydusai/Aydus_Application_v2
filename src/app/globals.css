@@ -1065,7 +1065,7 @@ h3 { letter-spacing: -0.01em; line-height: 1.3; }
 .adm-chips button[aria-pressed="true"] { background: var(--studio-ink); color: #fff; }
 .adm-chips button[aria-pressed="true"] em { background: rgba(255,255,255,.18); }
 .adm-scroll { overflow-x: auto; margin: 0 -6px; padding: 0 6px; }
-.adm-table { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0 4px; table-layout: fixed; font-family: var(--font-studio); }
+.adm-table { width: 100%; min-width: 900px; border-collapse: separate; border-spacing: 0 4px; table-layout: fixed; font-family: var(--font-studio); }
 .adm-table th { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--studio-faint); font-weight: 700; text-align: left; padding: 0 12px 4px; }
 .adm-table td { padding: 10px 12px; background: var(--studio-ground); font-size: 14px; vertical-align: middle; color: var(--studio-ink); }
 .adm-table td:first-child { border-radius: 14px 0 0 14px; }
@@ -1368,3 +1368,67 @@ button.kb-date:disabled { cursor: inherit; }
 .linkified:hover { text-decoration-color: currentColor; }
 .desc-read { display: block; box-sizing: border-box; }
 .studio-code { display: inline-block; padding: 1px 8px; border-radius: 7px; background: rgba(255,255,255,.75); color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; font-weight: 600; white-space: nowrap; }
+
+/* Mid-size windows (a laptop with Safari's sidebar open, a tablet). */
+.adm-scroll, .board-scroll-x, .kb-scroll { contain: paint; }
+.board-tile-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1180px) {
+  .board-tile { padding: 12px; gap: 10px; }
+  .board-tile-ic { width: 34px; height: 34px; border-radius: 11px; }
+  .board-tile-label { font-size: 15px; }
+  .board-tile-sub { font-size: 12px; }
+  .board-tile-n { min-width: 44px; height: 36px; font-size: 20px; padding: 0 10px; border-radius: 12px; }
+  .board-mini-counts { display: none; }
+  .board-mini { padding-left: 10px; }
+  .board-mini-tools { margin-left: 0; width: 100%; flex-wrap: nowrap; }
+  .board-mini-search { flex: 1; width: auto; min-width: 80px; }
+}
+@media (max-width: 1180px) {
+  /* Board list: fit the card instead of scrolling sideways. */
+  .board-studio-table { min-width: 600px; }
+  .board-studio-table col.board-col-actions { width: 128px !important; }
+  .board-qa .qa-first { display: none; }
+  /* Board view: three status columns side by side, a little narrower. */
+  .kb-grid { grid-template-columns: 112px repeat(3, minmax(168px, 1fr)); min-width: 640px; }
+  .kb-lane { padding: 12px 4px; }
+  .kb-lane b { font-size: 15px; white-space: nowrap; }
+  .kb-card { padding: 10px 11px; gap: 8px; }
+  .kb-top { gap: 8px; }
+  .kb-flag .prio-badge { width: 24px; height: 24px; border-radius: 8px; }
+  .kb-title { font-size: 14px; }
+  /* Administration: Birthday steps aside so names, access and email fit. */
+  .adm-table { min-width: 620px; }
+  .adm-table col:nth-child(6) { width: 48px !important; }
+  .adm-table col:nth-child(1) { width: 200px !important; }
+  .adm-table col:nth-child(5) { display: none; }
+  .adm-table th:nth-child(5), .adm-table td:nth-child(5) { display: none; }
+}
+
+/* Phones: the Board list as cards, the Board view as swipeable columns under each week. */
+@media (max-width: 640px) {
+  .board-scroll-x { overflow: visible; contain: none; }
+  .board-studio-table { display: block; min-width: 0 !important; width: 100%; }
+  .board-studio-table colgroup, .board-studio-table thead { display: none; }
+  .board-studio-table tbody { display: flex; flex-direction: column; gap: 4px; }
+  .board-studio-table tr { display: block; }
+  .board-studio-table td { display: block; }
+  .board-studio-table tr.board-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border-radius: 16px; background: var(--studio-ground); }
+  .board-studio-table tr.board-row > td { background: none !important; padding: 0 !important; border-radius: 0 !important; text-align: left; }
+  .board-studio-table tr.board-row > td:first-child { flex: 1 1 100%; min-width: 0; }
+  .board-studio-table tr.board-row > td:last-child { margin-left: auto; position: static; }
+  .board-studio-table .board-grip { display: none; }
+  .board-studio-table .board-due { position: static; translate: none; margin-right: 6px; }
+  .board-studio-table .board-qa { opacity: 1; }
+  .board-studio-table .board-qa { align-items: center; }
+  .board-studio-table .board-qa button, .board-studio-table .board-qa .qa-first { display: inline-flex; align-items: center; height: 34px; min-height: 34px; }
+  .board-studio-table tr.board-new { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; border-radius: 16px; background: #F5F7FF; }
+  .board-studio-table tr.board-new > td { background: none !important; padding: 0 !important; }
+  .board-studio-table tr.board-new > td:first-child { flex: 1 1 100%; }
+
+  .kb-scroll { scroll-snap-type: x mandatory; }
+  .kb-grid { grid-template-columns: repeat(3, minmax(240px, 82vw)); min-width: 0; }
+  .kb-grid > div:first-child { display: none; }
+  .kb-lane { grid-column: 1 / -1; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 14px 4px 4px; position: sticky; left: 0; width: calc(100vw - 52px); }
+  .kb-cell, .kb-colh { scroll-snap-align: start; }
+  .kb-folded { grid-column: 1 / -1; position: sticky; left: 0; width: calc(100vw - 52px); margin-top: 0; }
+}

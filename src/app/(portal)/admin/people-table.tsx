@@ -83,7 +83,8 @@ function Table({ rows, canOpen, canSetAccess, last, empty }: { rows: PersonRow[]
     <div className="adm-scroll">
       <table className="adm-table">
         <colgroup>
-          <col /><col style={{ width: 170 }} /><col style={{ width: 290 }} /><col style={{ width: 130 }} /><col style={{ width: 130 }} /><col style={{ width: 56 }} />
+          {/* The name keeps a fixed width; the email column takes what's left. */}
+          <col style={{ width: 240 }} /><col style={{ width: 150 }} /><col /><col style={{ width: 112 }} /><col style={{ width: 112 }} /><col style={{ width: 56 }} />
         </colgroup>
         <thead>
           <tr><th>Name</th><th className="c">Access</th><th className="c">Email</th><th className="c">Joined</th><th className="c">{last === "left" ? "Left" : "Birthday"}</th><th><span className="sr-only">Options</span></th></tr>
