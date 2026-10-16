@@ -26,7 +26,7 @@ export default async function ChangePasswordPage() {
         </h1>
         <p className="serif muted" style={{ fontSize: 16.5, lineHeight: 1.5, margin: "0 0 26px" }}>
           {forced
-            ? "You're signed in with a temporary password. Choose your own to continue."
+            ? "Your account was given a temporary password. Choose your own to continue."
             : "Pick a new password for your account."}
         </p>
 

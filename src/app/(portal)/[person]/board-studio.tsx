@@ -17,6 +17,7 @@ import { DateRangeCell } from "../date-range";
 import { PersonAvatar } from "../avatar";
 import { ConfirmDialog } from "../confirm";
 import { KanbanView, PPicker, pValue, type KanbanLane } from "./kanban-view";
+import { DescriptionField } from "../linkify";
 
 /**
  * A person's Board: weekly goals and tasks in one list, a week at a time.
@@ -1041,8 +1042,15 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
         : [["NOT_STARTED", "Reopen"]];
 
   return (
-    <tr ref={ref} data-id={t.id} data-status={t.status} className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}`}>
-      <td onClick={() => a.open(t.id)} style={{ cursor: "pointer" }}>
+    <tr ref={ref} data-id={t.id} data-status={t.status}
+      // Anywhere on the row that isn't a control opens the popup (title and description).
+      onClick={(e) => {
+        const el = e.target as HTMLElement;
+        if (!e.currentTarget.contains(el) || el.closest("button, a, input, textarea, select, label, [role=button], [role=menu], [role=dialog], [role=alertdialog], .board-grip, .inline-title-edit")) return;
+        a.open(t.id);
+      }}
+      className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}`}>
+      <td style={{ cursor: "pointer" }}>
         {t.canEdit && (
           <span className="board-grip" title="Drag to reorder or move" aria-hidden="true"
             onClick={(e) => e.stopPropagation()}
@@ -1059,7 +1067,7 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
             <InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap />
             {t.starred && <span title="Starred" style={{ color: "#E0A100", marginLeft: 6 }}>★</span>}
           </span>
-          <span className="board-meta" onClick={(e) => e.stopPropagation()}>
+          <span className="board-meta">
             <KindChip kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} />
             {t.description && <button type="button" className="board-desc" title={t.description} onClick={() => a.open(t.id)}>Description</button>}
             {t.carriedToWeek && <span className="board-carry-tag is-to">Moved to {weekLabel(t.carriedToWeek)}</span>}
@@ -1211,8 +1219,7 @@ function DetailModal({ item, onClose, onSave }: { item: Item; onClose: () => voi
           ? <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" style={{ width: "100%", boxSizing: "border-box", fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700, border: 0, borderBottom: "1.5px solid var(--line)", padding: "2px 0 6px", outline: "none", color: "var(--ink)", background: "none" }} />
           : <h2 style={{ margin: 0, fontSize: 22 }}>{item.title}</h2>}
         <label className="studio-label" style={{ marginTop: 18 }} htmlFor="board-desc">Description</label>
-        <textarea id="board-desc" className="studio-input" value={desc} onChange={(e) => setDesc(e.target.value)} disabled={!item.canEdit} rows={6}
-          placeholder={item.canEdit ? "Add a description…" : "No description."} style={{ resize: "vertical", lineHeight: 1.55 }} />
+        <DescriptionField id="board-desc" value={desc} onChange={setDesc} disabled={!item.canEdit} />
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
           {item.canEdit && <button type="button" className="btn" onClick={() => { onSave(title.trim() || item.title, desc); onClose(); }}>Save</button>}

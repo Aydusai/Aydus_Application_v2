@@ -34,11 +34,13 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
         </div>
       )}
 
-      <div>
-        <label style={labelStyle}>{forced ? "Temporary password" : "Current password"}</label>
-        <input required type="password" autoComplete="current-password" value={current}
-          onChange={(e) => setCurrent(e.target.value)} placeholder="••••••••" style={inputStyle} />
-      </div>
+      {!forced && (
+        <div>
+          <label style={labelStyle}>Current password</label>
+          <input required type="password" autoComplete="current-password" value={current}
+            onChange={(e) => setCurrent(e.target.value)} placeholder="••••••••" style={inputStyle} />
+        </div>
+      )}
 
       <div>
         <label style={labelStyle}>New password</label>

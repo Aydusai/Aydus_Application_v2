@@ -32,7 +32,7 @@ export function DocEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
-      Link.configure({ openOnClick: false, autolink: true }),
+      Link.configure({ openOnClick: true, autolink: true, linkOnPaste: true, HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" } }),
     ],
     content: parse(content),
     // Rendered on the client only - the editor builds its DOM from the document,

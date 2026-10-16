@@ -32,7 +32,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      onClick={onCancel}
+      onClick={(e) => { e.stopPropagation(); onCancel(); }}
       style={{
         position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 80,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 24,

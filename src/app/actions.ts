@@ -535,7 +535,11 @@ export async function changeOwnPasswordAction(
   const dbUser = await prisma.user.findUnique({ where: { id: actor.id } });
   if (!dbUser) return { ok: false, message: "Account not found." };
 
-  if (!verifyPassword(currentPassword ?? "", dbUser.passwordHash)) {
+  // Right after signing in with a temporary password there's nothing to
+  // re-check: asking for it again only invited the browser to fill in an old
+  // saved one. Otherwise the current password is checked the way sign-in
+  // checks it (trimmed).
+  if (!dbUser.mustChangePassword && !verifyPassword((currentPassword ?? "").trim(), dbUser.passwordHash)) {
     return { ok: false, message: "Your current password is incorrect." };
   }
   if (verifyPassword(trimmed, dbUser.passwordHash)) {

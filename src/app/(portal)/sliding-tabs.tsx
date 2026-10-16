@@ -8,6 +8,9 @@ import { useLayoutEffect, useRef, useState } from "react";
  * one you click straight away, so switching feels like one smooth move rather
  * than a jump when the next page arrives.
  */
+/** Where each tab bar's pill last sat, so a page arriving (even instantly, from cache) glides from there. */
+const lastPill: Record<string, { left: number; width: number }> = {};
+
 export function SlidingTabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
   const current = items.findIndex((i) => i.active);
   const [picked, setPicked] = useState<number | null>(null);
@@ -21,8 +24,21 @@ export function SlidingTabs({ label, items }: { label: string; items: { href: st
   useLayoutEffect(() => {
     const el = tabs.current[on];
     if (!el) { setPill(null); return; }
-    setPill((prev) => ({ left: el.offsetLeft, width: el.offsetWidth, animate: !!prev }));
-  }, [on]);
+    const to = { left: el.offsetLeft, width: el.offsetWidth };
+    const from = lastPill[label];
+    lastPill[label] = to;
+    let raf = 0;
+    setPill((prev) => {
+      if (prev) return { ...to, animate: true };
+      // Freshly mounted (a new page): start where the pill was, then glide.
+      if (from && (from.left !== to.left || from.width !== to.width)) {
+        raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setPill({ ...to, animate: true })); });
+        return { ...from, animate: false };
+      }
+      return { ...to, animate: false };
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [on, label]);
 
   return (
     <nav ref={nav} className="studio-tabs is-sliding" aria-label={label}>

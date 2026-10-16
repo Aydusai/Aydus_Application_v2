@@ -76,8 +76,8 @@ export function ExternalPanel({
 function toEditorContent(raw: string): string {
   if (!raw.trim()) return "";
   try {
-    JSON.parse(raw);
-    return raw; // already the rich editor's own document
+    // Already the rich editor's own document: just make any bare web address in it a link.
+    return JSON.stringify(linkifyDoc(JSON.parse(raw)));
   } catch {
     // legacy plain text - fall through and convert it below
   }
@@ -100,6 +100,29 @@ function toEditorContent(raw: string): string {
     }),
   };
   return JSON.stringify(doc);
+}
+
+type DocNode = { type?: string; text?: string; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: DocNode[] };
+/** Text that holds a web address but isn't a link yet becomes one (pasted or typed before links opened on click). */
+function linkifyDoc(node: DocNode): DocNode {
+  if (!node.content) return node;
+  const out: DocNode[] = [];
+  for (const child of node.content) {
+    if (child.type !== "text" || !child.text || child.marks?.some((m) => m.type === "link") || !/https?:\/\//i.test(child.text)) {
+      out.push(linkifyDoc(child));
+      continue;
+    }
+    let last = 0;
+    for (const m of child.text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+      const at = m.index ?? 0;
+      const url = m[0].replace(/[.,;:!?)\]}'"]+$/, "");
+      if (at > last) out.push({ ...child, text: child.text.slice(last, at) });
+      out.push({ ...child, text: url, marks: [...(child.marks ?? []), { type: "link", attrs: { href: url, target: "_blank", rel: "noopener noreferrer" } }] });
+      last = at + url.length;
+    }
+    if (last < child.text.length) out.push({ ...child, text: child.text.slice(last) });
+  }
+  return { ...node, content: out };
 }
 
 function when(iso: string): string {

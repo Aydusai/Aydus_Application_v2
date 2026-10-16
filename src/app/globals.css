@@ -1159,7 +1159,7 @@ button.prio-badge:hover:not(:disabled) { box-shadow: 0 0 0 1.5px rgba(20,22,31,.
 .board-studio-table .board-title > .board-stack { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; line-height: normal; text-align: left; }
 .board-stack .board-meta { justify-content: flex-start; }
 .board-name { display: flex; align-items: center; min-height: 22px; line-height: 1.45; min-width: 0; }
-.board-name > :first-child { flex: 1; min-width: 0; }
+.board-name > :first-child { flex: 0 1 auto; min-width: 0; }
 .board-studio-table .board-meta { padding-left: 0; flex-basis: auto; flex-wrap: wrap; }
 .board-row.is-lifted .prio-badge, .board-row.is-carried .prio-badge { background: var(--ground); }
 .board-name button, .board-name > span { text-align: left; }
@@ -1364,3 +1364,6 @@ button.kb-date:disabled { cursor: inherit; }
   .lk2-name { max-width: calc(100% - 40px); }
   .lk2-link { max-width: 100%; margin-left: 40px; }
 }
+.linkified { color: var(--studio-blue); text-decoration: underline; text-decoration-color: rgba(40,71,224,.35); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.linkified:hover { text-decoration-color: currentColor; }
+.desc-read { display: block; box-sizing: border-box; }
