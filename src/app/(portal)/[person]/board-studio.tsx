@@ -407,6 +407,11 @@ function BoardInner({
     return s;
   });
   const toggleWeek = (w: string) => setOpened((prev) => { const n = new Set(prev); if (n.has(w)) n.delete(w); else n.add(w); return n; });
+  // What's coming stays in view: upcoming weeks start open, and so does one that just got its first item.
+  const upcoming = weeks.filter((w) => w !== NO_DATE && w > thisWeek).join(",");
+  useEffect(() => {
+    if (upcoming) setOpened((prev) => { const n = new Set(prev); for (const w of upcoming.split(",")) n.add(w); return n; });
+  }, [upcoming]);
 
   // The cards count what's on screen: the chosen kind, the search and the chosen weeks.
   // A carried-forward original is counted once, as its copy in the later week.
@@ -648,7 +653,7 @@ function BoardInner({
                         goalsBoardId={goals?.boardId ?? boardId}
                         tasksBoardId={tasks?.boardId ?? boardId}
                         onClose={() => setAdding(null)}
-                        onAdded={() => router.refresh()}
+                        onAdded={(wk) => { router.refresh(); if (wk) { setOpened((p) => new Set(p).add(wk)); setPickedWeeks((p) => (p ? new Set(p).add(wk) : p)); } }}
                       />
                     ) : canAdd && (w === NO_DATE ? !!tasks?.canEdit : true) && (
                       <tr className="board-addrow"><td colSpan={6 - hide.size}>
