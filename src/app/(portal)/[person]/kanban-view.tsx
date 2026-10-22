@@ -346,7 +346,7 @@ function Composer({ kinds, hint, onAdd, onClose }: {
 }
 
 /** P, 0 to 1 in tenths: a ring that fills as it grows. Click it for a slider with a stop at every tenth. */
-export function PPicker({ value, disabled, onChange, small = false, plain = false }: { value: number; disabled?: boolean; onChange: (v: number) => void; small?: boolean; /** Just the number, no ring (the Board list). */ plain?: boolean }) {
+export function PPicker({ value, disabled, onChange, small = false }: { value: number; disabled?: boolean; onChange: (v: number) => void; small?: boolean }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const v = pValue(value);
   const [draft, setDraft] = useState(v);
@@ -366,7 +366,7 @@ export function PPicker({ value, disabled, onChange, small = false, plain = fals
   };
   return (
     <>
-      <button type="button" className={plain ? "p-num" : `p-ring${small ? " is-small" : ""}`} style={{ "--v": v } as React.CSSProperties} disabled={disabled}
+      <button type="button" className={`p-ring${small ? " is-small" : ""}`} style={{ "--v": v } as React.CSSProperties} disabled={disabled}
         aria-haspopup="dialog" aria-expanded={!!at} title={`P ${v}`} aria-label={`Probability ${v}`}
         onClick={(e) => {
           e.stopPropagation();
