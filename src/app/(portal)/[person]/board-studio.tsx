@@ -32,8 +32,8 @@ type Item = BoardTask & { kind: Kind; canEdit: boolean };
 type Section = { key: TaskStatus; label: string; dot: string };
 
 const SECTIONS: Section[] = [
-  { key: "NOT_STARTED", label: "To do", dot: "#C3C8D6" },
   { key: "IN_PROGRESS", label: "In progress", dot: "#F5B700" },
+  { key: "NOT_STARTED", label: "To do", dot: "#C3C8D6" },
   { key: "COMPLETE", label: "Completed", dot: "var(--studio-mint-ink)" },
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -103,7 +103,7 @@ export function BoardStudio(props: {
 }
 
 function BoardInner({
-  title, ownerName, ownerId, viewerName, boardId, goals, tasks, focusId = null, embedded = false,
+  title, ownerName, ownerId, boardId, goals, tasks, focusId = null, embedded = false,
 }: {
   title: string; ownerName: string; ownerId: string; viewerName: string; boardId: string;
   switcher: { id: string; label: string; href: string }[] | null;
@@ -132,23 +132,14 @@ function BoardInner({
   const cols = useHiddenCols();
   const hide = cols.hidden;
   const [adding, setAdding] = useState<string | null>(null);
-  const [detail, setDetail] = useState<Item | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [notepad, setNotepad] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   // Weeks picked in the week menu; null means every week.
   const [pickedWeeks, setPickedWeeks] = useState<Set<string> | null>(null);
-  const [weekMenu, setWeekMenu] = useState(false);
-  const [weekMenuMini, setWeekMenuMini] = useState(false);
-  // Once the full header has scrolled away, a slim copy locks to the top.
-  const topRef = useRef<HTMLDivElement>(null);
-  const [mini, setMini] = useState(false);
-  useEffect(() => {
-    const el = topRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => setMini(!e.isIntersecting), { rootMargin: "-60px 0px 0px 0px", threshold: 0 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  const [searchOpen, setSearchOpen] = useState(false);
+  // Last week starts open; this remembers a hand fold of it.
+  const [closedLast, setClosedLast] = useState(false);
 
   const today = todayISO();
   const thisWeek = mondayOf(today);
@@ -195,7 +186,7 @@ function BoardInner({
       run(() => setTaskIsGoalAction(id, toGoal));
     },
     remove: (id) => { setItems((prev) => prev.filter((t) => t.id !== id)); run(() => deleteTaskAction(id)); },
-    open: (id) => { const t = items.find((x) => x.id === id); if (t) setDetail(t); },
+    open: (id) => setDetailId(id),
     undoCarry: (id) => { setItems((prev) => prev.filter((t) => t.id !== id)); run(() => undoCarryForwardAction(id)); },
   };
   // Drag a row by its grip: it lifts and follows the pointer, the rows around
@@ -391,14 +382,7 @@ function BoardInner({
   });
 
   const shownWeeks = weeks.filter((w) => !pickedWeeks || pickedWeeks.has(w));
-  const allPicked = !pickedWeeks || weeks.every((w) => pickedWeeks.has(w));
-  const togglePick = (w: string) => setPickedWeeks((prev) => {
-    const n = new Set(prev ?? weeks);
-    if (n.has(w)) n.delete(w); else n.add(w);
-    return weeks.every((x) => n.has(x)) ? null : n;
-  });
   const weekName = (w: string) => (w === NO_DATE ? "No deadline" : weekLabel(w));
-  const weekButtonLabel = allPicked ? "All weeks" : shownWeeks.length === 0 ? "No weeks" : shownWeeks.length === 1 ? weekName(shownWeeks[0]) : `${shownWeeks.length} weeks`;
 
   const [opened, setOpened] = useState<Set<string>>(() => {
     const s = new Set([thisWeek, NO_DATE]);
@@ -413,48 +397,16 @@ function BoardInner({
     if (upcoming) setOpened((prev) => { const n = new Set(prev); for (const w of upcoming.split(",")) n.add(w); return n; });
   }, [upcoming]);
 
-  // The cards count what's on screen: the chosen kind, the search and the chosen weeks.
-  // A carried-forward original is counted once, as its copy in the later week.
-  const inView = shownWeeks.flatMap((w) => byWeek.get(w) ?? []).filter((t) => !t.carriedToWeek);
-  const nTodo = inView.filter((t) => t.status === "NOT_STARTED").length;
-  const nDoing = inView.filter((t) => t.status === "IN_PROGRESS").length;
-  const nDone = inView.filter((t) => t.status === "COMPLETE").length;
-  const what = filter === "goal" || !tasks ? "goals" : filter === "task" || !goals ? "tasks" : "goals and tasks";
-  const live = items.filter((t) => !t.carriedToWeek);
-  const counts = { all: live.length, goal: live.filter((t) => t.kind === "goal").length, task: live.filter((t) => t.kind === "task").length };
   const canAdd = !!goals || !!tasks?.canEdit;
   const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
 
-  const weekControl = (open: boolean, setOpen: (v: boolean | ((x: boolean) => boolean)) => void) => (
-          <div style={{ position: "relative" }}>
-            <button type="button" className={`board-filter board-weeks-icon${pickedWeeks ? " is-on" : ""}`} aria-expanded={open} title={`Weeks: ${weekButtonLabel}`} aria-label={`Weeks: ${weekButtonLabel}`} onClick={() => setOpen((v) => !v)}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-              {pickedWeeks && <em>{pickedWeeks.size}</em>}
-            </button>
-            {open && (
-              <>
-                <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 49 }} />
-                <div className="board-menu board-week-menu" role="menu">
-                  <button type="button" role="menuitemcheckbox" aria-checked={allPicked} onClick={() => setPickedWeeks(allPicked ? new Set() : null)} style={{ fontWeight: 700 }}>
-                    <Check on={allPicked} /> All weeks
-                  </button>
-                  <div className="studio-scroll" style={{ maxHeight: 300, overflowY: "auto" }}>
-                    {weeks.map((w) => (
-                      <button key={w} type="button" role="menuitemcheckbox" aria-checked={!pickedWeeks || pickedWeeks.has(w)} onClick={() => togglePick(w)}>
-                        <Check on={!pickedWeeks || pickedWeeks.has(w)} /> {weekName(w)}{w === thisWeek ? " (this week)" : ""}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+  const kindChips = both && (
+    <div role="tablist" aria-label="Show" className="o3-seg">
+      {([["all", "All"], ["goal", "Goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
+        <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}>{label}</button>
+      ))}
+    </div>
   );
-  const kindChips = (short = false) => both && ([["all", "All"], ["goal", short ? "Goals" : "Weekly goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
-    <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className="board-chip">
-      {label} <span className="board-chip-n">{counts[k]}</span>
-    </button>
-  ));
   // In a space, the space's header holds Add: it asks for the row here.
   useEffect(() => {
     if (!embedded) return;
@@ -467,90 +419,116 @@ function BoardInner({
     ? (setAdding("top"), window.scrollTo({ top: 0, behavior: "smooth" }))
     : window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { ownerId } }));
 
+  const nCols = 2 + (spacePeople && !hide.has("by") ? 1 : 0) + (hide.has("deadline") ? 0 : 1);
+  // A week's rows in the order they're shown: in progress, to do, done; hand-set order, then deadline.
+  const rowsOf = (w: string, s: TaskStatus) => (byWeek.get(w) ?? []).filter((t) => t.status === s)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999"));
+  const listOrder = shownWeeks.flatMap((w) => SECTIONS.flatMap((s) => rowsOf(w, s.key)));
+  const detail = detailId ? items.find((t) => t.id === detailId) ?? null : null;
+  const lastWeek = addDays(thisWeek, -7);
+  const nextWeek = addDays(thisWeek, 7);
+  // "This week", "Last week", "Next week"; any other week by its dates.
+  const weekTitle = (w: string) => w === thisWeek ? "This week" : w === lastWeek ? "Last week" : w === nextWeek ? "Next week" : weekName(w);
+  // Weeks before last week sit as one-line rows in a single card.
+  const isOld = (w: string) => w !== NO_DATE && w < lastWeek;
+  const cardWeeks = shownWeeks.filter((w) => !isOld(w));
+  const oldWeeks = shownWeeks.filter(isOld);
+  const weekStats = (w: string) => {
+    const live = (byWeek.get(w) ?? []).filter((t) => !t.carriedToWeek);
+    const done = live.filter((t) => t.status === "COMPLETE").length;
+    const carried = (byWeek.get(w) ?? []).filter((t) => t.carriedToWeek).length;
+    return { total: live.length, done, carried, allDone: live.length > 0 && done === live.length };
+  };
+  const tick = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1F9D55" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  const chevron = (open: boolean) => <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s", flexShrink: 0 }}><path d="m6 9 6 6 6-6" /></svg>;
+  // One week's table: its rows, then the hover-only Add row.
+  const weekTable = (w: string) => {
+    const list = byWeek.get(w) ?? [];
+    return (
+      <div className="board-scroll-x">
+        <table className="board-studio-table">
+          <BoardCols />
+          <tbody>
+            {SECTIONS.map((s) => {
+              const rows = rowsOf(w, s.key);
+              // An invisible marker per status keeps drag-and-drop's "drop among these" working.
+              if (rows.length === 0 && list.length === 0) return null;
+              return (
+                <Fragment key={s.key}>
+                  <tr className={`board-grp${rows.length ? "" : " is-empty"}`} data-status={s.key} aria-hidden="true"><td colSpan={nCols} /></tr>
+                  {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} selected={t.id === detailId} a={actions} canGoals={!!goals} canTasks={!!tasks} onGrip={startDrag} />)}
+                </Fragment>
+              );
+            })}
+            {adding === w ? (
+              <AddRow week={w} canGoal={!!goals && w !== NO_DATE} canTask={!!tasks?.canEdit}
+                defaultKind={filter === "task" || !goals || w === NO_DATE ? "task" : "goal"}
+                goalsBoardId={goals?.boardId ?? boardId} tasksBoardId={tasks?.boardId ?? boardId}
+                onClose={() => setAdding(null)}
+                onAdded={(wk) => { router.refresh(); if (wk) { setOpened((p) => new Set(p).add(wk)); setPickedWeeks((p) => (p ? new Set(p).add(wk) : p)); } }} />
+            ) : canAdd && (w === NO_DATE ? !!tasks?.canEdit : true) && (
+              <tr className="board-addrow"><td colSpan={nCols}>
+                <button type="button" onClick={() => setAdding(w)}>
+                  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                  Add {w === NO_DATE ? "a task" : goals && tasks?.canEdit ? "a goal or task" : goals ? "a goal" : "a task"}
+                </button>
+              </td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   return (
     <HiddenCols.Provider value={cols.hidden}>
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="board-top" ref={topRef}>
-      {!embedded && <section className="studio-head" style={{ background: "var(--studio-blue-tint)", alignItems: "center" }}>
-        <span aria-hidden="true" className="studio-head-deco" style={{ background: "#C9D3FF" }} />
-        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
-          <span aria-hidden="true" style={{ width: 56, height: 56, borderRadius: "50%", flexShrink: 0, background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 18 }}>{initials}</span>
-          <div style={{ minWidth: 0 }}>
-            <h1>{title}</h1>
-            <p>Week of {weekLabel(thisWeek)} &middot; {both && filter === "all" ? "weekly goals and tasks" : (filter === "goal" || !tasks) ? "weekly goals" : "tasks"}</p>
-          </div>
-        </div>
-        <div style={{ position: "relative", display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-ghost btn-round" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
-          </button>
-          {goals?.note && (
-            <button type="button" className="btn btn-ghost" style={{ border: 0 }} onClick={() => setNotepad(true)}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg>
-              Notepad{goals.note.content.trim() ? " •" : ""}
+    <div className={`studio-page ab o3${detail ? " has-drawer" : ""}`}>
+      <header className={`o3-band${embedded ? " is-embedded" : ""}`}>
+        {!embedded && <span aria-hidden="true" className="o3-av">{initials}</span>}
+        {!embedded && <h1>{title}</h1>}
+        <div className="o3-tools">
+          {kindChips}
+          <span className={`o3-search${searchOpen || query ? " is-open" : ""}`}>
+            <button type="button" className="o3-btn" aria-label="Search this board" title="Search" onClick={() => setSearchOpen((v) => !v)}>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            </button>
+            {(searchOpen || query) && (
+              <input autoFocus autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query}
+                onChange={(e) => setQuery(e.target.value)} onBlur={() => { if (!query) setSearchOpen(false); }}
+                onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); setSearchOpen(false); } }}
+                placeholder="Search" aria-label="Search this board" />
+            )}
+          </span>
+          <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
+          {!embedded && (
+            <button type="button" className="o3-btn" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
             </button>
           )}
-          {canAdd && (
-            <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={openAdd}>
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          {!embedded && goals?.note && (
+            <button type="button" className="o3-btn" title="Notepad" aria-label="Notepad" onClick={() => setNotepad(true)}>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg>
+              {goals.note.content.trim() && <i aria-hidden="true" />}
+            </button>
+          )}
+          <ViewSwitch small view={view} onChange={pickView} />
+          {!embedded && canAdd && (
+            <button type="button" className="o3-add" onClick={openAdd}>
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
               Add
             </button>
           )}
         </div>
-      </section>}
-
-      <div className="board-tiles">
-        <Tile label="To do" value={nTodo} sub={what} bg="#fff" dot="#C3C8D6" />
-        <Tile label="In progress" value={nDoing} sub={what} bg="var(--studio-peach)" dot="#F5B700" />
-        <Tile label="Completed" value={nDone} sub={what} bg="var(--studio-mint)" dot="var(--studio-mint-ink)" />
-      </div>
-
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <div role="group" aria-label="Show" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {weekControl(weekMenu, setWeekMenu)}
-          {kindChips()}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 420px", minWidth: 0 }}>
-        <ViewSwitch view={view} onChange={pickView} />
-        <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
-        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this board" aria-label="Search this board"
-            style={{ width: "100%", boxSizing: "border-box", minHeight: 40, padding: "0 16px 0 38px", border: 0, borderRadius: 999, background: "#fff", fontFamily: "inherit", fontSize: 14.5, color: "var(--ink)", outline: "none" }} />
-        </div>
-        </div>
-      </div>
-
-      </div>
-
-      {/* The slim bar: title, counts, filters and Add, locked under the top bar. */}
-      <div className="board-mini-anchor" aria-hidden={!mini}>
-        <div className={`board-mini${mini ? " is-on" : ""}`} inert={!mini ? true : undefined}>
-          <span className="board-mini-counts">
-            <span><i style={{ background: "#C3C8D6" }} />To do <b>{nTodo}</b></span>
-            <span><i style={{ background: "#F5B700" }} />In progress <b>{nDoing}</b></span>
-            <span><i style={{ background: "var(--studio-mint-ink)" }} />Completed <b>{nDone}</b></span>
-          </span>
-          <span className="board-mini-tools">
-            {weekControl(weekMenuMini, setWeekMenuMini)}
-            {kindChips(true)}
-            <ViewSwitch small view={view} onChange={pickView} />
-            <ColumnsFilter small hidden={cols.hidden} toggle={cols.toggle} />
-            <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search this board" className="board-mini-search" />
-            {canAdd && <button type="button" className="btn" style={{ background: "var(--studio-blue)", minHeight: 36, padding: "0 14px" }} onClick={openAdd}>+ Add</button>}
-          </span>
-        </div>
-      </div>
+      </header>
 
       {adding === "top" && (
-        <section className="studio-card board-week" style={{ padding: "14px 8px 10px" }}>
-          <h2 style={{ margin: "0 14px 6px", fontSize: 20 }}>New {goals && tasks?.canEdit ? "goal or task" : goals ? "weekly goal" : "task"}</h2>
-          <p style={{ margin: "0 14px 8px", fontSize: 13.5, color: "var(--soft)" }}>Pick a start date, an end date, or both. It goes into the week of its end date.</p>
+        <section className="o3-card">
+          <div className="o3-week-head"><h2>New {goals && tasks?.canEdit ? "goal or task" : goals ? "weekly goal" : "task"}</h2><span className="o3-sub">Pick a start date, an end date, or both. It goes into the week of its end date.</span></div>
           <div className="board-scroll-x">
             <table className="board-studio-table">
               <BoardCols />
               <tbody>
-                <AddRow week={null} viewerName={viewerName} canGoal={!!goals} canTask={!!tasks?.canEdit} defaultKind={filter === "task" || !goals ? "task" : "goal"}
+                <AddRow week={null} canGoal={!!goals} canTask={!!tasks?.canEdit} defaultKind={filter === "task" || !goals ? "task" : "goal"}
                   goalsBoardId={goals?.boardId ?? boardId} tasksBoardId={tasks?.boardId ?? boardId} onClose={() => setAdding(null)}
                   onAdded={(wk) => { router.refresh(); if (wk) { setOpened((p) => new Set(p).add(wk)); setPickedWeeks((p) => (p ? new Set(p).add(wk) : p)); } }} />
               </tbody>
@@ -559,9 +537,6 @@ function BoardInner({
         </section>
       )}
 
-      {shownWeeks.length === 0 && (
-        <div className="studio-card" style={{ textAlign: "center", padding: "36px 24px", color: "var(--soft)" }}>No weeks picked. Choose some from the week menu.</div>
-      )}
       {view === "board" && shownWeeks.length > 0 && (
         <KanbanView
           hidden={hide}
@@ -572,8 +547,10 @@ function BoardInner({
           today={today}
           lanes={shownWeeks.map((w): KanbanLane => ({
             key: w,
-            label: weekName(w),
+            label: w === NO_DATE ? "No deadline" : weekTitle(w),
+            dates: w === NO_DATE || weekTitle(w) === weekName(w) ? undefined : weekName(w),
             isThisWeek: w === thisWeek,
+            startsOpen: !isOld(w),
             items: [...(byWeek.get(w) ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999")),
           }))}
           onOpen={actions.open}
@@ -582,7 +559,6 @@ function BoardInner({
           laneExtra={(key, laneItems) => carryControl(key, laneItems as Item[])}
           weekName={weekLabel}
           onDates={(id, st, en) => actions.dates(id, st, en)}
-          onProbability={(id, v) => actions.probability(id, v)}
           onDelete={(id) => actions.remove(id)}
           onUndoCarry={(id) => actions.undoCarry(id)}
           renderKind={(t) => <KindChip kind={t.kind} canSwitch={t.canEdit && !!goals && !!tasks} onSwitch={(k) => actions.switchKind(t.id, k === "goal")} />}
@@ -598,88 +574,75 @@ function BoardInner({
           }}
         />
       )}
-      {view === "list" && shownWeeks.map((w) => {
-        const list = byWeek.get(w) ?? [];
-        const open = opened.has(w) || adding === w;
-        const goalsIn = list.filter((t) => t.kind === "goal");
-        const doneGoals = goalsIn.filter((t) => t.status === "COMPLETE").length;
-        const pct = list.length ? Math.round((list.filter((t) => t.status === "COMPLETE").length / list.length) * 100) : 0;
-        const nTasks = list.length - goalsIn.length;
+      {view === "list" && cardWeeks.map((w) => {
+        const open = opened.has(w) || adding === w || (w === lastWeek && !closedLast);
+        const st = weekStats(w);
+        const named = weekTitle(w) !== weekName(w);
+        const toggle = () => w === lastWeek && !opened.has(w) ? setClosedLast((v) => !v) : toggleWeek(w);
         return (
-          <section key={w} className="studio-card board-week" style={{ padding: "6px 8px 10px" }}>
-            <div className="board-week-top">
-            <button type="button" className="board-week-head" aria-expanded={open} onClick={() => toggleWeek(w)}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s", flexShrink: 0 }}><path d="m6 9 6 6 6-6" /></svg>
-              <h2 style={{ margin: 0, fontSize: 20 }}>{w === NO_DATE ? "No deadline" : weekLabel(w)}</h2>
-              {w === thisWeek && <span className="board-this-week">This week</span>}
-              <span style={{ fontSize: 13.5, color: "var(--soft)" }}>
-                {w === NO_DATE
-                  ? `${list.length} waiting for a date`
-                  : [goalsIn.length ? `${goalsIn.length} goal${goalsIn.length === 1 ? "" : "s"}` : null, nTasks ? `${nTasks} task${nTasks === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || "Nothing yet"}
+          <section key={w} className="o3-card">
+            <div className="o3-week-head">
+              <button type="button" className="o3-fold" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${weekTitle(w)}`} onClick={toggle}>{chevron(open)}</button>
+              <h2>{w === NO_DATE ? "No deadline" : weekTitle(w)}</h2>
+              {named && <span className="o3-sub">{weekName(w)}</span>}
+              <span className="o3-week-right">
+                {carryControl(w, byWeek.get(w) ?? [])}
+                {w !== NO_DATE && w !== thisWeek && st.allDone ? <span title="All done" role="img" aria-label="All done">{tick}</span>
+                  : st.total > 0 ? <span className="o3-sub">{st.done} of {st.total} done</span>
+                  : w === NO_DATE ? <span className="o3-sub">{(byWeek.get(w) ?? []).length} waiting for a date</span> : null}
               </span>
-            </button>
-            {carryControl(w, list)}
-            {w !== NO_DATE && list.length > 0 && (
-              <span className="board-week-bar" title={`${doneGoals} of ${goalsIn.length} goals done`}>
-                <span><i style={{ width: `${pct}%` }} /></span>{pct}%
-              </span>
-            )}
             </div>
-            {open && (
-              <div className="board-scroll-x">
-                <table className="board-studio-table">
-                  {/* An empty week has no rows to label. */}
-                  <BoardCols noHead={list.length === 0 && adding !== w} />
-                  <tbody>
-                    {SECTIONS.map((s) => {
-                      // Hand-set order first; deadline breaks ties.
-                      const rows = list.filter((t) => t.status === s.key).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999"));
-                      // Empty statuses still show their heading (once the week has anything), so a row can be dropped there.
-                      if (rows.length === 0 && list.length === 0) return null;
-                      return (
-                        <Fragment key={s.key}>
-                          <tr className={`board-grp${rows.length ? "" : " is-empty"}`} data-status={s.key}><td colSpan={6 - hide.size}><span style={{ background: s.dot }} />{s.label}<em>{rows.length}</em></td></tr>
-                          {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} a={actions} canGoals={!!goals} canTasks={!!tasks} onGrip={startDrag} />)}
-                        </Fragment>
-                      );
-                    })}
-                    {adding === w ? (
-                      <AddRow
-                        week={w}
-                        viewerName={viewerName}
-                        canGoal={!!goals && w !== NO_DATE}
-                        canTask={!!tasks?.canEdit}
-                        defaultKind={filter === "task" || !goals || w === NO_DATE ? "task" : "goal"}
-                        goalsBoardId={goals?.boardId ?? boardId}
-                        tasksBoardId={tasks?.boardId ?? boardId}
-                        onClose={() => setAdding(null)}
-                        onAdded={(wk) => { router.refresh(); if (wk) { setOpened((p) => new Set(p).add(wk)); setPickedWeeks((p) => (p ? new Set(p).add(wk) : p)); } }}
-                      />
-                    ) : canAdd && (w === NO_DATE ? !!tasks?.canEdit : true) && (
-                      <tr className="board-addrow"><td colSpan={6 - hide.size}>
-                        <button type="button" onClick={() => setAdding(w)}>+ Add {w === NO_DATE ? "a task" : goals && tasks?.canEdit ? "a goal or task" : goals ? "a goal" : "a task"}{w === NO_DATE ? "" : " to this week"}</button>
-                      </td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            {open && weekTable(w)}
           </section>
         );
       })}
+      {view === "list" && oldWeeks.length > 0 && (
+        <section className="o3-card o3-older">
+          {oldWeeks.map((w) => {
+            const open = opened.has(w);
+            const st = weekStats(w);
+            return (
+              <div key={w} className="o3-older-week">
+                <div className="o3-older-row">
+                  <button type="button" className="o3-older-open" aria-expanded={open} onClick={() => toggleWeek(w)}>
+                    {chevron(open)}
+                    <b>{weekName(w)}</b>
+                    <span className="o3-sub">{st.total ? `${st.done} of ${st.total} done` : "Nothing yet"}</span>
+                  </button>
+                  <span className="o3-week-right">
+                    {carryControl(w, byWeek.get(w) ?? []) ?? (st.allDone
+                      ? <span title="All done" role="img" aria-label="All done">{tick}</span>
+                      : st.carried ? <span className="o3-sub">{st.carried} carried forward</span> : null)}
+                  </span>
+                </div>
+                {open && weekTable(w)}
+              </div>
+            );
+          })}
+        </section>
+      )}
+      {shownWeeks.length === 0 && (
+        <div className="o3-card" style={{ textAlign: "center", padding: "36px 24px", color: "var(--soft)" }}>Nothing here yet.</div>
+      )}
 
-      {detail && <DetailModal item={detail} onClose={() => setDetail(null)} onSave={(t, d) => {
-        const before = detail;
-        patch(before.id, { title: t, description: d || null });
-        startT(async () => {
-          const saves = [setTaskDescriptionAction(before.id, d)];
-          if (t !== before.title) saves.push(renameTaskAction(before.id, t));
-          const results = await Promise.all(saves);
-          const failed = results.find((r) => !r.ok);
-          if (failed) { setItems(incoming); alert(failed.message || "Couldn't save that."); }
-          router.refresh();
-        });
-      }} />}
+      {detail && (
+        <DetailPanel
+          key={detail.id}
+          item={detail}
+          weekName={weekName(weekOfItem(detail))}
+          people={spacePeople}
+          a={actions}
+          canSwitch={detail.canEdit && !!goals && !!tasks}
+          logsBoardId={detail.kind === "goal" ? goals?.boardId ?? boardId : tasks?.boardId ?? boardId}
+          onClose={() => setDetailId(null)}
+          onNav={(dir) => {
+            const i = listOrder.findIndex((t) => t.id === detail.id);
+            const next = listOrder[i + dir];
+            if (next) setDetailId(next.id);
+          }}
+          onSaveDesc={(id, d) => { patch(id, { description: d || null }); run(() => setTaskDescriptionAction(id, d)); }}
+        />
+      )}
       {notepad && goals?.note && <Notepad note={goals.note} onClose={() => setNotepad(false)} />}
       {logsOpen && <LogsPanel boardId={tasks?.boardId ?? goals?.boardId ?? boardId} title={title} onClose={() => setLogsOpen(false)} />}
     </div>
@@ -812,12 +775,10 @@ function ViewSwitch({ view, onChange, small = false }: { view: "list" | "board";
 }
 
 /** Columns that can be hidden from the filter button. Remembered per browser. */
-type ColKey = "by" | "start" | "deadline" | "p";
+type ColKey = "by" | "deadline";
 const HIDEABLE: { key: ColKey; label: string }[] = [
-  { key: "by", label: "Assigned by" },
-  { key: "start", label: "Start date" },
-  { key: "deadline", label: "Deadline" },
-  { key: "p", label: "P (probability)" },
+  { key: "by", label: "Assigned to" },
+  { key: "deadline", label: "Dates" },
 ];
 const HIDDEN_KEY = "aydus.board.hiddenColumns";
 const HiddenCols = createContext<Set<ColKey>>(new Set());
@@ -870,9 +831,9 @@ function ColumnsFilter({ hidden, toggle, small = false }: { hidden: Set<ColKey>;
           <div onClick={() => setAt(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
           <div className="board-filter-pop" role="menu" aria-label="Hide columns" style={{ top: at.top, left: at.left }}>
             <span className="board-kind-pop-label">Hide columns</span>
-            {HIDEABLE.map((c) => (
+            {HIDEABLE.filter((c) => c.key !== "by" || people).map((c) => (
               <button key={c.key} type="button" role="menuitemcheckbox" aria-checked={hidden.has(c.key)} onClick={() => toggle(c.key)}>
-                <Check on={hidden.has(c.key)} />{c.key === "by" && people ? "Assigned to" : c.label}
+                <Check on={hidden.has(c.key)} />{c.label}
               </button>
             ))}
           </div>
@@ -883,31 +844,17 @@ function ColumnsFilter({ hidden, toggle, small = false }: { hidden: Set<ColKey>;
   );
 }
 
-/** Column widths and headings, shared by every week's table so they line up. */
-function BoardCols({ noHead = false }: { noHead?: boolean } = {}) {
+/** Column widths, shared by every week's table so they line up. No headings: the cells say what they are. */
+function BoardCols() {
   const hide = useContext(HiddenCols);
   const people = useContext(SpacePeople);
   return (
-    <>
-      <colgroup>
-        <col />
-        {!hide.has("by") && <col style={{ width: people ? 104 : 70 }} />}
-        {!hide.has("start") && <col style={{ width: 86 }} />}
-        {!hide.has("deadline") && <col style={{ width: 86 }} />}
-        {!hide.has("p") && <col style={{ width: 44 }} />}
-        <col className="board-col-actions" style={{ width: 176 }} />
-      </colgroup>
-      {!noHead && <thead>
-        <tr>
-          <th>Task</th>
-          {!hide.has("by") && (people ? <th className="c">Assigned to</th> : <th className="c" title="Assigned by">By</th>)}
-          {!hide.has("start") && <th className="c">Start</th>}
-          {!hide.has("deadline") && <th className="c">Deadline</th>}
-          {!hide.has("p") && <th className="c">P</th>}
-          <th><span className="sr-only">Actions</span></th>
-        </tr>
-      </thead>}
-    </>
+    <colgroup>
+      <col />
+      {people && !hide.has("by") && <col style={{ width: 104 }} />}
+      {!hide.has("deadline") && <col className="ab-col-when" style={{ width: 150 }} />}
+      <col style={{ width: 44 }} />
+    </colgroup>
   );
 }
 
@@ -916,20 +863,6 @@ function Check({ on }: { on: boolean }) {
     <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 6, flexShrink: 0, display: "inline-grid", placeItems: "center", background: on ? "var(--studio-blue)" : "var(--studio-ground)", boxShadow: on ? "none" : "inset 0 0 0 1.5px #C9CDD8" }}>
       {on && <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round"><path d="M2 6l3 3 5-5" /></svg>}
     </span>
-  );
-}
-
-function Tile({ label, value, sub, bg, dot }: { label: string; value: number; sub: string; bg: string; dot: string }) {
-  const plain = bg === "#fff";
-  return (
-    <div className={`board-tile${plain ? " is-plain" : ""}`} style={{ background: bg }}>
-      <span className="board-tile-ic" aria-hidden="true"><i style={{ background: dot }} /></span>
-      <span className="board-tile-text">
-        <span className="board-tile-label">{label}</span>
-        <span className="board-tile-sub">{sub}</span>
-      </span>
-      <strong className="board-tile-n">{value}</strong>
-    </div>
   );
 }
 
@@ -1024,7 +957,60 @@ type RowActions = {
   undoCarry: (id: string) => void;
 };
 
-function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; today: string; focus: boolean; a: RowActions; canGoals: boolean; canTasks: boolean; onGrip: (e: React.PointerEvent<HTMLElement>, t: Item) => void }) {
+/** A status as a small circle: dashed (to do), half-filled (in progress), ticked (done). */
+function StatusIcon({ status, size = 14 }: { status: TaskStatus; size?: number }) {
+  if (status === "COMPLETE") return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7" fill="#1F9D55" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  );
+  if (status === "IN_PROGRESS") return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6" fill="none" stroke="#E5A000" strokeWidth="1.6" /><path d="M8 4a4 4 0 0 1 0 8z" fill="#E5A000" /></svg>
+  );
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6" fill="none" stroke="#A3A8B4" strokeWidth="1.6" strokeDasharray="2.4 2" /></svg>
+  );
+}
+const STATUS_NAME: Record<TaskStatus, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", COMPLETE: "Done" };
+
+/** The status circle; click it for To do, In progress and Done. */
+function StatusButton({ status, disabled, onChange, label = false }: { status: TaskStatus; disabled?: boolean; onChange: (s: TaskStatus) => void; label?: boolean }) {
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  useEffect(() => {
+    if (!at) return;
+    const off = () => setAt(null);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") off(); };
+    window.addEventListener("resize", off); window.addEventListener("scroll", off, true); document.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("resize", off); window.removeEventListener("scroll", off, true); document.removeEventListener("keydown", esc); };
+  }, [at]);
+  return (
+    <>
+      <button type="button" className={`ab-status${label ? " has-label" : ""}`} disabled={disabled} title={`Status: ${STATUS_NAME[status]}`} aria-label={`Status: ${STATUS_NAME[status]}`} aria-haspopup="menu" aria-expanded={!!at}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (at) { setAt(null); return; }
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt({ top: r.bottom + 140 > window.innerHeight ? r.top - 136 : r.bottom + 6, left: Math.max(8, Math.min(r.left - 6, window.innerWidth - 198)) });
+        }}>
+        <StatusIcon status={status} size={label ? 15 : 14} />
+        {label && STATUS_NAME[status]}
+      </button>
+      {at && createPortal(
+        <>
+          <div onClick={(e) => { e.stopPropagation(); setAt(null); }} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="menu" className="board-menu ab-status-menu" style={{ top: at.top, left: at.left }} onClick={(e) => e.stopPropagation()}>
+            {(["NOT_STARTED", "IN_PROGRESS", "COMPLETE"] as const).map((s) => (
+              <button key={s} type="button" role="menuitemradio" aria-checked={s === status} onClick={() => { setAt(null); if (s !== status) onChange(s); }}>
+                <StatusIcon status={s} />{STATUS_NAME[s]}
+              </button>
+            ))}
+          </div>
+        </>,
+        document.body
+      )}
+    </>
+  );
+}
+
+function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: Item; today: string; focus: boolean; selected: boolean; a: RowActions; canGoals: boolean; canTasks: boolean; onGrip: (e: React.PointerEvent<HTMLElement>, t: Item) => void }) {
   const hide = useContext(HiddenCols);
   const people = useContext(SpacePeople);
   const ref = useRef<HTMLTableRowElement>(null);
@@ -1042,15 +1028,11 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
   const late = t.status !== "COMPLETE" && !t.carriedToWeek && !!t.deadlineISO && t.deadlineISO < today;
   const daysLate = late ? Math.round((Date.parse(today) - Date.parse(t.deadlineISO!)) / 86400000) : 0;
   const dueToday = t.status !== "COMPLETE" && !t.carriedToWeek && t.deadlineISO === today;
-  const quick: [TaskStatus, string][] =
-    t.status === "NOT_STARTED" ? [["IN_PROGRESS", "Start"], ["COMPLETE", "Done"]]
-      : t.status === "IN_PROGRESS" ? [["NOT_STARTED", "To do"], ["COMPLETE", "Done"]]
-        : [["NOT_STARTED", "Reopen"]];
 
   return (
     <tr ref={ref} data-id={t.id} data-status={t.status}
-      // Anywhere on the row that isn't a control opens the popup (title and description).
-      // A click that only closes an open title box shouldn't also open the popup.
+      // Anywhere on the row that isn't a control opens the details panel.
+      // A click that only closes an open title box shouldn't also open it.
       onPointerDownCapture={() => { titleWasOpen.current = !!document.querySelector(".inline-title-edit"); }}
       onClick={(e) => {
         if (titleWasOpen.current) { titleWasOpen.current = false; return; }
@@ -1058,7 +1040,7 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
         if (!e.currentTarget.contains(el) || el.closest("button, a, input, textarea, select, label, [role=button], [role=menu], [role=dialog], [role=alertdialog], .board-grip, .inline-title-edit")) return;
         a.open(t.id);
       }}
-      className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}`}>
+      className={`board-row${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${flash ? " is-flash" : ""}${selected ? " is-selected" : ""}`}>
       <td style={{ cursor: "pointer" }}>
         {t.canEdit && (
           <span className="board-grip" title="Drag to reorder or move" aria-hidden="true"
@@ -1067,53 +1049,47 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
             <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2.5" cy="3" r="1.5" /><circle cx="7.5" cy="3" r="1.5" /><circle cx="2.5" cy="8" r="1.5" /><circle cx="7.5" cy="8" r="1.5" /><circle cx="2.5" cy="13" r="1.5" /><circle cx="7.5" cy="13" r="1.5" /></svg>
           </span>
         )}
-        <div className="board-title">
+        <div className="ab-line">
           <span className="board-flag" onClick={(e) => e.stopPropagation()}>
             {t.priorityId ? <PriorityPill badge value={t.priorityId} disabled={!t.canEdit} onChange={(v) => a.priority(t.id, v)} /> : <span className="prio-badge is-empty" aria-hidden="true" />}
           </span>
-          <span className="board-stack">
-          <span className="board-name">
-            <InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap />
-          </span>
-          <span className="board-meta">
-            <KindChip kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} />
-            {t.description && <button type="button" className="board-desc" title={t.description} onClick={() => a.open(t.id)}>Description</button>}
-            {t.carriedToWeek && <span className="board-carry-tag is-to">Moved to {weekLabel(t.carriedToWeek)}</span>}
-            {t.carriedFromWeek && !t.carriedToWeek && (
-              <span className="board-carry-tag is-from">
-                <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M4 12h13M12 6l6 6-6 6" /></svg>
-                From {weekLabel(t.carriedFromWeek)}
-              </span>
-            )}
-          </span>
+          <StatusButton status={t.status} disabled={!t.canEdit} onChange={(s) => a.move(t.id, s)} />
+          <span className="ab-stack">
+            <span className="board-name">
+              <InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap />
+            </span>
+            <span className="ab-meta">
+              <KindChip kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} />
+              {t.description && (
+                <button type="button" className="ab-desc" title={t.description} aria-label="Description" onClick={() => a.open(t.id)}>
+                  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
+                </button>
+              )}
+              {t.carriedToWeek && <span className="board-carry-tag is-to">Moved to {weekLabel(t.carriedToWeek)}</span>}
+              {t.carriedFromWeek && !t.carriedToWeek && (
+                <span className="board-carry-tag is-from">
+                  <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M4 12h13M12 6l6 6-6 6" /></svg>
+                  From {weekLabel(t.carriedFromWeek)}
+                </span>
+              )}
+            </span>
           </span>
         </div>
       </td>
-      {!hide.has("by") && people && <td className="c"><AssigneeCell value={t.assignees ?? []} people={people} disabled={!t.canEdit} onChange={(v) => a.assign(t.id, v)} /></td>}
-      {!hide.has("by") && !people && <td className="c">{(t.createdByName ?? t.assignedBy) ? <span style={{ display: "inline-flex" }}><PersonAvatar name={(t.createdByName ?? t.assignedBy)!} /></span> : <span style={{ color: "var(--faint)" }}>-</span>}</td>}
-      {!hide.has("start") && <td className="c"><DateRangeCell short which="start" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} /></td>}
-      {!hide.has("deadline") && <td className="c">
-        <DateRangeCell short which="end" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} onChange={(st, en) => a.dates(t.id, st, en)} />
-      </td>}
-      {!hide.has("p") && <td className="c">
-        <PPicker value={t.probability} disabled={!t.canEdit} onChange={(v) => a.probability(t.id, v)} />
-      </td>}
-      <td>
-        {/* How it stands against its deadline, at the row's end; the row's
-            buttons take its place while the pointer is over the row. */}
-        {(late || dueToday) && (
-          <span className={`board-due ${late ? "late" : "today"}${t.canEdit ? " hides" : ""}`}>{late ? `${daysLate} day${daysLate === 1 ? "" : "s"} late` : "Due today"}</span>
-        )}
+      {people && !hide.has("by") && <td className="c"><AssigneeCell value={t.assignees ?? []} people={people} disabled={!t.canEdit} onChange={(v) => a.assign(t.id, v)} /></td>}
+      {!hide.has("deadline") && (
+        <td className={`ab-when${late ? " is-late" : ""}`} title={late ? `${daysLate} day${daysLate === 1 ? "" : "s"} past the deadline` : dueToday ? "Due today" : undefined}>
+          <DateRangeCell short which="range" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} placeholder="No date" onChange={(st, en) => a.dates(t.id, st, en)} />
+        </td>
+      )}
+      <td className="ab-act">
         {t.canEdit && (
-          <span className="board-qa">
-            {quick.map(([to, label], qi) => (
-              <button key={to} type="button" className={`${to === "COMPLETE" ? "ok" : ""}${qi === 0 && quick.length > 1 ? " qa-first" : ""}`} onClick={() => a.move(t.id, to)}>{label}</button>
-            ))}
-            <button type="button" aria-label="More" title="More" onClick={(e) => {
-              const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              setMenu({ top: r.bottom + 6, left: Math.max(8, r.right - 190) });
-            }}>⋯</button>
-          </span>
+          <button type="button" className="ab-more" aria-label="More" title="More" onClick={(e) => {
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setMenu({ top: r.bottom + 6, left: Math.max(8, r.right - 190) });
+          }}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+          </button>
         )}
         {menu && createPortal(
           <>
@@ -1135,9 +1111,9 @@ function Row({ t, today, focus, a, canGoals, canTasks, onGrip }: { t: Item; toda
   );
 }
 
-function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdded }: {
+function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdded }: {
   /** The week it's added from, or null for the page's Add (the dates decide). */
-  week: string | null; viewerName: string; canGoal: boolean; canTask: boolean; defaultKind: Kind;
+  week: string | null; canGoal: boolean; canTask: boolean; defaultKind: Kind;
   goalsBoardId: string; tasksBoardId: string; onClose: () => void; onAdded: (week: string | null) => void;
 }) {
   const hide = useContext(HiddenCols);
@@ -1157,6 +1133,8 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
   const inputRef = useRef<HTMLInputElement>(null);
   const hasDate = !!(start || deadline);
   const ready = !!title.trim() && hasDate && !saving;
+  const nCols = 2 + (people && !hide.has("by") ? 1 : 0) + (hide.has("deadline") ? 0 : 1);
+  const dates = <DateRangeCell short which="range" start={start} end={deadline} placeholder="Pick dates" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} />;
 
   function save(keepOpen: boolean) {
     const name = title.trim();
@@ -1180,12 +1158,12 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
     <>
       <tr className="board-row board-new">
         <td>
-          <div className="board-title">
-            <span className="board-flag">{defaultPriority ? <PriorityPill value={priority} onChange={setPriority} /> : null}</span>
+          <div className="ab-line">
+            <span className="board-flag">{defaultPriority ? <PriorityPill badge value={priority} onChange={setPriority} /> : null}</span>
+            <StatusIcon status="NOT_STARTED" />
             <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} disabled={saving}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(true); } if (e.key === "Escape") onClose(); }}
-              placeholder={kind === "goal" ? "New weekly goal" : "New task"} aria-label="Name"
-              style={{ flex: 1, minWidth: 120, border: 0, outline: "none", background: "transparent", font: "inherit", fontWeight: 600, color: "var(--ink)", padding: 0 }} />
+              placeholder={kind === "goal" ? "New weekly goal" : "New task"} aria-label="Name" className="ab-new-input" />
             {canGoal && canTask && (
               <span className="board-kind-switch" role="radiogroup" aria-label="Type">
                 {(["goal", "task"] as const).map((k) => (
@@ -1193,47 +1171,150 @@ function AddRow({ week, viewerName, canGoal, canTask, defaultKind, goalsBoardId,
                 ))}
               </span>
             )}
+            {hide.has("deadline") && dates}
+            <span className="ab-new-btns">
+              <button type="button" className="ok" disabled={!ready} title={hasDate ? undefined : "Pick a start date or an end date"} onClick={() => save(false)}>{saving ? "Adding…" : "Add"}</button>
+              <button type="button" onClick={onClose}>Cancel</button>
+            </span>
           </div>
         </td>
-        {!hide.has("by") && <td className="c">{people ? <span style={{ color: "var(--faint)" }}>-</span> : <span style={{ display: "inline-flex" }}><PersonAvatar name={viewerName} /></span>}</td>}
-        {!hide.has("start") && <td className="c"><DateRangeCell short which="start" start={start} end={deadline} placeholder="Start" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>}
-        {!hide.has("deadline") && <td className="c"><DateRangeCell short which="end" start={start} end={deadline} placeholder="End" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} /></td>}
-        {!hide.has("p") && <td className="c"><PPicker value={prob} onChange={setProb} /></td>}
-        <td>
-          <span className="board-qa is-on">
-            <button type="button" className="ok" disabled={!ready} title={hasDate ? undefined : "Pick a start date or an end date"} onClick={() => save(false)}>{saving ? "Adding…" : "Add"}</button>
-            <button type="button" onClick={onClose}>Cancel</button>
-          </span>
-        </td>
+        {people && !hide.has("by") && <td className="c"><span style={{ color: "var(--faint)" }}>-</span></td>}
+        {!hide.has("deadline") && <td className="ab-when">{dates}</td>}
+        <td />
       </tr>
       {(err || (!hasDate && title.trim())) && (
-        <tr><td colSpan={6 - hide.size} style={{ background: "none", color: err ? "var(--err)" : "var(--soft)", fontSize: 13, padding: "2px 14px 8px", textAlign: "left" }}>{err || "Pick a start date or an end date to add it."}</td></tr>
+        <tr className="ab-new-note"><td colSpan={nCols} style={{ color: err ? "var(--err)" : "var(--soft)" }}>{err || "Pick a start date or an end date to add it."}</td></tr>
       )}
     </>
   );
 }
 
-function DetailModal({ item, onClose, onSave }: { item: Item; onClose: () => void; onSave: (title: string, desc: string) => void }) {
+/**
+ * A goal or task opened from the list: a panel on the right, with the list
+ * still in view. Everything in it saves as it changes; up and down move to
+ * the next one without closing.
+ */
+function DetailPanel({ item, weekName, people, a, canSwitch, logsBoardId, onClose, onNav, onSaveDesc }: {
+  item: Item; weekName: string; people: { id: string; name: string }[] | null; a: RowActions; canSwitch: boolean;
+  logsBoardId: string; onClose: () => void; onNav: (dir: -1 | 1) => void; onSaveDesc: (id: string, d: string) => void;
+}) {
+  const { statuses: priorities } = usePriorities();
   const [title, setTitle] = useState(item.title);
+  useEffect(() => { setTitle(item.title); }, [item.title]);
   const [desc, setDesc] = useState(item.description ?? "");
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [logs, setLogs] = useState<{ id: string; text: string; actorName: string | null; at: string }[] | null>(null);
+  // The description saves when it rests for a moment, and on the way out.
+  const saved = useRef(item.description ?? "");
+  const latest = useRef(desc);
+  latest.current = desc;
+  useEffect(() => {
+    if (desc === saved.current) return;
+    const x = setTimeout(() => { saved.current = desc; onSaveDesc(item.id, desc); }, 800);
+    return () => clearTimeout(x);
+  }, [desc]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (latest.current !== saved.current) onSaveDesc(item.id, latest.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let alive = true;
+    listBoardLogsAction(logsBoardId).then((res) => { if (alive && res.ok) setLogs(res.logs); });
+    return () => { alive = false; };
+  }, [logsBoardId, item.id]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("[role=menu], .range-panel, .p-picker, [role=alertdialog]")) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") { (e.target as HTMLElement).blur(); return; }
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const commitTitle = () => { const v = title.trim(); if (!v) setTitle(item.title); else if (v !== item.title) a.rename(item.id, v); };
+  const prio = priorities.find((p) => p.id === item.priorityId);
+  const mine = (logs ?? []).filter((l) => l.text.includes(`“${item.title}”`)).slice(0, 8);
+  const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
-      <div role="dialog" aria-modal="true" aria-label="Details" onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)", boxSizing: "border-box", background: "#fff", borderRadius: 22, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-          <span className={`board-kind ${item.kind}`}>{item.kind === "goal" ? "Weekly goal" : "Task"}</span>
-          {item.deadlineISO && <span style={{ fontSize: 13, color: "var(--soft)" }}>Due {short(item.deadlineISO)}</span>}
+    <aside className="ab-drawer" aria-label={`${item.kind === "goal" ? "Goal" : "Task"} details`}>
+      <div className="ab-drawer-top">
+        <KindChip kind={item.kind} canSwitch={canSwitch} onSwitch={(k) => a.switchKind(item.id, k === "goal")} />
+        <span>{weekName}</span>
+        <span className="ab-drawer-btns">
+          <button type="button" aria-label="Previous" title="Previous" onClick={() => onNav(-1)}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg></button>
+          <button type="button" aria-label="Next" title="Next" onClick={() => onNav(1)}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg></button>
+          {item.canEdit && (
+            <button type="button" aria-label="More" title="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ top: r.bottom + 6, left: Math.max(8, r.right - 190) }); }}>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+            </button>
+          )}
+          <button type="button" aria-label="Close" title="Close" onClick={onClose}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+        </span>
+      </div>
+
+      <div className="ab-drawer-body studio-scroll">
+        <div className="ab-drawer-title">
+          <StatusButton status={item.status} disabled={!item.canEdit} onChange={(s) => a.move(item.id, s)} />
+          {item.canEdit
+            ? <textarea value={title} rows={1} aria-label="Title" onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))} onBlur={commitTitle}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }} />
+            : <h2>{item.title}</h2>}
         </div>
-        {item.canEdit
-          ? <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" style={{ width: "100%", boxSizing: "border-box", fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700, border: 0, borderBottom: "1.5px solid var(--line)", padding: "2px 0 6px", outline: "none", color: "var(--ink)", background: "none" }} />
-          : <h2 style={{ margin: 0, fontSize: 22 }}>{item.title}</h2>}
-        <label className="studio-label" style={{ marginTop: 18 }} htmlFor="board-desc">Description</label>
-        <DescriptionField id="board-desc" value={desc} onChange={setDesc} disabled={!item.canEdit} />
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          {item.canEdit && <button type="button" className="btn" onClick={() => { onSave(title.trim() || item.title, desc); onClose(); }}>Save</button>}
+
+        <dl className="ab-props">
+          <dt>Status</dt>
+          <dd><StatusButton label status={item.status} disabled={!item.canEdit} onChange={(s) => a.move(item.id, s)} /></dd>
+          <dt>Priority</dt>
+          <dd><span className="ab-prop-btn">{item.priorityId ? <PriorityPill value={item.priorityId} disabled={!item.canEdit} onChange={(v) => a.priority(item.id, v)} /> : null}{prio?.label ?? "None"}</span></dd>
+          {people ? (
+            <>
+              <dt>Assigned to</dt>
+              <dd><AssigneeCell value={item.assignees ?? []} people={people} disabled={!item.canEdit} onChange={(v) => a.assign(item.id, v)} />
+                <span className="ab-prop-note">{(item.assignees ?? []).map((p) => p.name).join(", ")}</span></dd>
+            </>
+          ) : (item.createdByName ?? item.assignedBy) ? (
+            <>
+              <dt>Added by</dt>
+              <dd><span className="ab-prop-btn"><PersonAvatar name={(item.createdByName ?? item.assignedBy)!} size={20} />{item.createdByName ?? item.assignedBy}</span></dd>
+            </>
+          ) : null}
+          <dt>Dates</dt>
+          <dd><DateRangeCell which="range" start={item.startDateISO ?? ""} end={item.deadlineISO ?? ""} disabled={!item.canEdit} placeholder="Pick dates" onChange={(st, en) => a.dates(item.id, st, en)} /></dd>
+          <dt>Probability</dt>
+          <dd><span className="ab-prop-btn"><PPicker value={item.probability} disabled={!item.canEdit} onChange={(v) => a.probability(item.id, v)} /></span></dd>
+          {item.carriedFromWeek && (<><dt>Carried from</dt><dd><span className="ab-prop-btn">{weekLabel(item.carriedFromWeek)}</span></dd></>)}
+          {item.carriedToWeek && (<><dt>Moved to</dt><dd><span className="ab-prop-btn">{weekLabel(item.carriedToWeek)}</span></dd></>)}
+        </dl>
+
+        <label className="ab-label" htmlFor="ab-desc">Description</label>
+        <DescriptionField id="ab-desc" value={desc} onChange={setDesc} disabled={!item.canEdit} rows={4} />
+
+        <div className="ab-activity">
+          <span className="ab-label">Activity</span>
+          {!logs && <span className="ab-faint">Loading…</span>}
+          {logs && mine.length === 0 && <span className="ab-faint">No changes logged yet.</span>}
+          {mine.map((l) => (
+            <span key={l.id}><b>{l.actorName || "Someone"}</b> {l.text.replace(` ${`“${item.title}”`}`, "")} <em>· {when(l.at)}</em></span>
+          ))}
         </div>
       </div>
-    </div>
+
+      {menu && createPortal(
+        <>
+          <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="menu" className="board-menu" style={{ top: menu.top, left: menu.left }}>
+            {item.carriedFromWeek && <button type="button" onClick={() => { setMenu(null); a.undoCarry(item.id); onClose(); }}>Undo carry forward</button>}
+            <button type="button" style={{ color: "var(--err)" }} onClick={() => { setMenu(null); setConfirming(true); }}>Delete</button>
+          </div>
+        </>,
+        document.body
+      )}
+      {confirming && (
+        <ConfirmDialog title={`Delete this ${item.kind === "goal" ? "goal" : "task"}?`} body={<>&ldquo;{item.title}&rdquo; will be removed. This can&apos;t be undone.</>}
+          confirmLabel="Delete" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); a.remove(item.id); onClose(); }} />
+      )}
+    </aside>
   );
 }
 

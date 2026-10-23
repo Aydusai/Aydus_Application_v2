@@ -626,7 +626,7 @@ export function SidebarNav({
             onClick={() => setCollapsedPersist(true)}
             title="Collapse menu"
             aria-label="Collapse menu"
-            style={{ width: 40, height: 40, flexShrink: 0, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
+            style={{ width: 36, height: 36, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
           >
             <IconPanel />
           </button>
@@ -883,7 +883,7 @@ export function SidebarNav({
 
       {/* User Footer Profile & Sign Out */}
       <div style={{ padding: "6px 12px 12px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 11, padding: 10, background: "var(--studio-peach)", borderRadius: 18 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 11, padding: 10, background: "var(--studio-peach)", borderRadius: 10 }}>
           <div
             aria-hidden="true"
             style={{ width: 38, height: 38, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700, flexShrink: 0 }}
@@ -900,7 +900,7 @@ export function SidebarNav({
             onClick={() => signOut({ callbackUrl: "/login" })}
             title="Sign out"
             aria-label="Sign out"
-            style={{ width: 36, height: 36, flexShrink: 0, border: 0, borderRadius: "50%", background: "#fff", color: "var(--studio-peach-ink)", cursor: "pointer", display: "grid", placeItems: "center" }}
+            style={{ width: 34, height: 34, flexShrink: 0, border: 0, borderRadius: 8, background: "#fff", color: "var(--studio-peach-ink)", cursor: "pointer", display: "grid", placeItems: "center" }}
           >
             <IconSignOut />
           </button>

@@ -6,7 +6,6 @@ import { RangePanel } from "../date-range";
 import { ConfirmDialog } from "../confirm";
 import type { TaskStatus } from "../kanban/kanban-client";
 import { PriorityPill } from "../status-list";
-import { PersonAvatar } from "../avatar";
 
 /**
  * The Board as a kanban: a row per week, a column per status. Cards are
@@ -40,7 +39,7 @@ export function pValue(v: number): number {
   return v > 1 ? Math.min(1, Math.round(v) / 10) : Math.round(v * 10) / 10;
 }
 
-export type KanbanLane = { key: string; label: string; isThisWeek: boolean; items: KanbanItem[] };
+export type KanbanLane = { key: string; label: string; isThisWeek: boolean; items: KanbanItem[]; /** Shown beside a named week ("This week"): its dates. */ dates?: string; /** Open when the page loads (otherwise: open unless all done). */ startsOpen?: boolean };
 
 const COLS: { key: TaskStatus; label: string; dot: string }[] = [
   { key: "NOT_STARTED", label: "To do", dot: "#C3C8D6" },
@@ -55,7 +54,7 @@ const range = (start: string | null | undefined, end: string) => {
   return start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))} - ${short(end)}` : `${short(start)} - ${short(end)}`;
 };
 
-export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName, renderKind, onAdd, addKinds, onDates, onProbability, onDelete, onUndoCarry, hidden, renderBy }: {
+export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra, weekName, renderKind, onAdd, addKinds, onDates, onDelete, onUndoCarry, hidden, renderBy }: {
   lanes: KanbanLane[];
   today: string;
   onOpen: (id: string) => void;
@@ -173,132 +172,112 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
     window.addEventListener("pointercancel", onCancel);
   };
 
+  const statusIcon = (k: TaskStatus) => k === "COMPLETE"
+    ? <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1F9D55" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    : k === "IN_PROGRESS"
+      ? <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#FDF1D8" stroke="#E5A000" strokeWidth="1.6" /></svg>
+      : <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="#A3A8B4" strokeWidth="1.6" strokeDasharray="2.4 2" /></svg>;
+  const tick = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1F9D55" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
   return (
-    <div className="studio-card kb" ref={root}>
-      <div className="kb-scroll">
-        <div className="kb-grid">
-          <div />
-          {COLS.map((c) => (
-            <div key={c.key} className="kb-colh"><i style={{ background: c.dot }} />{c.label}</div>
-          ))}
-          {lanes.map((lane) => {
-            const live = lane.items.filter((t) => !t.carriedToWeek);
-            const done = live.filter((t) => t.status === "COMPLETE").length;
-            const total = live.length;
-            const allDone = total > 0 && done === total;
-            const open = fold[lane.key] ?? !(allDone && !lane.isThisWeek);
-            const toggle = () => setFold((f) => ({ ...f, [lane.key]: !open }));
-            const name = (
-              <div key={`${lane.key}-name`} className="kb-lane">
-                <button type="button" className="kb-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Open"} ${lane.label}`} onClick={toggle}>
-                  <b>{lane.label}</b>
-                  <svg aria-hidden="true" className="kb-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-                </button>
-                {lane.isThisWeek && <span className="board-this-week">This week</span>}
-                <span className="kb-lane-count">{total ? `${done} of ${total} done` : lane.items.length ? "All carried forward" : "Nothing yet"}</span>
-                {laneExtra?.(lane.key, lane.items)}
-              </div>
-            );
-            if (!open) {
-              return [
-                name,
-                <button key={`${lane.key}-folded`} type="button" className={`kb-folded${allDone ? " is-done" : ""}`} onClick={toggle} aria-label={`Open ${lane.label}`}>
-                  {allDone ? (
-                    <>
-                      <span className="kb-folded-tick" aria-hidden="true">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                      </span>
-                      <b>All done</b>
-                    </>
-                  ) : total ? COLS.map((c) => {
-                    const n = live.filter((t) => t.status === c.key).length;
-                    return n ? <span key={c.key} className="kb-folded-n"><i style={{ background: c.dot }} />{n} {c.label.toLowerCase()}</span> : null;
-                  }) : <span className="kb-folded-n">Nothing yet</span>}
-                  <span className="kb-folded-chev" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-                  </span>
-                </button>,
-              ];
-            }
-            return [
-              name,
-              ...COLS.map((c) => {
-                const cards = lane.items.filter((t) => t.status === c.key);
-                return (
-                  <div key={`${lane.key}-${c.key}`} className="kb-cell" data-week={lane.key} data-status={c.key}>
-                    {cards.map((t) => {
-                      const late = t.status !== "COMPLETE" && !t.carriedToWeek && !!t.deadlineISO && t.deadlineISO < today;
-                      const dueToday = t.status !== "COMPLETE" && !t.carriedToWeek && t.deadlineISO === today;
-                      const days = late ? Math.round((Date.parse(today) - Date.parse(t.deadlineISO!)) / 86400000) : 0;
-                      const by = t.createdByName ?? t.assignedBy;
-                      return (
-                        <div key={t.id} data-id={t.id} role="button" tabIndex={0}
-                          className={`kb-card${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${t.canEdit && !t.carriedToWeek ? " can-drag" : ""}`}
-                          onPointerDown={(e) => {
-                            // Menus and pickers live in portals; their events bubble here through React, not the page.
-                            if (!e.currentTarget.contains(e.target as Node)) return;
-                            if ((e.target as HTMLElement).closest(".prio-badge, button")) return;
-                            if (!t.canEdit || t.carriedToWeek) return;
-                            e.preventDefault();
-                            startDrag(e, t);
-                          }}
-                          onClick={(e) => { if (!e.currentTarget.contains(e.target as Node)) return; if (!t.canEdit || t.carriedToWeek) { if (!(e.target as HTMLElement).closest(".prio-badge, button")) onOpen(t.id); } }}
-                          onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(t.id); }}>
-                          <span className="kb-top">
-                            <span className="kb-flag" onClick={(e) => e.stopPropagation()}>
-                              {t.priorityId && <PriorityPill badge value={t.priorityId} disabled={!t.canEdit} onChange={(v) => onPriority(t.id, v)} />}
-                            </span>
-                            <span className="kb-title">{t.title}</span>
-                            {t.canEdit && onDelete && (
-                              <CardMenu item={t} onOpen={() => onOpen(t.id)} onDelete={() => onDelete(t.id)}
-                                onUndoCarry={t.carriedFromWeek && onUndoCarry ? () => onUndoCarry(t.id) : undefined} />
-                            )}
-                          </span>
-                          <span className="kb-meta">
-                            {renderKind && !t.carriedToWeek
-                              ? <span className="kb-kind" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{renderKind(t)}</span>
-                              : <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>}
-                            {t.carriedToWeek
-                              ? <span className="board-carry-tag is-to">Moved to {weekName(t.carriedToWeek)}</span>
-                              : t.deadlineISO && !hid("deadline") && (
-                                <DateChip start={hid("start") ? "" : t.startDateISO ?? ""} end={t.deadlineISO} late={late} dueToday={dueToday}
-                                  title={late ? `${days} day${days === 1 ? "" : "s"} late` : dueToday ? "Due today" : undefined}
-                                  disabled={!t.canEdit || !onDates} onChange={(st, en) => onDates?.(t.id, st, en)} />
-                              )}
-                            {t.carriedFromWeek && !t.carriedToWeek && (
-                              <span className="board-carry-tag is-from">
-                                <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M4 12h13M12 6l6 6-6 6" /></svg>
-                                From {weekName(t.carriedFromWeek)}
-                              </span>
-                            )}
-                            <span className="kb-right">
-                              {t.description && (
-                                <button type="button" className="kb-desc" title={t.description} aria-label="Description" onClick={(e) => { e.stopPropagation(); onOpen(t.id); }}>
-                                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
-                                </button>
-                              )}
-                              {!hid("p") && <PPicker small value={t.probability} disabled={!t.canEdit || !!t.carriedToWeek || !onProbability} onChange={(v) => onProbability?.(t.id, v)} />}
-                              {!hid("by") && (renderBy
-                                ? <span onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} style={{ display: "inline-flex" }}>{renderBy(t)}</span>
-                                : by && <PersonAvatar name={by} size={24} />)}
-                            </span>
-                          </span>
-                        </div>
-                      );
-                    })}
-                    {onAdd && addKinds && addKinds.length > 0 && lane.key !== "nodate" && (
-                      adding?.week === lane.key && adding.status === c.key
-                        ? <Composer kinds={addKinds} hint={`Due ${short(addDays(lane.key, 5))}`} onClose={() => setAdding(null)}
-                            onAdd={(title, kind) => onAdd(lane.key, c.key, title, kind)} />
-                        : <button type="button" className="kb-add" onClick={() => setAdding({ week: lane.key, status: c.key })}>+ Add</button>
-                    )}
-                  </div>
-                );
-              }),
-            ];
-          })}
-        </div>
+    <div className="kb kb3" ref={root}>
+      <div className="kb3-colh">
+        {COLS.map((c) => <span key={c.key}>{statusIcon(c.key)}{c.key === "COMPLETE" ? "Done" : c.label}</span>)}
       </div>
+      {lanes.map((lane) => {
+        const live = lane.items.filter((t) => !t.carriedToWeek);
+        const done = live.filter((t) => t.status === "COMPLETE").length;
+        const total = live.length;
+        const carried = lane.items.length - live.length;
+        const allDone = total > 0 && done === total;
+        const open = fold[lane.key] ?? (lane.startsOpen ?? !(allDone && !lane.isThisWeek));
+        const toggle = () => setFold((f) => ({ ...f, [lane.key]: !open }));
+        const extra = laneExtra?.(lane.key, lane.items);
+        return (
+          <section key={lane.key} className={`kb3-week${open ? " is-open" : ""}`}>
+            <div className="kb3-head">
+              <button type="button" className="kb3-fold" aria-expanded={open} onClick={toggle}>
+                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s" }}><path d="m6 9 6 6 6-6" /></svg>
+                <b>{lane.label}</b>
+                {lane.dates && <span className="kb3-sub">{lane.dates}</span>}
+                {!lane.dates && <span className="kb3-sub">{total ? `${done} of ${total} done` : lane.items.length ? "" : "Nothing yet"}</span>}
+              </button>
+              <span className="kb3-right">
+                {extra ?? (!lane.isThisWeek && allDone ? <span role="img" aria-label="All done" title="All done">{tick}</span>
+                  : lane.dates && total ? <span className="kb3-sub">{done} of {total} done</span>
+                  : carried ? <span className="kb3-sub">{carried} carried forward</span> : null)}
+              </span>
+            </div>
+            {open && (
+              <div className="kb-scroll">
+                <div className="kb3-cols">
+                  {COLS.map((c) => {
+                    const cards = lane.items.filter((t) => t.status === c.key);
+                    return (
+                      <div key={c.key} className="kb-cell" data-week={lane.key} data-status={c.key}>
+                        {cards.map((t) => {
+                          const late = t.status !== "COMPLETE" && !t.carriedToWeek && !!t.deadlineISO && t.deadlineISO < today;
+                          return (
+                            <div key={t.id} data-id={t.id} role="button" tabIndex={0}
+                              className={`kb-card${t.status === "COMPLETE" ? " is-done" : ""}${t.carriedToWeek ? " is-carried" : ""}${t.canEdit && !t.carriedToWeek ? " can-drag" : ""}`}
+                              onPointerDown={(e) => {
+                                // Menus and pickers live in portals; their events bubble here through React, not the page.
+                                if (!e.currentTarget.contains(e.target as Node)) return;
+                                if ((e.target as HTMLElement).closest(".prio-badge, button")) return;
+                                if (!t.canEdit || t.carriedToWeek) return;
+                                e.preventDefault();
+                                startDrag(e, t);
+                              }}
+                              onClick={(e) => { if (!e.currentTarget.contains(e.target as Node)) return; if (!t.canEdit || t.carriedToWeek) { if (!(e.target as HTMLElement).closest(".prio-badge, button")) onOpen(t.id); } }}
+                              onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(t.id); }}>
+                              <span className="kb-top">
+                                <span className="kb-flag" onClick={(e) => e.stopPropagation()}>
+                                  {t.priorityId && <PriorityPill badge value={t.priorityId} disabled={!t.canEdit} onChange={(v) => onPriority(t.id, v)} />}
+                                </span>
+                                <span className="kb-title">{t.title}</span>
+                                {t.canEdit && onDelete && (
+                                  <CardMenu item={t} onOpen={() => onOpen(t.id)} onDelete={() => onDelete(t.id)}
+                                    onUndoCarry={t.carriedFromWeek && onUndoCarry ? () => onUndoCarry(t.id) : undefined} />
+                                )}
+                              </span>
+                              <span className="kb-meta">
+                                {renderKind && !t.carriedToWeek
+                                  ? <span className="kb-kind" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{renderKind(t)}</span>
+                                  : <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>}
+                                {t.description && (
+                                  <button type="button" className="kb-desc" title={t.description} aria-label="Description" onClick={(e) => { e.stopPropagation(); onOpen(t.id); }}>
+                                    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
+                                  </button>
+                                )}
+                                {t.carriedToWeek && <span className="board-carry-tag is-to">Moved to {weekName(t.carriedToWeek)}</span>}
+                                {t.carriedFromWeek && !t.carriedToWeek && <span className="board-carry-tag is-from">From {weekName(t.carriedFromWeek)}</span>}
+                                <span className="kb-right">
+                                  {!hid("by") && renderBy && <span onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} style={{ display: "inline-flex" }}>{renderBy(t)}</span>}
+                                  {!t.carriedToWeek && t.deadlineISO && !hid("deadline") && (
+                                    <DateChip start={t.startDateISO ?? ""} end={t.deadlineISO} late={late} dueToday={false}
+                                      title={late ? "Past its deadline" : undefined}
+                                      disabled={!t.canEdit || !onDates} onChange={(st, en) => onDates?.(t.id, st, en)} />
+                                  )}
+                                </span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                        {onAdd && addKinds && addKinds.length > 0 && lane.key !== "nodate" && (
+                          adding?.week === lane.key && adding.status === c.key
+                            ? <Composer kinds={addKinds} hint={`Due ${short(addDays(lane.key, 5))}`} onClose={() => setAdding(null)}
+                                onAdd={(title, kind) => onAdd(lane.key, c.key, title, kind)} />
+                            : <button type="button" className="kb-add" onClick={() => setAdding({ week: lane.key, status: c.key })}>+ Add</button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -346,7 +325,7 @@ function Composer({ kinds, hint, onAdd, onClose }: {
 }
 
 /** P, 0 to 1 in tenths: a ring that fills as it grows. Click it for a slider with a stop at every tenth. */
-export function PPicker({ value, disabled, onChange, small = false }: { value: number; disabled?: boolean; onChange: (v: number) => void; small?: boolean }) {
+export function PPicker({ value, disabled, onChange, small = false, plain = false }: { value: number; disabled?: boolean; onChange: (v: number) => void; small?: boolean; /** Just the number, no ring (the Board list). */ plain?: boolean }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const v = pValue(value);
   const [draft, setDraft] = useState(v);
@@ -366,7 +345,7 @@ export function PPicker({ value, disabled, onChange, small = false }: { value: n
   };
   return (
     <>
-      <button type="button" className={`p-ring${small ? " is-small" : ""}`} style={{ "--v": v } as React.CSSProperties} disabled={disabled}
+      <button type="button" className={plain ? "p-num" : `p-ring${small ? " is-small" : ""}`} style={{ "--v": v } as React.CSSProperties} disabled={disabled}
         aria-haspopup="dialog" aria-expanded={!!at} title={`P ${v}`} aria-label={`Probability ${v}`}
         onClick={(e) => {
           e.stopPropagation();

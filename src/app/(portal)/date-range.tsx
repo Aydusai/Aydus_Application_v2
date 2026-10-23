@@ -24,8 +24,8 @@ const todayISO = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().sl
 export function DateRangeCell({
   which, start, end, onChange, disabled = false, placeholder = "-", extra, short = false,
 }: {
-  /** Which date this cell shows (and which side the panel starts on). */
-  which: "start" | "end";
+  /** Which date this cell shows (and which side the panel starts on); "range" shows both, as "8 - 13 Oct". */
+  which: "start" | "end" | "range";
   start: string;
   end: string;
   onChange: (start: string, end: string) => void;
@@ -38,7 +38,11 @@ export function DateRangeCell({
 }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
-  const value = which === "start" ? start : end;
+  const value = which === "start" ? start : which === "end" ? end : end || start;
+  const day = (v: string) => (short ? fmtDay(v).replace(/ \d{4}$/, "") : fmtDay(v));
+  const label = which === "range" && start && end && start !== end
+    ? (start.slice(0, 7) === end.slice(0, 7) ? `${+start.slice(8)} - ${day(end)}` : `${day(start)} - ${day(end)}`)
+    : value ? day(value) : "";
   return (
     <>
       <button
@@ -49,13 +53,13 @@ export function DateRangeCell({
         className={`range-cell${value ? "" : " is-empty"}`}
         style={{ cursor: disabled ? "default" : "pointer", color: value ? "var(--ink)" : "var(--faint)" }}
       >
-        {value ? (short ? fmtDay(value).replace(/ \d{4}$/, "") : fmtDay(value)) : placeholder}
+        {label || placeholder}
         {extra}
       </button>
       {open && (
         <RangePanel
           anchor={btnRef.current}
-          side={which}
+          side={which === "range" ? "end" : which}
           start={start}
           end={end}
           onClose={(s, e2) => { setOpen(false); if (s !== start || e2 !== end) onChange(s, e2); }}
