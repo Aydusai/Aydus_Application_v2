@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * A yes/no gate in front of something irreversible.
@@ -30,7 +31,10 @@ export function ConfirmDialog({
     return () => document.removeEventListener("keydown", onKey);
   }, [onCancel]);
 
-  return (
+  if (typeof document === "undefined") return null;
+  // Portalled to <body>: a card or row with a transform or containment would
+  // otherwise trap the fixed scrim inside itself.
+  return createPortal(
     <div
       onClick={(e) => { e.stopPropagation(); onCancel(); }}
       style={{
@@ -53,7 +57,7 @@ export function ConfirmDialog({
           textAlign: "left",
         }}
       >
-        <h3 style={{ fontSize: 18, margin: "0 0 10px", lineHeight: 1.3 }}>{title}</h3>
+        <h3 style={{ fontSize: 18, fontWeight: 700, margin: "0 0 10px", lineHeight: 1.3 }}>{title}</h3>
         {body && (
           <div className="muted serif" style={{ fontSize: 15, lineHeight: 1.5, margin: "0 0 20px" }}>{body}</div>
         )}
@@ -75,6 +79,7 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
