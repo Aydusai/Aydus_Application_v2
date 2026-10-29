@@ -69,6 +69,14 @@ model User {
   roleId String
   role   Role   @relation(fields: [roleId], references: [id])
 
+  // Who approves this person's Leave/WFH requests (new, standalone module —
+  // see LeaveWfhRequest below). Set per-person by an admin; null until set.
+  // Deliberately separate from everything that existed before this field:
+  // nothing pre-existing reads or writes it.
+  managerId String?
+  manager   User?   @relation("ManagerOf", fields: [managerId], references: [id], onDelete: SetNull)
+  directReports User[] @relation("ManagerOf")
+
   userPermissions     UserPermission[]
   leaveRequests       LeaveRequest[]       @relation("requester")
   decisions           LeaveRequest[]       @relation("decider")
@@ -84,12 +92,16 @@ model User {
   taskStars           TaskStar[]
   docMemberships      DocMember[]
   reimbursements      Reimbursement[]      @relation("reimbursementClaimant")
+  attendanceRecords   AttendanceRecord[]
+  leaveWfhRequests    LeaveWfhRequest[]    @relation("LeaveWfhRequester")
+  leaveWfhApprovals   LeaveWfhRequest[]    @relation("LeaveWfhApprover")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([roleId])
   @@index([status])
+  @@index([managerId])
 }
 
 // A campaign groups sheets and has its own member list (private to members;
@@ -768,4 +780,75 @@ model TicketComment {
   createdAt  DateTime @default(now())
 
   @@index([ticketId, createdAt])
+}
+
+// ─── Attendance & Leave/WFH (new, standalone — checkpoint tag
+// "checkpoint-before-attendance-leave" marks the commit before either of
+// these two models existed) ────────────────────────────────────────────
+//
+// Both models below are additive only: nothing pre-existing reads or writes
+// them, and nothing pre-existing had a column or table touched to add them
+// (User.managerId above is the only new column on an existing table, and it's
+// nullable and unread by any old code path). The existing Time Off module
+// (LeaveRequest, its balance math, its permission-based approvers) is
+// untouched and keeps running exactly as it did before this.
+
+// One row per person per calendar day: when they clocked in/out and what kind
+// of day it was. `date` is the day being recorded (UTC midnight, like every
+// other date-only field in this schema) — not necessarily clockIn's own
+// calendar date, since a late clock-out still belongs to the day worked.
+// One row per person per day (not per clock event) keeps "today's record"
+// unambiguous; a correction just updates the existing row.
+model AttendanceRecord {
+  id       String    @id @default(cuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date     DateTime
+  clockIn  DateTime?
+  clockOut DateTime?
+  // FULL_DAY | HALF_DAY | WFH | ON_LEAVE | ABSENT | HOLIDAY. Set by the person
+  // clocking in (defaults to FULL_DAY) or written automatically when a
+  // LeaveWfhRequest below is approved (ON_LEAVE / WFH).
+  dayType  String    @default("FULL_DAY")
+  note     String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+// A Leave or Work-From-Home request, routed to the requester's manager
+// (User.managerId) rather than to anyone holding a permission — a second,
+// independent approval path alongside the existing Time Off module's
+// permission-based one. Approving a request writes matching
+// AttendanceRecord rows for each day it covers, which is how it eventually
+// feeds payroll.
+model LeaveWfhRequest {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation("LeaveWfhRequester", fields: [userId], references: [id], onDelete: Cascade)
+
+  type      String // "LEAVE" | "WFH"
+  startDate DateTime
+  endDate   DateTime
+  reason    String?  @db.Text
+
+  status String @default("PENDING") // PENDING | APPROVED | DENIED | CANCELLED
+
+  // The manager this request was sent to, captured from User.managerId at
+  // submit time — so reassigning someone's manager later never rewrites who
+  // decided (or is deciding) on a request already in flight.
+  approverId   String?
+  approver     User?     @relation("LeaveWfhApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  decidedAt    DateTime?
+  decisionNote String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([approverId])
+  @@index([status])
 }

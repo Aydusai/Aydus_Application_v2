@@ -281,6 +281,8 @@ export function toSlug(text: string): string {
 export const RESERVED_SLUGS = [
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
   "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "api",
+  // New Attendance & Leave/WFH module (see src/lib/attendance-leave.ts).
+  "attendance", "leaves",
 ];
 
 export async function uniqueBoardSlug(base: string): Promise<string> {

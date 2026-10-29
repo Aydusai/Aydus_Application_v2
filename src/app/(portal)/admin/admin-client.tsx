@@ -21,11 +21,16 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
   const items = [
     { key: "employees", href: "/admin/employees", label: "Employees", show: canManageUsers },
     { key: "permissions", href: "/admin/permissions", label: "Permissions", show: canManagePermissions },
+    // New: who approves whose Leave/WFH requests (see /admin/managers). Same
+    // access as the Employees tab - it's a per-person setting, same spirit.
+    { key: "managers", href: "/admin/managers", label: "Managers", show: canManageUsers },
   ].filter((i) => i.show);
 
   let active = "employees";
   if (pathname.startsWith("/admin/permissions")) {
     active = "permissions";
+  } else if (pathname.startsWith("/admin/managers")) {
+    active = "managers";
   }
 
   if (items.length < 2) return null;

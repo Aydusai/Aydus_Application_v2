@@ -79,6 +79,27 @@ function IconEscalation({ className = "" }: { className?: string }) {
   );
 }
 
+/** A clock face, for the new Attendance tab. */
+function IconClock({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" />
+    </svg>
+  );
+}
+
+/** A person with a checkmark, for the new Leaves & WFH tab. */
+function IconLeave({ className = "" }: { className?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="9" cy="7" r="3.2" />
+      <path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5" />
+      <path d="M16 9l2 2 3.5-4" />
+    </svg>
+  );
+}
+
 /**
  * How well a name answers what was typed: the start of the name first, then the
  * start of any word in it ("har" finds Harshvardhan, not Akshara). Null means no match.
@@ -239,6 +260,8 @@ function initialsOf(name: string): string {
 const TOP_LEVEL_PAGES = new Set([
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
   "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite",
+  // New Attendance & Leave/WFH module.
+  "attendance", "leaves",
 ]);
 
 const ticketBadge: React.CSSProperties = {
@@ -434,15 +457,18 @@ export function SidebarNav({
   // Server-saved and per-user (User.sidebarLinkOrder) rather than per-browser:
   // a reading-order preference set on one device should still be there on the
   // next one, the same way a Space's own reorder already is.
-  type StandaloneKey = "timeoff" | "tickets" | "escalation" | "docs";
-  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "tickets", "escalation", "docs"];
+  type StandaloneKey = "timeoff" | "attendance" | "leaveWfh" | "tickets" | "escalation" | "docs";
+  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "attendance", "leaveWfh", "tickets", "escalation", "docs"];
 
+  // Tolerant of a saved order from before a new standalone item existed (or
+  // naming one that's since gone): known keys keep the order someone dragged
+  // them into, and anything new just lands at the end rather than resetting
+  // the whole order back to default. A person's saved preference (from
+  // before "attendance"/"leaveWfh" existed) is read, not discarded.
   function parseStandaloneOrder(raw: string | null): StandaloneKey[] {
-    const saved = (raw || "").split(",").map((s) => s.trim()).filter(Boolean);
-    const isValid =
-      saved.length === STANDALONE_DEFAULT.length &&
-      STANDALONE_DEFAULT.every((k) => saved.includes(k));
-    return isValid ? (saved as StandaloneKey[]) : STANDALONE_DEFAULT;
+    const saved = (raw || "").split(",").map((s) => s.trim()).filter(Boolean) as StandaloneKey[];
+    const known = saved.filter((k) => STANDALONE_DEFAULT.includes(k));
+    return [...known, ...STANDALONE_DEFAULT.filter((k) => !known.includes(k))];
   }
 
   const [standaloneOrder, setStandaloneOrder] = useState<StandaloneKey[]>(() => parseStandaloneOrder(sidebarLinkOrder));
@@ -536,8 +562,14 @@ export function SidebarNav({
     return pathname.startsWith(path);
   };
 
+  // New Attendance & Leave/WFH tabs: visible to every real employee, same
+  // rule as "Raise ticket" - never for external logins. Entirely separate
+  // from the existing Time Off module above.
+  const canAttendanceLeave = user.userType !== "EXTERNAL";
   const STANDALONE_ITEMS: Record<StandaloneKey, { href: string; label: string; icon: React.ReactNode; show: boolean }> = {
     timeoff: { href: "/timeoff", label: "Time Off", icon: <IconTimeOff />, show: canTimeOff },
+    attendance: { href: "/attendance", label: "Attendance", icon: <IconClock />, show: canAttendanceLeave },
+    leaveWfh: { href: "/leaves", label: "Leaves & WFH", icon: <IconLeave />, show: canAttendanceLeave },
     tickets: { href: "/tickets", label: "Raise ticket", icon: <IconTicket />, show: canTickets },
     escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
     docs: { href: "/knowledge", label: "Knowledge Base", icon: <IconDoc />, show: canDocs },
