@@ -13,6 +13,9 @@ ALTER TABLE "User" ADD CONSTRAINT "User_managerId_fkey"
   FOREIGN KEY ("managerId") REFERENCES "User"("id")
   ON DELETE SET NULL ON UPDATE CASCADE;
 
+-- AlterTable: OFFICE | REMOTE — admin-set, governs who may clock in online.
+ALTER TABLE "User" ADD COLUMN "workMode" TEXT NOT NULL DEFAULT 'OFFICE';
+
 -- CreateIndex
 CREATE INDEX "User_managerId_idx" ON "User"("managerId");
 

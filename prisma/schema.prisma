@@ -37,6 +37,15 @@ model User {
   // Job title the person sets themselves, shown under their name in the sidebar.
   designation        String?
 
+  // "OFFICE" | "REMOTE". Set by an admin only (Admin → Employees → a
+  // person's details), never by the employee themselves. Governs whether
+  // the Attendance tab's online clock-in/out is open to them at all: a
+  // REMOTE employee can always use it; an OFFICE employee only on a day
+  // covered by one of their own APPROVED LeaveWfhRequest(type: "WFH") rows
+  // — otherwise they're expected to badge in physically, same as before
+  // this existed.
+  workMode String @default("OFFICE")
+
   // The order this person has dragged the sidebar's Time Off / Raise ticket /
   // Slack escalation / Knowledge Base links into — comma-separated keys, e.g.
   // "tickets,timeoff,docs,escalation". Null means nobody's touched it yet, so

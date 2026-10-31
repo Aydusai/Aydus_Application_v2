@@ -367,6 +367,10 @@ const employeeSchema = z.object({
 
   employmentType: z.enum(["", "FULL_TIME", "INTERNSHIP", "FREELANCE"]).optional(),
   personalEmail: z.union([z.string().trim().email("Enter a valid personal email.").refine(notWorkEmail, WORK_EMAIL_MSG), z.literal("")]).optional(),
+  // OFFICE | REMOTE — admin-set, governs the new Attendance tab's online
+  // clock-in gate (see src/lib/attendance-leave.ts). Defaulted so the Add
+  // form, which doesn't show this picker, still saves a valid value.
+  workMode: z.enum(["OFFICE", "REMOTE"]).default("OFFICE"),
   // Only when adding someone: the permissions they start with.
   access: z.enum(["ADMIN", "EMPLOYEE"]).optional(),
 }).superRefine((d, ctx) => {
@@ -450,6 +454,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
+      workMode: d.workMode,
       ...hrFields(d),
       passwordHash: hashPassword(tempPassword),
       mustChangePassword: true,
@@ -670,6 +675,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
       status: d.status,
+      workMode: d.workMode,
       ...hrFields(d),
     },
   });

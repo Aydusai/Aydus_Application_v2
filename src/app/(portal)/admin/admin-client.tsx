@@ -79,6 +79,10 @@ export function EmployeeForm({
   const userType: "EMPLOYEE" | "EXTERNAL" = (initial?.userType as "EMPLOYEE" | "EXTERNAL") ?? "EMPLOYEE";
   const [employmentType, setEmploymentType] = useState(initial?.employmentType ?? "");
   const [personalEmail, setPersonalEmail] = useState(initial?.personalEmail ?? "");
+  // OFFICE | REMOTE — set by the admin here, never by the employee. Governs
+  // whether the Attendance tab's online clock-in is open to them at all; see
+  // src/lib/attendance-leave.ts (canClockInToday).
+  const [workMode, setWorkMode] = useState<"OFFICE" | "REMOTE">((initial?.workMode as "OFFICE" | "REMOTE") ?? "OFFICE");
   const [access, setAccess] = useState<Access>("EMPLOYEE");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
@@ -110,6 +114,7 @@ export function EmployeeForm({
       userType,
       employmentType: employmentType as EmployeeInput["employmentType"],
       personalEmail,
+      workMode,
       ...(isCreate && isEmployee ? { access } : {}),
     };
 
@@ -173,6 +178,15 @@ export function EmployeeForm({
         {!isCreate && status === "EXITED" && (
           <Field label="Exit date">
             <DatePicker line value={exitDate} onChange={setExitDate} />
+          </Field>
+        )}
+        {/* Admin-only: never shown to, or settable by, the employee themselves. */}
+        {!isCreate && isEmployee && (
+          <Field label="Attendance work mode">
+            <select style={selectStyle} value={workMode} onChange={(e) => setWorkMode(e.target.value as "OFFICE" | "REMOTE")}>
+              <option value="OFFICE">In-office</option>
+              <option value="REMOTE">Remote (WFH)</option>
+            </select>
           </Field>
         )}
       </div>

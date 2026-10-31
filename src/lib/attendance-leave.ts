@@ -53,3 +53,32 @@ export async function wouldCreateManagerCycle(userId: string, candidateManagerId
   }
   return false;
 }
+
+export type WorkMode = "OFFICE" | "REMOTE";
+
+/**
+ * Whether this person may use the online clock-in/out right now.
+ *
+ * A REMOTE employee always may — the app is their only way to mark
+ * attendance. An OFFICE employee only may on a day they hold an APPROVED
+ * WFH request covering it; otherwise they're expected to badge in
+ * physically, exactly as before this existed. Work mode is admin-set
+ * (User.workMode) — never something the employee chooses themselves.
+ */
+export async function canClockInToday(userId: string): Promise<{ allowed: boolean; reason?: string }> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { workMode: true } });
+  if (!user) return { allowed: false, reason: "Account not found." };
+  if (user.workMode === "REMOTE") return { allowed: true };
+
+  const day = today();
+  const approvedWfh = await prisma.leaveWfhRequest.findFirst({
+    where: { userId, type: "WFH", status: "APPROVED", startDate: { lte: day }, endDate: { gte: day } },
+    select: { id: true },
+  });
+  if (approvedWfh) return { allowed: true };
+
+  return {
+    allowed: false,
+    reason: "You're set up as an in-office employee — clock in at the office, or apply for Work From Home and wait for it to be approved.",
+  };
+}

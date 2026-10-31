@@ -24,13 +24,15 @@ function fmtDay(iso: string): string {
 
 export function AttendanceClient() {
   const [rows, setRows] = useState<AttendanceEventRow[] | null>(null);
+  const [canClockIn, setCanClockIn] = useState(true);
+  const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function load() {
     startTransition(async () => {
       const res = await myAttendanceAction(monthStartISO());
-      if (res.ok) { setRows(res.rows); setError(null); }
+      if (res.ok) { setRows(res.rows); setCanClockIn(res.canClockIn); setBlockedReason(res.blockedReason); setError(null); }
       else setError(res.message);
     });
   }
@@ -55,12 +57,16 @@ export function AttendanceClient() {
 
       <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <h2 className="studio-card-title">Today</h2>
-        <p style={{ fontSize: 14, color: "var(--soft)", margin: 0 }}>
-          Each tap records one timestamped event — same as a badge swipe. On a Work From Home day, clock in and out here the same way; your manager's approval only grants the day, it doesn't record your attendance for it.
-        </p>
+        {canClockIn ? (
+          <p style={{ fontSize: 14, color: "var(--soft)", margin: 0 }}>
+            Each tap records one timestamped event — same as a badge swipe.
+          </p>
+        ) : (
+          <div className="badge badge-warn" style={{ width: "fit-content" }}>{blockedReason}</div>
+        )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-          <button type="button" className="btn" disabled={pending} onClick={clockIn}>Clock in</button>
-          <button type="button" className="btn btn-ghost" disabled={pending} onClick={clockOut}>Clock out</button>
+          <button type="button" className="btn" disabled={pending || !canClockIn} onClick={clockIn}>Clock in</button>
+          <button type="button" className="btn btn-ghost" disabled={pending || !canClockIn} onClick={clockOut}>Clock out</button>
         </div>
       </section>
 

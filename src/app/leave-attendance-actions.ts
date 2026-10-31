@@ -12,6 +12,7 @@ import {
   parseISODate,
   toISODate,
   wouldCreateManagerCycle,
+  canClockInToday,
   type RequestType,
 } from "@/lib/attendance-leave";
 
@@ -48,40 +49,55 @@ export type AttendanceEventRow = {
   company: string;
 };
 
-/** The signed-in person's own clock events for a month, newest first. */
+/**
+ * The signed-in person's own clock events for a month, newest first, plus
+ * whether they're currently allowed to clock in at all (see canClockInToday)
+ * so the UI can explain itself before they even try.
+ */
 export async function myAttendanceAction(monthStart: string): Promise<
-  { ok: false; message: string } | { ok: true; rows: AttendanceEventRow[] }
+  { ok: false; message: string } | { ok: true; rows: AttendanceEventRow[]; canClockIn: boolean; blockedReason: string | null }
 > {
   const user = await requireUser();
   if (!canUseModule(user)) return { ok: false, message: "Attendance isn't available on this account." };
 
   const start = parseISODate(monthStart) ?? today();
   const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
-  const rows = await prisma.attendanceEvent.findMany({
-    where: { userId: user.id, date: { gte: start, lte: end } },
-    orderBy: { time: "desc" },
-  });
+  const [rows, gate] = await Promise.all([
+    prisma.attendanceEvent.findMany({
+      where: { userId: user.id, date: { gte: start, lte: end } },
+      orderBy: { time: "desc" },
+    }),
+    canClockInToday(user.id),
+  ]);
   const name = user.name?.trim() || user.email || "";
   return {
     ok: true,
     rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), time: r.time.toISOString(), name, email: user.email ?? "", company: COMPANY })),
+    canClockIn: gate.allowed,
+    blockedReason: gate.reason ?? null,
   };
 }
 
-/** Record one clock-in event for right now. */
+/** Record one clock-in event for right now. Blocked for an OFFICE employee without an approved WFH day — see canClockInToday. */
 export async function clockInAction(): Promise<Result> {
   const user = await requireUser();
   if (!canUseModule(user)) return { ok: false, message: "Attendance isn't available on this account." };
+
+  const gate = await canClockInToday(user.id);
+  if (!gate.allowed) return { ok: false, message: gate.reason ?? "You can't clock in online right now." };
 
   await prisma.attendanceEvent.create({ data: { userId: user.id, date: today(), time: new Date() } });
   revalidatePath("/attendance");
   return { ok: true };
 }
 
-/** Record one clock-out event for right now. Same shape as clock-in — the sheet's log doesn't tell them apart either. */
+/** Record one clock-out event for right now. Same gate and same row shape as clock-in — the sheet's log doesn't tell them apart either. */
 export async function clockOutAction(): Promise<Result> {
   const user = await requireUser();
   if (!canUseModule(user)) return { ok: false, message: "Attendance isn't available on this account." };
+
+  const gate = await canClockInToday(user.id);
+  if (!gate.allowed) return { ok: false, message: gate.reason ?? "You can't clock out online right now." };
 
   await prisma.attendanceEvent.create({ data: { userId: user.id, date: today(), time: new Date() } });
   revalidatePath("/attendance");
