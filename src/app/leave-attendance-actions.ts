@@ -13,6 +13,7 @@ import {
   toISODate,
   wouldCreateManagerCycle,
   canClockInToday,
+  buildAttendanceExport,
   type RequestType,
 } from "@/lib/attendance-leave";
 
@@ -288,4 +289,53 @@ export async function setEmployeeManagerAction(userId: string, managerId: string
   await audit({ actorId: user.id, actorEmail: user.email, action: "leavewfh.set_manager", target: userId, meta: { managerId } });
   revalidatePath("/admin/managers");
   return { ok: true };
+}
+
+// ==========================================
+// Admin: attendance export
+// ==========================================
+
+export type ExportablePerson = { id: string; name: string; email: string };
+
+/** Every active employee, for the export screen's people picker. Admin only. */
+export async function listExportablePeopleAction(): Promise<
+  { ok: true; rows: ExportablePerson[] } | { ok: false; message: string }
+> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't export attendance." };
+
+  const users = await prisma.user.findMany({
+    where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true },
+  });
+  return { ok: true, rows: users.map((u) => ({ id: u.id, name: u.name?.trim() || u.email, email: u.email })) };
+}
+
+/**
+ * Build an .xlsx of online clock events for the chosen people and date
+ * range, matching the office's badge-access export shape. Admin only —
+ * returned as base64 since a server action can't stream a file download;
+ * the client decodes it into a Blob.
+ */
+export async function exportAttendanceAction(input: {
+  userIds: string[] | "ALL";
+  startDate: string;
+  endDate: string;
+}): Promise<{ ok: true; base64: string; fileName: string } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't export attendance." };
+
+  const start = parseISODate(input.startDate);
+  const end = parseISODate(input.endDate);
+  if (!start || !end) return { ok: false, message: "Please choose valid dates." };
+  if (end < start) return { ok: false, message: "The last day can't be before the first." };
+
+  const { buffer, fileName } = await buildAttendanceExport({ userIds: input.userIds, startDate: start, endDate: end });
+  await audit({
+    actorId: user.id, actorEmail: user.email, action: "attendance.export",
+    meta: { startDate: input.startDate, endDate: input.endDate, userIds: input.userIds },
+  });
+
+  return { ok: true, base64: Buffer.from(buffer).toString("base64"), fileName };
 }

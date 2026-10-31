@@ -10,6 +10,7 @@
 // person's manager (User.managerId), and only that manager (or the Super
 // Admin, as a safety net) sees and decides their Leave/WFH requests.
 
+import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 
 export type RequestType = "LEAVE" | "WFH";
@@ -81,4 +82,58 @@ export async function canClockInToday(userId: string): Promise<{ allowed: boolea
     allowed: false,
     reason: "You're set up as an in-office employee — clock in at the office, or apply for Work From Home and wait for it to be approved.",
   };
+}
+
+// ==========================================
+// Export — admin-only, same shape as the office's badge-access sheet
+// ==========================================
+
+const COMPANY = "Aydusai Techsolutions Private Limited";
+
+/** "Oct 24, 2026" — matches the office sheet's Date column exactly. */
+function sheetDateLabel(d: Date): string {
+  return d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+}
+
+/** "10:45:01 PM(IST)" — matches the office sheet's Time column exactly. */
+function sheetTimeLabel(d: Date): string {
+  const t = d.toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+  return `${t}(IST)`;
+}
+
+/**
+ * Build an .xlsx of online clock events for the given people and date range,
+ * in the office badge-access export's exact column shape (Date, Time, Name,
+ * Email, Company) so it can be merged with that sheet with no reshaping.
+ * Admin-only — callers must check that themselves before calling this.
+ */
+export async function buildAttendanceExport(opts: {
+  userIds: string[] | "ALL";
+  startDate: Date;
+  endDate: Date;
+}): Promise<{ buffer: ArrayBuffer; fileName: string }> {
+  const rows = await prisma.attendanceEvent.findMany({
+    where: {
+      ...(opts.userIds === "ALL" ? {} : { userId: { in: opts.userIds } }),
+      date: { gte: opts.startDate, lte: opts.endDate },
+    },
+    orderBy: [{ date: "desc" }, { time: "desc" }],
+    include: { user: { select: { name: true, email: true } } },
+  });
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Access History");
+  ws.addRow(["Company", COMPANY]);
+  ws.addRow(["Report Type", "Online Attendance"]);
+  ws.addRow(["Date", `${sheetDateLabel(opts.startDate)} to ${sheetDateLabel(opts.endDate)}`]);
+  ws.addRow(["Sites", "Online / Remote"]);
+  ws.addRow(["Date", "Time", "Name", "Email", "Company"]);
+  for (const r of rows) {
+    ws.addRow([sheetDateLabel(r.date), sheetTimeLabel(r.time), r.user.name?.trim() || r.user.email, r.user.email, COMPANY]);
+  }
+  ws.columns.forEach((c) => { c.width = 22; });
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const stamp = `${toISODate(opts.startDate)}_to_${toISODate(opts.endDate)}`;
+  return { buffer, fileName: `Aydus_Online_Attendance_${stamp}.xlsx` };
 }

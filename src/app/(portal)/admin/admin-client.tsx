@@ -24,6 +24,8 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
     // New: who approves whose Leave/WFH requests (see /admin/managers). Same
     // access as the Employees tab - it's a per-person setting, same spirit.
     { key: "managers", href: "/admin/managers", label: "Managers", show: canManageUsers },
+    // New: download online clock events as .xlsx (see /admin/attendance).
+    { key: "attendance", href: "/admin/attendance", label: "Export attendance", show: canManageUsers },
   ].filter((i) => i.show);
 
   let active = "employees";
@@ -31,6 +33,8 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
     active = "permissions";
   } else if (pathname.startsWith("/admin/managers")) {
     active = "managers";
+  } else if (pathname.startsWith("/admin/attendance")) {
+    active = "attendance";
   }
 
   if (items.length < 2) return null;

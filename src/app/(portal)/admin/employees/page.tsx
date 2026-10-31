@@ -95,6 +95,12 @@ export default async function EmployeesPage() {
               Managers
             </Link>
           )}
+          {/* Download online clock events as .xlsx — new, separate from this page. */}
+          {canManage && (
+            <Link href="/admin/attendance" className="btn btn-ghost" style={{ textDecoration: "none" }}>
+              Export attendance
+            </Link>
+          )}
           {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
           {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
         </div>
