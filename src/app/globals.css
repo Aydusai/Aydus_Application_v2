@@ -1722,3 +1722,6 @@ button.kb-date:disabled { cursor: inherit; }
   .kb3 .kb-scroll { scroll-snap-type: x mandatory; overflow-x: auto; }
   .kb3 .kb-cell { scroll-snap-align: start; }
 }
+
+/* A just-added row while it saves: shown at once, greyed, not clickable. */
+tr.board-row[data-id^="tmp-"], .kb-card[data-id^="tmp-"] { opacity: .55; pointer-events: none; }

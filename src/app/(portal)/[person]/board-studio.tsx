@@ -152,6 +152,24 @@ function BoardInner({
       if (!res.ok) { setItems(incoming); alert(res.message || "Couldn't save that."); }
       router.refresh();
     });
+  // An add shows at once as a greyed row; the saved one replaces it on refresh.
+  const addNow = (d: NewItem, save: () => Promise<{ ok: boolean; message?: string }>) => {
+    const id = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const tmp: Item = {
+      id, title: d.title, status: "NOT_STARTED", description: null, deadline: null,
+      deadlineISO: d.deadline || null, startDateISO: d.start || null, priorityId: d.priorityId || undefined,
+      assignedBy: null, createdByName: null, starred: false, isAssigned: false, isSelfAssigned: false,
+      probability: 0, isWeeklyGoal: d.kind === "goal", weekOf: d.kind === "goal" ? d.week : null,
+      campaignId: null, order: Number.MAX_SAFE_INTEGER, kind: d.kind, canEdit: false,
+    };
+    setItems((prev) => [...prev, tmp]);
+    startT(async () => {
+      const res = await save().catch(() => ({ ok: false, message: "Couldn't add that. Check your connection and try again." }));
+      if (!res.ok) { setItems((prev) => prev.filter((x) => x.id !== id)); alert(`"${d.title}" wasn't added: ${res.message || "Couldn't add that."}`); }
+      router.refresh();
+    });
+  };
+  const opened2 = (wk: string | null) => { if (wk) { setOpened((p) => new Set(p).add(wk)); setPickedWeeks((p) => (p ? new Set(p).add(wk) : p)); } };
   const actions: RowActions = {
     move: (id, status) => { patch(id, { status }); run(() => moveTaskAction(id, status)); },
     rename: (id, t) => { patch(id, { title: t }); run(() => renameTaskAction(id, t)); },
@@ -465,7 +483,7 @@ function BoardInner({
                 defaultKind={filter === "task" || !goals || w === NO_DATE ? "task" : "goal"}
                 goalsBoardId={goals?.boardId ?? boardId} tasksBoardId={tasks?.boardId ?? boardId}
                 onClose={() => setAdding(null)}
-                onAdded={(wk) => { router.refresh(); if (wk) { setOpened((p) => new Set(p).add(wk)); setPickedWeeks((p) => (p ? new Set(p).add(wk) : p)); } }} />
+                onAdd={addNow} onAdded={opened2} />
             ) : canAdd && (w === NO_DATE ? !!tasks?.canEdit : true) && (
               <tr className="board-addrow"><td colSpan={nCols}>
                 <button type="button" onClick={() => setAdding(w)}>
@@ -530,7 +548,7 @@ function BoardInner({
               <tbody>
                 <AddRow week={null} canGoal={!!goals} canTask={!!tasks?.canEdit} defaultKind={filter === "task" || !goals ? "task" : "goal"}
                   goalsBoardId={goals?.boardId ?? boardId} tasksBoardId={tasks?.boardId ?? boardId} onClose={() => setAdding(null)}
-                  onAdded={(wk) => { router.refresh(); if (wk) { setOpened((p) => new Set(p).add(wk)); setPickedWeeks((p) => (p ? new Set(p).add(wk) : p)); } }} />
+                  onAdd={addNow} onAdded={opened2} />
               </tbody>
             </table>
           </div>
@@ -1111,10 +1129,14 @@ function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: 
   );
 }
 
-function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdded }: {
+type NewItem = { kind: Kind; title: string; start: string; deadline: string; priorityId: string; week: string };
+
+function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdd, onAdded }: {
   /** The week it's added from, or null for the page's Add (the dates decide). */
   week: string | null; canGoal: boolean; canTask: boolean; defaultKind: Kind;
   goalsBoardId: string; tasksBoardId: string; onClose: () => void; onAdded: (week: string | null) => void;
+  /** Shows the new row at once and saves it in the background. */
+  onAdd: (d: NewItem, save: () => Promise<{ ok: boolean; message?: string }>) => void;
 }) {
   const hide = useContext(HiddenCols);
   const people = useContext(SpacePeople);
@@ -1129,29 +1151,26 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
   const defaultPriority = priorities.find((p) => p.id === "prio-normal")?.id ?? priorities[0]?.id ?? "";
   const [priority, setPriority] = useState(defaultPriority);
   const [err, setErr] = useState("");
-  const [saving, startSave] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
   const hasDate = !!(start || deadline);
-  const ready = !!title.trim() && hasDate && !saving;
+  const ready = !!title.trim() && hasDate;
   const nCols = 2 + (people && !hide.has("by") ? 1 : 0) + (hide.has("deadline") ? 0 : 1);
   const dates = <DateRangeCell short which="range" start={start} end={deadline} placeholder="Pick dates" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} />;
 
   function save(keepOpen: boolean) {
     const name = title.trim();
-    if (!name || saving) return;
+    if (!name) return;
     if (!hasDate) { setErr("Pick a start date or an end date."); return; }
     setErr("");
-    startSave(async () => {
-      const anchor = deadline || start;
-      const wk = mondayOf(anchor);
-      const res = kind === "goal"
-        ? await addWeeklyGoalAction(goalsBoardId, name, { deadline: deadline || undefined, startDate: start || undefined, weekOf: wk, probability: prob, priorityId: priority || undefined })
-        : await addTaskAction(tasksBoardId, name, "NOT_STARTED", deadline, { startDate: start, priorityId: priority || undefined, probability: prob });
-      if (!res.ok) { setErr(res.message || "Couldn't add that."); return; }
-      setTitle(""); setDeadline(weekEnd); setStart(""); setPriority(defaultPriority); setProb(0);
-      onAdded(wk);
-      if (keepOpen) inputRef.current?.focus(); else onClose();
-    });
+    // No waiting on the server: the row shows straight away and saves behind it.
+    const wk = mondayOf(deadline || start);
+    const k = kind, st = start, dl = deadline, pr = priority, pb = prob;
+    onAdd({ kind: k, title: name, start: st, deadline: dl, priorityId: pr, week: wk }, () => k === "goal"
+      ? addWeeklyGoalAction(goalsBoardId, name, { deadline: dl || undefined, startDate: st || undefined, weekOf: wk, probability: pb, priorityId: pr || undefined })
+      : addTaskAction(tasksBoardId, name, "NOT_STARTED", dl, { startDate: st, priorityId: pr || undefined, probability: pb }));
+    setTitle(""); setDeadline(weekEnd); setStart(""); setPriority(defaultPriority); setProb(0);
+    onAdded(wk);
+    if (keepOpen) inputRef.current?.focus(); else onClose();
   }
 
   return (
@@ -1161,7 +1180,7 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
           <div className="ab-line">
             <span className="board-flag">{defaultPriority ? <PriorityPill badge value={priority} onChange={setPriority} /> : null}</span>
             <StatusIcon status="NOT_STARTED" />
-            <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} disabled={saving}
+            <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(true); } if (e.key === "Escape") onClose(); }}
               placeholder={kind === "goal" ? "New weekly goal" : "New task"} aria-label="Name" className="ab-new-input" />
             {canGoal && canTask && (
@@ -1173,7 +1192,7 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
             )}
             {hide.has("deadline") && dates}
             <span className="ab-new-btns">
-              <button type="button" className="ok" disabled={!ready} title={hasDate ? undefined : "Pick a start date or an end date"} onClick={() => save(false)}>{saving ? "Adding…" : "Add"}</button>
+              <button type="button" className="ok" disabled={!ready} title={hasDate ? undefined : "Pick a start date or an end date"} onClick={() => save(false)}>Add</button>
               <button type="button" onClick={onClose}>Cancel</button>
             </span>
           </div>

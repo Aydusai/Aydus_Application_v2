@@ -2,6 +2,7 @@
 
 import { randomBytes, createHash } from "crypto";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import {
@@ -1718,7 +1719,10 @@ export async function addTaskAction(
   const access = await getBoardAccess(actor, boardId);
   if (!access || !access.canEdit) return { ok: false, message: "You can’t add tasks to this board." };
   // A status from the shared task list decides the state it counts as.
-  const picked = opts?.statusId ? await prisma.goalStatus.findFirst({ where: { id: opts.statusId, scope: "TASK" } }) : null;
+  const [picked, priorityId] = await Promise.all([
+    opts?.statusId ? prisma.goalStatus.findFirst({ where: { id: opts.statusId, scope: "TASK" } }) : null,
+    priorityOrNull(opts?.priorityId),
+  ]);
 
   const t = (title || "").trim();
   if (!t) return { ok: false, message: "Enter a task." };
@@ -1734,35 +1738,40 @@ export async function addTaskAction(
   });
   await prisma.task.create({
     data: {
-      boardId, title: t, status: st, goalStatusId: picked?.id ?? null, priorityId: await priorityOrNull(opts?.priorityId),
+      boardId, title: t, status: st, goalStatusId: picked?.id ?? null, priorityId,
       deadline: due, startDate: start, order: (last?.order ?? 0) + 1, createdById: actor.id,
       ...(opts?.probability ? { probability: clampProbability(opts.probability) } : {}),
     },
   });
-  await logBoard(boardId, actor, `added task ${q(t)}${due ? `, due ${fmtDate(due)}` : ""}`);
+  // The log, the owner's notification and the email go out after the reply,
+  // so adding doesn't wait on them.
+  const ownerId = access.board.type === "DEFAULT" && access.board.ownerId && access.board.ownerId !== actor.id ? access.board.ownerId : null;
+  after(async () => {
+    await logBoard(boardId, actor, `added task ${q(t)}${due ? `, due ${fmtDate(due)}` : ""}`);
 
-  // Added to someone else's personal board: tell them, as Add task on the Dashboard does.
-  if (access.board.type === "DEFAULT" && access.board.ownerId && access.board.ownerId !== actor.id) {
-    const owner = await prisma.user.findUnique({
-      where: { id: access.board.ownerId },
-      select: { id: true, name: true, email: true, status: true },
-    });
-    if (owner && owner.status === "ACTIVE") {
-      await notify([owner.id], `${actorLabel(actor)} assigned a task to you: “${t}”`, { href: "/kanban", exceptUserId: actor.id });
-      try {
-        await sendTaskAssignedEmail({
-          to: owner.email,
-          recipientName: owner.name,
-          actorName: actorLabel(actor),
-          title: t,
-          description: null,
-          deadline: due ? fmtDate(due) : null,
-        });
-      } catch (err) {
-        console.error("[tasks] assigned email failed", err);
+    // Added to someone else's personal board: tell them, as Add task on the Dashboard does.
+    if (ownerId) {
+      const owner = await prisma.user.findUnique({
+        where: { id: ownerId },
+        select: { id: true, name: true, email: true, status: true },
+      });
+      if (owner && owner.status === "ACTIVE") {
+        await notify([owner.id], `${actorLabel(actor)} assigned a task to you: “${t}”`, { href: "/kanban", exceptUserId: actor.id });
+        try {
+          await sendTaskAssignedEmail({
+            to: owner.email,
+            recipientName: owner.name,
+            actorName: actorLabel(actor),
+            title: t,
+            description: null,
+            deadline: due ? fmtDate(due) : null,
+          });
+        } catch (err) {
+          console.error("[tasks] assigned email failed", err);
+        }
       }
     }
-  }
+  });
 
   revalidatePath("/kanban");
   revalidatePath("/dashboard");
@@ -1812,21 +1821,25 @@ export async function addWeeklyGoalAction(
   if (!weekOf) return { ok: false, message: "Pick a week or a deadline." };
   const probability = clampProbability(opts?.probability ?? 0);
 
-  const last = await prisma.task.findFirst({
-    where: { boardId, isWeeklyGoal: true },
-    orderBy: { order: "desc" },
-    select: { order: true },
-  });
-  // A status from the shared list decides the state it counts as.
-  const picked = opts?.statusId ? await prisma.goalStatus.findFirst({ where: { id: opts.statusId, scope: "GOAL" } }) : null;
-  // Before the create, so the digest's `since` can't land after the new goal.
-  await touchWeeklyGoalDigest(boardId, actor.id);
+  // Independent lookups run together; the digest is touched before the create,
+  // so its `since` can't land after the new goal.
+  const [last, picked, priorityId] = await Promise.all([
+    prisma.task.findFirst({
+      where: { boardId, isWeeklyGoal: true },
+      orderBy: { order: "desc" },
+      select: { order: true },
+    }),
+    // A status from the shared list decides the state it counts as.
+    opts?.statusId ? prisma.goalStatus.findFirst({ where: { id: opts.statusId, scope: "GOAL" } }) : null,
+    priorityOrNull(opts?.priorityId),
+    touchWeeklyGoalDigest(boardId, actor.id),
+  ]);
   await prisma.task.create({
     data: {
       boardId, title: t,
       status: (picked ? normalizeStatus(picked.category) : null) ?? normalizeStatus(opts?.status ?? "") ?? "NOT_STARTED",
       goalStatusId: picked?.id ?? null,
-      priorityId: await priorityOrNull(opts?.priorityId),
+      priorityId,
       isWeeklyGoal: true, weekOf,
       description: opts?.description?.trim() || null,
       deadline,
@@ -1837,7 +1850,8 @@ export async function addWeeklyGoalAction(
       createdById: actor.id,
     },
   });
-  await logBoard(boardId, actor, `added weekly goal ${q(t)}${deadline ? `, due ${fmtDate(deadline)}` : ""}`);
+  // The activity log is written after the reply, so adding doesn't wait on it.
+  after(() => logBoard(boardId, actor, `added weekly goal ${q(t)}${deadline ? `, due ${fmtDate(deadline)}` : ""}`));
   revalidatePath("/kanban");
   revalidatePath("/weekly-goals");
   return { ok: true };
