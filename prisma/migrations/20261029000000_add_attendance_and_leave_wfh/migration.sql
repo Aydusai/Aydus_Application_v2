@@ -1,6 +1,11 @@
 -- New Attendance + Leave/WFH modules. Purely additive: one new nullable
 -- column on an existing table, plus two brand-new tables. Nothing existing
 -- is altered, dropped, or backfilled.
+--
+-- AttendanceEvent is shaped to match the office's existing badge-access
+-- export one-for-one (Date, Time, Name, Email, Company — one row per
+-- clock event), so a later export can line it up against that log with no
+-- reshaping: see prisma/schema.prisma for the full rationale.
 
 -- AlterTable: who approves this person's Leave/WFH requests (new module).
 ALTER TABLE "User" ADD COLUMN "managerId" TEXT;
@@ -12,28 +17,21 @@ ALTER TABLE "User" ADD CONSTRAINT "User_managerId_fkey"
 CREATE INDEX "User_managerId_idx" ON "User"("managerId");
 
 -- CreateTable
-CREATE TABLE "AttendanceRecord" (
+CREATE TABLE "AttendanceEvent" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "date" TIMESTAMP(3) NOT NULL,
-    "clockIn" TIMESTAMP(3),
-    "clockOut" TIMESTAMP(3),
-    "dayType" TEXT NOT NULL DEFAULT 'FULL_DAY',
-    "note" TEXT,
+    "time" TIMESTAMP(3) NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "AttendanceRecord_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "AttendanceEvent_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "AttendanceRecord_userId_date_key" ON "AttendanceRecord"("userId", "date");
-
--- CreateIndex
-CREATE INDEX "AttendanceRecord_userId_date_idx" ON "AttendanceRecord"("userId", "date");
+CREATE INDEX "AttendanceEvent_userId_date_idx" ON "AttendanceEvent"("userId", "date");
 
 -- AddForeignKey
-ALTER TABLE "AttendanceRecord" ADD CONSTRAINT "AttendanceRecord_userId_fkey"
+ALTER TABLE "AttendanceEvent" ADD CONSTRAINT "AttendanceEvent_userId_fkey"
   FOREIGN KEY ("userId") REFERENCES "User"("id")
   ON DELETE CASCADE ON UPDATE CASCADE;
 

@@ -5,10 +5,8 @@ import {
   myAttendanceAction,
   clockInAction,
   clockOutAction,
-  setTodayDayTypeAction,
-  type AttendanceRow,
+  type AttendanceEventRow,
 } from "@/app/leave-attendance-actions";
-import { DAY_TYPE_LABEL, DAY_TYPES, type DayType } from "@/lib/attendance-leave";
 
 function pad2(n: number) {
   return String(n).padStart(2, "0");
@@ -16,9 +14,8 @@ function pad2(n: number) {
 function monthStartISO(d = new Date()): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`;
 }
-function fmtTime(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+function fmtTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }) + "(IST)";
 }
 function fmtDay(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -26,15 +23,14 @@ function fmtDay(iso: string): string {
 }
 
 export function AttendanceClient() {
-  const [rows, setRows] = useState<AttendanceRow[] | null>(null);
-  const [todayRow, setTodayRow] = useState<AttendanceRow | null>(null);
+  const [rows, setRows] = useState<AttendanceEventRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function load() {
     startTransition(async () => {
       const res = await myAttendanceAction(monthStartISO());
-      if (res.ok) { setRows(res.rows); setTodayRow(res.todayRow); setError(null); }
+      if (res.ok) { setRows(res.rows); setError(null); }
       else setError(res.message);
     });
   }
@@ -52,12 +48,6 @@ export function AttendanceClient() {
       if (!res.ok) setError(res.message); else load();
     });
   }
-  function setDayType(dayType: DayType) {
-    startTransition(async () => {
-      const res = await setTodayDayTypeAction(dayType);
-      if (!res.ok) setError(res.message); else load();
-    });
-  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -65,33 +55,12 @@ export function AttendanceClient() {
 
       <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <h2 className="studio-card-title">Today</h2>
+        <p style={{ fontSize: 14, color: "var(--soft)", margin: 0 }}>
+          Each tap records one timestamped event — same as a badge swipe. On a Work From Home day, clock in and out here the same way; your manager's approval only grants the day, it doesn't record your attendance for it.
+        </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-          <button type="button" className="btn" disabled={pending || !!todayRow?.clockIn} onClick={clockIn}>
-            Clock in
-          </button>
-          <button type="button" className="btn btn-ghost" disabled={pending || !todayRow?.clockIn || !!todayRow?.clockOut} onClick={clockOut}>
-            Clock out
-          </button>
-          <span style={{ fontSize: 14, color: "var(--soft)" }}>
-            In: <strong>{fmtTime(todayRow?.clockIn ?? null)}</strong> · Out: <strong>{fmtTime(todayRow?.clockOut ?? null)}</strong>
-          </span>
-        </div>
-        <div>
-          <label className="studio-label">Day type</label>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {DAY_TYPES.map((dt) => (
-              <button
-                key={dt}
-                type="button"
-                className={`badge ${todayRow?.dayType === dt ? "badge-ok" : ""}`}
-                style={{ cursor: "pointer", border: "1px solid var(--line)" }}
-                disabled={pending}
-                onClick={() => setDayType(dt)}
-              >
-                {DAY_TYPE_LABEL[dt]}
-              </button>
-            ))}
-          </div>
+          <button type="button" className="btn" disabled={pending} onClick={clockIn}>Clock in</button>
+          <button type="button" className="btn btn-ghost" disabled={pending} onClick={clockOut}>Clock out</button>
         </div>
       </section>
 
@@ -110,18 +79,14 @@ export function AttendanceClient() {
               <thead>
                 <tr style={{ textAlign: "left", color: "var(--soft)" }}>
                   <th style={{ padding: "6px 10px" }}>Date</th>
-                  <th style={{ padding: "6px 10px" }}>Clock in</th>
-                  <th style={{ padding: "6px 10px" }}>Clock out</th>
-                  <th style={{ padding: "6px 10px" }}>Type</th>
+                  <th style={{ padding: "6px 10px" }}>Time</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} style={{ borderTop: "1px solid var(--line)" }}>
                     <td style={{ padding: "8px 10px" }}>{fmtDay(r.date)}</td>
-                    <td style={{ padding: "8px 10px" }}>{fmtTime(r.clockIn)}</td>
-                    <td style={{ padding: "8px 10px" }}>{fmtTime(r.clockOut)}</td>
-                    <td style={{ padding: "8px 10px" }}>{DAY_TYPE_LABEL[r.dayType]}</td>
+                    <td style={{ padding: "8px 10px" }}>{fmtTime(r.time)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -11,10 +11,7 @@ import {
   today,
   parseISODate,
   toISODate,
-  datesBetween,
   wouldCreateManagerCycle,
-  syncAttendanceForRequest,
-  type DayType,
   type RequestType,
 } from "@/lib/attendance-leave";
 
@@ -32,86 +29,61 @@ function isAdmin(user: { role: string; permissions: string[] }): boolean {
 // ==========================================
 // Attendance
 // ==========================================
+//
+// One row per clock event, shaped to match the office's existing
+// badge-access export one-for-one (Date, Time, Name, Email, Company) — see
+// prisma/schema.prisma's AttendanceEvent for the full rationale. There is no
+// day-type here on purpose: whether a day counts as WFH/leave/office is
+// resolved later by checking LeaveWfhRequest, same as office attendance
+// status is derived from raw badge swipes rather than stored on the swipe.
 
-export type AttendanceRow = {
+const COMPANY = "Aydusai Techsolutions Private Limited";
+
+export type AttendanceEventRow = {
   id: string;
-  date: string; // YYYY-MM-DD
-  clockIn: string | null; // ISO timestamp
-  clockOut: string | null;
-  dayType: DayType;
-  note: string | null;
+  date: string; // YYYY-MM-DD, matches the sheet's "Date" column
+  time: string; // ISO timestamp, matches the sheet's "Time" column
+  name: string;
+  email: string;
+  company: string;
 };
 
-/** The signed-in person's own attendance for a month, newest first. Also returns today's row, if any. */
+/** The signed-in person's own clock events for a month, newest first. */
 export async function myAttendanceAction(monthStart: string): Promise<
-  { ok: false; message: string } | { ok: true; rows: AttendanceRow[]; todayRow: AttendanceRow | null }
+  { ok: false; message: string } | { ok: true; rows: AttendanceEventRow[] }
 > {
   const user = await requireUser();
   if (!canUseModule(user)) return { ok: false, message: "Attendance isn't available on this account." };
 
   const start = parseISODate(monthStart) ?? today();
   const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
-  const rows = await prisma.attendanceRecord.findMany({
+  const rows = await prisma.attendanceEvent.findMany({
     where: { userId: user.id, date: { gte: start, lte: end } },
-    orderBy: { date: "desc" },
+    orderBy: { time: "desc" },
   });
-  const toRow = (r: (typeof rows)[number]): AttendanceRow => ({
-    id: r.id,
-    date: toISODate(r.date),
-    clockIn: r.clockIn ? r.clockIn.toISOString() : null,
-    clockOut: r.clockOut ? r.clockOut.toISOString() : null,
-    dayType: r.dayType as DayType,
-    note: r.note,
-  });
-  const todayIso = toISODate(today());
-  const todayRow = rows.find((r) => toISODate(r.date) === todayIso);
-  return { ok: true, rows: rows.map(toRow), todayRow: todayRow ? toRow(todayRow) : null };
+  const name = user.name?.trim() || user.email || "";
+  return {
+    ok: true,
+    rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), time: r.time.toISOString(), name, email: user.email ?? "", company: COMPANY })),
+  };
 }
 
-/** Clock in for today. Creates today's row if it doesn't exist yet. */
+/** Record one clock-in event for right now. */
 export async function clockInAction(): Promise<Result> {
   const user = await requireUser();
   if (!canUseModule(user)) return { ok: false, message: "Attendance isn't available on this account." };
 
-  const date = today();
-  const existing = await prisma.attendanceRecord.findUnique({ where: { userId_date: { userId: user.id, date } } });
-  if (existing?.clockIn) return { ok: false, message: "You've already clocked in today." };
-
-  await prisma.attendanceRecord.upsert({
-    where: { userId_date: { userId: user.id, date } },
-    update: { clockIn: new Date() },
-    create: { userId: user.id, date, clockIn: new Date() },
-  });
+  await prisma.attendanceEvent.create({ data: { userId: user.id, date: today(), time: new Date() } });
   revalidatePath("/attendance");
   return { ok: true };
 }
 
-/** Clock out for today. Requires a clock-in already on record. */
+/** Record one clock-out event for right now. Same shape as clock-in — the sheet's log doesn't tell them apart either. */
 export async function clockOutAction(): Promise<Result> {
   const user = await requireUser();
   if (!canUseModule(user)) return { ok: false, message: "Attendance isn't available on this account." };
 
-  const date = today();
-  const existing = await prisma.attendanceRecord.findUnique({ where: { userId_date: { userId: user.id, date } } });
-  if (!existing?.clockIn) return { ok: false, message: "Clock in first." };
-  if (existing.clockOut) return { ok: false, message: "You've already clocked out today." };
-
-  await prisma.attendanceRecord.update({ where: { id: existing.id }, data: { clockOut: new Date() } });
-  revalidatePath("/attendance");
-  return { ok: true };
-}
-
-/** Set today's day type (e.g. mark it Work From Home or Half day) without needing a clock-in. */
-export async function setTodayDayTypeAction(dayType: DayType): Promise<Result> {
-  const user = await requireUser();
-  if (!canUseModule(user)) return { ok: false, message: "Attendance isn't available on this account." };
-
-  const date = today();
-  await prisma.attendanceRecord.upsert({
-    where: { userId_date: { userId: user.id, date } },
-    update: { dayType },
-    create: { userId: user.id, date, dayType },
-  });
+  await prisma.attendanceEvent.create({ data: { userId: user.id, date: today(), time: new Date() } });
   revalidatePath("/attendance");
   return { ok: true };
 }
@@ -216,7 +188,12 @@ export async function requestsToApproveAction(): Promise<{ ok: true; rows: Leave
   return { ok: true, rows: rows.map(toRow) };
 }
 
-/** Approve or deny a request. Only its approver (or the Super Admin) may decide. Approving writes matching attendance rows. */
+/**
+ * Approve or deny a request. Only its approver (or the Super Admin) may
+ * decide. Approving grants permission for those days only — it does not
+ * write any attendance itself; presence still has to be proven by clocking
+ * in, same as an ordinary office day.
+ */
 export async function decideLeaveWfhAction(
   requestId: string,
   action: "approve" | "deny",
@@ -235,10 +212,6 @@ export async function decideLeaveWfhAction(
     data: { status, decidedAt: new Date(), decisionNote: note?.trim() || null },
   });
 
-  if (status === "APPROVED") {
-    await syncAttendanceForRequest(req);
-  }
-
   await audit({
     actorId: user.id, actorEmail: user.email, action: `leavewfh.${action}`, target: req.id,
   });
@@ -250,7 +223,6 @@ export async function decideLeaveWfhAction(
   );
 
   revalidatePath("/leaves");
-  revalidatePath("/attendance");
   return { ok: true };
 }
 
