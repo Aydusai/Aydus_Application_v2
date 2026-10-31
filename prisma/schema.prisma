@@ -92,7 +92,7 @@ model User {
   taskStars           TaskStar[]
   docMemberships      DocMember[]
   reimbursements      Reimbursement[]      @relation("reimbursementClaimant")
-  attendanceRecords   AttendanceRecord[]
+  attendanceEvents    AttendanceEvent[]
   leaveWfhRequests    LeaveWfhRequest[]    @relation("LeaveWfhRequester")
   leaveWfhApprovals   LeaveWfhRequest[]    @relation("LeaveWfhApprover")
 
@@ -793,38 +793,40 @@ model TicketComment {
 // (LeaveRequest, its balance math, its permission-based approvers) is
 // untouched and keeps running exactly as it did before this.
 
-// One row per person per calendar day: when they clocked in/out and what kind
-// of day it was. `date` is the day being recorded (UTC midnight, like every
-// other date-only field in this schema) — not necessarily clockIn's own
-// calendar date, since a late clock-out still belongs to the day worked.
-// One row per person per day (not per clock event) keeps "today's record"
-// unambiguous; a correction just updates the existing row.
-model AttendanceRecord {
-  id       String    @id @default(cuid())
-  userId   String
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date     DateTime
-  clockIn  DateTime?
-  clockOut DateTime?
-  // FULL_DAY | HALF_DAY | WFH | ON_LEAVE | ABSENT | HOLIDAY. Set by the person
-  // clocking in (defaults to FULL_DAY) or written automatically when a
-  // LeaveWfhRequest below is approved (ON_LEAVE / WFH).
-  dayType  String    @default("FULL_DAY")
-  note     String?   @db.Text
+// One row per clock event (clock-in or clock-out), deliberately shaped to
+// match the office's existing badge-access export one-for-one: Date, Time,
+// Name, Email, Company — so a later export can line this up next to that
+// system's log with no reshaping. Name/Email/Company aren't duplicated as
+// text here (User already has them, and Company is one constant) — only
+// what the sheet's shape actually requires, `date` and `time`, is stored.
+//
+// A WFH day carries no day-type or marker of its own: whether a day counts
+// as WFH, leave, or an ordinary office day is resolved later by
+// cross-referencing these events against LeaveWfhRequest's approved date
+// ranges — the same way office attendance status is derived from raw
+// badge swipes today, not stored as a label on the swipe itself.
+model AttendanceEvent {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The calendar day this event belongs to (UTC midnight, like every other
+  // date-only field in this schema) — matches the sheet's "Date" column.
+  date   DateTime
+  // The exact moment of the clock-in or clock-out — matches the sheet's
+  // "Time" column.
+  time   DateTime
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
 
-  @@unique([userId, date])
   @@index([userId, date])
 }
 
 // A Leave or Work-From-Home request, routed to the requester's manager
 // (User.managerId) rather than to anyone holding a permission — a second,
 // independent approval path alongside the existing Time Off module's
-// permission-based one. Approving a request writes matching
-// AttendanceRecord rows for each day it covers, which is how it eventually
-// feeds payroll.
+// permission-based one. Approving it only grants permission for those
+// days — it does not write any AttendanceEvent itself; presence still has
+// to be proven by clocking in, the same as an ordinary office day.
 model LeaveWfhRequest {
   id     String @id @default(cuid())
   userId String

@@ -12,17 +12,6 @@
 
 import { prisma } from "@/lib/prisma";
 
-export type DayType = "FULL_DAY" | "HALF_DAY" | "WFH" | "ON_LEAVE" | "ABSENT" | "HOLIDAY";
-export const DAY_TYPE_LABEL: Record<DayType, string> = {
-  FULL_DAY: "Full day",
-  HALF_DAY: "Half day",
-  WFH: "Work from home",
-  ON_LEAVE: "On leave",
-  ABSENT: "Absent",
-  HOLIDAY: "Holiday",
-};
-export const DAY_TYPES: DayType[] = ["FULL_DAY", "HALF_DAY", "WFH", "ON_LEAVE", "ABSENT", "HOLIDAY"];
-
 export type RequestType = "LEAVE" | "WFH";
 export type RequestStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 
@@ -46,17 +35,6 @@ export function today(): Date {
   return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
 }
 
-/** Every UTC-midnight date from start to end, inclusive. */
-export function datesBetween(start: Date, end: Date): Date[] {
-  const out: Date[] = [];
-  const d = new Date(start.getTime());
-  while (d <= end) {
-    out.push(new Date(d.getTime()));
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return out;
-}
-
 /**
  * Would setting `candidateManagerId` as `userId`'s manager create a loop?
  * Walks up the proposed manager's own chain (bounded, so a bad row can't spin
@@ -74,25 +52,4 @@ export async function wouldCreateManagerCycle(userId: string, candidateManagerId
     cursor = await managerOf(cursor);
   }
   return false;
-}
-
-/**
- * Write (or refresh) the attendance rows an approved Leave/WFH request
- * covers — one row per day in its range, tagged ON_LEAVE or WFH. This is the
- * only link between the two new models and is deliberately one-directional:
- * nothing reads these rows back into LeaveWfhRequest.
- *
- * A day that already has a clock-in/out on it keeps those timestamps; only
- * dayType is set, so a half-day someone clocked into before their WFH was
- * approved doesn't lose its times.
- */
-export async function syncAttendanceForRequest(req: { userId: string; type: string; startDate: Date; endDate: Date }) {
-  const dayType: DayType = req.type === "WFH" ? "WFH" : "ON_LEAVE";
-  for (const date of datesBetween(req.startDate, req.endDate)) {
-    await prisma.attendanceRecord.upsert({
-      where: { userId_date: { userId: req.userId, date } },
-      update: { dayType },
-      create: { userId: req.userId, date, dayType },
-    });
-  }
 }
