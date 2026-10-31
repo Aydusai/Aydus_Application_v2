@@ -89,6 +89,12 @@ export default async function EmployeesPage() {
           <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ textDecoration: "none" }}>
             View KYC documents
           </a>
+          {/* Who approves whose Leave/WFH requests — new, separate from this page. */}
+          {canManage && (
+            <Link href="/admin/managers" className="btn btn-ghost" style={{ textDecoration: "none" }}>
+              Managers
+            </Link>
+          )}
           {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
           {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
         </div>
