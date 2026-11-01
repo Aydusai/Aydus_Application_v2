@@ -14,7 +14,11 @@ import {
   wouldCreateManagerCycle,
   canClockInToday,
   buildAttendanceExport,
+  browseAttendance,
+  ingestOfficeAttendance,
+  type AttendanceBrowseRow,
 } from "@/lib/attendance-leave";
+export type { AttendanceBrowseRow };
 import {
   validateLeaveApplication,
   applyApprovalEffects,
@@ -350,10 +354,11 @@ export async function listExportablePeopleAction(): Promise<
 }
 
 /**
- * Build an .xlsx of online clock events for the chosen people and date
- * range, matching the office's badge-access export shape. Admin only —
- * returned as base64 since a server action can't stream a file download;
- * the client decodes it into a Blob.
+ * Build an .xlsx of everyone's combined clock events (online + any uploaded
+ * office export) for the chosen people and date range, matching the
+ * office's badge-access export shape. Admin only — returned as base64
+ * since a server action can't stream a file download; the client decodes
+ * it into a Blob.
  */
 export async function exportAttendanceAction(input: {
   userIds: string[] | "ALL";
@@ -375,6 +380,52 @@ export async function exportAttendanceAction(input: {
   });
 
   return { ok: true, base64: Buffer.from(buffer).toString("base64"), fileName };
+}
+
+/** The same combined events as the export, but for an on-page table instead of a file. Admin only. */
+export async function browseAttendanceAction(input: {
+  userIds: string[] | "ALL";
+  startDate: string;
+  endDate: string;
+}): Promise<{ ok: true; rows: AttendanceBrowseRow[] } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't view attendance." };
+
+  const start = parseISODate(input.startDate);
+  const end = parseISODate(input.endDate);
+  if (!start || !end) return { ok: false, message: "Please choose valid dates." };
+  if (end < start) return { ok: false, message: "The last day can't be before the first." };
+
+  const rows = await browseAttendance({ userIds: input.userIds, startDate: start, endDate: end });
+  return { ok: true, rows };
+}
+
+/**
+ * Upload the office's own badge-access export (.xlsx) so it merges into the
+ * same attendance data as everyone's online clock events. Admin only.
+ * Received as base64 — a server action can't take a raw file upload any
+ * more simply than that.
+ */
+export async function uploadOfficeAttendanceAction(
+  base64: string
+): Promise<
+  | { ok: true; inserted: number; duplicates: number; unmatched: { name: string; email: string; count: number }[] }
+  | { ok: false; message: string }
+> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't upload attendance." };
+
+  const bytes = Buffer.from(base64, "base64");
+  const result = await ingestOfficeAttendance(bytes);
+  if ("error" in result) return { ok: false, message: result.error };
+
+  await audit({
+    actorId: user.id, actorEmail: user.email, action: "attendance.upload_office",
+    meta: { inserted: result.inserted, duplicates: result.duplicates, unmatchedCount: result.unmatched.length },
+  });
+
+  revalidatePath("/admin/attendance");
+  return { ok: true, ...result };
 }
 
 // ==========================================

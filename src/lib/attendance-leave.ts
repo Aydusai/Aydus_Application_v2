@@ -30,7 +30,7 @@ export function parseISODate(s: string | null | undefined): Date | null {
 }
 
 /** Today's date where the team is (IST), at UTC midnight — same rule core.ts uses. */
-const IST_OFFSET_MINUTES = 5 * 60 + 30;
+export const IST_OFFSET_MINUTES = 5 * 60 + 30;
 export function today(): Date {
   const shifted = new Date(Date.now() + IST_OFFSET_MINUTES * 60_000);
   return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
@@ -85,7 +85,8 @@ export async function canClockInToday(userId: string): Promise<{ allowed: boolea
 }
 
 // ==========================================
-// Export — admin-only, same shape as the office's badge-access sheet
+// Export, browse & upload — admin-only, same shape as the office's
+// badge-access sheet
 // ==========================================
 
 const COMPANY = "Aydusai Techsolutions Private Limited";
@@ -101,18 +102,11 @@ function sheetTimeLabel(d: Date): string {
   return `${t}(IST)`;
 }
 
-/**
- * Build an .xlsx of online clock events for the given people and date range,
- * in the office badge-access export's exact column shape (Date, Time, Name,
- * Email, Company) so it can be merged with that sheet with no reshaping.
- * Admin-only — callers must check that themselves before calling this.
- */
-export async function buildAttendanceExport(opts: {
-  userIds: string[] | "ALL";
-  startDate: Date;
-  endDate: Date;
-}): Promise<{ buffer: ArrayBuffer; fileName: string }> {
-  const rows = await prisma.attendanceEvent.findMany({
+export type AttendanceEventQuery = { userIds: string[] | "ALL"; startDate: Date; endDate: Date };
+
+/** Every clock event (online + any uploaded office export) for the given people and range, newest first — the one source both the browse view and the export build on. */
+async function fetchAttendanceRows(opts: AttendanceEventQuery) {
+  return prisma.attendanceEvent.findMany({
     where: {
       ...(opts.userIds === "ALL" ? {} : { userId: { in: opts.userIds } }),
       date: { gte: opts.startDate, lte: opts.endDate },
@@ -120,13 +114,38 @@ export async function buildAttendanceExport(opts: {
     orderBy: [{ date: "desc" }, { time: "desc" }],
     include: { user: { select: { name: true, email: true } } },
   });
+}
+
+export type AttendanceBrowseRow = { id: string; date: string; time: string; name: string; email: string; source: "ONLINE" | "OFFLINE" };
+
+/** For the admin screen's on-page table — everyone's combined attendance, not a file. */
+export async function browseAttendance(opts: AttendanceEventQuery): Promise<AttendanceBrowseRow[]> {
+  const rows = await fetchAttendanceRows(opts);
+  return rows.map((r) => ({
+    id: r.id,
+    date: toISODate(r.date),
+    time: r.time.toISOString(),
+    name: r.user.name?.trim() || r.user.email,
+    email: r.user.email,
+    source: r.source as "ONLINE" | "OFFLINE",
+  }));
+}
+
+/**
+ * Build an .xlsx of everyone's combined clock events (online + any uploaded
+ * office export) for the given people and date range, in the office
+ * badge-access export's exact column shape (Date, Time, Name, Email,
+ * Company) — source is never shown, so the file reads as one unbroken log.
+ */
+export async function buildAttendanceExport(opts: AttendanceEventQuery): Promise<{ buffer: ArrayBuffer; fileName: string }> {
+  const rows = await fetchAttendanceRows(opts);
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Access History");
   ws.addRow(["Company", COMPANY]);
-  ws.addRow(["Report Type", "Online Attendance"]);
+  ws.addRow(["Report Type", "Attendance"]);
   ws.addRow(["Date", `${sheetDateLabel(opts.startDate)} to ${sheetDateLabel(opts.endDate)}`]);
-  ws.addRow(["Sites", "Online / Remote"]);
+  ws.addRow(["Sites", "Office + Online / Remote"]);
   ws.addRow(["Date", "Time", "Name", "Email", "Company"]);
   for (const r of rows) {
     ws.addRow([sheetDateLabel(r.date), sheetTimeLabel(r.time), r.user.name?.trim() || r.user.email, r.user.email, COMPANY]);
@@ -135,5 +154,121 @@ export async function buildAttendanceExport(opts: {
 
   const buffer = await wb.xlsx.writeBuffer();
   const stamp = `${toISODate(opts.startDate)}_to_${toISODate(opts.endDate)}`;
-  return { buffer, fileName: `Aydus_Online_Attendance_${stamp}.xlsx` };
+  return { buffer, fileName: `Aydus_Attendance_${stamp}.xlsx` };
+}
+
+// ==========================================
+// Upload — ingest the office's own badge-access export
+// ==========================================
+
+const MONTHS_SHORT = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** "Oct 24, 2026" or a native Excel date cell → {y, m (0-indexed), d}. */
+function parseSheetDateCell(cell: unknown): { y: number; m: number; d: number } | null {
+  if (cell instanceof Date) return { y: cell.getUTCFullYear(), m: cell.getUTCMonth(), d: cell.getUTCDate() };
+  const s = String(cell ?? "").trim();
+  const match = s.match(/^([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})$/);
+  if (!match) return null;
+  const mi = MONTHS_SHORT.indexOf(match[1].slice(0, 3).toLowerCase());
+  if (mi === -1) return null;
+  return { y: Number(match[3]), m: mi, d: Number(match[2]) };
+}
+
+/** "10:45:01 PM(IST)" or a native Excel time cell → {h, mi, s} in whatever clock it was written (24h). */
+function parseSheetTimeCell(cell: unknown): { h: number; mi: number; s: number } | null {
+  if (cell instanceof Date) return { h: cell.getUTCHours(), mi: cell.getUTCMinutes(), s: cell.getUTCSeconds() };
+  const s = String(cell ?? "").trim();
+  const match = s.match(/^(\d{1,2}):(\d{2}):(\d{2})\s*([AP]M)/i);
+  if (!match) return null;
+  let h = Number(match[1]) % 12;
+  if (/pm/i.test(match[4])) h += 12;
+  return { h, mi: Number(match[2]), s: Number(match[3]) };
+}
+
+export type IngestResult = {
+  inserted: number;
+  duplicates: number;
+  unmatched: { name: string; email: string; count: number }[];
+};
+
+/**
+ * Ingests an office badge-access export (.xlsx) — finds the Date/Time/
+ * Name/Email header row wherever it sits, matches each row to a User by
+ * work email, then personal email, then name, and writes the matched rows
+ * as source "OFFLINE". Rows that match nobody are counted and returned, not
+ * silently dropped, so the admin can fix a name/email mismatch and re-
+ * upload. Re-uploading an overlapping date range is safe — exact repeats
+ * are skipped via the (userId, time, source) unique constraint.
+ */
+export async function ingestOfficeAttendance(fileBytes: Buffer): Promise<IngestResult | { error: string }> {
+  const wb = new ExcelJS.Workbook();
+  try {
+    // exceljs's bundled types predate the current @types/node Buffer
+    // generic, so the two Buffer types don't structurally unify even
+    // through a cast; a Buffer is valid input at runtime regardless.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await wb.xlsx.load(fileBytes as any);
+  } catch {
+    return { error: "That doesn't look like a valid .xlsx file." };
+  }
+  const ws = wb.worksheets[0];
+  if (!ws) return { error: "That file has no sheet to read." };
+
+  let headerRow = -1;
+  ws.eachRow((row, rowNumber) => {
+    if (headerRow !== -1) return;
+    const vals = [1, 2, 3, 4].map((c) => String(row.getCell(c).value ?? "").trim().toLowerCase());
+    if (vals[0] === "date" && vals[1] === "time" && vals[2] === "name" && vals[3] === "email") headerRow = rowNumber;
+  });
+  if (headerRow === -1) {
+    return { error: "Couldn't find the Date / Time / Name / Email header row in that file." };
+  }
+
+  const users = await prisma.user.findMany({ select: { id: true, email: true, personalEmail: true, name: true } });
+  const byEmail = new Map<string, string>();
+  const byName = new Map<string, string>();
+  for (const u of users) {
+    if (u.email) byEmail.set(u.email.toLowerCase(), u.id);
+    if (u.personalEmail) byEmail.set(u.personalEmail.toLowerCase(), u.id);
+    if (u.name) byName.set(u.name.trim().toLowerCase(), u.id);
+  }
+
+  const toInsert: { userId: string; date: Date; time: Date }[] = [];
+  const unmatched = new Map<string, { name: string; email: string; count: number }>();
+
+  for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const name = String(row.getCell(3).value ?? "").trim();
+    const email = String(row.getCell(4).value ?? "").trim();
+    const d = parseSheetDateCell(row.getCell(1).value);
+    if (!d) continue; // blank row, a trailing footer, or something unparseable — skip quietly
+
+    const t = parseSheetTimeCell(row.getCell(2).value) ?? { h: 0, mi: 0, s: 0 };
+    const date = new Date(Date.UTC(d.y, d.m, d.d)); // the sheet's own calendar date, not shifted by timezone math
+    const time = new Date(Date.UTC(d.y, d.m, d.d, t.h, t.mi, t.s) - IST_OFFSET_MINUTES * 60_000); // sheet times are IST
+
+    const userId = (email && byEmail.get(email.toLowerCase())) || (name && byName.get(name.toLowerCase())) || null;
+    if (!userId) {
+      const key = `${name}|${email}`;
+      const existing = unmatched.get(key);
+      if (existing) existing.count++; else unmatched.set(key, { name, email, count: 1 });
+      continue;
+    }
+    toInsert.push({ userId, date, time });
+  }
+
+  if (toInsert.length === 0) {
+    return { inserted: 0, duplicates: 0, unmatched: Array.from(unmatched.values()).sort((a, b) => b.count - a.count) };
+  }
+
+  const result = await prisma.attendanceEvent.createMany({
+    data: toInsert.map((r) => ({ userId: r.userId, date: r.date, time: r.time, source: "OFFLINE" })),
+    skipDuplicates: true,
+  });
+
+  return {
+    inserted: result.count,
+    duplicates: toInsert.length - result.count,
+    unmatched: Array.from(unmatched.values()).sort((a, b) => b.count - a.count),
+  };
 }

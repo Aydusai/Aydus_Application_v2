@@ -847,9 +847,17 @@ model AttendanceEvent {
   // The exact moment of the clock-in or clock-out — matches the sheet's
   // "Time" column.
   time   DateTime
+  // "ONLINE" (clocked in/out through this app) | "OFFLINE" (ingested from an
+  // admin-uploaded office badge-access export). Purely internal bookkeeping
+  // — the export's own columns (Date/Time/Name/Email/Company) never show
+  // it, so the merged file still looks like one unbroken log. It exists so
+  // a re-uploaded export with overlapping dates can be de-duplicated
+  // (the unique constraint below) and the admin view can tell the two apart.
+  source String @default("ONLINE")
 
   createdAt DateTime @default(now())
 
+  @@unique([userId, time, source])
   @@index([userId, date])
 }
 
