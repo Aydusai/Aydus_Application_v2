@@ -24,7 +24,9 @@ function fmtDay(iso: string): string {
 
 export function AttendanceClient() {
   const [rows, setRows] = useState<AttendanceEventRow[] | null>(null);
-  const [canClockIn, setCanClockIn] = useState(true);
+  // Starts unknown (not "true") so the buttons never flash visible for an
+  // in-office employee before the real check comes back.
+  const [canClockIn, setCanClockIn] = useState<boolean | null>(null);
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -55,20 +57,26 @@ export function AttendanceClient() {
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {error && <div className="badge badge-err" style={{ width: "fit-content" }}>{error}</div>}
 
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <h2 className="studio-card-title">Today</h2>
-        {canClockIn ? (
-          <p style={{ fontSize: 14, color: "var(--soft)", margin: 0 }}>
-            Each tap records one timestamped event — same as a badge swipe.
-          </p>
-        ) : (
-          <div className="badge badge-warn" style={{ width: "fit-content" }}>{blockedReason}</div>
-        )}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-          <button type="button" className="btn" disabled={pending || !canClockIn} onClick={clockIn}>Clock in</button>
-          <button type="button" className="btn btn-ghost" disabled={pending || !canClockIn} onClick={clockOut}>Clock out</button>
-        </div>
-      </section>
+      {canClockIn !== null && (
+        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <h2 className="studio-card-title">Today</h2>
+          {canClockIn ? (
+            <>
+              <p style={{ fontSize: 14, color: "var(--soft)", margin: 0 }}>
+                Each tap records one timestamped event — same as a badge swipe.
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                <button type="button" className="btn" disabled={pending} onClick={clockIn}>Clock in</button>
+                <button type="button" className="btn btn-ghost" disabled={pending} onClick={clockOut}>Clock out</button>
+              </div>
+            </>
+          ) : (
+            // In-office with no approved WFH today: no clock-in/out at all,
+            // not even disabled buttons — they badge in at the office.
+            <div className="badge badge-warn" style={{ width: "fit-content" }}>{blockedReason}</div>
+          )}
+        </section>
+      )}
 
       <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

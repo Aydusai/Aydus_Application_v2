@@ -26,6 +26,8 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
     { key: "managers", href: "/admin/managers", label: "Managers", show: canManageUsers },
     // New: download online clock events as .xlsx (see /admin/attendance).
     { key: "attendance", href: "/admin/attendance", label: "Export attendance", show: canManageUsers },
+    // New: the Public Holiday calendar (see /admin/holidays).
+    { key: "holidays", href: "/admin/holidays", label: "Public holidays", show: canManageUsers },
   ].filter((i) => i.show);
 
   let active = "employees";
@@ -35,6 +37,8 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
     active = "managers";
   } else if (pathname.startsWith("/admin/attendance")) {
     active = "attendance";
+  } else if (pathname.startsWith("/admin/holidays")) {
+    active = "holidays";
   }
 
   if (items.length < 2) return null;
@@ -87,6 +91,10 @@ export function EmployeeForm({
   // whether the Attendance tab's online clock-in is open to them at all; see
   // src/lib/attendance-leave.ts (canClockInToday).
   const [workMode, setWorkMode] = useState<"OFFICE" | "REMOTE">((initial?.workMode as "OFFICE" | "REMOTE") ?? "OFFICE");
+  // "" | FEMALE | MALE — admin-set, same as workMode. Only gates Menstrual
+  // Leave eligibility in the leave engine; never shown to or set by the
+  // employee themselves.
+  const [gender, setGender] = useState<"" | "FEMALE" | "MALE">((initial?.gender as "" | "FEMALE" | "MALE") ?? "");
   const [access, setAccess] = useState<Access>("EMPLOYEE");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
@@ -119,6 +127,7 @@ export function EmployeeForm({
       employmentType: employmentType as EmployeeInput["employmentType"],
       personalEmail,
       workMode,
+      gender,
       ...(isCreate && isEmployee ? { access } : {}),
     };
 
@@ -190,6 +199,16 @@ export function EmployeeForm({
             <select style={selectStyle} value={workMode} onChange={(e) => setWorkMode(e.target.value as "OFFICE" | "REMOTE")}>
               <option value="OFFICE">In-office</option>
               <option value="REMOTE">Remote (WFH)</option>
+            </select>
+          </Field>
+        )}
+        {/* Admin-only. Only gates Menstrual Leave eligibility. */}
+        {!isCreate && isEmployee && (
+          <Field label="Gender">
+            <select style={selectStyle} value={gender} onChange={(e) => setGender(e.target.value as "" | "FEMALE" | "MALE")}>
+              <option value="">Not set</option>
+              <option value="FEMALE">Female</option>
+              <option value="MALE">Male</option>
             </select>
           </Field>
         )}

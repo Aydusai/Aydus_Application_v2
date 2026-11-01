@@ -101,6 +101,12 @@ export default async function EmployeesPage() {
               Export attendance
             </Link>
           )}
+          {/* The Public Holiday calendar — new, separate from this page. */}
+          {canManage && (
+            <Link href="/admin/holidays" className="btn btn-ghost" style={{ textDecoration: "none" }}>
+              Public holidays
+            </Link>
+          )}
           {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
           {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
         </div>

@@ -63,6 +63,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           personalEmail: employee.personalEmail ?? "",
           dateOfBirth: employee.dateOfBirth ? toISODate(employee.dateOfBirth) : "",
           workMode: employee.workMode as "OFFICE" | "REMOTE",
+          gender: (employee.gender ?? "") as "" | "FEMALE" | "MALE",
           // Bank details and PAN are no longer part of this form, and the save
           // action never writes them, so the stored values stay as they are.
         }}

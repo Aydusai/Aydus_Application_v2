@@ -7,8 +7,13 @@ import {
   requestsToApproveAction,
   decideLeaveWfhAction,
   cancelLeaveWfhAction,
+  myLeaveBalancesAction,
   type LeaveWfhRow,
+  type LeaveBalances,
 } from "@/app/leave-attendance-actions";
+
+type LeaveType = "EL" | "SL" | "ML" | "WFH";
+const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "Work from home" };
 
 function todayISO(): string {
   const d = new Date();
@@ -25,6 +30,17 @@ const STATUS_BADGE: Record<LeaveWfhRow["status"], string> = {
   DENIED: "badge-err",
   CANCELLED: "",
 };
+
+/** The EL/SL/lopDays breakdown, once a request has been decided — blank before then. */
+function splitLabel(r: LeaveWfhRow): string | null {
+  const parts = [
+    r.elDays > 0 ? `${r.elDays} EL` : null,
+    r.slDays > 0 ? `${r.slDays} SL` : null,
+    r.mlDays > 0 ? `${r.mlDays} ML` : null,
+    r.lopDays > 0 ? `${r.lopDays} unpaid (LOP)` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" + ") : null;
+}
 
 export function LeavesClient({ isApprover }: { isApprover: boolean }) {
   const [tab, setTab] = useState<"apply" | "mine" | "approve">("apply");
@@ -56,14 +72,45 @@ export function LeavesClient({ isApprover }: { isApprover: boolean }) {
   );
 }
 
+function BalanceStrip({ b }: { b: LeaveBalances }) {
+  const chip = (label: string, value: number) => (
+    <span style={{ display: "inline-flex", alignItems: "baseline", gap: 5, padding: "6px 12px", borderRadius: 999, background: "var(--studio-ground)" }}>
+      <strong style={{ fontSize: 15 }}>{value}</strong>
+      <span style={{ fontSize: 12.5, color: "var(--soft)" }}>{label}</span>
+    </span>
+  );
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {chip("Earned Leave", b.elBalance)}
+      {chip("Sick Leave", b.slBalance)}
+      {b.mlEligible && chip("Menstrual Leave (this month)", b.mlBalance)}
+    </div>
+  );
+}
+
 function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
-  const [type, setType] = useState<"LEAVE" | "WFH">("LEAVE");
+  const [balances, setBalances] = useState<LeaveBalances | null>(null);
+  const [type, setType] = useState<LeaveType>("WFH");
   const [startDate, setStartDate] = useState(todayISO());
   const [endDate, setEndDate] = useState(todayISO());
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    startTransition(async () => {
+      const res = await myLeaveBalancesAction();
+      if (res.ok) {
+        setBalances(res.balances);
+        if (res.balances.hasLeaveAccount) setType("EL"); // the common case, once we know they have an account
+      } else setError(res.message);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const availableTypes: LeaveType[] = balances?.hasLeaveAccount
+    ? (["EL", "SL", ...(balances.mlEligible ? (["ML"] as const) : []), "WFH"] as LeaveType[])
+    : ["WFH"];
 
   function submit() {
     setError(null); setOk(null);
@@ -75,17 +122,28 @@ function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
   }
 
   return (
-    <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 480 }}>
+    <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 520 }}>
       <h2 className="studio-card-title">Apply</h2>
+      {balances && balances.hasLeaveAccount && <BalanceStrip b={balances} />}
+      {balances && !balances.hasLeaveAccount && (
+        <p style={{ fontSize: 13.5, color: "var(--soft)", margin: 0 }}>
+          Leave accounts (Earned/Sick/Menstrual Leave) are for full-time employees only — you can still apply for Work From Home.
+        </p>
+      )}
       {error && <div className="badge badge-err" style={{ width: "fit-content" }}>{error}</div>}
       {ok && <div className="badge badge-ok" style={{ width: "fit-content" }}>{ok}</div>}
 
       <div>
         <label className="studio-label">Type</label>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" className={`badge ${type === "LEAVE" ? "badge-ok" : ""}`} style={{ cursor: "pointer", border: "1px solid var(--line)" }} onClick={() => setType("LEAVE")}>Leave</button>
-          <button type="button" className={`badge ${type === "WFH" ? "badge-ok" : ""}`} style={{ cursor: "pointer", border: "1px solid var(--line)" }} onClick={() => setType("WFH")}>Work from home</button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {availableTypes.map((t) => (
+            <button key={t} type="button" className={`badge ${type === t ? "badge-ok" : ""}`} style={{ cursor: "pointer", border: "1px solid var(--line)" }} onClick={() => setType(t)}>
+              {TYPE_LABEL[t]}
+            </button>
+          ))}
         </div>
+        {type === "EL" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Needs at least 14 days' notice.</p>}
+        {type === "ML" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Granted instantly — your manager is just notified, no approval needed.</p>}
       </div>
       <div style={{ display: "flex", gap: 12 }}>
         <div style={{ flex: 1 }}>
@@ -101,7 +159,9 @@ function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
         <label className="studio-label">Reason (optional)</label>
         <textarea className="studio-input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} style={{ resize: "vertical" }} />
       </div>
-      <button type="button" className="btn" disabled={pending} onClick={submit}>Send to my manager</button>
+      <button type="button" className="btn" disabled={pending} onClick={submit}>
+        {type === "ML" ? "Record it" : "Send to my manager"}
+      </button>
     </section>
   );
 }
@@ -141,9 +201,10 @@ function MyRequests() {
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {rows.map((r) => (
             <div key={r.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--studio-ground)" }}>
-              <strong>{r.type === "WFH" ? "WFH" : "Leave"}</strong>
+              <strong>{TYPE_LABEL[r.type]}</strong>
               <span>{fmtDay(r.startDate)} – {fmtDay(r.endDate)}</span>
               {r.reason && <span style={{ color: "var(--soft)" }}>“{r.reason}”</span>}
+              {splitLabel(r) && <span style={{ color: "var(--soft)", fontSize: 13 }}>({splitLabel(r)})</span>}
               <span className={`badge ${STATUS_BADGE[r.status]}`} style={{ marginLeft: "auto" }}>{r.status}</span>
               {r.status === "PENDING" && (
                 <button type="button" className="btn btn-ghost" onClick={() => cancel(r.id)}>Cancel</button>
@@ -182,6 +243,7 @@ function Approvals() {
         <h2 className="studio-card-title">Waiting on you</h2>
         <span className="studio-count">{rows?.length ?? 0}</span>
       </div>
+      <p style={{ fontSize: 13, color: "var(--soft)", margin: 0 }}>Menstrual Leave doesn't appear here — it's auto-approved, you're only notified.</p>
       {error && <div className="badge badge-err" style={{ width: "fit-content" }}>{error}</div>}
       {!rows ? (
         <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>Loading…</p>
@@ -192,7 +254,7 @@ function Approvals() {
           {rows.map((r) => (
             <div key={r.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--studio-ground)" }}>
               <strong>{r.requesterName}</strong>
-              <span>{r.type === "WFH" ? "WFH" : "Leave"}</span>
+              <span>{TYPE_LABEL[r.type]}</span>
               <span>{fmtDay(r.startDate)} – {fmtDay(r.endDate)}</span>
               {r.reason && <span style={{ color: "var(--soft)" }}>“{r.reason}”</span>}
               <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>

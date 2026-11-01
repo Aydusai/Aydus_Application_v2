@@ -46,6 +46,29 @@ model User {
   // this existed.
   workMode String @default("OFFICE")
 
+  // "FEMALE" | "MALE" | null (not set). Admin-set only (Admin → Employees →
+  // a person's details), same as workMode — never self-declared. The only
+  // thing it gates is Menstrual Leave eligibility in the leave engine below.
+  gender String?
+
+  // ─── Leave accrual engine (new, standalone — see LeaveWfhRequest's "EL"
+  // /"SL"/"ML" types below and src/lib/leave-engine.ts) ───────────────────
+  // Three running balances, in days. EL carries forward (capped at 30); SL
+  // resets to 0 every leave-year start; ML resets to 1 every calendar month.
+  // Credited by a monthly scheduled job (src/app/api/cron/leave-credits),
+  // anchored to each person's own joinDate — nothing here is touched by any
+  // pre-existing code path.
+  elBalance Float @default(0)
+  slBalance Float @default(0)
+  mlBalance Float @default(0)
+  // Set to 1 on joining, +1 on the 1st of every month while active. Used
+  // only to work out EL's exit-settlement clawback/payout.
+  monthsWorked Int @default(0)
+  // How much EL was actually credited at the start of the CURRENT quarter
+  // (after the 30-day cap) — exit settlement can't claw back more than this,
+  // so the running balance alone isn't enough to compute it correctly.
+  elCurrentQuarterCredit Float @default(0)
+
   // The order this person has dragged the sidebar's Time Off / Raise ticket /
   // Slack escalation / Knowledge Base links into — comma-separated keys, e.g.
   // "tickets,timeoff,docs,escalation". Null means nobody's touched it yet, so
@@ -841,12 +864,15 @@ model LeaveWfhRequest {
   userId String
   user   User   @relation("LeaveWfhRequester", fields: [userId], references: [id], onDelete: Cascade)
 
-  type      String // "LEAVE" | "WFH"
+  type      String // "EL" | "SL" | "ML" | "WFH" — see src/lib/leave-engine.ts
   startDate DateTime
   endDate   DateTime
   reason    String?  @db.Text
 
-  status String @default("PENDING") // PENDING | APPROVED | DENIED | CANCELLED
+  // PENDING | APPROVED | DENIED | CANCELLED. ML skips PENDING entirely —
+  // it's auto-APPROVED on submit (the manager is notified, not asked); see
+  // the leave engine for why.
+  status String @default("PENDING")
 
   // The manager this request was sent to, captured from User.managerId at
   // submit time — so reassigning someone's manager later never rewrites who
@@ -856,10 +882,34 @@ model LeaveWfhRequest {
   decidedAt    DateTime?
   decisionNote String?   @db.Text
 
+  // The working-day count (Mon–Sat, Public Holidays excluded) this request
+  // covers, and how those days actually broke down once decided — SL can
+  // overflow into EL, and EL can overflow into unpaid LOP. Filled in at
+  // approval time, not before: the split can depend on the balance at that
+  // moment, not the moment the request was made.
+  workingDays Int   @default(0)
+  elDays      Float @default(0)
+  slDays      Float @default(0)
+  mlDays      Float @default(0)
+  lopDays     Float @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([approverId])
   @@index([status])
+}
+
+// The company's Public Holiday calendar — admin-maintained, excluded from
+// every leave type's working-day count. ~10 dates a year per the policy, but
+// nothing enforces a count; an empty calendar just means nothing is excluded
+// yet.
+model PublicHoliday {
+  id        String   @id @default(cuid())
+  date      DateTime @unique
+  label     String
+  createdAt DateTime @default(now())
+
+  @@index([date])
 }

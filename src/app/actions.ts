@@ -50,6 +50,7 @@ import { findUsableInvite, hashInviteToken } from "@/lib/invites";
 import { encryptField } from "@/lib/secret-box";
 import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
+import { applyJoiningCredit, computeExitSettlement } from "@/lib/leave-engine";
 import {
   fetchEscalationChannels,
   saveEscalationChannels,
@@ -371,6 +372,10 @@ const employeeSchema = z.object({
   // clock-in gate (see src/lib/attendance-leave.ts). Defaulted so the Add
   // form, which doesn't show this picker, still saves a valid value.
   workMode: z.enum(["OFFICE", "REMOTE"]).default("OFFICE"),
+  // "" | "FEMALE" | "MALE" — admin-set, same as workMode. The only thing it
+  // gates is Menstrual Leave eligibility (src/lib/leave-engine.ts). "" means
+  // not recorded.
+  gender: z.enum(["", "FEMALE", "MALE"]).default(""),
   // Only when adding someone: the permissions they start with.
   access: z.enum(["ADMIN", "EMPLOYEE"]).optional(),
 }).superRefine((d, ctx) => {
@@ -455,11 +460,16 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       roleId: d.roleId,
       status: d.status,
       workMode: d.workMode,
+      gender: d.gender || null,
       ...hrFields(d),
       passwordHash: hashPassword(tempPassword),
       mustChangePassword: true,
     },
   });
+  // One-time Year-1-Q1 Earned/Sick Leave credit, on the join date itself
+  // (full-time only — see src/lib/leave-engine.ts). Never blocks account
+  // creation if it fails.
+  await applyJoiningCredit(created.id).catch((e) => console.error("applyJoiningCredit failed:", e));
 
   // Employees start with their access level's permissions (Admin: everything;
   // Employee: the defaults); external logins start with NONE.
@@ -662,6 +672,13 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   // Record an exit date only while Exited; clear it if they're set back to Active.
   const exitDate = d.status === "EXITED" && d.exitDate ? parseISODate(d.exitDate) : null;
 
+  // Earned Leave is credited a full quarter in advance, so leaving mid-quarter
+  // owes either a payout or a clawback — compute it (from the balance as it
+  // stands right now) before this save changes anything else. Per the policy,
+  // exiting also forfeits Sick and Menstrual Leave outright.
+  const justExited = current.status === "ACTIVE" && d.status === "EXITED";
+  const settlement = justExited ? await computeExitSettlement(id) : null;
+
   await prisma.user.update({
     where: { id },
     data: {
@@ -676,11 +693,19 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
       roleId: d.roleId,
       status: d.status,
       workMode: d.workMode,
+      gender: d.gender || null,
+      ...(justExited ? { slBalance: 0, mlBalance: 0 } : {}),
       ...hrFields(d),
     },
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.update", target: email,
     meta: { roleChanged, status: d.status } });
+  if (settlement) {
+    await audit({
+      actorId: actor.id, actorEmail: actor.email, action: "leave.exit_settlement", target: email,
+      meta: settlement, // { settlementDays, unearned, elBalance } — positive = pay out, negative = recover
+    });
+  }
   revalidatePath("/admin/employees");
   return { ok: true };
 }

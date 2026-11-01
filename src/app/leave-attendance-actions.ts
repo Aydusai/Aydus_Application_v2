@@ -14,8 +14,12 @@ import {
   wouldCreateManagerCycle,
   canClockInToday,
   buildAttendanceExport,
-  type RequestType,
 } from "@/lib/attendance-leave";
+import {
+  validateLeaveApplication,
+  applyApprovalEffects,
+  type LeaveType,
+} from "@/lib/leave-engine";
 
 type Result = { ok: true; message?: string } | { ok: false; message: string };
 
@@ -111,7 +115,7 @@ export async function clockOutAction(): Promise<Result> {
 
 export type LeaveWfhRow = {
   id: string;
-  type: RequestType;
+  type: LeaveType;
   startDate: string;
   endDate: string;
   reason: string | null;
@@ -119,6 +123,11 @@ export type LeaveWfhRow = {
   decisionNote: string | null;
   decidedAt: string | null;
   createdAt: string;
+  workingDays: number;
+  elDays: number;
+  slDays: number;
+  mlDays: number;
+  lopDays: number;
   // Only populated on rows returned to an approver.
   requesterName?: string;
   requesterEmail?: string;
@@ -128,11 +137,12 @@ type RequestStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 function toRow(r: {
   id: string; type: string; startDate: Date; endDate: Date; reason: string | null;
   status: string; decisionNote: string | null; decidedAt: Date | null; createdAt: Date;
+  workingDays: number; elDays: number; slDays: number; mlDays: number; lopDays: number;
   user?: { name: string | null; email: string };
 }): LeaveWfhRow {
   return {
     id: r.id,
-    type: r.type as RequestType,
+    type: r.type as LeaveType,
     startDate: toISODate(r.startDate),
     endDate: toISODate(r.endDate),
     reason: r.reason,
@@ -140,13 +150,22 @@ function toRow(r: {
     decisionNote: r.decisionNote,
     decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
+    workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays,
     ...(r.user ? { requesterName: r.user.name?.trim() || r.user.email, requesterEmail: r.user.email } : {}),
   };
 }
 
-/** Submit a Leave or WFH request. Routed to the requester's current manager. */
+const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "work from home" };
+
+/**
+ * Submit an EL / SL / ML / WFH request. Routed to the requester's current
+ * manager. EL/SL/ML are validated and balance-checked against the leave
+ * engine (src/lib/leave-engine.ts) before anything is written. ML skips the
+ * pending state entirely — it's auto-approved on submit, the manager is only
+ * notified, per the policy document's own wording for it.
+ */
 export async function applyLeaveWfhAction(input: {
-  type: RequestType;
+  type: LeaveType;
   startDate: string;
   endDate: string;
   reason?: string;
@@ -164,6 +183,10 @@ export async function applyLeaveWfhAction(input: {
     return { ok: false, message: "You don't have a manager set yet — ask an admin to set one before applying." };
   }
 
+  const check = await validateLeaveApplication({ userId: user.id, type: input.type, start, end });
+  if (!check.ok) return check;
+
+  const isML = input.type === "ML";
   const req = await prisma.leaveWfhRequest.create({
     data: {
       userId: user.id,
@@ -172,18 +195,28 @@ export async function applyLeaveWfhAction(input: {
       endDate: end,
       reason: input.reason?.trim() || null,
       approverId: me.managerId,
+      ...(isML ? { status: "APPROVED", decidedAt: new Date(), decisionNote: "Auto-approved — Menstrual Leave" } : {}),
     },
   });
+
+  if (isML) {
+    await applyApprovalEffects({ id: req.id, userId: user.id, type: req.type, startDate: start, endDate: end });
+  }
 
   await audit({
     actorId: user.id, actorEmail: user.email, action: "leavewfh.request", target: req.id,
     meta: { type: input.type, startDate: input.startDate, endDate: input.endDate },
   });
 
-  await notify([me.managerId], `${me.name?.trim() || me.email} asked for ${input.type === "WFH" ? "work from home" : "leave"} (${input.startDate} – ${input.endDate}).`, { href: "/leaves" });
+  const label = TYPE_LABEL[input.type];
+  await notify(
+    [me.managerId],
+    `${me.name?.trim() || me.email} ${isML ? "took" : "asked for"} ${label} (${input.startDate} – ${input.endDate}).`,
+    { href: "/leaves" }
+  );
 
   revalidatePath("/leaves");
-  return { ok: true, message: "Your request was sent to your manager." };
+  return { ok: true, message: isML ? "Recorded — your manager has been notified." : "Your request was sent to your manager." };
 }
 
 /** The signed-in person's own requests, newest first. */
@@ -229,13 +262,17 @@ export async function decideLeaveWfhAction(
     data: { status, decidedAt: new Date(), decisionNote: note?.trim() || null },
   });
 
+  if (status === "APPROVED") {
+    await applyApprovalEffects({ id: req.id, userId: req.userId, type: req.type, startDate: req.startDate, endDate: req.endDate });
+  }
+
   await audit({
     actorId: user.id, actorEmail: user.email, action: `leavewfh.${action}`, target: req.id,
   });
 
   await notify(
     [req.userId],
-    `Your ${req.type === "WFH" ? "work from home" : "leave"} request (${toISODate(req.startDate)} – ${toISODate(req.endDate)}) was ${status === "APPROVED" ? "approved" : "denied"}.`,
+    `Your ${TYPE_LABEL[req.type as LeaveType] ?? "leave"} request (${toISODate(req.startDate)} – ${toISODate(req.endDate)}) was ${status === "APPROVED" ? "approved" : "denied"}.`,
     { href: "/leaves" }
   );
 
@@ -338,4 +375,74 @@ export async function exportAttendanceAction(input: {
   });
 
   return { ok: true, base64: Buffer.from(buffer).toString("base64"), fileName };
+}
+
+// ==========================================
+// Leave balances
+// ==========================================
+
+export type LeaveBalances = {
+  elBalance: number;
+  slBalance: number;
+  mlBalance: number;
+  mlEligible: boolean;
+  hasLeaveAccount: boolean; // false for interns/freelancers — EL/SL/ML aren't offered, WFH still is
+};
+
+/** The signed-in person's own current leave balances, for the Apply screen. */
+export async function myLeaveBalancesAction(): Promise<{ ok: true; balances: LeaveBalances } | { ok: false; message: string }> {
+  const user = await requireUser();
+  const me = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { elBalance: true, slBalance: true, mlBalance: true, gender: true, employmentType: true },
+  });
+  if (!me) return { ok: false, message: "Account not found." };
+  return {
+    ok: true,
+    balances: {
+      elBalance: me.elBalance, slBalance: me.slBalance, mlBalance: me.mlBalance,
+      mlEligible: me.gender === "FEMALE",
+      hasLeaveAccount: me.employmentType === "FULL_TIME",
+    },
+  };
+}
+
+// ==========================================
+// Admin: Public Holiday calendar
+// ==========================================
+
+export type HolidayRow = { id: string; date: string; label: string };
+
+export async function listHolidaysAction(): Promise<{ ok: true; rows: HolidayRow[] } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  const rows = await prisma.publicHoliday.findMany({ orderBy: { date: "asc" } });
+  return { ok: true, rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), label: r.label })) };
+}
+
+export async function addHolidayAction(date: string, label: string): Promise<Result> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  const d = parseISODate(date);
+  if (!d) return { ok: false, message: "Pick a valid date." };
+  const cleanLabel = label.trim();
+  if (!cleanLabel) return { ok: false, message: "Give the holiday a name." };
+
+  try {
+    await prisma.publicHoliday.create({ data: { date: d, label: cleanLabel } });
+  } catch {
+    return { ok: false, message: "That date is already on the calendar." };
+  }
+  await audit({ actorId: user.id, actorEmail: user.email, action: "leave.holiday_add", target: date, meta: { label: cleanLabel } });
+  revalidatePath("/admin/holidays");
+  return { ok: true };
+}
+
+export async function removeHolidayAction(id: string): Promise<Result> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  await prisma.publicHoliday.delete({ where: { id } }).catch(() => {});
+  await audit({ actorId: user.id, actorEmail: user.email, action: "leave.holiday_remove", target: id });
+  revalidatePath("/admin/holidays");
+  return { ok: true };
 }
