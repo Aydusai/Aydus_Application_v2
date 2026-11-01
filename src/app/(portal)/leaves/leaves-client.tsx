@@ -44,6 +44,17 @@ function splitLabel(r: LeaveWfhRow): string | null {
 
 export function LeavesClient({ isApprover }: { isApprover: boolean }) {
   const [tab, setTab] = useState<"apply" | "mine" | "approve">("apply");
+  const [balances, setBalances] = useState<LeaveBalances | null>(null);
+  const [, startTransition] = useTransition();
+
+  function loadBalances() {
+    startTransition(async () => {
+      const res = await myLeaveBalancesAction();
+      if (res.ok) setBalances(res.balances);
+    });
+  }
+  useEffect(loadBalances, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const tabs = [
     { key: "apply" as const, label: "Apply" },
     { key: "mine" as const, label: "My requests" },
@@ -52,6 +63,7 @@ export function LeavesClient({ isApprover }: { isApprover: boolean }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {balances && <BalanceCard b={balances} />}
       <nav className="studio-tabs" aria-label="Leaves & WFH" style={{ width: "fit-content" }}>
         {tabs.map((t) => (
           <button
@@ -65,31 +77,49 @@ export function LeavesClient({ isApprover }: { isApprover: boolean }) {
           </button>
         ))}
       </nav>
-      {tab === "apply" && <ApplyForm onSubmitted={() => setTab("mine")} />}
+      {tab === "apply" && <ApplyForm balances={balances} onSubmitted={() => { setTab("mine"); loadBalances(); }} />}
       {tab === "mine" && <MyRequests />}
       {tab === "approve" && isApprover && <Approvals />}
     </div>
   );
 }
 
-function BalanceStrip({ b }: { b: LeaveBalances }) {
-  const chip = (label: string, value: number) => (
-    <span style={{ display: "inline-flex", alignItems: "baseline", gap: 5, padding: "6px 12px", borderRadius: 999, background: "var(--studio-ground)" }}>
-      <strong style={{ fontSize: 15 }}>{value}</strong>
-      <span style={{ fontSize: 12.5, color: "var(--soft)" }}>{label}</span>
-    </span>
-  );
+/** Same visual language as the old Time Off module's "Leave balance" panel — a tinted card with big headline numbers — adapted to EL/SL/ML. */
+function BalanceCard({ b }: { b: LeaveBalances }) {
+  if (!b.hasLeaveAccount) {
+    return (
+      <div style={{ background: "var(--studio-blue-tint)", borderRadius: 22, padding: "18px 24px", boxSizing: "border-box" }}>
+        <p style={{ margin: 0, fontSize: 14, color: "#3A3F4F" }}>
+          Leave accounts (Earned/Sick/Menstrual Leave) are for full-time employees only — you can still apply for Work From Home.
+        </p>
+      </div>
+    );
+  }
+  const stats = [
+    { n: b.elBalance, label: "Earned Leave" },
+    { n: b.slBalance, label: "Sick Leave" },
+    ...(b.mlEligible ? [{ n: b.mlBalance, label: "Menstrual Leave (this month)" }] : []),
+  ];
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-      {chip("Earned Leave", b.elBalance)}
-      {chip("Sick Leave", b.slBalance)}
-      {b.mlEligible && chip("Menstrual Leave (this month)", b.mlBalance)}
+    <div style={{ background: "var(--studio-blue-tint)", borderRadius: 22, padding: "22px 24px", boxSizing: "border-box" }}>
+      <h2 style={{ margin: "0 0 16px", fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.01em" }}>
+        Your leave balance
+      </h2>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))`, gap: 12 }}>
+        {stats.map((s) => (
+          <div key={s.label} style={{ background: "rgba(255,255,255,.75)", borderRadius: 16, padding: "14px 16px" }}>
+            <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 40, fontWeight: 800, lineHeight: 1, letterSpacing: "-.02em" }}>
+              {s.n}
+            </div>
+            <div style={{ fontSize: 13, color: "#3A3F4F", marginTop: 6 }}>{s.label}</div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
-  const [balances, setBalances] = useState<LeaveBalances | null>(null);
+function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; onSubmitted: () => void }) {
   const [type, setType] = useState<LeaveType>("WFH");
   const [startDate, setStartDate] = useState(todayISO());
   const [endDate, setEndDate] = useState(todayISO());
@@ -99,14 +129,8 @@ function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
-    startTransition(async () => {
-      const res = await myLeaveBalancesAction();
-      if (res.ok) {
-        setBalances(res.balances);
-        if (res.balances.hasLeaveAccount) setType("EL"); // the common case, once we know they have an account
-      } else setError(res.message);
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (balances?.hasLeaveAccount) setType((t) => (t === "WFH" ? "EL" : t)); // the common case, once we know they have an account
+  }, [balances]);
 
   const availableTypes: LeaveType[] = balances?.hasLeaveAccount
     ? (["EL", "SL", ...(balances.mlEligible ? (["ML"] as const) : []), "WFH"] as LeaveType[])
@@ -124,12 +148,6 @@ function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
   return (
     <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 520 }}>
       <h2 className="studio-card-title">Apply</h2>
-      {balances && balances.hasLeaveAccount && <BalanceStrip b={balances} />}
-      {balances && !balances.hasLeaveAccount && (
-        <p style={{ fontSize: 13.5, color: "var(--soft)", margin: 0 }}>
-          Leave accounts (Earned/Sick/Menstrual Leave) are for full-time employees only — you can still apply for Work From Home.
-        </p>
-      )}
       {error && <div className="badge badge-err" style={{ width: "fit-content" }}>{error}</div>}
       {ok && <div className="badge badge-ok" style={{ width: "fit-content" }}>{ok}</div>}
 
