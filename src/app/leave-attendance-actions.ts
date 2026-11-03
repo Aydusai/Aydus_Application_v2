@@ -22,6 +22,7 @@ export type { AttendanceBrowseRow };
 import {
   validateLeaveApplication,
   applyApprovalEffects,
+  approvalBlockReason,
   getLeaveSummary,
   type LeaveType,
   type LeaveSummary,
@@ -261,6 +262,11 @@ export async function decideLeaveWfhAction(
   if (req.status !== "PENDING") return { ok: false, message: "That request was already decided." };
   const isSuper = user.role === "SUPER_ADMIN";
   if (!isSuper && req.approverId !== user.id) return { ok: false, message: "This request isn't yours to decide." };
+
+  if (action === "approve") {
+    const blocked = await approvalBlockReason(req);
+    if (blocked) return { ok: false, message: blocked };
+  }
 
   const status = action === "approve" ? "APPROVED" : "DENIED";
   await prisma.leaveWfhRequest.update({

@@ -202,6 +202,7 @@ function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; 
             </button>
           ))}
         </div>
+        {type === "SL" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Can't be longer than your Sick Leave balance.</p>}
         {type === "ML" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Granted instantly — your manager is just notified, no approval needed.</p>}
       </div>
       <div style={{ display: "flex", gap: 12 }}>

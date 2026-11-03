@@ -13,6 +13,9 @@
 //     Off module's countWorkingDays) — Public Holidays additionally excluded.
 //   - No EL notice period. The document implies one (its test case 8), but
 //     the business decided it isn't required, so EL can start any day.
+//   - Sick leave can't be longer than the Sick Leave balance (the document
+//     lets it spill into EL, then unpaid LOP; the business capped it instead).
+//     applyApprovalEffects keeps the spill-over only as a safety net.
 //   - ML: auto-APPROVED on submit, manager only notified — not a blocking
 //     approval like EL/SL (matches the document's own differing wording).
 //   - ML eligibility: User.gender === "FEMALE", admin-set only.
@@ -336,7 +339,7 @@ export async function validateLeaveApplication(opts: {
   await catchUpLeaveAccount(opts.userId);
   const user = await prisma.user.findUnique({
     where: { id: opts.userId },
-    select: { employmentType: true, gender: true, elBalance: true, mlBalance: true },
+    select: { employmentType: true, gender: true, elBalance: true, slBalance: true, mlBalance: true },
   });
   if (!user) return { ok: false, message: "Account not found." };
 
@@ -355,6 +358,10 @@ export async function validateLeaveApplication(opts: {
     if (workingDays > user.elBalance) {
       return { ok: false, message: `You only have ${user.elBalance} Earned Leave day(s) available.` };
     }
+  }
+
+  if (opts.type === "SL" && workingDays > user.slBalance) {
+    return { ok: false, message: `You only have ${user.slBalance} Sick Leave day(s) available.` };
   }
 
   if (opts.type === "ML") {
@@ -378,14 +385,28 @@ export async function validateLeaveApplication(opts: {
     if (clubbed) return { ok: false, message: "Menstrual Leave can't be adjacent to an Earned or Sick Leave day." };
   }
 
-  // SL has no apply-time balance check — it's allowed to overflow into EL,
-  // then into unpaid LOP, resolved only once it's actually approved.
   return { ok: true, workingDays };
 }
 
 // ==========================================
 // Deciding a request — the actual balance deduction, split by type
 // ==========================================
+
+/**
+ * Whether a pending request can still be approved. Balances are checked when
+ * someone applies, but two pending requests can each fit the balance and
+ * together not — so it's checked again at the moment of approval.
+ */
+export async function approvalBlockReason(req: { userId: string; type: string; startDate: Date; endDate: Date }): Promise<string | null> {
+  if (req.type !== "EL" && req.type !== "SL") return null;
+  await catchUpLeaveAccount(req.userId);
+  const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { elBalance: true, slBalance: true } });
+  if (!user) return "That person's account no longer exists.";
+  const days = countWorkingDays(req.startDate, req.endDate, await publicHolidaySet());
+  if (req.type === "EL" && days > user.elBalance) return `Their Earned Leave balance is ${user.elBalance} day(s), not enough for ${days}.`;
+  if (req.type === "SL" && days > user.slBalance) return `Their Sick Leave balance is ${user.slBalance} day(s), not enough for ${days}.`;
+  return null;
+}
 
 export type ApprovalSplit = { workingDays: number; elDays: number; slDays: number; mlDays: number; lopDays: number };
 
