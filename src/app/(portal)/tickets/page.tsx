@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus } from "./tickets-client";
-import { StudioHead } from "../studio";
 
 /**
  * The tickets you raised and the ones you were given, in one list.
@@ -36,11 +35,14 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     }),
   ]);
 
+  // Today in India time, to mark open tickets past their deadline.
+  const todayIST = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const items: TicketItem[] = tickets.map((t) => ({
     id: t.id,
     title: t.title,
     description: t.description,
     deadline: t.deadline ? fmtDate(t.deadline) : null,
+    overdue: !!t.deadline && t.status !== "RESOLVED" && t.deadline.toISOString().slice(0, 10) < todayIST,
     status: t.status as TicketStatus,
     resolution: t.resolution,
     raisedBy: firstName(t.raisedBy),
@@ -55,39 +57,35 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   const closed = items.filter((t) => t.status === "RESOLVED");
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead
-        title="Tickets"
-        tint="mint"
-        subtitle={seesAll ? "Every ticket raised across the team." : "The tickets you’ve raised. Anything that needs attention, in one place."}
-      >
+    <div className="studio-page fl-page" style={{ maxWidth: 800, gap: 28 }}>
+      <header className="fl-head" style={{ alignItems: "flex-start" }}>
+        <div style={{ flex: 1, minWidth: 220 }}>
+          <h1 className="fl-title">Tickets</h1>
+          <p className="fl-sub" style={{ fontSize: 12.5 }}>
+            {seesAll ? "Every ticket raised across the team. Anything that needs attention, in one place." : "The tickets you've raised. Anything that needs attention, in one place."}
+          </p>
+        </div>
         <RaiseTicketButton />
-      </StudioHead>
+      </header>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(360px, 100%), 1fr))", gap: 14, alignItems: "start" }}>
-        <TicketColumn title="Open tickets" count={open.length} empty="Nothing open right now.">
-          {open.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
-        </TicketColumn>
-        <TicketColumn title="Closed tickets" count={closed.length} empty="No closed tickets yet.">
-          {closed.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
-        </TicketColumn>
-      </div>
+      <TicketSection id="open-h" title="Open" count={open.length} empty="Nothing open right now.">
+        {open.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
+      </TicketSection>
+      <TicketSection id="closed-h" title="Closed" count={closed.length} empty="No closed tickets yet.">
+        {closed.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
+      </TicketSection>
     </div>
   );
 }
 
-function TicketColumn({ title, count, empty, children }: { title: string; count: number; empty: string; children: React.ReactNode }) {
+function TicketSection({ id, title, count, empty, children }: { id: string; title: string; count: number; empty: string; children: React.ReactNode }) {
   return (
-    <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <h2 className="studio-card-title">{title}</h2>
-        <span className="studio-count">{count}</span>
+    <section aria-labelledby={id}>
+      <div className="ops-sec-head">
+        <h2 id={id} className="fl-h">{title}</h2>
+        <span className="n">{count}</span>
       </div>
-      {count === 0 ? (
-        <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>{empty}</p>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{children}</div>
-      )}
+      {count === 0 ? <p className="fl-empty" style={{ margin: 0, textAlign: "left", padding: "12px 0" }}>{empty}</p> : children}
     </section>
   );
 }

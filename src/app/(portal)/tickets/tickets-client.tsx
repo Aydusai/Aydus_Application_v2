@@ -12,6 +12,8 @@ export type TicketItem = {
   title: string;
   description: string | null;
   deadline: string | null; // pre-formatted, e.g. "1 Nov 2025"
+  /** Still open and past its deadline. */
+  overdue: boolean;
   status: TicketStatus;
   /** What was done, once it's closed. */
   resolution: string | null;
@@ -29,12 +31,26 @@ export function RaiseTicketButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="btn" onClick={() => setOpen(true)}>
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      <button type="button" className="fl-btn" onClick={() => setOpen(true)}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         Open ticket
       </button>
       {open && <TicketModal onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+const X_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>;
+const DOTS_ICON = <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>;
+const CHECK_ICON = <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
+const COMMENT_ICON = <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>;
+
+function DialogHead({ id, title, onClose, gap = 18 }: { id: string; title: string; onClose: () => void; gap?: number }) {
+  return (
+    <div className="ops-dialog-head" style={{ marginBottom: gap }}>
+      <h3 id={id}>{title}</h3>
+      <button type="button" className="ops-x" onClick={onClose} aria-label="Close">{X_ICON}</button>
+    </div>
   );
 }
 
@@ -50,46 +66,37 @@ function TicketModal({ onClose }: { onClose: () => void }) {
     setErr("");
     startT(async () => {
       const res = await createTicketAction({ title, description, deadline, assigneeIds: [] });
-      if (!res.ok) { setErr(res.message || "Couldn’t raise the ticket."); return; }
+      if (!res.ok) { setErr(res.message || "Couldn't raise the ticket."); return; }
       onClose();
       router.refresh();
     });
   }
 
   return (
-    <div onClick={onClose} style={overlay}>
-      <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <h3 style={{ fontSize: 19, margin: 0 }}>Open ticket</h3>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
-        </div>
+    <div onClick={onClose} className="ops-scrim">
+      <div role="dialog" aria-modal="true" aria-labelledby="dlg-open" onClick={(e) => e.stopPropagation()} className="ops-dialog">
+        <DialogHead id="dlg-open" title="Open ticket" onClose={onClose} />
 
-        {err && (
-          <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
-            {err}
-          </div>
-        )}
+        {err && <div className="ops-alert" role="alert">{err}</div>}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <Labeled label="Name">
-            <input style={fInp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What needs attention?" autoFocus />
-          </Labeled>
-          <Labeled label="Description (optional)">
-            <textarea
-              style={{ ...fInp, minHeight: 76, resize: "vertical", lineHeight: 1.5 }}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Any detail that helps"
-            />
-          </Labeled>
-          <Labeled label="Deadline (optional)">
+        <div className="ops-fields">
+          <label>
+            <span className="ops-label">Name</span>
+            <input className="fl-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What needs attention?" autoFocus />
+          </label>
+          <label>
+            <span className="ops-label">Description <span className="opt">(optional)</span></span>
+            <textarea className="fl-input" style={{ minHeight: 84 }} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Any detail that helps" />
+          </label>
+          <div>
+            <span className="ops-label">Deadline <span className="opt">(optional)</span></span>
             <DatePicker value={deadline} onChange={setDeadline} />
-          </Labeled>
+          </div>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
-          <button className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
-          <button className="btn" onClick={submit} disabled={pending}>{pending ? "Opening…" : "Open ticket"}</button>
+        <div className="ops-dialog-foot">
+          <button type="button" className="fl-btn ghost" onClick={onClose} disabled={pending}>Cancel</button>
+          <button type="button" className="fl-btn" onClick={submit} disabled={pending}>{pending ? "Opening…" : "Open ticket"}</button>
         </div>
       </div>
     </div>
@@ -121,7 +128,7 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
   function reopen() {
     startT(async () => {
       const res = await setTicketStatusAction(ticket.id, "UNRESOLVED");
-      if (!res.ok) alert(res.message || "Couldn’t update the ticket.");
+      if (!res.ok) alert(res.message || "Couldn't update the ticket.");
       else router.refresh();
     });
   }
@@ -129,126 +136,107 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
   function close(resolution: string) {
     startT(async () => {
       const res = await setTicketStatusAction(ticket.id, "RESOLVED", resolution);
-      if (!res.ok) { alert(res.message || "Couldn’t update the ticket."); return; }
+      if (!res.ok) { alert(res.message || "Couldn't update the ticket."); return; }
       setClosing(false);
       router.refresh();
     });
   }
 
   function remove() {
-    if (!confirm(`Delete “${ticket.title}”? This can’t be undone.`)) return;
+    if (!confirm(`Delete "${ticket.title}"? This can't be undone.`)) return;
     startT(async () => {
       const res = await deleteTicketAction(ticket.id);
-      if (!res.ok) alert(res.message || "Couldn’t delete the ticket.");
+      if (!res.ok) alert(res.message || "Couldn't delete the ticket.");
       else router.refresh();
     });
   }
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const toggleStatus = () => (resolved ? reopen() : setClosing(true));
+  const n = ticket.comments.length;
 
   return (
     <div
       ref={rowRef}
       onClick={() => setExpanded((v) => !v)}
-      style={{
-        transition: "background 1.2s ease",
-        background: flash ? "#fff1c2" : "var(--panel)", border: 0, borderRadius: 16,
-        padding: "14px 16px", cursor: "pointer", opacity: resolved ? 0.85 : 1,
-        boxShadow: "none",
-      }}
+      className={`ops-tk${resolved ? " closed" : ""}${flash ? " is-flash" : ""}`}
     >
-      {/* Top: name + description | Resolve + ⋯ */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 14 }}>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 15.5, fontWeight: 700, textDecoration: resolved ? "line-through" : "none", wordBreak: "break-word" }}>
-            {ticket.title}
-          </div>
-          {ticket.description && (
-            <div className="muted" style={{ fontSize: 14, marginTop: 4, whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5 }}>{ticket.description}</div>
-          )}
-        </div>
-        <div onClick={stop} style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-          {ticket.canChange && (
-            <button
-              className="btn btn-ghost"
-              style={{ minHeight: 32, padding: "0 14px", fontSize: 13 }}
-              onClick={() => (resolved ? reopen() : setClosing(true))}
-              disabled={pending}
-            >
-              {resolved ? "Reopen" : "Resolve"}
-            </button>
-          )}
-          {ticket.canDelete && (
-            <div style={{ position: "relative" }}>
-              <button
-                type="button"
-                onClick={() => setMenuOpen((v) => !v)}
-                disabled={pending}
-                title="More"
-                aria-label="More options"
-                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--soft)", fontSize: 18, lineHeight: 1, padding: "4px 6px" }}
-              >
-                ⋯
-              </button>
-              {menuOpen && (
-                <>
-                  <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
-                  <div style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 41, minWidth: 140, background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10, boxShadow: "0 12px 30px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", overflow: "hidden" }}>
-                    <button
-                      type="button"
-                      onClick={() => { setMenuOpen(false); remove(); }}
-                      style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: "10px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--err)" }}
-                    >
-                      Delete ticket
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {resolved && ticket.resolution && (
-        <div style={{ fontSize: 14, marginTop: 10, padding: "10px 12px", background: "#fff", borderRadius: 12 }}>
-          <span style={{ fontSize: 11.5, letterSpacing: ".08em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3, color: "var(--studio-mint-ink)" }}>
-            Resolution
-          </span>
-          <span className="serif" style={{ whiteSpace: "pre-wrap" }}>{ticket.resolution}</span>
-        </div>
+      {ticket.canChange ? (
+        <button
+          type="button"
+          onClick={(e) => { stop(e); toggleStatus(); }}
+          disabled={pending}
+          className={`ops-tk-check${resolved ? " done" : ""}`}
+          aria-label={`${resolved ? "Reopen" : "Resolve"} ${ticket.title}`}
+          title={resolved ? "Reopen" : "Resolve"}
+        >
+          {resolved && CHECK_ICON}
+        </button>
+      ) : (
+        <span className={`ops-tk-check${resolved ? " done" : ""}`} aria-hidden="true" style={{ cursor: "inherit" }}>{resolved && CHECK_ICON}</span>
       )}
 
-      {/* Bottom: raised by | deadline */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, marginTop: 10, paddingTop: 10, borderTop: "1px solid #E3E6EE", flexWrap: "wrap" }}>
-        <div className="faint" style={{ fontSize: 12.5 }}>
+      <span className="ops-tk-body">
+        <span className="ops-tk-title">{ticket.title}</span>
+        {!resolved && ticket.description && <span className="ops-tk-desc">{ticket.description}</span>}
+        {resolved && ticket.resolution && (
+          <span className="ops-res"><b>Resolution</b> · {ticket.resolution}</span>
+        )}
+        <span className="ops-tk-meta">
           Raised by {ticket.raisedBy} · {ticket.raisedOn}
-          {ticket.comments.length > 0 && <span> · {ticket.comments.length} comment{ticket.comments.length === 1 ? "" : "s"}</span>}
-        </div>
-        {ticket.deadline && (
-          <span style={{ display: "inline-flex", alignItems: "center", height: 24, padding: "0 10px", borderRadius: 999, background: "#fff", fontSize: 12.5, fontWeight: 600, color: "var(--soft)" }}>
-            Due&nbsp;<span style={{ color: "var(--ink)", fontWeight: 700 }}>{ticket.deadline}</span>
+          {n > 0 && <span className="c" aria-label={`${n} comment${n === 1 ? "" : "s"}`}>{COMMENT_ICON}{n}</span>}
+        </span>
+      </span>
+
+      <span className="ops-tk-end" onClick={stop}>
+        {(ticket.canChange || ticket.canDelete) && (
+          <span className={`ops-tk-actions${menuOpen ? " is-open" : ""}`}>
+            {ticket.canChange && (
+              <button type="button" className="ops-small-btn" onClick={toggleStatus} disabled={pending}>
+                {resolved ? "Reopen" : "Resolve"}
+              </button>
+            )}
+            {ticket.canDelete && (
+              <span style={{ position: "relative" }}>
+                <button type="button" className="ops-dots" onClick={() => setMenuOpen((v) => !v)} disabled={pending}
+                  title="More" aria-label="More options" aria-haspopup="menu" aria-expanded={menuOpen}>
+                  {DOTS_ICON}
+                </button>
+                {menuOpen && (
+                  <>
+                    <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
+                    <div role="menu" className="ops-pop">
+                      <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); remove(); }}>
+                        Delete ticket
+                      </button>
+                    </div>
+                  </>
+                )}
+              </span>
+            )}
           </span>
         )}
-      </div>
+        {ticket.deadline && (
+          <span className="ops-tk-due" aria-label={`Due ${ticket.deadline}${ticket.overdue ? ", overdue" : ""}`} style={ticket.overdue ? { color: "#C2392F" } : undefined}>
+            {ticket.deadline}
+          </span>
+        )}
+      </span>
 
       {expanded && (
-        <div onClick={(e) => { e.stopPropagation(); setExpanded(false); }} style={overlay}>
-          <div onClick={(e) => e.stopPropagation()} style={{ ...modal, cursor: "default" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 6 }}>
-              <h3 className="serif" style={{ fontSize: 20, margin: 0, wordBreak: "break-word" }}>{ticket.title}</h3>
-              <button onClick={() => setExpanded(false)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
-            </div>
+        <div onClick={(e) => { e.stopPropagation(); setExpanded(false); }} className="ops-scrim">
+          <div role="dialog" aria-modal="true" aria-labelledby={`dlg-detail-${ticket.id}`} onClick={(e) => e.stopPropagation()} className="ops-dialog">
+            <DialogHead id={`dlg-detail-${ticket.id}`} title={ticket.title} onClose={() => setExpanded(false)} gap={6} />
             {ticket.description && (
-              <div className="muted serif" style={{ fontSize: 15, whiteSpace: "pre-wrap", wordBreak: "break-word", marginBottom: 8 }}>{ticket.description}</div>
+              <p style={{ margin: "0 0 8px", color: "#4A4844", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{ticket.description}</p>
             )}
-            <div className="faint" style={{ fontSize: 12.5 }}>
-              Raised by {ticket.raisedBy} · {ticket.raisedOn}{ticket.deadline ? ` · Due ${ticket.deadline}` : ""}{resolved ? " · Resolved" : ""}
+            <div style={{ fontSize: 12.5, color: "#8A867F" }}>
+              Raised by {ticket.raisedBy} · {ticket.raisedOn}
+              {ticket.deadline && <> · <span style={ticket.overdue ? { color: "#C2392F" } : undefined}>Due {ticket.deadline}</span></>}
+              {resolved ? " · Resolved" : ""}
             </div>
             {resolved && ticket.resolution && (
-              <div style={{ fontSize: 14, marginTop: 10, padding: "9px 12px", background: "var(--panel)", borderRadius: 8 }}>
-                <span className="faint" style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3 }}>Resolution</span>
-                <span className="serif" style={{ whiteSpace: "pre-wrap" }}>{ticket.resolution}</span>
-              </div>
+              <div className="ops-res" style={{ marginTop: 12 }}><b>Resolution</b> · {ticket.resolution}</div>
             )}
             <TicketComments ticketId={ticket.id} comments={ticket.comments} canComment={ticket.canChange} />
           </div>
@@ -277,44 +265,44 @@ function TicketComments({
     setErr("");
     startT(async () => {
       const res = await addTicketCommentAction(ticketId, text);
-      if (!res.ok) { setErr(res.message || "Couldn’t post that."); return; }
+      if (!res.ok) { setErr(res.message || "Couldn't post that."); return; }
       setText("");
       router.refresh();
     });
   }
 
   return (
-    <div onClick={(e) => e.stopPropagation()} style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)", cursor: "default" }}>
-      <div className="faint" style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 700, marginBottom: 8 }}>Comments</div>
-      {comments.length === 0 && <p className="serif muted" style={{ fontSize: 14.5, margin: "0 0 10px" }}>No comments yet.</p>}
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: canComment ? 12 : 0 }}>
-        {comments.map((c) => (
-          <div key={c.id} style={{ background: "var(--panel)", borderRadius: 12, padding: "10px 13px" }}>
-            <div style={{ fontSize: 12, marginBottom: 3 }}>
-              <strong style={{ fontWeight: 600 }}>{c.author}</strong> <span className="faint">· {c.when}</span>
-            </div>
-            <div className="serif" style={{ fontSize: 14.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{c.body}</div>
-          </div>
-        ))}
-      </div>
+    <div onClick={(e) => e.stopPropagation()} className="ops-comments">
+      <h4 className="ops-h4">Comments</h4>
+      {comments.length === 0 && <p style={{ fontSize: 14, color: "#8A867F", margin: "0 0 4px" }}>No comments yet.</p>}
+      {comments.map((c) => (
+        <div key={c.id} className="ops-comment">
+          <span aria-hidden="true" className="ops-initial">{(c.author.trim()[0] ?? "?").toUpperCase()}</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span className="ops-comment-who"><b>{c.author}</b> <span>· {c.when}</span></span>
+            <span className="ops-comment-body">{c.body}</span>
+          </span>
+        </div>
+      ))}
       {canComment && (
-        <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+        <div className="ops-compose">
           <textarea
             autoFocus
+            className="fl-input"
+            aria-label="Add a comment"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }}
             placeholder="Add a comment… (Enter to post, Shift+Enter for a new line)"
             rows={2}
             disabled={pending}
-            style={{ ...fInp, flex: 1, resize: "vertical", lineHeight: 1.5, fontSize: 14 }}
           />
-          <button className="btn" onClick={post} disabled={pending || !text.trim()} style={{ padding: "9px 16px", fontSize: 13 }}>
+          <button type="button" className="fl-btn" onClick={post} disabled={pending || !text.trim()}>
             {pending ? "Posting…" : "Post"}
           </button>
         </div>
       )}
-      {err && <div style={{ color: "var(--err)", fontSize: 12.5, marginTop: 6 }}>{err}</div>}
+      {err && <div className="fl-error" style={{ marginTop: 6 }}>{err}</div>}
     </div>
   );
 }
@@ -343,63 +331,31 @@ function ResolveModal({
   }
 
   return (
-    <div onClick={onCancel} style={overlay}>
-      <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 6 }}>
-          <h3 style={{ fontSize: 19, margin: 0 }}>Close ticket</h3>
-          <button onClick={onCancel} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
-        </div>
-        <p className="muted serif" style={{ fontSize: 15, margin: "0 0 16px" }}>{title}</p>
+    <div onClick={(e) => { e.stopPropagation(); onCancel(); }} className="ops-scrim">
+      <div role="dialog" aria-modal="true" aria-labelledby="dlg-close" onClick={(e) => e.stopPropagation()} className="ops-dialog">
+        <DialogHead id="dlg-close" title="Close ticket" onClose={onCancel} gap={4} />
+        <p style={{ margin: "0 0 18px", fontSize: 12.5, color: "#8A867F", overflowWrap: "anywhere" }}>{title}</p>
 
-        {err && (
-          <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
-            {err}
-          </div>
-        )}
+        {err && <div className="ops-alert" role="alert">{err}</div>}
 
-        <Labeled label="Ticket resolution">
+        <label>
+          <span className="ops-label">Ticket resolution</span>
           <textarea
             autoFocus
+            className={`fl-input${err ? " is-error" : ""}`}
+            style={{ minHeight: 100 }}
             value={text}
             onChange={(e) => { setText(e.target.value); setErr(""); }}
             placeholder="What was done?"
-            style={{ ...fInp, minHeight: 96, resize: "vertical", lineHeight: 1.5 }}
           />
-        </Labeled>
-        <p className="faint" style={{ fontSize: 12, margin: "8px 0 0", lineHeight: 1.5 }}>
-          Everyone on the ticket is emailed this.
-        </p>
+        </label>
+        <p className="ops-note">Everyone on the ticket is emailed this.</p>
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
-          <button className="btn btn-ghost" onClick={onCancel} disabled={pending}>Cancel</button>
-          <button className="btn" onClick={submit} disabled={pending}>{pending ? "Closing…" : "Close ticket"}</button>
+        <div className="ops-dialog-foot" style={{ marginTop: 22 }}>
+          <button type="button" className="fl-btn ghost" onClick={onCancel} disabled={pending}>Cancel</button>
+          <button type="button" className="fl-btn" onClick={submit} disabled={pending}>{pending ? "Closing…" : "Close ticket"}</button>
         </div>
       </div>
     </div>
   );
 }
-
-function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 7 }}>
-        {label}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
-  display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-};
-const modal: React.CSSProperties = {
-  animation: "ui-sheet-in .3s var(--ease-out)",
-  background: "var(--sheet)", border: 0, borderRadius: 22,
-  padding: "24px 24px", width: "100%", maxWidth: 520, maxHeight: "88vh", overflowY: "auto",
-};
-const fInp: React.CSSProperties = {
-  width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
-  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, minHeight: 42, padding: "9px 13px", outline: "none",
-};

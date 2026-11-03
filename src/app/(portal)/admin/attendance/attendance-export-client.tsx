@@ -118,7 +118,7 @@ export function AttendanceExportClient() {
         const bits = [`${res.inserted} event(s) added`];
         if (res.duplicates > 0) bits.push(`${res.duplicates} already there`);
         if (res.unmatched.length > 0) bits.push(`${res.unmatched.length} name(s)/email(s) didn't match anyone: ${res.unmatched.slice(0, 5).map((u) => u.name || u.email).join(", ")}${res.unmatched.length > 5 ? "…" : ""}`);
-        setUploadMsg(bits.join(" — "));
+        setUploadMsg(bits.join(" - "));
         if (fileRef.current) fileRef.current.value = "";
         if (rows) view(); // refresh the on-screen table if it's open
       } catch (e) {
@@ -128,90 +128,97 @@ export function AttendanceExportClient() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {error && <div className="badge badge-err" style={{ width: "fit-content" }}>{error}</div>}
+    <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+      {error && <div className="ops-alert" role="alert" style={{ margin: 0 }}>{error}</div>}
 
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 560 }}>
-        <h2 className="studio-card-title">Upload office attendance</h2>
-        <p style={{ fontSize: 13.5, color: "var(--soft)", margin: 0 }}>
-          The .xlsx exported from the office badge-access system. It merges straight into the same data as everyone's online clock events — safe to re-upload, repeats are skipped.
-        </p>
-        {uploadMsg && <div className="badge badge-ok" style={{ width: "fit-content" }}>{uploadMsg}</div>}
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".xlsx"
-          disabled={pending}
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }}
-        />
-      </section>
-
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 560 }}>
-        <div style={{ display: "flex", gap: 12 }}>
-          <div style={{ flex: 1 }}>
-            <label className="studio-label">From</label>
-            <input type="date" className="studio-input" value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} />
+      <div className="fl-grid2" style={{ alignItems: "start" }}>
+        <section aria-labelledby="exp-h" style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
+          <h2 id="exp-h" className="fl-h" style={{ margin: 0 }}>Export</h2>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <label style={{ flex: "1 1 140px", minWidth: 0 }}>
+              <span className="ops-label">From</span>
+              <input type="date" className="fl-input" value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} />
+            </label>
+            <label style={{ flex: "1 1 140px", minWidth: 0 }}>
+              <span className="ops-label">To</span>
+              <input type="date" className="fl-input" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value < startDate ? startDate : e.target.value)} />
+            </label>
           </div>
-          <div style={{ flex: 1 }}>
-            <label className="studio-label">To</label>
-            <input type="date" className="studio-input" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value < startDate ? startDate : e.target.value)} />
-          </div>
-        </div>
 
-        <div>
-          <label className="studio-label">Who (leave all unchecked for everyone)</label>
-          {!people ? (
-            <p style={{ fontSize: 14, color: "var(--soft)", margin: 0 }}>Loading…</p>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 280, overflowY: "auto", border: "1px solid var(--line)", borderRadius: 10, padding: 10 }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, paddingBottom: 6, borderBottom: "1px solid var(--line)" }}>
-                <input type="checkbox" checked={allSelected} onChange={toggleAll} />
-                Select all
-              </label>
-              {people.map((p) => (
-                <label key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
-                  <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleOne(p.id)} />
-                  {p.name} <span style={{ color: "var(--soft)" }}>({p.email})</span>
+          <div>
+            <span className="ops-label">Who <span className="opt">(leave all unchecked for everyone)</span></span>
+            {!people ? (
+              <p className="fl-muted" style={{ fontSize: 14, margin: 0 }}>Loading…</p>
+            ) : (
+              <div className="ops-check-list">
+                <label className="all">
+                  <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+                  Select all
                 </label>
-              ))}
-            </div>
-          )}
-        </div>
+                {people.map((p) => (
+                  <label key={p.id}>
+                    <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleOne(p.id)} />
+                    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {p.name} <span className="fl-muted">({p.email})</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
 
-        <div style={{ display: "flex", gap: 10 }}>
-          <button type="button" className="btn btn-ghost" disabled={pending} onClick={view}>View</button>
-          <button type="button" className="btn" disabled={pending} onClick={download}>
-            {pending ? "Preparing…" : "Download .xlsx"}
-          </button>
-        </div>
-      </section>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className="fl-btn ghost" disabled={pending} onClick={view}>View</button>
+            <button type="button" className="fl-btn" disabled={pending} onClick={download}>
+              {pending ? "Preparing…" : "Download .xlsx"}
+            </button>
+          </div>
+        </section>
+
+        <section aria-labelledby="up-h" style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
+          <h2 id="up-h" className="fl-h" style={{ margin: 0 }}>Upload office attendance</h2>
+          <p className="ops-note" style={{ margin: 0 }}>
+            The .xlsx exported from the office badge-access system. It merges straight into the same data as everyone&apos;s online clock events. Safe to re-upload: repeats are skipped.
+          </p>
+          {uploadMsg && <div className="ops-alert ok" role="status" style={{ margin: 0 }}>{uploadMsg}</div>}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx"
+            aria-label="Office attendance file"
+            className="ops-file"
+            disabled={pending}
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }}
+          />
+        </section>
+      </div>
 
       {rows && (
-        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <h2 className="studio-card-title">Attendance</h2>
-            <span className="studio-count">{rows.length}</span>
+        <section aria-labelledby="att-h">
+          <div className="ops-sec-head">
+            <h2 id="att-h" className="fl-h">Attendance</h2>
+            <span className="n">{rows.length}</span>
           </div>
           {rows.length === 0 ? (
-            <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>Nothing in that range.</p>
+            <p className="fl-empty" style={{ margin: 0 }}>Nothing in that range.</p>
           ) : (
-            <div style={{ overflowX: "auto", maxHeight: 480, overflowY: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <div className="ops-scroll" style={{ maxHeight: 480, overflowY: "auto" }}>
+              <table className="ops-table auto">
                 <thead>
-                  <tr style={{ textAlign: "left", color: "var(--soft)" }}>
-                    <th style={{ padding: "6px 10px" }}>Name</th>
-                    <th style={{ padding: "6px 10px" }}>Date</th>
-                    <th style={{ padding: "6px 10px" }}>Time</th>
-                    <th style={{ padding: "6px 10px" }}>Source</th>
+                  <tr>
+                    <th>Name</th>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Source</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.id} style={{ borderTop: "1px solid var(--line)" }}>
-                      <td style={{ padding: "8px 10px" }}>{r.name}</td>
-                      <td style={{ padding: "8px 10px" }}>{fmtDay(r.date)}</td>
-                      <td style={{ padding: "8px 10px" }}>{fmtTime(r.time)}</td>
-                      <td style={{ padding: "8px 10px" }}>{r.source === "ONLINE" ? "Online" : "Office"}</td>
+                    <tr key={r.id}>
+                      <td style={{ fontWeight: 500 }}>{r.name}</td>
+                      <td>{fmtDay(r.date)}</td>
+                      <td>{fmtTime(r.time)}</td>
+                      <td>{r.source === "ONLINE" ? "Online" : "Office"}</td>
                     </tr>
                   ))}
                 </tbody>

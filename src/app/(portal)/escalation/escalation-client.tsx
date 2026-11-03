@@ -8,8 +8,6 @@ type LoadResult = { ok: true; data: EscalationSnapshot } | { ok: false; message:
 type FieldKey = "stage1_email" | "stage2_email" | "stage3_email" | "stage4_email";
 const FIELDS: FieldKey[] = ["stage1_email", "stage2_email", "stage3_email", "stage4_email"];
 
-/** One soft tint per ladder step, so the steps read as a sequence. */
-const STEP_TINTS = ["var(--studio-blue-tint)", "var(--studio-peach)", "var(--studio-mint)", "#F3E3F7"];
 
 /** "Last changed 3 hours ago" - client-only, like the notification bell's
  *  timestamps, so the server's clock at render time doesn't get baked in and
@@ -68,12 +66,20 @@ const rowEqual = (a: Row, b: Row) =>
 const ladderValid = (mins: number[]) =>
   mins.every((m, i) => Number.isInteger(m) && m >= 1 && m <= MAX_MINUTES && (i === 0 || m > mins[i - 1]));
 
-/** The info button in the page's header: opens How the ladder works. */
+/** The info button in the page's header: shows or hides How the ladder works. */
 export function LadderInfoButton() {
+  // Mirrors the panel's state (it lives in EscalationClient) for aria-expanded.
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const sync = (e: Event) => setOpen(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener("aydus:ladder-state", sync);
+    return () => window.removeEventListener("aydus:ladder-state", sync);
+  }, []);
   return (
-    <button type="button" className="btn btn-ghost btn-round" title="How the ladder works" aria-label="How the ladder works"
+    <button type="button" className="fl-icon-btn" title="How the ladder works" aria-label="How the ladder works"
+      aria-expanded={open} aria-controls="ladder" style={open ? { background: "#EBE9E5", color: "#1C1B1A" } : undefined}
       onClick={() => window.dispatchEvent(new Event("aydus:ladder-info"))}>
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></svg>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></svg>
     </button>
   );
 }
@@ -81,12 +87,15 @@ export function LadderInfoButton() {
 export function EscalationClient({ initial }: { initial: LoadResult }) {
   const [ladderOpen, setLadderOpen] = useState(false);
   useEffect(() => {
-    const open = () => setLadderOpen(true);
+    const toggle = () => setLadderOpen((v) => !v);
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setLadderOpen(false); };
-    window.addEventListener("aydus:ladder-info", open);
+    window.addEventListener("aydus:ladder-info", toggle);
     document.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("aydus:ladder-info", open); document.removeEventListener("keydown", esc); };
+    return () => { window.removeEventListener("aydus:ladder-info", toggle); document.removeEventListener("keydown", esc); };
   }, []);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("aydus:ladder-state", { detail: ladderOpen }));
+  }, [ladderOpen]);
   const [snapshot, setSnapshot] = useState<EscalationSnapshot | null>(initial.ok ? initial.data : null);
   const [loadError, setLoadError] = useState<string | null>(initial.ok ? null : initial.message);
   const [values, setValues] = useState<Record<string, Row>>(
@@ -208,9 +217,9 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
 
   if (loadError) {
     return (
-      <div className="studio-card" style={{ padding: "30px 24px", textAlign: "center" }}>
-        <p style={{ fontSize: 15.5, color: "var(--soft)", margin: "0 0 14px" }}>{loadError}</p>
-        <button type="button" className="btn" onClick={load} disabled={loading}>
+      <div className="fl-box fl-empty" style={{ padding: "30px 24px" }}>
+        <p style={{ margin: "0 0 14px" }}>{loadError}</p>
+        <button type="button" className="fl-btn" onClick={load} disabled={loading}>
           {loading ? "Trying…" : "Try again"}
         </button>
       </div>
@@ -221,85 +230,83 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
   const stages = snapshot.stages;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       {ladderOpen && (
-        <div onClick={() => setLadderOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
-          <div role="dialog" aria-modal="true" aria-label="How the ladder works" onClick={(e) => e.stopPropagation()}
-            style={{ width: "min(860px, 100%)", maxHeight: "calc(100dvh - 40px)", overflowY: "auto", boxSizing: "border-box", background: "#fff", borderRadius: 22, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", position: "relative" }}>
-            <button type="button" aria-label="Close" onClick={() => setLadderOpen(false)}
-              style={{ position: "absolute", top: 18, right: 18, width: 34, height: 34, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--soft)", display: "grid", placeItems: "center" }}>
-              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        /* The default ladder, step by step. */
+        <section id="ladder" aria-labelledby="ladder-title" className="ops-ladder">
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <h2 id="ladder-title" className="fl-h" style={{ margin: 0 }}>How the ladder works</h2>
+            <span style={{ flex: 1 }} />
+            <button type="button" className="ops-dots" aria-label="Close how the ladder works" onClick={() => setLadderOpen(false)} style={{ color: "#8A867F" }}>
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
-      {/* The default ladder, step by step. */}
-      <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <h2 className="studio-card-title">How the ladder works</h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))", gap: 10 }}>
-          {stages.map((st, i) => (
-            <div key={st.stage} style={{ background: STEP_TINTS[i % STEP_TINTS.length], borderRadius: 16, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: "50%", background: "#fff", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800 }}>{i + 1}</span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: "#3A3F4F" }}>after {formatMinutes(st.after_minutes)}</span>
-              </div>
-              <div style={{ fontSize: 14, lineHeight: 1.45 }}>
-                {i === 0
-                  ? "The person tagged in the message, plus whoever is set for escalation 1."
-                  : `Whoever is set for escalation ${i + 1}, plus everyone from escalation ${joinEscalationNumbers(Array.from({ length: i }, (_, k) => k + 1))}.`}
-              </div>
-            </div>
-          ))}
-          <div style={{ background: "var(--panel)", borderRadius: 16, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: "50%", background: "#fff", display: "grid", placeItems: "center" }}>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
+          </div>
+          <ol className="ops-steps">
+            {stages.map((st, i) => (
+              <li key={st.stage}>
+                <span className="ops-step-when">
+                  <span aria-hidden="true" className="ops-step-mark">{i + 1}</span>
+                  After {formatMinutes(st.after_minutes)}
+                </span>
+                <span className="ops-step-who">
+                  {i === 0
+                    ? "The person tagged in the message, plus whoever is set for escalation 1."
+                    : `Whoever is set for escalation ${i + 1}, plus everyone from escalation ${joinEscalationNumbers(Array.from({ length: i }, (_, k) => k + 1))}.`}
+                </span>
+              </li>
+            ))}
+            <li>
+              <span className="ops-step-when">
+                <span aria-hidden="true" className="ops-step-mark">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
+                </span>
+                Then every {formatMinutes(snapshot.repeat_minutes)}
               </span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: "#3A3F4F" }}>then every {formatMinutes(snapshot.repeat_minutes)}</span>
-            </div>
-            <div style={{ fontSize: 14, lineHeight: 1.45 }}>
-              Everyone is reminded until an @{domains[0] ?? "aydus.co"} teammate replies or reacts anywhere in the channel.
-            </div>
-          </div>
-        </div>
-        <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 4, fontSize: 13.5, color: "var(--soft)", lineHeight: 1.5 }}>
-          <li>Only {domainList || "internal"} addresses are accepted. This ladder is internal-only.</li>
-          <li>Each box takes more than one address. Separate them with commas.</li>
-          <li>Each channel can set its own timings: change the time above any box. Each escalation has to come after the one before it.</li>
-          <li>Add a channel by inviting the bot into it: <code>/invite @Mention Relay</code> in Slack.</li>
-        </ul>
-      </section>
-          </div>
-        </div>
+              <span className="ops-step-who">
+                Everyone is reminded until an @{domains[0] ?? "aydus.co"} teammate replies or reacts anywhere in the channel.
+              </span>
+            </li>
+          </ol>
+          <ul className="ops-ladder-notes">
+            <li>Only {domainList || "internal"} addresses are accepted. This ladder is internal-only.</li>
+            <li>Each box takes more than one address. Separate them with commas.</li>
+            <li>Each channel can set its own timings: change the time above any box. Each escalation has to come after the one before it.</li>
+            <li>Add a channel by inviting the bot into it: /invite @Mention Relay in Slack.</li>
+          </ul>
+        </section>
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <h2 className="studio-card-title">Channels</h2>
-          <span className="studio-count">{channels.length}</span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          {banner && (
-            <span className={`badge ${banner.tone === "ok" ? "badge-ok" : "badge-err"}`} style={{ fontSize: 12.5, maxWidth: 520 }}>
-              {banner.text}
-            </span>
-          )}
-          <button type="button" className="btn btn-ghost" onClick={load} disabled={loading || saving}>
-            {loading ? "Refreshing…" : "Refresh"}
-          </button>
-          <button type="button" className="btn" onClick={save} disabled={dirtyIds.length === 0 || invalidCount > 0 || badTimingIds.length > 0 || saving}>
-            {saving ? "Saving…" : dirtyIds.length > 0 ? `Save changes (${dirtyIds.length})` : "Save changes"}
-          </button>
-        </div>
+      <section aria-labelledby="ch-title" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <h2 id="ch-title" className="fl-h" style={{ margin: 0 }}>Channels</h2>
+        <span className="fl-count">{channels.length}</span>
+        <span style={{ flex: 1 }} />
+        {banner && (
+          <span role="status" className={`ops-status${banner.tone === "err" ? " err" : ""}`} style={{ maxWidth: 520 }}>
+            {banner.tone === "err" && (
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M12 22a10 10 0 100-20 10 10 0 000 20zM12 8v4M12 16h.01" /></svg>
+            )}
+            {banner.text}
+          </span>
+        )}
+        <button type="button" className="fl-btn ghost" onClick={load} disabled={loading || saving}>
+          {loading ? "Refreshing…" : "Refresh"}
+        </button>
+        <button type="button" className="fl-btn" onClick={save} disabled={dirtyIds.length === 0 || invalidCount > 0 || badTimingIds.length > 0 || saving}>
+          {saving ? "Saving…" : dirtyIds.length > 0 ? `Save changes (${dirtyIds.length})` : "Save changes"}
+        </button>
       </div>
 
       {channels.length === 0 ? (
-        <div className="studio-card" style={{ padding: "34px 24px", textAlign: "center" }}>
-          <p style={{ fontSize: 16, fontWeight: 600, margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
-          <p className="faint" style={{ fontSize: 13.5, margin: 0 }}>
-            Invite it with <code>/invite @Mention Relay</code> in Slack, then check back in a minute -
+        <div className="fl-empty">
+          <p style={{ fontWeight: 600, color: "#1C1B1A", margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
+          <p style={{ fontSize: 12.5, margin: 0 }}>
+            Invite it with <code className="ops-code">/invite @Mention Relay</code> in Slack, then check back in a minute -
             it picks up new channels on its next poll.
           </p>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", flexDirection: "column" }}>
           {channels.map((c) => (
             <ChannelCard
               key={c.channel_id}
@@ -311,16 +318,18 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
               onChange={(f, v) => setField(c.channel_id, f, v)}
               onMinutes={(i, m) => setMinutes(c.channel_id, i, m)}
               mounted={mounted}
+              dirty={dirtyIds.includes(c.channel_id)}
             />
           ))}
         </div>
       )}
+      </section>
     </div>
   );
 }
 
 function ChannelCard({
-  channel, stages, domains, row, rejectedFields, onChange, onMinutes, mounted,
+  channel, stages, domains, row, rejectedFields, onChange, onMinutes, mounted, dirty,
 }: {
   channel: EscalationChannel;
   stages: EscalationSnapshot["stages"];
@@ -330,18 +339,20 @@ function ChannelCard({
   onChange: (field: FieldKey, value: string) => void;
   onMinutes: (index: number, minutes: number) => void;
   mounted: boolean;
+  dirty: boolean;
 }) {
   const timingOk = ladderValid(row.minutes);
   return (
-    <div className="studio-card" style={{ padding: "18px 22px" }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
-        <span style={{ fontSize: 17, fontWeight: 700 }}><span style={{ color: "var(--studio-blue)" }}>#</span>{channel.channel_name}</span>
-        <span className="faint" style={{ fontSize: 12.5, marginLeft: "auto" }}>
-          {mounted && channel.updated_at ? `last changed ${ago(channel.updated_at)}` : ""}
+    <div className="ops-ch">
+      <div className="ops-ch-head">
+        <span className="ops-ch-name"><span>#</span>{channel.channel_name}</span>
+        {dirty && <span style={{ fontSize: 12.5, color: "#8A867F" }}>· Unsaved</span>}
+        <span style={{ fontSize: 12.5, color: "#8A867F", marginLeft: "auto" }}>
+          {mounted && channel.updated_at ? `Last changed ${ago(channel.updated_at)}` : ""}
         </span>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginTop: 12 }}>
+      <div className="ops-ch-grid">
         {stages.map((st, i) => {
           const field = FIELDS[i];
           if (!field) return null;
@@ -357,8 +368,8 @@ function ChannelCard({
           const bad = invalidEmails(value, domains);
           const flagged = rejectedFields?.has(field);
           return (
-            <div key={st.stage}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--soft)", marginBottom: 6 }}>
+            <div key={st.stage} style={{ minWidth: 0 }}>
+              <div className="ops-ch-label">
                 <span>Escalation {i + 1}, after</span>
                 <TimeField
                   minutes={row.minutes[i]}
@@ -373,20 +384,17 @@ function ChannelCard({
                 onChange={(e) => onChange(field, e.target.value)}
                 placeholder={st.stage === 1 ? "Required - no default" : ""}
                 title={showingDefault ? "The default for this stage - edit to set a different address" : undefined}
-                style={{
-                  width: "100%", boxSizing: "border-box", fontFamily: "var(--font-sans)", fontSize: 14, minHeight: 42, padding: "9px 13px", borderRadius: 12,
-                  border: `1px solid ${bad.length || flagged ? "var(--err-ln)" : "transparent"}`,
-                  background: bad.length || flagged ? "var(--err-bg)" : "var(--panel)",
-                  color: "var(--ink)", outline: "none",
-                }}
+                aria-label={`Escalation ${i + 1} emails for #${channel.channel_name}`}
+                aria-invalid={bad.length > 0 || !!flagged}
+                className={`fl-input${bad.length || flagged ? " is-error" : ""}`}
               />
               {bad.length > 0 && (
-                <p className="faint" style={{ color: "var(--err)", fontSize: 11.5, margin: "5px 0 0" }}>
+                <p className="fl-error" style={{ margin: "6px 0 0" }}>
                   {bad.join(", ")} must end in @{domains[0] ?? "aydus.co"}.
                 </p>
               )}
               {bad.length === 0 && flagged && (
-                <p className="faint" style={{ color: "var(--err)", fontSize: 11.5, margin: "5px 0 0" }}>
+                <p className="fl-error" style={{ margin: "6px 0 0" }}>
                   Rejected by the relay - cleared.
                 </p>
               )}
@@ -395,7 +403,7 @@ function ChannelCard({
         })}
       </div>
       {!timingOk && (
-        <p className="faint" style={{ color: "var(--err)", fontSize: 11.5, margin: "8px 0 0" }}>
+        <p className="fl-error" style={{ margin: "8px 0 0" }}>
           Each escalation must be at least 1 minute, at most 7 days, and later than the one before it.
         </p>
       )}
@@ -425,10 +433,7 @@ function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: 
     setDraft(String(u === "hrs" ? minutes / 60 : minutes));
   }, [minutes]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const box: React.CSSProperties = {
-    fontFamily: "var(--font-sans)", fontSize: 12.5, fontWeight: 600, color: "var(--ink)", background: "transparent",
-    border: "none", borderBottom: `1px solid ${invalid ? "var(--err)" : "var(--line)"}`, outline: "none", padding: "1px 2px",
-  };
+  const cls = `ops-time${invalid ? " is-error" : ""}`;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
       <input
@@ -436,7 +441,8 @@ function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: 
         value={draft}
         onChange={(e) => { setDraft(e.target.value); onChange(toMinutes(e.target.value, factor)); }}
         aria-label="Time before this escalation"
-        style={{ ...box, width: 38, textAlign: "right" }}
+        className={cls}
+        style={{ width: 34, textAlign: "right" }}
       />
       <select
         value={unit}
@@ -445,7 +451,9 @@ function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: 
           setUnit(u);
           onChange(toMinutes(draft, u === "hrs" ? 60 : 1));
         }}
-        style={{ ...box, cursor: "pointer" }}
+        aria-label="Unit"
+        className={cls}
+        style={{ cursor: "pointer" }}
       >
         <option value="min">min</option>
         <option value="hrs">hrs</option>

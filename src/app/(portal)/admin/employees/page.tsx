@@ -2,8 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate, accessOf, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AddPersonButton, InvitePersonButton, PendingInvites } from "../admin-client";
-import { StudioHead } from "../../studio";
+import { AddPersonButton, InvitePersonButton, PendingInvites, AdminHead } from "../admin-client";
 import { PeopleSection, type PersonRow } from "../people-table";
 
 const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
@@ -83,50 +82,29 @@ export default async function EmployeesPage() {
   const externals = users.filter((u) => u.userType === "EXTERNAL");
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Administration" tint="blue" subtitle="Everyone on the team. Open someone with ⋯ to edit their details, reset their password or change what they can do.">
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ textDecoration: "none" }}>
-            View KYC documents
-          </a>
-          {/* Who approves whose Leave/WFH requests — new, separate from this page. */}
-          {canManage && (
-            <Link href="/admin/managers" className="btn btn-ghost" style={{ textDecoration: "none" }}>
-              Managers
-            </Link>
-          )}
-          {/* Download online clock events as .xlsx — new, separate from this page. */}
-          {canManage && (
-            <Link href="/admin/attendance" className="btn btn-ghost" style={{ textDecoration: "none" }}>
-              Export attendance
-            </Link>
-          )}
-          {/* Everyone's leave balances and adjusting them — new, separate from this page. */}
-          {canManage && (
-            <Link href="/admin/leave-balances" className="btn btn-ghost" style={{ textDecoration: "none" }}>
-              Leave balances
-            </Link>
-          )}
-          {/* The Public Holiday calendar — new, separate from this page. */}
-          {canManage && (
-            <Link href="/admin/holidays" className="btn btn-ghost" style={{ textDecoration: "none" }}>
-              Public holidays
-            </Link>
-          )}
-          {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
-          {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
-        </div>
-      </StudioHead>
+    <div className="studio-page fl-page" style={{ maxWidth: 980 }}>
+      <AdminHead
+        userPermissions={user.permissions}
+        sub="Everyone on the team. Open someone with ⋯ to edit their details, reset their password or change what they can do."
+      >
+        <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="fl-btn ghost" style={{ boxShadow: "none", color: "#4A4844" }}>
+          View KYC documents
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" /></svg>
+        </a>
+        {/* Managers, Export attendance, Public holidays and Leave balances are tabs under the title now. */}
+        {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
+        {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
+      </AdminHead>
 
       <PeopleSection people={rows} canOpen={canOpen} canSetAccess={canPermissions} />
 
       {canManage && <PendingInvites invites={pendingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}
 
       {externals.length > 0 && (
-        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <h2 className="studio-card-title">External logins</h2>
-            <span className="studio-count">{externals.length}</span>
+        <section aria-labelledby="ext-h">
+          <div className="ops-sec-head">
+            <h2 id="ext-h" className="fl-h">External logins</h2>
+            <span className="n">{externals.length}</span>
           </div>
           <PeopleTable people={externals} canOpen={canOpen} leave={false} />
         </section>
@@ -144,48 +122,46 @@ function PeopleTable({ people, canOpen, leave }: { people: Person[]; canOpen: bo
   // every cell reads "-". Shown only once there's an exited person to explain.
   const showDOE = people.some((u) => u.status === "EXITED");
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table style={{ borderCollapse: "collapse", width: "100%", minWidth: leave ? 940 : 460 }}>
+    <div className="ops-scroll">
+      <table className="ops-table auto" style={{ minWidth: leave ? 940 : 460 }}>
         <thead>
-          <tr style={{ fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--soft)" }}>
-            <Th>Name</Th>
-            {leave && <Th>Employment type</Th>}
-            {leave && <Th>Personal email</Th>}
-            {leave && <Th>DOB</Th>}
-            {leave && <Th>DOJ</Th>}
-            {leave && showDOE && <Th>DOE</Th>}
-            <Th>Status</Th><Th />
+          <tr>
+            <th>Name</th>
+            {leave && <th>Employment type</th>}
+            {leave && <th>Personal email</th>}
+            {leave && <th>DOB</th>}
+            {leave && <th>DOJ</th>}
+            {leave && showDOE && <th>DOE</th>}
+            <th>Status</th><th><span className="sr-only">Options</span></th>
           </tr>
         </thead>
         <tbody>
           {people.map((u) => (
-            <tr key={u.id} style={{ borderTop: "1px solid var(--line)" }}>
-              <td style={td}>
-                <div style={{ fontSize: 15, fontWeight: 600 }}>{u.name || "-"}</div>
-                <div className="faint" style={{ fontSize: 12.5 }}>{u.email}</div>
+            <tr key={u.id}>
+              <td>
+                <div style={{ fontWeight: 500 }}>{u.name || "-"}</div>
+                <div className="soft" style={{ fontSize: 12.5 }}>{u.email}</div>
               </td>
               {leave && (
-                <td style={td}>
-                  {u.employmentType ? EMPLOYMENT_TYPE_LABEL[u.employmentType] ?? u.employmentType : <span className="faint">-</span>}
+                <td>
+                  {u.employmentType ? EMPLOYMENT_TYPE_LABEL[u.employmentType] ?? u.employmentType : <span className="soft">-</span>}
                 </td>
               )}
               {leave && (
-                <td style={td}>
-                  {u.personalEmail || <span className="faint">-</span>}
+                <td>
+                  {u.personalEmail || <span className="soft">-</span>}
                 </td>
               )}
-              {leave && <td style={td}>{u.dateOfBirth ? fmtDate(u.dateOfBirth) : "-"}</td>}
-              {leave && <td style={td}>{u.joinDate ? fmtDate(u.joinDate) : "-"}</td>}
-              {leave && showDOE && <td style={td}>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "-"}</td>}
-              <td style={td}>
-                <span className={u.status === "ACTIVE" ? "badge badge-ok" : "badge"}>
-                  {u.status === "ACTIVE" ? "Active" : "Exited"}
-                </span>
+              {leave && <td>{u.dateOfBirth ? fmtDate(u.dateOfBirth) : "-"}</td>}
+              {leave && <td>{u.joinDate ? fmtDate(u.joinDate) : "-"}</td>}
+              {leave && showDOE && <td>{u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : "-"}</td>}
+              <td>
+                <span className="fl-chip">{u.status === "ACTIVE" ? "Active" : "Exited"}</span>
               </td>
-              <td style={{ ...td, textAlign: "right" }}>
+              <td className="r">
                 {canOpen && (
-                  <Link href={`/admin/employees/${u.id}`} className="row-dots" aria-label={`Open ${u.name || u.email}`} title="Open">
-                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+                  <Link href={`/admin/employees/${u.id}`} className="ops-rowdots" aria-label={`Open ${u.name || u.email}`} title="Open">
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
                   </Link>
                 )}
               </td>
@@ -196,8 +172,3 @@ function PeopleTable({ people, canOpen, leave }: { people: Person[]; canOpen: bo
     </div>
   );
 }
-
-function Th({ children }: { children?: React.ReactNode }) {
-  return <th style={{ textAlign: "left", padding: "0 12px 12px 0", fontWeight: 600 }}>{children}</th>;
-}
-const td: React.CSSProperties = { padding: "14px 12px 14px 0", fontSize: 14, verticalAlign: "top" };

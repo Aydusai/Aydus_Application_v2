@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireUser, isAdminAccess } from "@/lib/core";
-import { StudioHead } from "../../studio";
-import { AdminNav } from "../admin-client";
+import { AdminHead } from "../admin-client";
 import { HolidaysClient } from "./holidays-client";
 
 /**
@@ -14,10 +13,8 @@ export default async function HolidaysPage() {
   if (!isAdminAccess(user)) redirect("/?denied=1");
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Public holidays" tint="peach" subtitle="Dates excluded from every leave type's working-day count.">
-        <AdminNav userPermissions={user.permissions} />
-      </StudioHead>
+    <div className="studio-page fl-page" style={{ maxWidth: 980 }}>
+      <AdminHead userPermissions={user.permissions} sub="Dates excluded from every leave type's working-day count." />
       <HolidaysClient />
     </div>
   );
