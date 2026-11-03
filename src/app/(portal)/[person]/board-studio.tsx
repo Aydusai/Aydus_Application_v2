@@ -419,12 +419,11 @@ function BoardInner({
   const canAdd = !!goals || !!tasks?.canEdit;
   const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
 
-  const kindCount = { all: items.length, goal: items.filter((t) => t.kind === "goal").length, task: items.filter((t) => t.kind === "task").length };
   const kindChips = both && (
     <div role="tablist" aria-label="Show" className="o3-tabs">
       {([["all", "All"], ["goal", "Goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
         <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}>
-          <KindIcon kind={k} />{label}<span className="o3-count">{kindCount[k]}</span>
+          <KindIcon kind={k} />{label}
         </button>
       ))}
     </div>
@@ -1220,6 +1219,9 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
                   ))}
                 </span>
               )}
+              <button type="button" className="ab-addcard-close" aria-label="Cancel" title="Cancel (Esc)" onClick={onClose}>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
               <button type="submit" className="ab-addcard-send" disabled={!ready} aria-label="Add" title={hasDate ? "Add (Enter)" : "Pick a date first"}>
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
               </button>
@@ -1425,40 +1427,40 @@ export function LogsPanel({ boardId, title, onClose }: { boardId: string; title:
   }
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", justifyContent: "flex-end", animation: "ui-scrim-in .2s ease" }}>
-      <aside role="dialog" aria-modal="true" aria-label="Logs" onClick={(e) => e.stopPropagation()} className="board-logs">
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(28,27,26,.28)", zIndex: 60, display: "flex", justifyContent: "flex-end", animation: "ui-scrim-in .2s ease" }}>
+      <aside role="dialog" aria-modal="true" aria-label="Activity log" onClick={(e) => e.stopPropagation()} className="board-logs">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 24 }}>Logs</h2>
-            <p style={{ margin: "2px 0 0", fontSize: 13.5, color: "var(--soft)" }}>Every change on {title}, newest first.</p>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: "#1C1B1A" }}>Activity log</h2>
+            <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "#8A867F" }}>Every change on {title}, newest first.</p>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--soft)" }}>
-            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          <button type="button" aria-label="Close" onClick={onClose} className="fl-icon-btn">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
         </div>
         <div style={{ position: "relative", marginTop: 14 }}>
-          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search the logs" className="studio-input" style={{ paddingLeft: 38, borderRadius: 999 }} />
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "#A8A49C" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search the logs" className="fl-input" style={{ paddingLeft: 36, width: "100%" }} />
         </div>
         <div className="studio-scroll" style={{ flex: 1, overflowY: "auto", marginTop: 12, paddingRight: 4 }}>
           {err && <div className="badge-err" style={{ display: "block", padding: "10px 12px", borderRadius: 12, fontSize: 13.5, textTransform: "none", letterSpacing: 0 }}>{err}</div>}
           {!logs && !err && <p style={{ color: "var(--soft)", fontSize: 14 }}>Loading…</p>}
           {logs && logs.length > 0 && days.size === 0 && <p style={{ color: "var(--soft)", fontSize: 14, margin: "8px 2px" }}>Nothing matches &ldquo;{query.trim()}&rdquo;.</p>}
           {logs && logs.length === 0 && (
-            <div style={{ padding: "28px 18px", borderRadius: 16, background: "var(--studio-ground)", textAlign: "center", color: "var(--soft)", fontSize: 14 }}>
+            <div className="fl-empty" style={{ padding: "28px 18px", textAlign: "center", color: "#8A867F", fontSize: 14 }}>
               Nothing logged yet. Adds, edits, moves and deletes show up here from now on.
             </div>
           )}
           {[...days.entries()].map(([day, list]) => (
             <section key={day} style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--faint)", margin: "4px 2px 8px" }}>{day}</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase", color: "#6B6862", margin: "6px 4px 4px" }}>{day}</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
                 {list!.map((l) => (
-                  <div key={l.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", borderRadius: 14, background: "var(--studio-ground)" }}>
+                  <div key={l.id} className="board-log-row">
                     <PersonAvatar name={l.actorName || "Someone"} size={28} />
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: 14, lineHeight: 1.45 }}><strong>{l.actorName || "Someone"}</strong> {l.text}</div>
-                      <div style={{ fontSize: 12, color: "var(--faint)", marginTop: 2 }}>{new Date(l.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</div>
+                      <div style={{ fontSize: 14, lineHeight: 1.45, color: "#262523" }}><strong style={{ fontWeight: 600 }}>{l.actorName || "Someone"}</strong> {l.text}</div>
+                      <div style={{ fontSize: 12, color: "#8A867F", marginTop: 2 }}>{new Date(l.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</div>
                     </div>
                   </div>
                 ))}
