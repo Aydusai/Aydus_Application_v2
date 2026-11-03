@@ -156,7 +156,7 @@ function BoardInner({
   const addNow = (d: NewItem, save: () => Promise<{ ok: boolean; message?: string }>) => {
     const id = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const tmp: Item = {
-      id, title: d.title, status: "NOT_STARTED", description: null, deadline: null,
+      id, title: d.title, status: "NOT_STARTED", description: d.description || null, deadline: null,
       deadlineISO: d.deadline || null, startDateISO: d.start || null, priorityId: d.priorityId || undefined,
       assignedBy: null, createdByName: null, starred: false, isAssigned: false, isSelfAssigned: false,
       probability: 0, isWeeklyGoal: d.kind === "goal", weekOf: d.kind === "goal" ? d.week : null,
@@ -504,41 +504,30 @@ function BoardInner({
   return (
     <HiddenCols.Provider value={cols.hidden}>
     <div className={`studio-page ab o3${detail ? " has-drawer" : ""}`}>
-      <header className={`o3-band${embedded ? " is-embedded" : ""}`}>
-        {!embedded && <h1>{title}</h1>}
-        <div className="o3-tools">
-          <span className={`o3-search${searchOpen || query ? " is-open" : ""}`}>
-            <button type="button" className="o3-btn" aria-label="Search this board" title="Search" onClick={() => setSearchOpen((v) => !v)}>
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-            </button>
-            {(searchOpen || query) && (
-              <input autoFocus autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query}
-                onChange={(e) => setQuery(e.target.value)} onBlur={() => { if (!query) setSearchOpen(false); }}
-                onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); setSearchOpen(false); } }}
-                placeholder="Search" aria-label="Search this board" />
-            )}
+      <div className="o3-topline">
+        {(searchOpen || query) && (
+          <span className="o3-search is-open">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input autoFocus autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" type="search" value={query}
+              onChange={(e) => setQuery(e.target.value)} onBlur={() => { if (!query) setSearchOpen(false); }}
+              onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); setSearchOpen(false); } }}
+              placeholder="Search this board" aria-label="Search this board" />
           </span>
-          <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
-          {!embedded && (
-            <button type="button" className="o3-btn" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
-            </button>
-          )}
-          {!embedded && goals?.note && (
-            <button type="button" className="o3-btn" title="Notepad" aria-label="Notepad" onClick={() => setNotepad(true)}>
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg>
-              {goals.note.content.trim() && <i aria-hidden="true" />}
-            </button>
-          )}
-          <ViewSwitch small view={view} onChange={pickView} />
-          {!embedded && canAdd && (
-            <button type="button" className="o3-add" onClick={openAdd}>
-              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-              Add
-            </button>
-          )}
-        </div>
-      </header>
+        )}
+        <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
+        <BoardMore items={[
+          { label: "Search", onClick: () => setSearchOpen(true) },
+          { label: view === "list" ? "Board view" : "List view", onClick: () => pickView(view === "list" ? "board" : "list") },
+          ...(!embedded ? [{ label: "Activity log", onClick: () => setLogsOpen(true) }] : []),
+          ...(!embedded && goals?.note ? [{ label: goals.note.content.trim() ? "Notepad (has notes)" : "Notepad", onClick: () => setNotepad(true) }] : []),
+          ...(canAdd ? [{ label: embedded ? "Add to this space" : "Add a goal or task", onClick: openAdd }] : []),
+        ]} />
+      </div>
+      {!embedded && (
+        <header className="o3-band">
+          <h1>{title}</h1>
+        </header>
+      )}
       {kindChips}
 
       {adding === "top" && (
@@ -627,7 +616,7 @@ function BoardInner({
                   <button type="button" className="o3-older-open" aria-expanded={open} onClick={() => toggleWeek(w)}>
                     {chevron(open)}
                     <b>{weekName(w)}</b>
-                    <span className="o3-sub">{st.total ? `${st.done}/${st.total} done` : "Nothing yet"}</span>
+                    <span className="o3-sub">{st.total ? `${st.done}/${st.total}` : "Nothing yet"}</span>
                   </button>
                   <span className="o3-week-right">
                     {carryControl(w, byWeek.get(w) ?? []) ?? (st.allDone
@@ -787,6 +776,33 @@ function AssigneeCell({ value, people, disabled, onChange, size = 26 }: {
 export { AssigneeCell };
 
 /** List or Board (kanban). */
+/** The ⋯ at the top right of the Board: search, view, log, notepad, add. */
+function BoardMore({ items }: { items: { label: string; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <span ref={ref} style={{ position: "relative", display: "inline-flex" }}>
+      <button type="button" className="o3-btn" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+      </button>
+      {open && (
+        <span role="menu" className="topbar-menu" style={{ minWidth: 200 }}>
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" className="topbar-menu-item" onClick={() => { setOpen(false); it.onClick(); }}>{it.label}</button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function ViewSwitch({ view, onChange, small = false }: { view: "list" | "board"; onChange: (v: "list" | "board") => void; small?: boolean }) {
   return (
     <span className={`board-view-switch${small ? " is-small" : ""}`} role="group" aria-label="View">
@@ -932,8 +948,7 @@ function CarryForward({ week, to, items, onCarry }: { week: string; to: string; 
           setOff(new Set());
           setAt({ top: r.bottom + 8, above: r.top, left: Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)) });
         }}>
-        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h13M12 6l6 6-6 6" /><path d="M20 5v14" /></svg>
-        Carry forward <em>{items.length}</em>
+        Carry forward {items.length}
       </button>
       {at && createPortal(
         <>
@@ -988,7 +1003,7 @@ type RowActions = {
 /** A status as a small circle: dashed (to do), half-filled (in progress), ticked (done). */
 function StatusIcon({ status, size = 14 }: { status: TaskStatus; size?: number }) {
   if (status === "COMPLETE") return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7.25" fill="#1C1B1A" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7.25" fill="#6B6862" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
   );
   if (status === "IN_PROGRESS") return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#1C1B1A" strokeWidth="1.3" /><path d="M8 1.25a6.75 6.75 0 0 1 0 13.5z" fill="#1C1B1A" /></svg>
@@ -1018,7 +1033,7 @@ function StatusButton({ status, disabled, onChange, label = false }: { status: T
           const r = e.currentTarget.getBoundingClientRect();
           setAt({ top: r.bottom + 140 > window.innerHeight ? r.top - 136 : r.bottom + 6, left: Math.max(8, Math.min(r.left - 6, window.innerWidth - 198)) });
         }}>
-        <StatusIcon status={status} size={label ? 16 : 19} />
+        <StatusIcon status={status} size={label ? 16 : 22} />
         {label && STATUS_NAME[status]}
       </button>
       {at && createPortal(
@@ -1135,7 +1150,7 @@ function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: 
   );
 }
 
-type NewItem = { kind: Kind; title: string; start: string; deadline: string; priorityId: string; week: string };
+type NewItem = { kind: Kind; title: string; start: string; deadline: string; priorityId: string; week: string; description?: string };
 
 function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdd, onAdded }: {
   /** The week it's added from, or null for the page's Add (the dates decide). */
@@ -1148,6 +1163,7 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
   const people = useContext(SpacePeople);
   const [kind, setKind] = useState<Kind>(canGoal && defaultKind === "goal" ? "goal" : canTask ? "task" : "goal");
   const [title, setTitle] = useState("");
+  const [desc, setDesc] = useState("");
   // Added from a week: due that week's Saturday until changed.
   const weekEnd = week && week !== NO_DATE ? addDays(week, 5) : "";
   const [deadline, setDeadline] = useState(weekEnd);
@@ -1161,7 +1177,7 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
   const hasDate = !!(start || deadline);
   const ready = !!title.trim() && hasDate;
   const nCols = 2 + (people && !hide.has("by") ? 1 : 0) + (hide.has("deadline") ? 0 : 1);
-  const dates = <DateRangeCell short which="range" start={start} end={deadline} placeholder="Pick dates" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} />;
+  const dates = <DateRangeCell short which="range" start={start} end={deadline} placeholder="Date" onChange={(st, en) => { setStart(st); setDeadline(en); setErr(""); }} />;
 
   function save(keepOpen: boolean) {
     const name = title.trim();
@@ -1170,46 +1186,46 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
     setErr("");
     // No waiting on the server: the row shows straight away and saves behind it.
     const wk = mondayOf(deadline || start);
-    const k = kind, st = start, dl = deadline, pr = priority, pb = prob;
-    onAdd({ kind: k, title: name, start: st, deadline: dl, priorityId: pr, week: wk }, () => k === "goal"
-      ? addWeeklyGoalAction(goalsBoardId, name, { deadline: dl || undefined, startDate: st || undefined, weekOf: wk, probability: pb, priorityId: pr || undefined })
-      : addTaskAction(tasksBoardId, name, "NOT_STARTED", dl, { startDate: st, priorityId: pr || undefined, probability: pb }));
-    setTitle(""); setDeadline(weekEnd); setStart(""); setPriority(defaultPriority); setProb(0);
+    const k = kind, st = start, dl = deadline, pr = priority, pb = prob, ds = desc.trim();
+    onAdd({ kind: k, title: name, start: st, deadline: dl, priorityId: pr, week: wk, description: ds }, () => k === "goal"
+      ? addWeeklyGoalAction(goalsBoardId, name, { deadline: dl || undefined, startDate: st || undefined, weekOf: wk, probability: pb, priorityId: pr || undefined, description: ds || undefined })
+      : addTaskAction(tasksBoardId, name, "NOT_STARTED", dl, { startDate: st, priorityId: pr || undefined, probability: pb, description: ds || undefined }));
+    setTitle(""); setDesc(""); setDeadline(weekEnd); setStart(""); setPriority(defaultPriority); setProb(0);
     onAdded(wk);
     if (keepOpen) inputRef.current?.focus(); else onClose();
   }
 
   return (
     <>
-      <tr className="board-row board-new">
-        <td>
-          <div className="ab-line">
-            <span className="board-flag">{defaultPriority ? <PriorityPill badge value={priority} onChange={setPriority} /> : null}</span>
-            <StatusIcon status="NOT_STARTED" />
-            <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(true); } if (e.key === "Escape") onClose(); }}
-              placeholder={kind === "goal" ? "New weekly goal" : "New task"} aria-label="Name" className="ab-new-input" />
-            {canGoal && canTask && (
-              <span className="board-kind-switch" role="radiogroup" aria-label="Type">
-                {(["goal", "task"] as const).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{k === "goal" ? "Goal" : "Task"}</button>
-                ))}
-              </span>
-            )}
-            {hide.has("deadline") && dates}
-            <span className="ab-new-btns">
-              <button type="button" className="ok" disabled={!ready} title={hasDate ? undefined : "Pick a start date or an end date"} onClick={() => save(false)}>Add</button>
-              <button type="button" onClick={onClose}>Cancel</button>
-            </span>
-          </div>
+      <tr className="board-new">
+        <td colSpan={nCols}>
+          <form className="ab-addcard" aria-label="New goal or task" onSubmit={(e) => { e.preventDefault(); save(true); }}
+            onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+            <div className="ab-addcard-main">
+              <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)}
+                placeholder={kind === "goal" ? "Goal name" : "Task name"} aria-label="Name" className="ab-addcard-name" />
+              <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description" aria-label="Description" className="ab-addcard-desc" />
+            </div>
+            <div className="ab-addcard-tools">
+              <span className="ab-addcard-date">{dates}</span>
+              {defaultPriority ? <span className="ab-addcard-prio"><PriorityPill badge value={priority} onChange={setPriority} /></span> : null}
+              {canGoal && canTask && (
+                <span className="board-kind-switch" role="radiogroup" aria-label="Type">
+                  {(["goal", "task"] as const).map((k) => (
+                    <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{k === "goal" ? "Goal" : "Task"}</button>
+                  ))}
+                </span>
+              )}
+              <button type="submit" className="ab-addcard-send" disabled={!ready} aria-label="Add" title={hasDate ? "Add (Enter)" : "Pick a date first"}>
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+              </button>
+            </div>
+          </form>
+          {(err || (!hasDate && title.trim())) && (
+            <div className="ab-addcard-note" style={{ color: err ? "var(--err)" : "var(--soft)" }}>{err || "Pick a date to add it. Esc closes."}</div>
+          )}
         </td>
-        {people && !hide.has("by") && <td className="c"><span style={{ color: "var(--faint)" }}>-</span></td>}
-        {!hide.has("deadline") && <td className="ab-when">{dates}</td>}
-        <td />
       </tr>
-      {(err || (!hasDate && title.trim())) && (
-        <tr className="ab-new-note"><td colSpan={nCols} style={{ color: err ? "var(--err)" : "var(--soft)" }}>{err || "Pick a start date or an end date to add it."}</td></tr>
-      )}
     </>
   );
 }

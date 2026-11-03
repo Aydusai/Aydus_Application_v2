@@ -48,16 +48,17 @@ export function StatusPill({ value, disabled, onChange }: { value: string; disab
 
 /** Bright dot colours for each pill tone. */
 const DOT: Record<string, string> = {
-  red: "#d64545", orange: "#e8891c", amber: "#d9a21b", blue: "#2f80c9", green: "#3a9d5d", teal: "#1f9e8a", purple: "#7b5cc4", grey: "#9b968a",
+  red: "#D1453B", orange: "#E07B00", amber: "#d9a21b", blue: "#2f80c9", green: "#3a9d5d", teal: "#1f9e8a", purple: "#7b5cc4", grey: "#9b968a",
 };
 
 /** A small flag; `faint` draws it as a light outline (Normal, so the rest stand out). */
-function Flag({ color, faint = false, size = 15, tight = false }: { color: string; faint?: boolean; size?: number; tight?: boolean }) {
-  // `tight` crops the drawing to the flag itself, so it centres exactly in a tile.
+function Flag({ color, faint = false, size = 16, tight = false }: { color: string; faint?: boolean; size?: number; tight?: boolean }) {
+  // `tight` keeps the same drawing a touch smaller, for the row badge.
+  const ink = faint ? "#A6A39C" : color;
   return (
-    <svg width={tight ? 9 : size} height={tight ? 13 : size} viewBox={tight ? "4 3 13 19" : "0 0 24 24"} aria-hidden="true" style={{ flexShrink: 0, display: "block" }}>
-      <path d="M5 21V4" stroke={faint ? "var(--faint)" : color} strokeWidth="2" strokeLinecap="round" />
-      <path d="M5 4h11l-2 4 2 4H5z" fill={faint ? "none" : color} stroke={faint ? "var(--faint)" : color} strokeWidth="1.8" strokeLinejoin="round" />
+    <svg width={tight ? 15 : size} height={tight ? 15 : size} viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0, display: "block" }}>
+      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" fill={faint ? "none" : ink} stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+      <path d="M4 22v-7" stroke={ink} strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }
@@ -88,7 +89,7 @@ export function PriorityPill({ value, disabled, onChange, badge = false }: { val
           ? { cursor: disabled ? "default" : "pointer" }
           : { background: "none", border: 0, padding: "3px 4px", margin: "-3px -4px", borderRadius: 6, cursor: disabled ? "default" : "pointer", display: "inline-flex" }}
       >
-        <Flag tight={badge} color={!current || isNormal(current.id) ? "#2847E0" : colorOf(current.tone)} />
+        <Flag tight={badge} faint={!current || isNormal(current.id)} color={!current || isNormal(current.id) ? "#A6A39C" : colorOf(current.tone)} />
       </button>
       {pos && createPortal(
         <div data-new-row-menu data-datepicker-panel onClick={(e) => e.stopPropagation()}>
@@ -103,7 +104,7 @@ export function PriorityPill({ value, disabled, onChange, badge = false }: { val
                 onClick={() => { setPos(null); if (p.id !== value) onChange(p.id); }}
                 style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: p.id === value ? "var(--panel)" : "none", border: "none", cursor: "pointer", padding: "8px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)" }}
               >
-                <Flag color={isNormal(p.id) ? "#2847E0" : colorOf(p.tone)} />
+                <Flag faint={isNormal(p.id)} color={isNormal(p.id) ? "#A6A39C" : colorOf(p.tone)} />
                 {p.label}
               </button>
             ))}

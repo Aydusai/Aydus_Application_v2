@@ -593,21 +593,31 @@ export function SidebarNav({
   const navContent = (
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Brand header: the wordmark on the left, the collapse button on the right. */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "18px 12px 14px 22px", minHeight: 34 }}>
-        <Link href="/" style={{ display: "inline-flex", alignItems: "center", minWidth: 0, flex: 1 }} aria-label="Aydus home">
-          <AydusLogo height={24} />
-        </Link>
+      <div className="sidebar-headbar">
         {mobileOpen ? (
           <button onClick={() => setMobileOpen(false)} className="sidebar-icon-btn" aria-label="Close menu"><IconClose /></button>
         ) : (
           <button className="sidebar-collapse-btn sidebar-icon-btn" onClick={() => setCollapsedPersist(true)} title="Collapse menu" aria-label="Collapse menu"><IconPanel /></button>
         )}
       </div>
+      <div className="sidebar-logo">
+        <Link href="/" style={{ display: "inline-flex", alignItems: "center" }} aria-label="Aydus home">
+          <AydusLogo height={26} />
+        </Link>
+      </div>
 
+      {canQuickAdd && (
+        <div style={{ padding: "0 12px 2px" }}>
+          <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
+            <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
+            Add task
+          </button>
+        </div>
+      )}
       {/* Universal search - jumps to any space, board or menu item already
           loaded into this sidebar. Not a server search: it's instant because
           it only looks at what's already here. */}
-      <div style={{ padding: "0 12px 10px", position: "relative" }}>
+      <div className="sidebar-searchrow" style={{ padding: "0 12px 2px", position: "relative" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
           <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
@@ -678,14 +688,6 @@ export function SidebarNav({
         )}
       </div>
 
-      {canQuickAdd && (
-        <div style={{ padding: "0 12px 6px" }}>
-          <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
-            <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
-            Add task
-          </button>
-        </div>
-      )}
 
       {/* Main Scrollable Navigation Links */}
       <div style={{ flex: 1, overflowY: "auto", padding: "0 12px 8px" }}>
@@ -906,88 +908,61 @@ export function SidebarNav({
 
   const kanbanTarget = kanban.myBoard ?? kanban.sharedBoards[0] ?? kanban.teamBoards[0] ?? null;
   const railContent = (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "stretch" }}>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "14px 0 12px" }}>
-        <Link href="/" aria-label="Aydus home" style={{ display: "inline-flex" }}><AydusLogo width={46} /></Link>
-        <button
-          onClick={() => setCollapsedPersist(false)}
-          title="Expand menu"
-          aria-label="Expand menu"
-          style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
-        >
-          <IconPanel />
-        </button>
-        <button
-          onClick={() => { setCollapsedPersist(false); setFocusSearchSoon(true); }}
-          title="Search"
-          aria-label="Search"
-          style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
-        >
-          <IconSearch />
-        </button>
+    <div className="sidebar-rail" style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "stretch" }}>
+      {/* Same order as the open menu: expand, Add task, Search, then the pages. */}
+      <div className="sidebar-headbar" style={{ justifyContent: "center", padding: 0 }}>
+        <button className="sidebar-icon-btn" onClick={() => setCollapsedPersist(false)} title="Expand menu" aria-label="Expand menu"><IconPanel /></button>
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
         {canQuickAdd && (
-          <button
-            onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); }}
-            title="Add task"
-            aria-label="Add task"
-            style={{ width: 36, height: 36, border: 0, borderRadius: "50%", background: "var(--studio-blue)", cursor: "pointer", color: "#fff", display: "grid", placeItems: "center" }}
-          >
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); }} title="Add task" aria-label="Add task" style={{ border: 0, cursor: "pointer" }}>
+            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: "#1C1B1A", color: "#fff", display: "grid", placeItems: "center" }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            </span>
           </button>
         )}
-      </div>
-
-      <div style={{ flex: 1, overflowY: "auto", padding: "0 12px" }}>
+        <button type="button" className="sidebar-link icon-only" onClick={() => { setCollapsedPersist(false); setFocusSearchSoon(true); }} title="Search" aria-label="Search" style={{ border: 0, cursor: "pointer" }}>
+          <IconSearch />
+        </button>
         {user.userType !== "EXTERNAL" && (
-          <Link href="/dashboard" title="Dashboard" className={`sidebar-link icon-only ${isLinkActive("/dashboard") ? "active" : ""}`}>
+          <Link href="/dashboard" title="Home" aria-label="Home" className={`sidebar-link icon-only ${isLinkActive("/dashboard") ? "active" : ""}`}>
             <IconDashboard />
           </Link>
         )}
         {kanbanTarget && (
-          <Link href={kanban.myBoard ? myBoardHref : boardHref(kanbanTarget)} title="Board" className={`sidebar-link icon-only ${onPersonBoard || pathname.startsWith("/kanban") ? "active" : ""}`}>
+          <Link href={kanban.myBoard ? myBoardHref : boardHref(kanbanTarget)} title="Your board" aria-label="Your board" className={`sidebar-link icon-only ${(onPersonBoard && !onTeamBoard) || pathname.startsWith("/kanban") ? "active" : ""}`}>
             <IconBoard />
           </Link>
         )}
+        {kanban.teamBoards.length > 0 && (
+          <button type="button" className={`sidebar-link icon-only${onTeamBoard ? " active" : ""}`} onClick={() => { setCollapsedPersist(false); if (!teamOpen) toggleTeam(); }} title="Team boards" aria-label="Team boards" style={{ border: 0, cursor: "pointer" }}>
+            <IconTeam />
+          </button>
+        )}
         {(campaigns.length > 0 || canCreateCampaign) && (
-          <Link href="/spaces" title="Spaces" className={`sidebar-link icon-only ${onProjects ? "active" : ""}`}>
+          <Link href="/spaces" title="Spaces" aria-label="Spaces" className={`sidebar-link icon-only ${onProjects ? "active" : ""}`}>
             <IconCampaigns />
           </Link>
         )}
-
-        {(visibleStandalone.length > 0 || canAdmin) && <div aria-hidden="true" style={{ height: 1, background: "var(--studio-line)", margin: "12px 4px" }} />}
+        {visibleStandalone.length > 0 && <div aria-hidden="true" style={{ height: 1, background: "var(--studio-line)", margin: "12px 4px" }} />}
         {visibleStandalone.map((item) => (
-          <Link key={item.key} href={item.href} title={item.label} className={`sidebar-link icon-only ${isLinkActive(item.href) ? "active" : ""}`} style={{ position: "relative" }}>
+          <Link key={item.key} href={item.href} title={item.label} aria-label={item.label} className={`sidebar-link icon-only ${isLinkActive(item.href) ? "active" : ""}`} style={{ position: "relative" }}>
             {item.icon}
             {item.key === "tickets" && openTicketCount > 0 && (
-              <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 2, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
+              <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 0, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
                 {openTicketCount}
               </span>
             )}
           </Link>
         ))}
-        {canAdmin && (
-          <Link href="/admin/employees" title="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`}>
+      </div>
+      {canAdmin && (
+        <div style={{ padding: "8px 12px 14px", borderTop: "1px solid var(--studio-line)" }}>
+          <Link href="/admin/employees" title="Administration" aria-label="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0 }}>
             <IconAdmin />
           </Link>
-        )}
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "12px 0 16px" }}>
-        <div
-          title={user.name || user.email || undefined}
-          style={{ width: 38, height: 38, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700 }}
-        >
-          {initials}
         </div>
-        <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
-          title="Sign out"
-          aria-label="Sign out"
-          style={{ width: 32, height: 32, border: 0, borderRadius: "50%", background: "var(--studio-ground)", color: "var(--studio-soft)", cursor: "pointer", display: "grid", placeItems: "center" }}
-        >
-          <IconSignOut />
-        </button>
-      </div>
+      )}
     </div>
   );
 

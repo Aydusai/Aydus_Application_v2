@@ -1744,7 +1744,7 @@ export async function addTaskAction(
   title: string,
   status: string,
   deadline?: string,
-  opts?: { startDate?: string; statusId?: string; priorityId?: string; probability?: number }
+  opts?: { startDate?: string; statusId?: string; priorityId?: string; probability?: number; description?: string }
 ): Promise<Result> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
@@ -1771,6 +1771,7 @@ export async function addTaskAction(
     data: {
       boardId, title: t, status: st, goalStatusId: picked?.id ?? null, priorityId,
       deadline: due, startDate: start, order: (last?.order ?? 0) + 1, createdById: actor.id,
+      description: opts?.description?.trim().slice(0, 5000) || null,
       ...(opts?.probability ? { probability: clampProbability(opts.probability) } : {}),
     },
   });

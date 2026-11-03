@@ -1954,3 +1954,67 @@ button.fl-chip:hover { background: #EBE9E5; }
   .fl-grid2 { grid-template-columns: 1fr; }
   .fl-head .fl-actions { margin-left: 0; width: 100%; }
 }
+
+/* ── Board, exactly as the B4 mockup ───────────────────────────────── */
+.o3 { max-width: 1110px; gap: 0; }
+.o3-topline { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-height: 34px; margin: -8px -16px 22px 0; }
+.o3-topline .o3-search.is-open { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; background: #F3F2EF; color: #6B6862; }
+.o3-topline .o3-search input { width: 200px; height: 32px; padding: 0; }
+.o3-band { margin-bottom: 26px; }
+.o3-band h1 { font-size: 26px; }
+.o3-tabs { margin: 0 0 34px; }
+.o3-tabs button { font-size: 15px; height: 42px; }
+.o3-week, .o3 > .o3-card { margin-bottom: 30px; }
+.o3-week-head { padding: 0 0 6px; }
+.o3-week-head h2 { font-size: 13.5px; letter-spacing: .1em; }
+.o3-week-head .o3-sub { font-size: 14px; }
+.o3 .ab-line { min-height: 54px; gap: 14px; }
+.o3 .board-name { font-size: 15.5px; font-weight: 500; }
+.o3 .ab-meta { font-size: 13px; }
+.o3 .board-row.is-done .board-name, .o3 .board-row.is-done .ab-meta { color: #8A867F; }
+.o3 .ab-when .range-cell { font-size: 13.5px; }
+.o3 .ab .prio-badge, .o3 .prio-badge { width: 22px; height: 22px; background: transparent; }
+.o3 .board-addrow button { font-size: 15px; gap: 14px; padding-left: 4px; }
+.o3 .board-addrow button svg { width: 14px; height: 14px; }
+.board-carry-btn, .o3 .board-carry-btn { min-height: 28px; padding: 0 6px; border: 0; background: transparent; color: #1C1B1A; font-size: 14px; font-weight: 600; border-radius: 6px; }
+.board-carry-btn:hover, .o3 .board-carry-btn:hover { background: #F3F2EF; }
+.o3-older { margin-top: 6px; }
+.o3-older-row { min-height: 46px; }
+.o3-older-open { height: 46px; gap: 8px; }
+.o3-older-open b { min-width: 0; font-size: 15.5px; }
+.o3-older-open .o3-sub { font-size: 14px; }
+.o3 .board-carried { font-size: 14px; color: #8A867F; }
+/* The add card (B4 · Adding a task) */
+.o3 .board-new > td { padding: 6px 0 4px !important; background: transparent !important; }
+.ab-addcard { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px #DDDDDD, 0 1px 6px rgba(0,0,0,.06); }
+.ab-addcard-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ab-addcard-name, .ab-addcard-desc { border: 0; outline: none; padding: 0; background: transparent; font: inherit; color: #1C1B1A; }
+.ab-addcard-name { font-size: 15px; font-weight: 600; }
+.ab-addcard-desc { font-size: 13px; }
+.ab-addcard-name::placeholder, .ab-addcard-desc::placeholder { color: #A8A49C; font-weight: inherit; }
+.ab-addcard-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ab-addcard-date .range-cell { height: 28px; padding: 0 9px; border: 1px solid #E3E3E3; border-radius: 6px; background: #fff; font-size: 12.5px; color: #666; }
+.ab-addcard-prio .prio-badge { width: 28px; height: 28px; border: 1px solid #E3E3E3; border-radius: 6px; background: #fff; }
+.ab-addcard .board-kind-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: #F2F2F2; }
+.ab-addcard .board-kind-switch button { height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #808080; font: inherit; font-size: 12.5px; cursor: pointer; }
+.ab-addcard .board-kind-switch button[aria-checked="true"] { background: #fff; color: #1C1B1A; font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.ab-addcard-send { width: 30px; height: 30px; margin-left: 4px; border: 0; border-radius: 50%; background: #1C1B1A; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.ab-addcard-send:disabled { background: #C9C6C0; cursor: default; }
+.ab-addcard-note { padding: 6px 2px 0; font-size: 12.5px; }
+
+/* Menu header: collapse top-left, the logo under it. */
+.sidebar-headbar { display: flex; align-items: center; height: 52px; padding: 0 12px; }
+.sidebar-logo { padding: 6px 24px 16px; }
+.sidebar-searchrow { position: relative; }
+.sidebar-searchrow .sidebar-input { background: transparent; padding-left: 41px !important; font-size: 15px; font-weight: 500; }
+.sidebar-searchrow .sidebar-input:hover { background: #EFEDE9; }
+.sidebar-searchrow .sidebar-input:focus { background: #fff; box-shadow: 0 0 0 1px #E6E3DE; }
+.sidebar-searchrow .sidebar-input::placeholder { color: #262523; }
+.sidebar-searchrow > div > div > span { left: 12px !important; color: #262523 !important; }
+.o3 .board-row td:first-child { padding-left: 6px !important; position: relative; }
+.o3 .board-row .board-grip { position: absolute; left: -16px; top: 50%; transform: translateY(-50%); }
+.o3 .ab-meta:empty { display: none; }
+.o3 .ab-stack { justify-content: center; }
+.o3-week, .o3 > .o3-card { margin-bottom: 18px; }
+.studio-page .fl-title { font-family: var(--font-studio); font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.studio-page .fl-h { font-family: var(--font-studio); font-size: 12.5px; font-weight: 600; letter-spacing: .08em; }
