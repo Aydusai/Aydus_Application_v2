@@ -221,7 +221,7 @@ function AydusLogo({ height, width }: { height?: number; width?: number }) {
       alt="Aydus"
       width={878}
       height={287}
-      style={{ display: "block", height: height ?? "auto", width: width ?? "auto", maxWidth: "100%" }}
+      style={{ display: "block", height: height ?? "auto", width: width ?? "auto", maxWidth: "100%", mixBlendMode: "multiply" }}
     />
   );
 }
