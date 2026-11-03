@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Newsreader, Inter, Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./globals.css";
+import "./styles/flow-home-spaces.css";
+import "./styles/flow-people.css";
+import "./styles/flow-ops.css";
 
 const serif = Newsreader({
   subsets: ["latin"],

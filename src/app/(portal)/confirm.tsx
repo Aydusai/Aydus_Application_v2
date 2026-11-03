@@ -38,7 +38,7 @@ export function ConfirmDialog({
     <div
       onClick={(e) => { e.stopPropagation(); onCancel(); }}
       style={{
-        position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 80,
+        position: "fixed", inset: 0, background: "rgba(28,27,26,.32)", animation: "ui-scrim-in .2s ease", zIndex: 80,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
       }}
     >
@@ -48,7 +48,7 @@ export function ConfirmDialog({
         aria-modal="true"
         style={{
           animation: "ui-sheet-in .3s var(--ease-out)",
-          background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 22,
+          background: "#fff", border: 0, borderRadius: 14, boxShadow: "0 0 0 1px #ECEAE6, 0 24px 60px rgba(28,27,26,.18)", fontFamily: "var(--font-studio)",
           padding: "24px 24px 20px", width: "100%", maxWidth: 400,
           // Explicit rather than inherited - this dialog gets mounted inside
           // all sorts of ancestors (a right-aligned table cell among them),
@@ -57,24 +57,16 @@ export function ConfirmDialog({
           textAlign: "left",
         }}
       >
-        <h3 style={{ fontSize: 18, fontWeight: 700, margin: "0 0 10px", lineHeight: 1.3 }}>{title}</h3>
+        <h3 style={{ fontFamily: "var(--font-studio)", fontSize: 17, fontWeight: 600, margin: "0 0 8px", lineHeight: 1.3 }}>{title}</h3>
         {body && (
-          <div className="muted serif" style={{ fontSize: 15, lineHeight: 1.5, margin: "0 0 20px" }}>{body}</div>
+          <div style={{ fontSize: 14.5, lineHeight: 1.5, margin: "0 0 20px", color: "#6B6862" }}>{body}</div>
         )}
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: body ? 0 : 20 }}>
-          <button className="btn btn-ghost" style={{ padding: "9px 16px", fontSize: 13 }} onClick={onCancel} disabled={pending} autoFocus>
+          <button type="button" className="fl-btn ghost" onClick={onCancel} disabled={pending} autoFocus>
             Cancel
           </button>
-          <button
-            onClick={onConfirm}
-            disabled={pending}
-            style={{
-              padding: "9px 18px", fontSize: 13, fontWeight: 600, fontFamily: "var(--font-sans)",
-              cursor: pending ? "default" : "pointer", borderRadius: 999,
-              border: "1px solid var(--err)", background: "var(--err)", color: "#fff", opacity: pending ? 0.7 : 1,
-            }}
-          >
+          <button type="button" className="fl-btn danger" onClick={onConfirm} disabled={pending}>
             {pending ? "Deleting…" : confirmLabel}
           </button>
         </div>
