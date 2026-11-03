@@ -507,6 +507,7 @@ function BoardInner({
   return (
     <HiddenCols.Provider value={NO_HIDDEN}>
     <div className={`studio-page ab o3${detail ? " has-drawer" : ""}`}>
+      <div className={embedded ? "o3-headblock" : "o3-headblock o3-sticky"}>
       <div className="o3-topline">
         {(searchOpen || query) && (
           <span className="o3-search is-open">
@@ -534,6 +535,7 @@ function BoardInner({
         </header>
       )}
       {kindChips}
+      </div>
 
       {adding === "top" && (
         <section className="o3-card">

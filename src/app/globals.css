@@ -377,7 +377,7 @@ button.sidebar-link.active { background: var(--studio-ink); color: #fff; }
 
   /* Belt-and-braces: no stray horizontal scroll on phones/tablets. The sidebar
      is position:fixed here, so hiding body overflow-x doesn't affect it. */
-  html, body { overflow-x: hidden; }
+  html, body { overflow-x: hidden; overflow-x: clip; }
 }
 
 /* ── Studio pages ──────────────────────────────────────────────────
@@ -2100,3 +2100,9 @@ button.fl-chip:hover { background: #EBE9E5; }
 }
 .o3 .board-row .board-grip { z-index: 2; }
 .o3 .o3-empty-week td { text-align: left !important; padding: 6px 12px 2px 34px !important; font-size: 13.5px; color: #A8A49C; }
+
+/* Nov 3: board header (icons, title, tabs) stays put while the weeks scroll. */
+.o3-sticky { position: sticky; top: 52px; z-index: 20; background: #FCFCFB; margin: -28px -40px 0; padding: 28px 40px 0; border-radius: 20px 20px 0 0; }
+.o3-sticky .o3-tabs { margin-bottom: 0; }
+.o3-sticky { padding-bottom: 6px !important; }
+@media (max-width: 868px) { .o3-sticky { margin: -20px -16px 0; padding: 20px 16px 0; border-radius: 16px 16px 0 0; } }
