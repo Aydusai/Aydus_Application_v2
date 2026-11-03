@@ -38,7 +38,7 @@ export default async function LoginPage({
       }}
     >
       <div className="card" style={{ width: "100%", maxWidth: 420, padding: "44px 40px" }}>
-        <img src="/aydus-logo.png" alt="Aydus" style={{ height: 34, width: "auto", display: "block", margin: "0 auto 30px", mixBlendMode: "multiply" }} />
+        <img src="/aydus-wordmark.png" alt="Aydus" style={{ height: 34, width: "auto", display: "block", margin: "0 auto 30px" }} />
 
         <h1 style={{ fontSize: 34, marginBottom: 24 }}>Sign in</h1>
 

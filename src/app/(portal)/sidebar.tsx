@@ -213,15 +213,15 @@ function IconClose({ className = "" }: { className?: string }) {
   );
 }
 
-/** The Aydus wordmark (public/aydus-logo.png, black on white), sized by height or width. */
+/** The Aydus wordmark (public/aydus-wordmark.png, black on white), sized by height or width. */
 function AydusLogo({ height, width }: { height?: number; width?: number }) {
   return (
     <img
-      src="/aydus-logo.png"
+      src="/aydus-wordmark.png"
       alt="Aydus"
-      width={878}
-      height={287}
-      style={{ display: "block", height: height ?? "auto", width: width ?? "auto", maxWidth: "100%", mixBlendMode: "multiply" }}
+      width={858}
+      height={277}
+      style={{ display: "block", height: height ?? "auto", width: width ?? "auto", maxWidth: "100%" }}
     />
   );
 }

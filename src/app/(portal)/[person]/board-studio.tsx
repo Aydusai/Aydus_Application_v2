@@ -127,10 +127,11 @@ function BoardInner({
   const [query, setQuery] = useState("");
   // List or Board (kanban), remembered in this browser.
   const [view, setView] = useState<"list" | "board">("list");
-  useEffect(() => { try { if (localStorage.getItem("aydus.board.view") === "board") setView("board"); } catch { /* private browsing */ } }, []);
+  // The board (columns) view is retired: the list is the only view now.
   const pickView = (v: "list" | "board") => { setView(v); try { localStorage.setItem("aydus.board.view", v); } catch { /* private browsing */ } };
   const cols = useHiddenCols();
-  const hide = cols.hidden;
+  // Column hiding went with the filter button: every column shows.
+  const hide = NO_HIDDEN;
   const [adding, setAdding] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [notepad, setNotepad] = useState(false);
@@ -491,7 +492,7 @@ function BoardInner({
               <tr className="board-addrow"><td colSpan={nCols}>
                 <button type="button" onClick={() => setAdding(w)}>
                   <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                  Add {w === NO_DATE ? "a task" : goals && tasks?.canEdit ? "a goal or task" : goals ? "a goal" : "a task"}
+                  Add {w === NO_DATE || !goals ? "task" : tasks?.canEdit ? "task" : "goal"}
                 </button>
               </td></tr>
             )}
@@ -502,7 +503,7 @@ function BoardInner({
   };
 
   return (
-    <HiddenCols.Provider value={cols.hidden}>
+    <HiddenCols.Provider value={NO_HIDDEN}>
     <div className={`studio-page ab o3${detail ? " has-drawer" : ""}`}>
       <div className="o3-topline">
         {(searchOpen || query) && (
@@ -514,14 +515,16 @@ function BoardInner({
               placeholder="Search this board" aria-label="Search this board" />
           </span>
         )}
-        <ColumnsFilter hidden={cols.hidden} toggle={cols.toggle} />
-        <BoardMore items={[
-          { label: "Search", onClick: () => setSearchOpen(true) },
-          { label: view === "list" ? "Board view" : "List view", onClick: () => pickView(view === "list" ? "board" : "list") },
-          ...(!embedded ? [{ label: "Activity log", onClick: () => setLogsOpen(true) }] : []),
-          ...(!embedded && goals?.note ? [{ label: goals.note.content.trim() ? "Notepad (has notes)" : "Notepad", onClick: () => setNotepad(true) }] : []),
-          ...(canAdd ? [{ label: embedded ? "Add to this space" : "Add a goal or task", onClick: openAdd }] : []),
-        ]} />
+        {!(searchOpen || query) && (
+          <button type="button" className="o3-btn" aria-label="Search this board" title="Search" onClick={() => setSearchOpen(true)}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          </button>
+        )}
+        {!embedded && (
+          <button type="button" className="o3-btn" aria-label="Activity log" title="Activity log" onClick={() => setLogsOpen(true)}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
+          </button>
+        )}
       </div>
       {!embedded && (
         <header className="o3-band">
@@ -826,6 +829,7 @@ const HIDEABLE: { key: ColKey; label: string }[] = [
 ];
 const HIDDEN_KEY = "aydus.board.hiddenColumns";
 const HiddenCols = createContext<Set<ColKey>>(new Set());
+const NO_HIDDEN: Set<ColKey> = new Set();
 /** A space's members, when the Board is a space's: who items can be assigned to. */
 const SpacePeople = createContext<{ id: string; name: string }[] | null>(null);
 

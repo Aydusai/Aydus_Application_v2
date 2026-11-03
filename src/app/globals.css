@@ -2041,3 +2041,22 @@ button.fl-chip:hover { background: #EBE9E5; }
 .portal-main { min-width: 0; max-width: 100%; }
 .fl-page, .fl-page > * { min-width: 0; max-width: 100%; }
 .ops-scroll { max-width: calc(100% + 24px); }
+
+/* ── Nov 3 fixes: full-width pages, tighter Board rows, plain add row ── */
+.studio-page.fl-page, .fl-page.fp-page, .hm, .sp, .sp-space, .o3 { max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; }
+.portal-main, .portal-content:has(.studio-page) .portal-main { padding: 28px 40px 64px; }
+.o3-topline { margin: -12px -20px 14px 0; }
+.o3-band { margin-bottom: 20px; }
+.o3-tabs { margin-bottom: 26px; }
+.o3 .board-studio-table td { padding-top: 2px !important; padding-bottom: 2px !important; }
+.o3 .ab-line { min-height: 42px; gap: 12px; }
+.o3 .board-name { font-size: 15px; }
+.o3-week, .o3 > .o3-card { margin-bottom: 14px; }
+.o3 .board-addrow td { padding: 0 !important; }
+.o3 .board-addrow button, .o3 .board-addrow button:hover { width: auto; height: 38px; padding: 0 6px; background: transparent !important; box-shadow: none !important; border-radius: 0; color: #8A867F; font-size: 14.5px; gap: 14px; }
+.o3 .board-addrow button:hover { color: #1C1B1A; }
+.o3 .board-addrow button svg { color: #1C1B1A; }
+@media (max-width: 868px) {
+  .portal-main, .portal-content:has(.studio-page) .portal-main { padding: 20px 16px 56px; }
+}
+.o3 .board-addrow button, .o3 .board-addrow button:hover { display: flex; align-items: center; border: 0; min-height: 38px; font-weight: 400; }
