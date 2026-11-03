@@ -101,6 +101,12 @@ export default async function EmployeesPage() {
               Export attendance
             </Link>
           )}
+          {/* Everyone's leave balances and adjusting them — new, separate from this page. */}
+          {canManage && (
+            <Link href="/admin/leave-balances" className="btn btn-ghost" style={{ textDecoration: "none" }}>
+              Leave balances
+            </Link>
+          )}
           {/* The Public Holiday calendar — new, separate from this page. */}
           {canManage && (
             <Link href="/admin/holidays" className="btn btn-ghost" style={{ textDecoration: "none" }}>

@@ -28,6 +28,8 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
     { key: "attendance", href: "/admin/attendance", label: "Export attendance", show: canManageUsers },
     // New: the Public Holiday calendar (see /admin/holidays).
     { key: "holidays", href: "/admin/holidays", label: "Public holidays", show: canManageUsers },
+    // New: everyone's leave balances, with add/remove days (see /admin/leave-balances).
+    { key: "leave-balances", href: "/admin/leave-balances", label: "Leave balances", show: canManageUsers },
   ].filter((i) => i.show);
 
   let active = "employees";
@@ -39,6 +41,8 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
     active = "attendance";
   } else if (pathname.startsWith("/admin/holidays")) {
     active = "holidays";
+  } else if (pathname.startsWith("/admin/leave-balances")) {
+    active = "leave-balances";
   }
 
   if (items.length < 2) return null;

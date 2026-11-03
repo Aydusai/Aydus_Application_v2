@@ -285,8 +285,8 @@ export type LeaveSummary = {
   mlEligible: boolean;
   leaveYearLabel: string;
   monthsWorked: number;
-  el: { accrued: number; used: number; lapsed: number; available: number };
-  sl: { accrued: number; used: number; available: number };
+  el: { accrued: number; used: number; lapsed: number; adjusted: number; available: number };
+  sl: { accrued: number; used: number; adjusted: number; available: number };
   ml: { accrued: number; used: number; available: number };
   lopYear: number;
 };
@@ -307,18 +307,22 @@ export async function getLeaveSummary(userId: string, ref: Date = today()): Prom
   const mlEligible = u.gender === "FEMALE";
   const zero = { accrued: 0, used: 0, available: 0 };
   if (u.employmentType !== "FULL_TIME" || !u.joinDate || u.joinDate > ref) {
-    return { hasLeaveAccount: false, mlEligible, leaveYearLabel: "", monthsWorked: 0, el: { ...zero, lapsed: 0 }, sl: zero, ml: zero, lopYear: 0 };
+    return { hasLeaveAccount: false, mlEligible, leaveYearLabel: "", monthsWorked: 0, el: { ...zero, lapsed: 0, adjusted: 0 }, sl: { ...zero, adjusted: 0 }, ml: zero, lopYear: 0 };
   }
 
   const usage = await usageSums(userId, u.joinDate, ref);
+  const [elAdj, slAdj] = await Promise.all([
+    prisma.leaveAdjustment.aggregate({ where: { userId, type: "EL" }, _sum: { days: true } }),
+    prisma.leaveAdjustment.aggregate({ where: { userId, type: "SL", createdAt: { gte: usage.yearStart } }, _sum: { days: true } }),
+  ]);
   const lastDay = new Date(usage.nextYear.getTime() - 86_400_000);
   return {
     hasLeaveAccount: true,
     mlEligible,
     leaveYearLabel: `${dayLabel(usage.yearStart)} – ${dayLabel(lastDay)}`,
     monthsWorked: u.monthsWorked,
-    el: { accrued: u.elAccrued, used: round1(usage.elAll), lapsed: u.elLapsed, available: u.elBalance },
-    sl: { accrued: u.slAccrued, used: round1(usage.slYear), available: u.slBalance },
+    el: { accrued: u.elAccrued, used: round1(usage.elAll), lapsed: u.elLapsed, adjusted: round1(elAdj._sum.days ?? 0), available: u.elBalance },
+    sl: { accrued: u.slAccrued, used: round1(usage.slYear), adjusted: round1(slAdj._sum.days ?? 0), available: u.slBalance },
     ml: { accrued: mlEligible ? 1 : 0, used: round1(usage.mlMonth), available: u.mlBalance },
     lopYear: round1(usage.lopYear),
   };

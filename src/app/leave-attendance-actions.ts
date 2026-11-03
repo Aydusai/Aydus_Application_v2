@@ -23,6 +23,7 @@ import {
   validateLeaveApplication,
   applyApprovalEffects,
   approvalBlockReason,
+  catchUpLeaveAccount,
   getLeaveSummary,
   type LeaveType,
   type LeaveSummary,
@@ -448,6 +449,124 @@ export async function myLeaveBalancesAction(): Promise<{ ok: true; balances: Lea
   const summary = await getLeaveSummary(user.id);
   if (!summary) return { ok: false, message: "Account not found." };
   return { ok: true, balances: summary };
+}
+
+// ==========================================
+// Admin: everyone's leave balances, and adding/removing days
+// ==========================================
+
+export type LeaveBalanceRow = { id: string; name: string; email: string; summary: LeaveSummary };
+
+/** Every active full-time employee's leave position, for the admin screen. `skipped` counts people with no leave account (interns, freelancers). */
+export async function listLeaveBalancesAction(): Promise<
+  { ok: true; rows: LeaveBalanceRow[]; skipped: number } | { ok: false; message: string }
+> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't view leave balances." };
+
+  const people = await prisma.user.findMany({
+    where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true, employmentType: true },
+  });
+  const full = people.filter((p) => p.employmentType === "FULL_TIME");
+  const rows = (
+    await Promise.all(
+      full.map(async (p) => {
+        const summary = await getLeaveSummary(p.id);
+        return summary ? { id: p.id, name: p.name?.trim() || p.email, email: p.email, summary } : null;
+      })
+    )
+  ).filter((r): r is LeaveBalanceRow => r !== null);
+  return { ok: true, rows, skipped: people.length - full.length };
+}
+
+const ADJUSTABLE_LABEL = { EL: "Earned Leave", SL: "Sick Leave" } as const;
+
+/**
+ * Add days to (or, to correct a mistake, take days off) someone's Earned or
+ * Sick Leave. Admin only; a reason is required. The balance and its
+ * "accrued" counter move together, so accrued - used = left still holds,
+ * and the change is recorded with who made it. Menstrual Leave isn't
+ * adjustable: it resets to 1 each month, so an extra grant wouldn't last.
+ */
+export async function adjustLeaveBalanceAction(input: {
+  userId: string;
+  type: "EL" | "SL";
+  days: number;
+  reason: string;
+}): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change leave balances." };
+  if (input.type !== "EL" && input.type !== "SL") return { ok: false, message: "Choose Earned or Sick Leave." };
+
+  const days = Math.round(Number(input.days) * 10) / 10;
+  if (!Number.isFinite(days) || days === 0) return { ok: false, message: "Enter the number of days to add (or a negative number to remove)." };
+  if (Math.abs(days) > 60) return { ok: false, message: "That's more than 60 days at once — check the number." };
+  const reason = input.reason.trim();
+  if (reason.length < 3) return { ok: false, message: "Give a reason, so the change can be explained later." };
+
+  await catchUpLeaveAccount(input.userId); // so the adjustment lands on a current, set-up account
+  const target = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: { name: true, email: true, employmentType: true, elBalance: true, slBalance: true },
+  });
+  if (!target) return { ok: false, message: "That person no longer exists." };
+  if (target.employmentType !== "FULL_TIME") return { ok: false, message: "Only full-time employees have a leave account." };
+
+  const current = input.type === "EL" ? target.elBalance : target.slBalance;
+  if (current + days < 0) return { ok: false, message: `They only have ${current} ${ADJUSTABLE_LABEL[input.type]} day(s) — that would take it below zero.` };
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: input.userId },
+      data: input.type === "EL"
+        ? { elBalance: { increment: days }, elAccrued: { increment: days } }
+        : { slBalance: { increment: days }, slAccrued: { increment: days } },
+    }),
+    prisma.leaveAdjustment.create({
+      data: { userId: input.userId, type: input.type, days, reason, createdById: actor.id, createdByName: actor.name?.trim() || actor.email || "Admin" },
+    }),
+  ]);
+
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "leave.adjust", target: target.email,
+    meta: { type: input.type, days, reason },
+  });
+  await notify(
+    [input.userId],
+    `${actor.name?.trim() || "An admin"} ${days > 0 ? "added" : "removed"} ${Math.abs(days)} ${ADJUSTABLE_LABEL[input.type]} day(s): ${reason}`,
+    { href: "/leaves" }
+  );
+
+  revalidatePath("/admin/leave-balances");
+  revalidatePath("/leaves");
+  return { ok: true, message: `${days > 0 ? "Added" : "Removed"} ${Math.abs(days)} day(s) ${days > 0 ? "to" : "from"} ${target.name?.trim() || target.email}.` };
+}
+
+export type LeaveAdjustmentRow = { id: string; person: string; type: "EL" | "SL"; days: number; reason: string; by: string; at: string };
+
+/** The latest admin adjustments, newest first, so there's a visible trail. */
+export async function listLeaveAdjustmentsAction(): Promise<{ ok: true; rows: LeaveAdjustmentRow[] } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't view leave balances." };
+  const rows = await prisma.leaveAdjustment.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 30,
+    include: { user: { select: { name: true, email: true } } },
+  });
+  return {
+    ok: true,
+    rows: rows.map((r) => ({
+      id: r.id,
+      person: r.user.name?.trim() || r.user.email,
+      type: r.type as "EL" | "SL",
+      days: r.days,
+      reason: r.reason,
+      by: r.createdByName,
+      at: r.createdAt.toISOString(),
+    })),
+  };
 }
 
 // ==========================================

@@ -136,6 +136,7 @@ model User {
   docMemberships      DocMember[]
   reimbursements      Reimbursement[]      @relation("reimbursementClaimant")
   attendanceEvents    AttendanceEvent[]
+  leaveAdjustments    LeaveAdjustment[]
   leaveWfhRequests    LeaveWfhRequest[]    @relation("LeaveWfhRequester")
   leaveWfhApprovals   LeaveWfhRequest[]    @relation("LeaveWfhApprover")
 
@@ -931,4 +932,22 @@ model PublicHoliday {
   createdAt DateTime @default(now())
 
   @@index([date])
+}
+
+// An admin adding days to (or taking days off) someone's Earned or Sick
+// Leave, with a reason. The balance and its "accrued" counter move by the
+// same amount at the time; this table is the record of who did it and why,
+// and is what the balance card sums to show "granted by admin".
+model LeaveAdjustment {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          String // "EL" | "SL"
+  days          Float // positive adds, negative removes
+  reason        String   @db.Text
+  createdById   String
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

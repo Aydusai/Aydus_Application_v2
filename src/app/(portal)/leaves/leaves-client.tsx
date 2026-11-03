@@ -102,6 +102,7 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
       rows: [
         ["Accrued till date", b.el.accrued],
         ["Used", b.el.used],
+        ...(b.el.adjusted !== 0 ? ([["Included: added by admin", b.el.adjusted]] as [string, number][]) : []),
         ...(b.el.lapsed > 0 ? ([["Lapsed (30-day cap)", b.el.lapsed]] as [string, number][]) : []),
       ] as [string, number][],
       note: "Carries forward; capped at 30.",
@@ -109,7 +110,7 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
     {
       label: "Sick Leave",
       available: b.sl.available,
-      rows: [["Accrued this leave year", b.sl.accrued], ["Used this leave year", b.sl.used]] as [string, number][],
+      rows: [["Accrued this leave year", b.sl.accrued], ["Used this leave year", b.sl.used], ...(b.sl.adjusted !== 0 ? ([["Included: added by admin", b.sl.adjusted]] as [string, number][]) : [])] as [string, number][],
       note: "Resets every leave year.",
     },
     ...(b.mlEligible
