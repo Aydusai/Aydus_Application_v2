@@ -11,11 +11,11 @@
 // Settled gaps the source document left open (confirmed, not guessed):
 //   - Work week: Monday–Saturday working, Sunday off (matches the old Time
 //     Off module's countWorkingDays) — Public Holidays additionally excluded.
-//   - No EL notice period. The document implies one (its test case 8), but
-//     the business decided it isn't required, so EL can start any day.
-//   - Sick leave can't be longer than the Sick Leave balance (the document
-//     lets it spill into EL, then unpaid LOP; the business capped it instead).
-//     applyApprovalEffects keeps the spill-over only as a safety net.
+//   - EL notice period: 14 days. The document's own test case 8 requires a
+//     notice period but never states the length (10 days out is blocked, 15
+//     is allowed), so 14 is the confirmed value.
+//   - Sick leave follows the document: it draws on the SL balance, any excess
+//     comes out of EL, and what's left after that is unpaid Loss of Pay.
 //   - ML: auto-APPROVED on submit, manager only notified — not a blocking
 //     approval like EL/SL (matches the document's own differing wording).
 //   - ML eligibility: User.gender === "FEMALE", admin-set only.
@@ -27,6 +27,7 @@ export type LeaveType = "EL" | "SL" | "ML" | "WFH";
 export const EL_CAP = 30;
 export const EL_QUARTERLY_CREDIT = 4.5;
 export const SL_QUARTERLY_CREDIT = 3;
+export const EL_NOTICE_DAYS = 14;
 
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
 
@@ -359,13 +360,14 @@ export async function validateLeaveApplication(opts: {
   if (workingDays < 1) return { ok: false, message: "That range has no working days — Sunday and public holidays don't count." };
 
   if (opts.type === "EL") {
+    const earliest = new Date(today().getTime());
+    earliest.setUTCDate(earliest.getUTCDate() + EL_NOTICE_DAYS);
+    if (opts.start < earliest) {
+      return { ok: false, message: `Earned Leave needs at least ${EL_NOTICE_DAYS} days' notice.` };
+    }
     if (workingDays > user.elBalance) {
       return { ok: false, message: `You only have ${user.elBalance} Earned Leave day(s) available.` };
     }
-  }
-
-  if (opts.type === "SL" && workingDays > user.slBalance) {
-    return { ok: false, message: `You only have ${user.slBalance} Sick Leave day(s) available.` };
   }
 
   if (opts.type === "ML") {
@@ -389,6 +391,8 @@ export async function validateLeaveApplication(opts: {
     if (clubbed) return { ok: false, message: "Menstrual Leave can't be adjacent to an Earned or Sick Leave day." };
   }
 
+  // SL has no apply-time balance check: it's allowed to overflow into EL,
+  // then into unpaid LOP, which is worked out when it's approved.
   return { ok: true, workingDays };
 }
 
@@ -402,13 +406,12 @@ export async function validateLeaveApplication(opts: {
  * together not — so it's checked again at the moment of approval.
  */
 export async function approvalBlockReason(req: { userId: string; type: string; startDate: Date; endDate: Date }): Promise<string | null> {
-  if (req.type !== "EL" && req.type !== "SL") return null;
+  if (req.type !== "EL") return null; // SL can overflow into EL then LOP, so it's never blocked on balance
   await catchUpLeaveAccount(req.userId);
   const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { elBalance: true, slBalance: true } });
   if (!user) return "That person's account no longer exists.";
   const days = countWorkingDays(req.startDate, req.endDate, await publicHolidaySet());
   if (req.type === "EL" && days > user.elBalance) return `Their Earned Leave balance is ${user.elBalance} day(s), not enough for ${days}.`;
-  if (req.type === "SL" && days > user.slBalance) return `Their Sick Leave balance is ${user.slBalance} day(s), not enough for ${days}.`;
   return null;
 }
 

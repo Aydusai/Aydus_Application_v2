@@ -203,7 +203,8 @@ function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; 
             </button>
           ))}
         </div>
-        {type === "SL" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Can't be longer than your Sick Leave balance.</p>}
+        {type === "EL" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Needs at least 14 days' notice.</p>}
+        {type === "SL" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>If it's longer than your Sick Leave balance, the rest comes out of Earned Leave, then counts as unpaid.</p>}
         {type === "ML" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Granted instantly — your manager is just notified, no approval needed.</p>}
       </div>
       <div style={{ display: "flex", gap: 12 }}>
