@@ -9,7 +9,6 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { updateLeaveRecordAction, addLeaveRecordAction, suggestLeaveSplitAction } from "@/app/actions";
 import type { LeaveStatus } from "@/lib/core";
-import { StudioHead } from "../../studio";
 
 export type RecordRow = {
   id: string;
@@ -61,65 +60,73 @@ export function LeaveRecordsTable({
   const shown = selected ? rows.filter((r) => r.userId === selected.id) : rows;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Leave records" tint="peach" subtitle="Approved leave for everyone. Pick a person to see their balance.">
+    <div className="fl-page fp-page">
+      <header>
+        <h1 className="fl-title">Leave records</h1>
+        <p className="fl-sub">Approved leave for everyone. Pick a person to see their balance.</p>
         {nav}
-      </StudioHead>
+      </header>
 
       {/* The filter and Add leave act on the whole page, so they sit together above it. */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <div className="fp-toolbar">
         <PersonFilter people={people} selected={selected} onChange={setSelectedId} />
         {canDecide && (
-          <button type="button" className="btn" style={{ whiteSpace: "nowrap" }} onClick={() => setAdding(true)}>
-            + Add leave
+          <button type="button" className="fl-btn" onClick={() => setAdding(true)}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Add leave
           </button>
         )}
       </div>
 
       {selected && <LeaveBalancePanel balance={selected.balance} />}
 
-      <section className="studio-card">
-      {shown.length === 0 ? (
-        <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>
-          {selected ? `No leave records for ${selected.label}.` : "No leave records yet."}
-        </p>
-      ) : (
-        <div className="studio-scroll" style={{ overflowX: "auto" }}>
-          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 760 }}>
-            <thead>
-              <tr style={{ fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--soft)" }}>
-                <Th>Employee</Th><Th>Dates</Th><Th>Paid leaves</Th><Th>Unpaid leaves</Th><Th>Days</Th><Th>Status</Th>{canDecide && <Th />}
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => (
-                <tr key={r.id} style={{ borderTop: "1px solid var(--line)" }}>
-                  <td style={td}>
-                    <div style={{ fontSize: 14.5, fontWeight: 600 }}>{r.name}</div>
-                    {r.reason && <div className="faint" style={{ fontSize: 12.5 }}>{r.reason}</div>}
-                  </td>
-                  <td style={td}>{r.dates}</td>
-                  {/* The split as it stood when the request was made. */}
-                  <td style={td}>{r.paidDays}</td>
-                  <td style={td}>
-                    {r.unpaidDays > 0 ? r.unpaidDays : <span className="faint">-</span>}
-                  </td>
-                  <td style={td}>{r.workingDays}</td>
-                  <td style={td}><StatusBadge status={r.status as LeaveStatus} /></td>
-                  {canDecide && (
-                    <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
-                      <RowMenu label={`Options for ${r.name}'s leave`} items={[
-                        { label: "Edit", onClick: () => setEditing(r) },
-                        { label: "Delete", danger: true, onClick: () => setDeleteFor(r) },
-                      ]} />
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section aria-labelledby="fp-rec-h">
+        <div className="fp-sec-head">
+          <h2 id="fp-rec-h" className="fl-h">{selected ? selected.label : "All employees"}</h2>
+          <span className="fl-count">{shown.length}</span>
+          <span className="fp-sec-note">Most recent leave first</span>
         </div>
-      )}
+        {shown.length === 0 ? (
+          <p className="fl-empty" style={{ margin: 0 }}>
+            {selected ? `No leave records for ${selected.label}.` : "No leave records yet."}
+          </p>
+        ) : (
+          <div className="fp-card fp-table-box">
+            <table className="fp-table">
+              <thead>
+                <tr>
+                  <th>Employee</th><th>Dates</th><th>Paid leaves</th><th>Unpaid leaves</th><th>Days</th><th>Status</th>{canDecide && <th aria-label="Options" />}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{r.name}</div>
+                      {r.reason && <div className="fl-muted" style={{ fontSize: 12.5 }}>{r.reason}</div>}
+                    </td>
+                    <td style={{ whiteSpace: "nowrap" }}>{r.dates}</td>
+                    {/* The split as it stood when the request was made. */}
+                    <td className="num">{r.paidDays}</td>
+                    <td className="num">
+                      {r.unpaidDays > 0 ? r.unpaidDays : <span className="fl-muted">-</span>}
+                    </td>
+                    <td className="num">{r.workingDays}</td>
+                    <td><StatusBadge status={r.status as LeaveStatus} /></td>
+                    {canDecide && (
+                      <td className="end">
+                        <RowMenu label={`Options for ${r.name}'s leave`} items={[
+                          { label: "Edit", onClick: () => setEditing(r) },
+                          { label: "Delete", danger: true, onClick: () => setDeleteFor(r) },
+                        ]} />
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {editing && <EditRecordModal record={editing} onClose={() => setEditing(null)} />}
@@ -210,23 +217,21 @@ function AddLeaveModal({
   }
 
   return (
-    <div onClick={onClose} style={overlay}>
-      <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 6 }}>
-          <h3 style={{ fontSize: 19, margin: 0 }}>Add leave record</h3>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
+    <div onClick={onClose} className="fp-scrim">
+      <div onClick={(e) => e.stopPropagation()} className="fp-modal" role="dialog" aria-modal="true">
+        <div className="fp-modal-head">
+          <div>
+            <h3>Add leave record</h3>
+            <p className="fl-sub">Recorded as approved. The employee isn’t emailed.</p>
+          </div>
+          <CloseBtn onClick={onClose} />
         </div>
-        <p className="muted serif" style={{ fontSize: 15, margin: "0 0 18px" }}>
-          Recorded as approved. The employee isn’t emailed.
-        </p>
 
         {err && (
-          <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
-            {err}
-          </div>
+          <div className="fp-error" role="alert">{err}</div>
         )}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="fp-stack">
           <Field label="Employee">
             <SearchSelect
               options={people}
@@ -238,38 +243,38 @@ function AddLeaveModal({
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             <Field label="First day off">
-              <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+              <DatePicker flow value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
             </Field>
             <Field label="Last day off">
-              <DatePicker value={end} min={start || undefined} onChange={setEnd} align="right" />
+              <DatePicker flow value={end} min={start || undefined} onChange={setEnd} align="right" />
             </Field>
           </div>
 
-          {hint && <p className="faint" style={{ fontSize: 12.5, margin: 0, lineHeight: 1.5 }}>{hint}</p>}
+          {hint && <p className="fp-hint">{hint}</p>}
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             <Field label="Paid days">
-              <input style={fInp} type="number" step="0.5" min="0" value={paid} onChange={(e) => setPaid(e.target.value)} />
+              <input className="fl-input" type="number" step="0.5" min="0" value={paid} onChange={(e) => setPaid(e.target.value)} />
             </Field>
             <Field label="Unpaid days">
-              <input style={fInp} type="number" step="0.5" min="0" value={unpaid} onChange={(e) => setUnpaid(e.target.value)} />
+              <input className="fl-input" type="number" step="0.5" min="0" value={unpaid} onChange={(e) => setUnpaid(e.target.value)} />
             </Field>
           </div>
 
           <Field label="Reason (optional)">
-            <input style={fInp} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note" />
+            <input className="fl-input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note" />
           </Field>
 
-          <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
+          <p className="fp-hint">
             Entering someone’s history? Add it <strong>oldest first</strong>. The split is
             judged against their balance at the time, so a May absence recorded after an
             August one would be charged against days August had already taken.
           </p>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
-          <button className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
-          <button className="btn" onClick={save} disabled={pending}>{pending ? "Adding…" : "Add record"}</button>
+        <div className="fp-modal-foot">
+          <button type="button" className="fl-btn ghost" onClick={onClose} disabled={pending}>Cancel</button>
+          <button type="button" className="fl-btn" onClick={save} disabled={pending}>{pending ? "Adding…" : "Add record"}</button>
         </div>
       </div>
     </div>
@@ -308,52 +313,52 @@ function EditRecordModal({ record, onClose }: { record: RecordRow; onClose: () =
   }
 
   return (
-    <div onClick={onClose} style={overlay}>
-      <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 4 }}>
-          <h3 style={{ fontSize: 19, margin: 0 }}>Edit leave record</h3>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
+    <div onClick={onClose} className="fp-scrim">
+      <div onClick={(e) => e.stopPropagation()} className="fp-modal" role="dialog" aria-modal="true">
+        <div className="fp-modal-head">
+          <div>
+            <h3>Edit leave record</h3>
+            <p className="fl-sub">{record.name}</p>
+          </div>
+          <CloseBtn onClick={onClose} />
         </div>
-        <p className="muted serif" style={{ fontSize: 15, margin: "0 0 18px" }}>{record.name}</p>
 
         {err && (
-          <div className="badge-err" style={{ display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
-            {err}
-          </div>
+          <div className="fp-error" role="alert">{err}</div>
         )}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="fp-stack">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             <Field label="First day off">
-              <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+              <DatePicker flow value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
             </Field>
             <Field label="Last day off">
-              <DatePicker value={end} min={start || undefined} onChange={setEnd} align="right" />
+              <DatePicker flow value={end} min={start || undefined} onChange={setEnd} align="right" />
             </Field>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             <Field label="Paid days">
-              <input style={fInp} type="number" step="0.5" min="0" value={paid} onChange={(e) => setPaid(e.target.value)} />
+              <input className="fl-input" type="number" step="0.5" min="0" value={paid} onChange={(e) => setPaid(e.target.value)} />
             </Field>
             <Field label="Unpaid days">
-              <input style={fInp} type="number" step="0.5" min="0" value={unpaid} onChange={(e) => setUnpaid(e.target.value)} />
+              <input className="fl-input" type="number" step="0.5" min="0" value={unpaid} onChange={(e) => setUnpaid(e.target.value)} />
             </Field>
           </div>
 
           <Field label="Reason (optional)">
-            <input style={fInp} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note" />
+            <input className="fl-input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note" />
           </Field>
 
-          <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
+          <p className="fp-hint">
             Working days are counted from the dates, Sunday excluded. Paid and unpaid
             together can’t exceed them - half days are why the two are set separately.
           </p>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
-          <button className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
-          <button className="btn" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
+        <div className="fp-modal-foot">
+          <button type="button" className="fl-btn ghost" onClick={onClose} disabled={pending}>Cancel</button>
+          <button type="button" className="fl-btn" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
         </div>
       </div>
     </div>
@@ -400,40 +405,25 @@ function SearchSelect({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        style={{
-          ...fInp, textAlign: "left", cursor: "pointer",
-          color: chosen ? "var(--ink)" : "var(--faint)",
-          display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center",
-        }}
+        aria-expanded={open}
+        className={`fl-input fp-select${chosen ? "" : " is-empty"}`}
       >
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {chosen ? chosen.label : placeholder}
-        </span>
-        <span style={{ color: "var(--soft)", fontSize: 11 }}>{open ? "▲" : "▼"}</span>
+        <span>{chosen ? chosen.label : placeholder}</span>
+        <Chevron open={open} />
       </button>
 
       {open && (
-        <div
-          style={{
-            position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
-            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6,
-          }}
-        >
+        <div className="fp-menu">
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search names…"
-            style={{
-              width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
-              background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 7,
-              padding: "7px 9px", outline: "none", marginBottom: 6,
-            }}
+            className="fl-input"
           />
-          <div style={{ maxHeight: 200, overflowY: "auto" }}>
+          <div className="fp-menu-list" role="listbox">
             {shown.length === 0 && (
-              <div className="faint" style={{ fontSize: 13, padding: "10px" }}>No one matches “{query}”.</div>
+              <div className="fp-hint" style={{ padding: 10 }}>No one matches “{query}”.</div>
             )}
             {shown.map((o) => (
               <Option
@@ -453,27 +443,27 @@ function SearchSelect({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 7 }}>
-        {label}
-      </div>
+      <div className="fp-label">{label}</div>
       {children}
     </div>
   );
 }
 
-const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 70,
-  display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-};
-const modal: React.CSSProperties = {
-  animation: "ui-sheet-in .3s var(--ease-out)",
-  background: "var(--sheet)", border: 0, borderRadius: 22,
-  padding: "24px 24px", width: "100%", maxWidth: 480, maxHeight: "88vh", overflowY: "auto",
-};
-const fInp: React.CSSProperties = {
-  width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
-  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 12, minHeight: 42, padding: "9px 13px", outline: "none",
-};
+function CloseBtn({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="fl-icon-btn" aria-label="Close">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+    </button>
+  );
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <path d={open ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"} />
+    </svg>
+  );
+}
 
 /**
  * One name at a time, with a search box - the point is to look at a single
@@ -511,48 +501,33 @@ function PersonFilter({
   const pick = (id: string | null) => { onChange(id); setOpen(false); };
 
   return (
-    <div ref={wrapRef} style={{ position: "relative", width: 260, maxWidth: "60vw" }}>
+    <div ref={wrapRef} className="fp-filter">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        style={{
-          width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, fontWeight: 600, textAlign: "left", cursor: "pointer",
-          color: selected ? "var(--ink)" : "var(--soft)",
-          background: "#fff", border: "1px solid var(--line)", borderRadius: 999,
-          minHeight: 42, padding: "0 16px", outline: "none",
-          display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center",
-        }}
+        aria-expanded={open}
+        aria-label="Filter by employee"
+        className="fl-input fp-select"
+        style={{ fontWeight: 500 }}
       >
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {selected ? selected.label : "All employees"}
-        </span>
-        <span style={{ color: "var(--soft)", fontSize: 11 }}>{open ? "▲" : "▼"}</span>
+        <span>{selected ? selected.label : "All employees"}</span>
+        <Chevron open={open} />
       </button>
 
       {open && (
-        <div
-          style={{
-            position: "absolute", zIndex: 40, top: "calc(100% + 6px)", left: 0, right: 0,
-            background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 10,
-            boxShadow: "0 18px 44px rgba(23,21,15,.12)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6,
-          }}
-        >
+        <div className="fp-menu">
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search names…"
-            style={{
-              width: "100%", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)",
-              background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 7,
-              padding: "7px 9px", outline: "none", marginBottom: 6,
-            }}
+            className="fl-input"
           />
 
-          <div style={{ maxHeight: 220, overflowY: "auto" }}>
+          <div className="fp-menu-list" role="listbox">
             <Option label="All employees" active={!selected} onClick={() => pick(null)} />
             {shown.length === 0 && (
-              <div className="faint" style={{ fontSize: 13, padding: "10px" }}>No one matches “{query}”.</div>
+              <div className="fp-hint" style={{ padding: 10 }}>No one matches “{query}”.</div>
             )}
             {shown.map((p) => (
               <Option key={p.id} label={p.label} active={selected?.id === p.id} onClick={() => pick(p.id)} />
@@ -566,22 +541,8 @@ function PersonFilter({
 
 function Option({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        display: "block", width: "100%", textAlign: "left", cursor: "pointer",
-        background: active ? "var(--panel)" : "none", border: "none", borderRadius: 7,
-        padding: "8px 10px", fontFamily: "var(--font-sans)", fontSize: 14,
-        color: "var(--ink)", fontWeight: active ? 600 : 400,
-      }}
-    >
+    <button type="button" role="option" aria-selected={active} onClick={onClick} className="fp-option">
       {label}
     </button>
   );
 }
-
-function Th({ children }: { children?: React.ReactNode }) {
-  return <th style={{ textAlign: "left", padding: "0 12px 12px 0", fontWeight: 600 }}>{children}</th>;
-}
-const td: React.CSSProperties = { padding: "12px 12px 12px 0", fontSize: 14.5, verticalAlign: "top" };

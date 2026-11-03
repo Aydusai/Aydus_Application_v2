@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { requireUser, can, getBalance, fmtDate, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { LeaveForm, StatusBadge, DecisionButtons, TimeOffNav } from "./timeoff-client";
-import { StudioHead } from "../studio";
 
 /**
  * Everything time-off in one screen, ordered by what needs attention:
@@ -58,29 +57,28 @@ export default async function TimeOffPage() {
     : [];
   const balance = dbUser ? await getBalance(dbUser) : null;
 
-  const row: React.CSSProperties = { background: "var(--panel)", borderRadius: 16, padding: "14px 16px" };
-
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead
-        title="Time Off"
-        tint="peach"
-        subtitle={canReview ? "Requests waiting on you, then your own leave." : "Request leave, see your balance, and follow your requests."}
-      >
+    <div className="studio-page fl-page fp-page">
+      <header>
+        <h1 className="fl-title">Time Off</h1>
+        <p className="fl-sub">
+          {canReview ? "Requests waiting on you, then your own leave." : "Request leave, see your balance, and follow your requests."}
+        </p>
         <TimeOffNav canRequest={canOwn} canViewRecords={canViewRecords} />
-      </StudioHead>
+      </header>
 
       {/* ── 1. Pending approvals ── */}
       {canReview && (
-        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <h2 className="studio-card-title">Pending approvals</h2>
-            <span className="studio-count">{pending.length}</span>
+        <section aria-labelledby="fp-pa-h">
+          <div className="fp-sec-head">
+            <h2 id="fp-pa-h" className="fl-h">Pending approvals</h2>
+            <span className="fl-count">{pending.length}</span>
+            {pending.length > 1 && <span className="fp-sec-note">Oldest first</span>}
           </div>
           {pending.length === 0 ? (
-            <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>Nothing waiting. You&rsquo;re all caught up.</p>
+            <p className="fl-empty" style={{ margin: 0 }}>Nothing waiting. You&rsquo;re all caught up.</p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div>
               {pendingWithBalance.map(({ req: r, balance: bal }) => {
                 // The live split, not the one stored when the request was made.
                 // Until a request is decided its share can still move: approving
@@ -89,20 +87,21 @@ export default async function TimeOffPage() {
                 const split = bal.pending.find((p) => p.id === r.id);
                 const paid = split?.paid ?? r.paidDays;
                 const over = split?.unpaid ?? r.unpaidDays;
+                const who = r.user.name || r.user.email;
                 return (
-                  <div key={r.id} style={{ ...row, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-                    <div style={{ flex: 1, minWidth: 220 }}>
-                      <div style={{ fontSize: 15.5, fontWeight: 700 }}>{r.user.name || r.user.email}</div>
-                      <div style={{ fontSize: 15, margin: "3px 0 2px" }}>
+                  <div key={r.id} className="fp-row wrap">
+                    <span aria-hidden="true" className="fp-avatar">{(who || "?").trim().charAt(0).toUpperCase()}</span>
+                    <div className="fp-row-main">
+                      <span className="fp-row-title">
+                        <b>{who}</b>
+                        <span className="fl-muted"> · </span>
                         {fmtDate(r.startDate)} → {fmtDate(r.endDate)}
-                      </div>
-                      <div style={{ fontSize: 13, color: "var(--soft)" }}>
-                        {r.workingDays} working day(s) · accrued {bal.accrued} of {bal.entitlement}, {bal.availed} availed
-                        {over > 0 ? (
-                          <span style={{ color: "var(--warn)", fontWeight: 600 }}> · {paid} paid + {over} unpaid</span>
-                        ) : " · all paid"}
-                      </div>
-                      {r.reason && <div style={{ fontSize: 14, color: "var(--soft)", marginTop: 6 }}>&ldquo;{r.reason}&rdquo;</div>}
+                      </span>
+                      <span className="fp-row-meta">
+                        {r.workingDays} working day(s) · accrued {bal.accrued} of {bal.entitlement}, {bal.availed} availed ·{" "}
+                        {over > 0 ? <b>{paid} paid + {over} unpaid</b> : "all paid"}
+                      </span>
+                      {r.reason && <span className="fp-row-quote">&ldquo;{r.reason}&rdquo;</span>}
                     </div>
                     <DecisionButtons requestId={r.id} />
                   </div>
@@ -133,30 +132,37 @@ export default async function TimeOffPage() {
 
       {/* ── 3. Your requests ── */}
       {canOwn && (
-        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-            <h2 className="studio-card-title">Your requests</h2>
-            <span style={{ fontSize: 13, color: "var(--faint)" }}>Most recent first</span>
+        <section aria-labelledby="fp-yr-h">
+          <div className="fp-sec-head">
+            <h2 id="fp-yr-h" className="fl-h">Your requests</h2>
+            <span className="fl-count">{myRequests.length}</span>
+            <span className="fp-sec-note">Most recent first</span>
           </div>
           {myRequests.length === 0 ? (
-            <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>No requests yet.</p>
+            <p className="fl-empty" style={{ margin: 0 }}>No requests yet.</p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {myRequests.map((r) => (
-                <div key={r.id} style={{ ...row, display: "flex", alignItems: "center", gap: 14 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 600 }}>
-                      {fmtDate(r.startDate)} → {fmtDate(r.endDate)}
+            <div>
+              {myRequests.map((r) => {
+                const off = r.status === "DENIED" || r.status === "CANCELLED";
+                return (
+                  <div key={r.id} className="fp-row">
+                    <svg className={`fp-row-icon${r.status === "PENDING" ? " on" : ""}`} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" />
+                    </svg>
+                    <div className="fp-row-main">
+                      <span className={`fp-row-title${off ? " is-off" : ""}`}>
+                        {fmtDate(r.startDate)} → {fmtDate(r.endDate)}
+                      </span>
+                      <span className="fp-row-meta">
+                        {r.workingDays} working day(s)
+                        {r.unpaidDays > 0 ? ` (${r.paidDays} paid + ${r.unpaidDays} unpaid)` : ""}
+                        {r.reason ? ` · ${r.reason}` : ""}
+                      </span>
                     </div>
-                    <div style={{ fontSize: 13, color: "var(--soft)" }}>
-                      {r.workingDays} working day(s)
-                      {r.unpaidDays > 0 ? ` (${r.paidDays} paid + ${r.unpaidDays} unpaid)` : ""}
-                      {r.reason ? ` · ${r.reason}` : ""}
-                    </div>
+                    <StatusBadge status={r.status as LeaveStatus} />
                   </div>
-                  <StatusBadge status={r.status as LeaveStatus} />
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

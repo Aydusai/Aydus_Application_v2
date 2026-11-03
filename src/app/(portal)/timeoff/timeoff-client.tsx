@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { submitLeaveAction, decideLeaveAction, deleteLeaveRecordAction } from "@/app/actions";
 import type { LeaveStatus } from "@/lib/core";
-import { SlidingTabs } from "../sliding-tabs";
 
 // ==========================================
 // 0. Tabs
@@ -19,14 +18,23 @@ import { SlidingTabs } from "../sliding-tabs";
 export function TimeOffNav({ canRequest, canViewRecords }: { canRequest: boolean; canViewRecords: boolean }) {
   const pathname = usePathname();
   const items = [
-    { href: "/timeoff", label: "Request leave", show: canRequest, active: pathname === "/timeoff" },
-    { href: "/timeoff/records", label: "Leave records", show: canViewRecords, active: pathname.startsWith("/timeoff/records") },
+    { href: "/timeoff", label: "Request leave", show: canRequest, active: pathname === "/timeoff", icon: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM12 14v4M10 16h4" },
+    { href: "/timeoff/records", label: "Leave records", show: canViewRecords, active: pathname.startsWith("/timeoff/records"), icon: "M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8" },
   ].filter((i) => i.show);
 
   // A lone tab is just a label - nothing to switch between.
   if (items.length < 2) return null;
 
-  return <SlidingTabs label="Time Off" items={items} />;
+  return (
+    <nav className="fl-tabs" aria-label="Time Off">
+      {items.map((i) => (
+        <Link key={i.href} href={i.href} aria-current={i.active ? "page" : undefined}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={i.icon} /></svg>
+          {i.label}
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 
@@ -62,6 +70,8 @@ export function DatePicker({
   line = false,
   clearable = false,
   disabled = false,
+  flow = false,
+  id,
 }: {
   value: string;
   min?: string;
@@ -81,6 +91,10 @@ export function DatePicker({
   /** Offer "Clear date" in the calendar. */
   clearable?: boolean;
   disabled?: boolean;
+  /** The Flow look (fp-date): a 40px field with the calendar icon on the left, and a neutral calendar. */
+  flow?: boolean;
+  /** For a <label htmlFor>. */
+  id?: string;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -154,8 +168,24 @@ export function DatePicker({
 
   return (
     <div ref={wrapRef} style={{ position: "relative" }}>
+      {flow ? (
+        <button
+          type="button"
+          id={id}
+          onClick={() => setOpen((o) => !o)}
+          disabled={disabled}
+          aria-expanded={open}
+          className={`fp-date${value ? "" : " is-empty"}${open ? " is-open" : ""}`}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" />
+          </svg>
+          {value ? fmtNice(value) : "Select a date"}
+        </button>
+      ) : (
       <button
         type="button"
+        id={id}
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
         style={
@@ -198,6 +228,7 @@ export function DatePicker({
           </span>
         )}
       </button>
+      )}
 
       {open && pos && typeof document !== "undefined" && createPortal(
         <div
@@ -211,7 +242,7 @@ export function DatePicker({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-            <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.01em", paddingLeft: 4 }}>{MONTHS_FULL[view.m]} {view.y}</div>
+            <div style={flow ? { fontSize: 16, fontWeight: 600, paddingLeft: 4 } : { fontFamily: "var(--font-studio-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.01em", paddingLeft: 4 }}>{MONTHS_FULL[view.m]} {view.y}</div>
             <div style={{ display: "flex", gap: 6 }}>
               <NavBtn onClick={() => shift(-1)}>‹</NavBtn>
               <NavBtn onClick={() => shift(1)}>›</NavBtn>
@@ -237,8 +268,8 @@ export function DatePicker({
                   style={{
                     fontFamily: "var(--font-studio)", fontSize: 14, fontWeight: isSel || isToday ? 700 : 500, height: 36, border: 0, borderRadius: 999,
                     cursor: disabled ? "default" : "pointer",
-                    background: isSel ? "var(--studio-blue)" : isToday ? "var(--studio-blue-tint)" : "transparent",
-                    color: disabled ? "#C9CDD8" : isSel ? "#fff" : isToday ? "var(--studio-blue-ink)" : isWknd ? "var(--studio-faint)" : "var(--studio-ink)",
+                    background: isSel ? (flow ? "#1C1B1A" : "var(--studio-blue)") : isToday ? (flow ? "#EFEDE9" : "var(--studio-blue-tint)") : "transparent",
+                    color: disabled ? "#C9CDD8" : isSel ? "#fff" : isToday ? (flow ? "#1C1B1A" : "var(--studio-blue-ink)") : isWknd ? "var(--studio-faint)" : "var(--studio-ink)",
                   }}
                 >
                   {d}
@@ -280,20 +311,21 @@ function NavBtn({ children, onClick }: { children: React.ReactNode; onClick: () 
 }
 
 
+
 // ==========================================
 // 2. StatusBadge Component
 // ==========================================
 
-const STATUS_MAP: Record<LeaveStatus, [string, string]> = {
-  PENDING: ["badge badge-warn", "Pending"],
-  APPROVED: ["badge badge-ok", "Approved"],
-  DENIED: ["badge badge-err", "Denied"],
-  CANCELLED: ["badge", "Cancelled"],
+const STATUS_LABEL: Record<LeaveStatus, string> = {
+  PENDING: "Pending",
+  APPROVED: "Approved",
+  DENIED: "Denied",
+  CANCELLED: "Cancelled",
 };
 
+/** A neutral chip with a dot; only Denied is red. */
 export function StatusBadge({ status }: { status: LeaveStatus }) {
-  const [cls, label] = STATUS_MAP[status] ?? ["badge", status];
-  return <span className={cls}>{label}</span>;
+  return <span className="fp-status" data-status={status}>{STATUS_LABEL[status] ?? status}</span>;
 }
 
 
@@ -343,45 +375,22 @@ function LeavePolicyInfo({ entitlement, monthlyRate }: { entitlement: number; mo
   }, [open]);
 
   return (
-    <div ref={wrapRef} style={{ position: "relative", flexShrink: 0 }}>
+    <div ref={wrapRef} className="fp-info">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label="How paid leave works"
         aria-expanded={open}
         title="How paid leave works"
-        style={{
-          width: 20, height: 20, borderRadius: "50%", cursor: "pointer",
-          border: `1px solid ${open ? "var(--ink)" : "var(--line)"}`,
-          background: open ? "var(--ink)" : "transparent",
-          color: open ? "var(--paper)" : "var(--soft)",
-          fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 700, lineHeight: 1,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          letterSpacing: 0, textTransform: "none", padding: 0,
-        }}
+        className="fp-info-btn"
       >
         i
       </button>
 
       {open && (
-        <div
-          style={{
-            position: "absolute", right: 0, top: "calc(100% + 8px)", zIndex: 30,
-            width: 310, maxWidth: "78vw", background: "#fff",
-            border: 0, borderRadius: 18, padding: "16px 18px",
-            boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", textAlign: "left",
-          }}
-        >
-          <div style={{ fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--soft)", fontWeight: 600, marginBottom: 10 }}>
-            How paid leave works
-          </div>
-          <ul
-            style={{
-              margin: 0, paddingLeft: 15, display: "flex", flexDirection: "column", gap: 7,
-              fontFamily: "var(--font-sans)", fontSize: 12.5, lineHeight: 1.5,
-              color: "var(--soft)", fontWeight: 400, letterSpacing: 0, textTransform: "none",
-            }}
-          >
+        <div className="fp-pop">
+          <div className="fl-h">How paid leave works</div>
+          <ul>
             <li>{entitlement} paid leave days per leave cycle.</li>
             <li>{n1(monthlyRate)} paid leave days accrue each month.</li>
             <li>Unused paid leave carries forward within the current leave cycle.</li>
@@ -422,11 +431,11 @@ function workingDays(a: string, b: string): number {
  */
 export function LeaveBalancePanel({
   balance,
-  warn = false,
   detailed = false,
   children,
 }: {
   balance: Balance;
+  /** Kept for callers; the Flow look no longer tints the card when a request goes unpaid. */
   warn?: boolean;
   /** Beside the request form: also the meter and the cycle's facts, so the card fills its column. */
   detailed?: boolean;
@@ -434,60 +443,56 @@ export function LeaveBalancePanel({
 }) {
   const usedPct = balance.accrued > 0 ? Math.min(100, Math.round((balance.used / balance.accrued) * 100)) : 0;
   return (
-    <div style={{ background: warn ? "var(--studio-peach)" : "var(--studio-blue-tint)", borderRadius: 22, padding: "22px 24px", boxSizing: "border-box", minWidth: 0, display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
-        <h2 style={{ margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.01em" }}>Leave balance</h2>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-          <span style={{ textAlign: "right", fontSize: 12.5, color: "#3A3F4F", fontWeight: 500, lineHeight: 1.45 }}>
-            Joined {balance.joinDateLabel}<br />Cycle {balance.windowLabel}
-          </span>
-          <LeavePolicyInfo entitlement={balance.entitlement} monthlyRate={balance.monthlyRate} />
-        </div>
+    <div className="fp-card" role="group" aria-label="Leave balance">
+      <div className="fp-bal-head">
+        <h2 className="fp-card-title">Leave balance</h2>
+        <span className="fp-bal-meta">
+          Joined {balance.joinDateLabel}<br />Cycle {balance.windowLabel}
+        </span>
+        <LeavePolicyInfo entitlement={balance.entitlement} monthlyRate={balance.monthlyRate} />
       </div>
 
       {/* Two figures, both counted from the start of the cycle: what's been
           earned so far, and what's been spent. The cycle's full allowance is
           in the (i) - a "left this cycle" headline invited people to spend
           days they hadn't accrued yet. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+      <div className="fp-bigs">
         {[
           { n: balance.accrued, label: "paid day(s) accrued till date" },
           { n: balance.availed, label: "paid day(s) availed till date" },
         ].map((s) => (
-          <div key={s.label} style={{ background: "rgba(255,255,255,.75)", borderRadius: 16, padding: "14px 16px" }}>
-            <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 40, fontWeight: 800, lineHeight: 1, letterSpacing: "-.02em" }}>
-              {n1(s.n)}
-            </div>
-            <div style={{ fontSize: 13, color: "#3A3F4F", marginTop: 6 }}>{s.label}</div>
+          <div key={s.label} className="fp-big">
+            <div className="fp-big-n">{n1(s.n)}</div>
+            <div className="fp-big-l">{s.label}</div>
           </div>
         ))}
       </div>
 
       {detailed && (
-        <div style={{ marginTop: "auto", paddingTop: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ background: "rgba(255,255,255,.75)", borderRadius: 16, padding: "14px 16px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, fontSize: 13.5, fontWeight: 600 }}>
+        <>
+          <div>
+            <div className="fp-meter-head">
               <span>Committed so far</span>
-              <span style={{ color: "#3A3F4F" }}>{n1(balance.used)} of {n1(balance.accrued)} accrued</span>
+              <span>{n1(balance.used)} of {n1(balance.accrued)} accrued</span>
             </div>
-            <div aria-hidden="true" style={{ height: 8, borderRadius: 999, background: "rgba(20,22,31,.08)", overflow: "hidden", marginTop: 10 }}>
-              <div style={{ width: `${usedPct}%`, height: "100%", borderRadius: 999, background: warn ? "#E8691C" : "var(--studio-blue)" }} />
+            <div className="fp-meter" role="meter" aria-label="Committed of accrued" aria-valuemin={0} aria-valuemax={balance.accrued} aria-valuenow={balance.used}>
+              <div style={{ width: `${usedPct}%` }} />
             </div>
-            <div style={{ fontSize: 12.5, color: "#3A3F4F", marginTop: 8 }}>Approved and pending requests both count.</div>
+            <div className="fp-hint" style={{ marginTop: 7 }}>Approved and pending requests both count.</div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+          <div className="fp-facts">
             {[
               { n: n1(balance.available), label: "free to take now" },
               { n: n1(balance.entitlement), label: "days a full cycle" },
               { n: n1(balance.monthlyRate), label: "added each month" },
             ].map((f) => (
-              <div key={f.label} style={{ background: "rgba(255,255,255,.55)", borderRadius: 14, padding: "10px 12px" }}>
-                <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 800, lineHeight: 1.1 }}>{f.n}</div>
-                <div style={{ fontSize: 12, color: "#3A3F4F", marginTop: 3 }}>{f.label}</div>
+              <div key={f.label}>
+                <div className="fp-fact-n">{f.n}</div>
+                <div className="fp-fact-l">{f.label}</div>
               </div>
             ))}
           </div>
-        </div>
+        </>
       )}
       {children}
     </div>
@@ -524,80 +529,75 @@ export function LeaveForm({ balance }: { balance: Balance }) {
   }
 
   // The form on the left, the balance it draws on beside it (below on a phone).
-  const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))", gap: 14, alignItems: "stretch" };
-
   if (done) {
     return (
-      <div style={grid}>
-        <div className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-start" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", height: 26, padding: "0 11px", borderRadius: 999, background: "var(--studio-mint)", color: "var(--studio-mint-ink)", fontSize: 12.5, fontWeight: 700 }}>Received</span>
-          <h2 className="studio-card-title">Request submitted</h2>
-          <p style={{ fontSize: 15, color: "var(--soft)", margin: "0 0 8px", maxWidth: "48ch", lineHeight: 1.55 }}>{done}</p>
-          <button className="btn btn-ghost" onClick={() => setDone(null)}>Submit another request</button>
+      <section className="fp-pair" aria-label="Request leave">
+        <div className="fp-card" style={{ alignItems: "flex-start" }}>
+          <span className="fl-chip ok">Received</span>
+          <h2 className="fp-card-title">Request submitted</h2>
+          <p className="fl-muted" style={{ margin: 0, fontSize: 14.5, maxWidth: "48ch", lineHeight: 1.55 }}>{done}</p>
+          <button type="button" className="fl-btn ghost" onClick={() => setDone(null)}>Submit another request</button>
         </div>
         <LeaveBalancePanel balance={balance} detailed />
-      </div>
+      </section>
     );
   }
 
   return (
-    <div style={grid}>
-      <div className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <h2 className="studio-card-title">Request leave</h2>
-        {error && (
-          <div className="badge-err" style={{ display: "block", padding: "11px 14px", borderRadius: 12, fontSize: 14, textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>
-            {error}
-          </div>
-        )}
+    <section className="fp-pair" aria-labelledby="fp-rl-h">
+      <div className="fp-card">
+        <h2 id="fp-rl-h" className="fp-card-title">Request leave</h2>
+        {error && <div className="fp-error" role="alert">{error}</div>}
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+        <div className="fp-fields">
           <div>
-            <label style={labelStyle}>First day off</label>
-            <DatePicker value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+            <label className="fp-label" htmlFor="fp-first-day">First day off</label>
+            <DatePicker flow id="fp-first-day" value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
           </div>
           <div>
-            <label style={labelStyle}>Last day off</label>
-            <DatePicker value={end} min={start || undefined} onChange={setEnd} align="right" />
+            <label className="fp-label" htmlFor="fp-last-day">Last day off</label>
+            <DatePicker flow id="fp-last-day" value={end} min={start || undefined} onChange={setEnd} align="right" />
           </div>
         </div>
 
-        <div style={{ fontSize: 14, padding: "11px 14px", borderRadius: 12, background: over > 0 ? "var(--studio-peach)" : "var(--panel)", color: over > 0 ? "var(--warn)" : "var(--soft)" }}>
-          {!days ? (
-            "Pick your dates to see the impact of this request."
-          ) : over > 0 ? (
-            <>This request is <b>{days}</b> working day(s): <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid.</>
-          ) : (
-            <>This request is <b>{days}</b> working day(s), all paid.</>
-          )}
+        <div className="fp-note" role="status">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 100-20 10 10 0 000 20zM12 16v-4M12 8h.01" /></svg>
+          <span>
+            {!days ? (
+              "Pick your dates to see the impact of this request."
+            ) : over > 0 ? (
+              <>This request is <b>{days}</b> working day(s): <b>{n1(paid)}</b> paid + <b>{n1(over)}</b> unpaid.</>
+            ) : (
+              <>This request is <b>{days}</b> working day(s), all paid.</>
+            )}
+          </span>
         </div>
 
         <div>
-          <label style={labelStyle}>Reason <span style={{ textTransform: "none", letterSpacing: 0, color: "var(--faint)", fontWeight: 500 }}>(optional)</span></label>
+          <label className="fp-label" htmlFor="fp-reason">Reason <span className="fp-opt">(optional)</span></label>
           <textarea
+            id="fp-reason"
+            rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="A short note about your leave"
-            className="studio-input"
-            style={{ resize: "vertical", minHeight: 84, lineHeight: 1.5 }}
+            className="fl-input"
+            style={{ minHeight: 84 }}
           />
         </div>
 
-        <div>
-          <button className="btn" onClick={submit} disabled={pending}>
+        <div className="fp-actions" style={{ marginTop: "auto" }}>
+          <button type="button" className="fl-btn" onClick={submit} disabled={pending}>
             {pending ? "Submitting…" : "Submit request"}
           </button>
+          <span className="fp-hint">Sunday isn&rsquo;t counted.</span>
         </div>
       </div>
 
       <LeaveBalancePanel balance={balance} warn={over > 0} detailed />
-    </div>
+    </section>
   );
 }
-
-const labelStyle: React.CSSProperties = {
-  display: "block", fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase",
-  fontWeight: 700, color: "var(--soft)", margin: "0 0 7px",
-};
 
 
 // ==========================================
@@ -618,17 +618,7 @@ export function DeleteRecordButton({ id, label }: { id: string; label: string })
   }
 
   return (
-    <button
-      onClick={remove}
-      disabled={pending}
-      title="Delete record"
-      style={{
-        background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)",
-        fontSize: 12.5, fontWeight: 600, color: "var(--faint)", padding: "4px 2px",
-      }}
-      onMouseOver={(e) => (e.currentTarget.style.color = "var(--err)")}
-      onMouseOut={(e) => (e.currentTarget.style.color = "var(--faint)")}
-    >
+    <button type="button" onClick={remove} disabled={pending} title="Delete record" className="fp-link-btn danger">
       {pending ? "…" : "Delete"}
     </button>
   );
@@ -654,16 +644,16 @@ export function DecisionButtons({ requestId }: { requestId: string }) {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
-      <div style={{ display: "flex", gap: 8 }}>
-        <button className="btn" style={{ padding: "9px 18px", fontSize: 13 }} disabled={pending} onClick={() => decide("approve")}>
-          Approve
-        </button>
-        <button className="btn btn-ghost" style={{ padding: "9px 18px", fontSize: 13 }} disabled={pending} onClick={() => decide("deny")}>
+    <div className="fp-row-end">
+      <div className="fp-row-btns">
+        <button type="button" className="fl-btn ghost" style={{ height: 34, fontSize: 13.5 }} disabled={pending} onClick={() => decide("deny")}>
           Deny
         </button>
+        <button type="button" className="fl-btn" style={{ height: 34, fontSize: 13.5 }} disabled={pending} onClick={() => decide("approve")}>
+          Approve
+        </button>
       </div>
-      {err && <span style={{ fontSize: 12, color: "var(--err)" }}>{err}</span>}
+      {err && <span className="fl-error">{err}</span>}
     </div>
   );
 }

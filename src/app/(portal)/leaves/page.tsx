@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { StudioHead } from "../studio";
 import { LeavesClient } from "./leaves-client";
 
 /**
@@ -19,12 +18,11 @@ export default async function LeavesPage() {
   const isApprover = isSuper || reportCount > 0;
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead
-        title="Leaves & WFH"
-        tint="peach"
-        subtitle="Apply for leave or work from home. Your manager decides, and it's recorded in your attendance."
-      />
+    <div className="studio-page fl-page fp-page" style={{ gap: 28 }}>
+      <header>
+        <h1 className="fl-title">Leaves &amp; WFH</h1>
+        <p className="fl-sub">Apply for leave or work from home. Your manager decides, and it&rsquo;s recorded in your attendance.</p>
+      </header>
       <LeavesClient isApprover={isApprover} />
     </div>
   );
