@@ -78,7 +78,7 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, initialSpaceId, o
 
   return (
     <div onClick={onClose} className={`qa-scrim${closing ? " is-closing" : ""}`}>
-      <div role="dialog" aria-modal="true" aria-label="Add task" onClick={(e) => e.stopPropagation()} className="qa-box">
+      <div role="dialog" aria-modal="true" aria-label="Add task or goal" onClick={(e) => e.stopPropagation()} className="qa-box">
         <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div className="qa-line">
             <span aria-hidden="true" className="qa-plus">+</span>

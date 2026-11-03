@@ -610,7 +610,7 @@ export function SidebarNav({
         <div style={{ padding: "0 12px 2px" }}>
           <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
             <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
-            Add task
+            Add task/goal
           </button>
         </div>
       )}
@@ -915,7 +915,7 @@ export function SidebarNav({
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
         {canQuickAdd && (
-          <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); }} title="Add task" aria-label="Add task" style={{ border: 0, cursor: "pointer" }}>
+          <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); }} title="Add task/goal" aria-label="Add task or goal" style={{ border: 0, cursor: "pointer" }}>
             <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: "#1C1B1A", color: "#fff", display: "grid", placeItems: "center" }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             </span>

@@ -2092,3 +2092,11 @@ button.fl-chip:hover { background: #EBE9E5; }
 .inline-title-edit { border-radius: 6px; background: #fff; box-shadow: 0 0 0 4px #fff, 0 0 0 5px #D9D6D0; }
 .inline-title-edit:focus-within { box-shadow: 0 0 0 4px #fff, 0 0 0 5px #CFCBC4; }
 .inline-title-edit input:focus-visible { outline: none !important; }
+
+/* Nov 3: drag grip visible beside rows; empty week line. */
+@media (hover: hover) and (min-width: 760px) {
+  .o3 .board-scroll-x { overflow: visible; contain: none; }
+  .o3 .board-row:hover .board-grip, .o3 .board-row.is-lifted .board-grip { opacity: 1 !important; }
+}
+.o3 .board-row .board-grip { z-index: 2; }
+.o3 .o3-empty-week td { text-align: left !important; padding: 6px 12px 2px 34px !important; font-size: 13.5px; color: #A8A49C; }

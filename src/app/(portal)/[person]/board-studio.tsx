@@ -32,8 +32,8 @@ type Item = BoardTask & { kind: Kind; canEdit: boolean };
 type Section = { key: TaskStatus; label: string; dot: string };
 
 const SECTIONS: Section[] = [
-  { key: "IN_PROGRESS", label: "In progress", dot: "#F5B700" },
   { key: "NOT_STARTED", label: "To do", dot: "#C3C8D6" },
+  { key: "IN_PROGRESS", label: "In progress", dot: "#F5B700" },
   { key: "COMPLETE", label: "Completed", dot: "var(--studio-mint-ink)" },
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -441,7 +441,7 @@ function BoardInner({
     : window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { ownerId } }));
 
   const nCols = 2 + (spacePeople && !hide.has("by") ? 1 : 0) + (hide.has("deadline") ? 0 : 1);
-  // A week's rows in the order they're shown: in progress, to do, done; hand-set order, then deadline.
+  // A week's rows in the order they're shown: to do, in progress, done; hand-set order, then deadline.
   const rowsOf = (w: string, s: TaskStatus) => (byWeek.get(w) ?? []).filter((t) => t.status === s)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.deadlineISO ?? "9999").localeCompare(b.deadlineISO ?? "9999"));
   const listOrder = shownWeeks.flatMap((w) => SECTIONS.flatMap((s) => rowsOf(w, s.key)));
@@ -481,6 +481,9 @@ function BoardInner({
                 </Fragment>
               );
             })}
+            {list.length === 0 && adding !== w && (
+              <tr className="o3-empty-week"><td colSpan={nCols}>{filter === "goal" ? "No goals" : filter === "task" ? "No tasks" : "No tasks or goals"}</td></tr>
+            )}
             {adding === w ? (
               <AddRow week={w} canGoal={!!goals && w !== NO_DATE} canTask={!!tasks?.canEdit}
                 defaultKind={filter === "task" || !goals || w === NO_DATE ? "task" : "goal"}
@@ -491,7 +494,7 @@ function BoardInner({
               <tr className="board-addrow"><td colSpan={nCols}>
                 <button type="button" onClick={() => setAdding(w)}>
                   <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                  Add {w === NO_DATE || !goals ? "task" : tasks?.canEdit ? "task" : "goal"}
+                  Add {w === NO_DATE || !goals ? "task" : tasks?.canEdit ? "task/goal" : "goal"}
                 </button>
               </td></tr>
             )}
