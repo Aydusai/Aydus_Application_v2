@@ -22,7 +22,9 @@ export type { AttendanceBrowseRow };
 import {
   validateLeaveApplication,
   applyApprovalEffects,
+  getLeaveSummary,
   type LeaveType,
+  type LeaveSummary,
 } from "@/lib/leave-engine";
 
 type Result = { ok: true; message?: string } | { ok: false; message: string };
@@ -432,30 +434,14 @@ export async function uploadOfficeAttendanceAction(
 // Leave balances
 // ==========================================
 
-export type LeaveBalances = {
-  elBalance: number;
-  slBalance: number;
-  mlBalance: number;
-  mlEligible: boolean;
-  hasLeaveAccount: boolean; // false for interns/freelancers — EL/SL/ML aren't offered, WFH still is
-};
+export type LeaveBalances = LeaveSummary;
 
-/** The signed-in person's own current leave balances, for the Apply screen. */
+/** The signed-in person's own leave position — accrued, used and available per type — for the balance card. */
 export async function myLeaveBalancesAction(): Promise<{ ok: true; balances: LeaveBalances } | { ok: false; message: string }> {
   const user = await requireUser();
-  const me = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: { elBalance: true, slBalance: true, mlBalance: true, gender: true, employmentType: true },
-  });
-  if (!me) return { ok: false, message: "Account not found." };
-  return {
-    ok: true,
-    balances: {
-      elBalance: me.elBalance, slBalance: me.slBalance, mlBalance: me.mlBalance,
-      mlEligible: me.gender === "FEMALE",
-      hasLeaveAccount: me.employmentType === "FULL_TIME",
-    },
-  };
+  const summary = await getLeaveSummary(user.id);
+  if (!summary) return { ok: false, message: "Account not found." };
+  return { ok: true, balances: summary };
 }
 
 // ==========================================

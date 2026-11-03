@@ -68,6 +68,17 @@ model User {
   // (after the 30-day cap) — exit settlement can't claw back more than this,
   // so the running balance alone isn't enough to compute it correctly.
   elCurrentQuarterCredit Float @default(0)
+  // The ledger behind the balance card's "accrued till now": every EL day
+  // ever credited (after the 30-day cap), SL credited this leave year, and
+  // EL that lapsed against the cap. "Used" isn't stored — it's summed from
+  // approved LeaveWfhRequest rows, so it can't drift from the requests.
+  elAccrued Float @default(0)
+  slAccrued Float @default(0)
+  elLapsed  Float @default(0)
+  // "YYYY-MM" of the last month this person was credited for. The account is
+  // caught up to the current month whenever it's used (and by the monthly
+  // cron), so a missed or repeated cron run can't skip or double a credit.
+  leaveCreditedMonth String?
 
   // The order this person has dragged the sidebar's Time Off / Raise ticket /
   // Slack escalation / Knowledge Base links into — comma-separated keys, e.g.

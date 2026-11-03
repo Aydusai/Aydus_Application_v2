@@ -150,11 +150,11 @@ export function AttendanceExportClient() {
         <div style={{ display: "flex", gap: 12 }}>
           <div style={{ flex: 1 }}>
             <label className="studio-label">From</label>
-            <input type="date" className="studio-input" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <input type="date" className="studio-input" value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} />
           </div>
           <div style={{ flex: 1 }}>
             <label className="studio-label">To</label>
-            <input type="date" className="studio-input" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <input type="date" className="studio-input" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value < startDate ? startDate : e.target.value)} />
           </div>
         </div>
 

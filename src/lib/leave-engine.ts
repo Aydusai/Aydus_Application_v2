@@ -11,8 +11,8 @@
 // Settled gaps the source document left open (confirmed, not guessed):
 //   - Work week: Monday–Saturday working, Sunday off (matches the old Time
 //     Off module's countWorkingDays) — Public Holidays additionally excluded.
-//   - EL notice period: 14 days (the document's own test case only bounds
-//     it between 10, blocked, and 15, allowed).
+//   - No EL notice period. The document implies one (its test case 8), but
+//     the business decided it isn't required, so EL can start any day.
 //   - ML: auto-APPROVED on submit, manager only notified — not a blocking
 //     approval like EL/SL (matches the document's own differing wording).
 //   - ML eligibility: User.gender === "FEMALE", admin-set only.
@@ -24,7 +24,6 @@ export type LeaveType = "EL" | "SL" | "ML" | "WFH";
 export const EL_CAP = 30;
 export const EL_QUARTERLY_CREDIT = 4.5;
 export const SL_QUARTERLY_CREDIT = 3;
-export const EL_NOTICE_DAYS = 14;
 
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
 
@@ -92,73 +91,234 @@ export function isLeaveYearStart(joinDate: Date, d: Date): boolean {
 }
 
 // ==========================================
-// Crediting — the one-time joining credit, and the monthly job
+// Crediting — one deterministic month-by-month ledger
 // ==========================================
+//
+// Nothing depends on a scheduler having fired on the 1st of every month.
+// Each person's account stores "credited through <month>" and is caught up
+// to the current month whenever it's looked at, applied against or decided
+// on — and by the monthly cron, for everyone. Running the catch-up twice in
+// a month is a no-op, a missed month is made up on the next look, and
+// people who existed before the engine shipped are filled in the first
+// time they're seen.
+
+export type LeaveState = {
+  elBalance: number;
+  slBalance: number;
+  mlBalance: number;
+  monthsWorked: number;
+  elCurrentQuarterCredit: number;
+  /** Every EL day ever credited, after the 30-day cap. */
+  elAccrued: number;
+  /** SL credited in the current leave year (resets with the balance). */
+  slAccrued: number;
+  /** EL that lapsed against the 30-day cap, ever. */
+  elLapsed: number;
+};
+
+/** The credit on the joining date itself (Year 1 Q1's exception to "the 1st of the month"). */
+export function joiningState(female: boolean): LeaveState {
+  return {
+    elBalance: EL_QUARTERLY_CREDIT,
+    slBalance: SL_QUARTERLY_CREDIT,
+    mlBalance: female ? 1 : 0,
+    monthsWorked: 1,
+    elCurrentQuarterCredit: EL_QUARTERLY_CREDIT,
+    elAccrued: EL_QUARTERLY_CREDIT,
+    slAccrued: SL_QUARTERLY_CREDIT,
+    elLapsed: 0,
+  };
+}
+
+/** What happens on the 1st of one month `d`: months-worked +1, ML reset, and on a quarter/leave-year boundary the SL/EL credits. */
+export function stepMonth(s: LeaveState, join: Date, d: Date, female: boolean): LeaveState {
+  const next: LeaveState = { ...s, monthsWorked: s.monthsWorked + 1, mlBalance: female ? 1 : 0 };
+  const leaveYearStart = isLeaveYearStart(join, d);
+  if (leaveYearStart || isQuarterCreditDate(join, d)) {
+    if (leaveYearStart) { next.slBalance = 0; next.slAccrued = 0; } // SL doesn't carry over
+    next.slBalance = round1(next.slBalance + SL_QUARTERLY_CREDIT);
+    next.slAccrued = round1(next.slAccrued + SL_QUARTERLY_CREDIT);
+
+    const credited = Math.min(EL_QUARTERLY_CREDIT, Math.max(0, EL_CAP - s.elBalance));
+    next.elBalance = round1(s.elBalance + credited);
+    next.elAccrued = round1(s.elAccrued + credited);
+    next.elLapsed = round1(s.elLapsed + (EL_QUARTERLY_CREDIT - credited));
+    next.elCurrentQuarterCredit = credited;
+  }
+  return next;
+}
+
+const monthKey = (d: Date): string => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+const firstOfMonth = (y: number, monthIndex: number): Date => new Date(Date.UTC(y, monthIndex, 1));
+
+/** The 1st of the month the current leave year began, for the leave year `ref` falls in. */
+export function leaveYearStartFor(join: Date, ref: Date): Date {
+  const years = Math.max(0, Math.floor(monthsSinceJoinMonth(join, ref) / 12));
+  return firstOfMonth(join.getUTCFullYear() + years, join.getUTCMonth());
+}
+
+/** Days actually taken, from approved requests — the "used" side of every balance. */
+async function usageSums(userId: string, join: Date, ref: Date) {
+  const yearStart = leaveYearStartFor(join, ref);
+  const nextYear = firstOfMonth(yearStart.getUTCFullYear() + 1, yearStart.getUTCMonth());
+  const monthStart = firstOfMonth(ref.getUTCFullYear(), ref.getUTCMonth());
+  const nextMonth = firstOfMonth(ref.getUTCFullYear(), ref.getUTCMonth() + 1);
+  const base = { userId, status: "APPROVED" };
+  const [el, sl, ml, lop] = await Promise.all([
+    prisma.leaveWfhRequest.aggregate({ where: base, _sum: { elDays: true } }),
+    prisma.leaveWfhRequest.aggregate({ where: { ...base, startDate: { gte: yearStart, lt: nextYear } }, _sum: { slDays: true } }),
+    prisma.leaveWfhRequest.aggregate({ where: { ...base, startDate: { gte: monthStart, lt: nextMonth } }, _sum: { mlDays: true } }),
+    prisma.leaveWfhRequest.aggregate({ where: { ...base, startDate: { gte: yearStart, lt: nextYear } }, _sum: { lopDays: true } }),
+  ]);
+  return {
+    yearStart,
+    nextYear,
+    elAll: el._sum.elDays ?? 0,
+    slYear: sl._sum.slDays ?? 0,
+    mlMonth: ml._sum.mlDays ?? 0,
+    lopYear: lop._sum.lopDays ?? 0,
+  };
+}
 
 /**
- * The credit a brand-new full-time employee gets on their joining date
- * itself (Year 1 Q1's exception to the "1st of the month" rule). Call this
- * once, right after creating their account.
+ * Brings one person's leave account up to the month of `ref`. Safe to call
+ * as often as you like.
  */
-export async function applyJoiningCredit(userId: string): Promise<void> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { employmentType: true, gender: true } });
-  if (!user || user.employmentType !== "FULL_TIME") return; // interns/freelancers get no leave account
-  await prisma.user.update({
+export async function catchUpLeaveAccount(userId: string, ref: Date = today()): Promise<void> {
+  const u = await prisma.user.findUnique({
     where: { id: userId },
+    select: {
+      status: true, userType: true, employmentType: true, joinDate: true, gender: true,
+      elBalance: true, slBalance: true, mlBalance: true, monthsWorked: true,
+      elCurrentQuarterCredit: true, elAccrued: true, slAccrued: true, elLapsed: true, leaveCreditedMonth: true,
+    },
+  });
+  // Full-time employees only, from their joining date.
+  if (!u || u.status !== "ACTIVE" || u.userType !== "EMPLOYEE" || u.employmentType !== "FULL_TIME" || !u.joinDate || u.joinDate > ref) return;
+
+  const join = u.joinDate;
+  const female = u.gender === "FEMALE";
+  const target = monthKey(ref);
+  const usage = await usageSums(userId, join, ref);
+  // ML is 1 a month for eligible people, less whatever they've already taken this month.
+  const mlExpected = female ? Math.max(0, 1 - usage.mlMonth) : 0;
+
+  if (u.leaveCreditedMonth === target) {
+    // Nothing to credit; just keep ML in step if gender was set or changed mid-month.
+    if (u.mlBalance !== mlExpected) await prisma.user.update({ where: { id: userId }, data: { mlBalance: mlExpected } });
+    return;
+  }
+
+  if (!u.leaveCreditedMonth) {
+    // Never set up: replay the whole history from the joining date, then
+    // take off what's already been used.
+    let s = joiningState(female);
+    for (let d = firstOfMonth(join.getUTCFullYear(), join.getUTCMonth() + 1), i = 0; d <= ref && i < 600; i++) {
+      s = stepMonth(s, join, d, female);
+      d = firstOfMonth(d.getUTCFullYear(), d.getUTCMonth() + 1);
+    }
+    await prisma.user.updateMany({
+      where: { id: userId, leaveCreditedMonth: null },
+      data: {
+        ...s,
+        elBalance: Math.max(0, round1(s.elBalance - usage.elAll)),
+        slBalance: Math.max(0, round1(s.slBalance - usage.slYear)),
+        mlBalance: mlExpected,
+        leaveCreditedMonth: target,
+      },
+    });
+    return;
+  }
+
+  // Already set up: step forward from the month after the last credited one.
+  const [y, m] = u.leaveCreditedMonth.split("-").map(Number);
+  const before: LeaveState = {
+    elBalance: u.elBalance, slBalance: u.slBalance, mlBalance: u.mlBalance, monthsWorked: u.monthsWorked,
+    elCurrentQuarterCredit: u.elCurrentQuarterCredit, elAccrued: u.elAccrued, slAccrued: u.slAccrued, elLapsed: u.elLapsed,
+  };
+  let s = before;
+  for (let d = firstOfMonth(y, m), i = 0; d <= ref && i < 600; i++) {
+    s = stepMonth(s, join, d, female);
+    d = firstOfMonth(d.getUTCFullYear(), d.getUTCMonth() + 1);
+  }
+  // Deltas, not absolute values, so a request approved a moment ago isn't overwritten.
+  await prisma.user.updateMany({
+    where: { id: userId, leaveCreditedMonth: u.leaveCreditedMonth },
     data: {
-      monthsWorked: 1,
-      elBalance: EL_QUARTERLY_CREDIT,
-      elCurrentQuarterCredit: EL_QUARTERLY_CREDIT,
-      slBalance: SL_QUARTERLY_CREDIT,
-      mlBalance: user.gender === "FEMALE" ? 1 : 0,
+      elBalance: { increment: round1(s.elBalance - before.elBalance) },
+      slBalance: { increment: round1(s.slBalance - before.slBalance) },
+      mlBalance: { increment: round1(mlExpected - before.mlBalance) },
+      monthsWorked: { increment: s.monthsWorked - before.monthsWorked },
+      elAccrued: { increment: round1(s.elAccrued - before.elAccrued) },
+      slAccrued: { increment: round1(s.slAccrued - before.slAccrued) },
+      elLapsed: { increment: round1(s.elLapsed - before.elLapsed) },
+      elCurrentQuarterCredit: s.elCurrentQuarterCredit,
+      leaveCreditedMonth: target,
     },
   });
 }
 
-export type MonthlyCreditSummary = { userId: string; months: number; slReset: boolean; elCredited: number; elLapsed: number };
+/** Kept for the account-creation hook: setting a new employee up is just the first catch-up. */
+export async function applyJoiningCredit(userId: string): Promise<void> {
+  await catchUpLeaveAccount(userId);
+}
 
-/**
- * Runs the monthly job for every active full-time employee: months-worked
- * +1, ML reset to 1 (0 if not eligible), and — only on a quarter/leave-year
- * boundary — SL and EL credited (SL first reset to 0 on a leave-year start).
- * Meant to be called once, on the 1st of the month IST, by a scheduled job.
- */
-export async function runMonthlyLeaveCredits(ref: Date = today()): Promise<MonthlyCreditSummary[]> {
-  const employees = await prisma.user.findMany({
+/** The monthly job: catch every active full-time employee up to this month. */
+export async function runMonthlyLeaveCredits(ref: Date = today()): Promise<number> {
+  const people = await prisma.user.findMany({
     where: { status: "ACTIVE", userType: "EMPLOYEE", employmentType: "FULL_TIME", joinDate: { not: null } },
-    select: { id: true, joinDate: true, gender: true, elBalance: true, slBalance: true },
+    select: { id: true },
   });
+  for (const p of people) await catchUpLeaveAccount(p.id, ref);
+  return people.length;
+}
 
-  const out: MonthlyCreditSummary[] = [];
-  for (const u of employees) {
-    const join = u.joinDate!;
-    const leaveYearStart = isLeaveYearStart(join, ref);
-    const quarterCredit = leaveYearStart || isQuarterCreditDate(join, ref);
+// ==========================================
+// The balance card's numbers
+// ==========================================
 
-    const data: Record<string, unknown> = {
-      monthsWorked: { increment: 1 },
-      mlBalance: u.gender === "FEMALE" ? 1 : 0,
-    };
+export type LeaveSummary = {
+  hasLeaveAccount: boolean;
+  mlEligible: boolean;
+  leaveYearLabel: string;
+  monthsWorked: number;
+  el: { accrued: number; used: number; lapsed: number; available: number };
+  sl: { accrued: number; used: number; available: number };
+  ml: { accrued: number; used: number; available: number };
+  lopYear: number;
+};
 
-    let slReset = false;
-    let elCredited = 0;
-    let elLapsed = 0;
-    if (quarterCredit) {
-      const slBefore = leaveYearStart ? 0 : u.slBalance;
-      slReset = leaveYearStart;
-      data.slBalance = slBefore + SL_QUARTERLY_CREDIT;
+const dayLabel = (d: Date): string => d.toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
-      const room = Math.max(0, EL_CAP - u.elBalance);
-      elCredited = Math.min(EL_QUARTERLY_CREDIT, room);
-      elLapsed = round1(EL_QUARTERLY_CREDIT - elCredited);
-      data.elBalance = round1(u.elBalance + elCredited);
-      data.elCurrentQuarterCredit = elCredited;
-    }
-
-    await prisma.user.update({ where: { id: u.id }, data });
-    out.push({ userId: u.id, months: 1, slReset, elCredited, elLapsed });
+/** How much has been accrued, used and is left of each leave type, for the person's own balance card. */
+export async function getLeaveSummary(userId: string, ref: Date = today()): Promise<LeaveSummary | null> {
+  await catchUpLeaveAccount(userId, ref);
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      employmentType: true, joinDate: true, gender: true, monthsWorked: true,
+      elBalance: true, slBalance: true, mlBalance: true, elAccrued: true, slAccrued: true, elLapsed: true,
+    },
+  });
+  if (!u) return null;
+  const mlEligible = u.gender === "FEMALE";
+  const zero = { accrued: 0, used: 0, available: 0 };
+  if (u.employmentType !== "FULL_TIME" || !u.joinDate || u.joinDate > ref) {
+    return { hasLeaveAccount: false, mlEligible, leaveYearLabel: "", monthsWorked: 0, el: { ...zero, lapsed: 0 }, sl: zero, ml: zero, lopYear: 0 };
   }
-  return out;
+
+  const usage = await usageSums(userId, u.joinDate, ref);
+  const lastDay = new Date(usage.nextYear.getTime() - 86_400_000);
+  return {
+    hasLeaveAccount: true,
+    mlEligible,
+    leaveYearLabel: `${dayLabel(usage.yearStart)} – ${dayLabel(lastDay)}`,
+    monthsWorked: u.monthsWorked,
+    el: { accrued: u.elAccrued, used: round1(usage.elAll), lapsed: u.elLapsed, available: u.elBalance },
+    sl: { accrued: u.slAccrued, used: round1(usage.slYear), available: u.slBalance },
+    ml: { accrued: mlEligible ? 1 : 0, used: round1(usage.mlMonth), available: u.mlBalance },
+    lopYear: round1(usage.lopYear),
+  };
 }
 
 // ==========================================
@@ -173,6 +333,7 @@ export async function validateLeaveApplication(opts: {
   start: Date;
   end: Date;
 }): Promise<ValidateResult> {
+  await catchUpLeaveAccount(opts.userId);
   const user = await prisma.user.findUnique({
     where: { id: opts.userId },
     select: { employmentType: true, gender: true, elBalance: true, mlBalance: true },
@@ -191,11 +352,6 @@ export async function validateLeaveApplication(opts: {
   if (workingDays < 1) return { ok: false, message: "That range has no working days — Sunday and public holidays don't count." };
 
   if (opts.type === "EL") {
-    const earliest = new Date(today().getTime());
-    earliest.setUTCDate(earliest.getUTCDate() + EL_NOTICE_DAYS);
-    if (opts.start < earliest) {
-      return { ok: false, message: `Earned Leave needs at least ${EL_NOTICE_DAYS} days' notice.` };
-    }
     if (workingDays > user.elBalance) {
       return { ok: false, message: `You only have ${user.elBalance} Earned Leave day(s) available.` };
     }
@@ -245,6 +401,7 @@ export async function applyApprovalEffects(req: {
   startDate: Date;
   endDate: Date;
 }): Promise<ApprovalSplit> {
+  await catchUpLeaveAccount(req.userId);
   const holidays = await publicHolidaySet();
   const workingDays = countWorkingDays(req.startDate, req.endDate, holidays);
   const user = await prisma.user.findUniqueOrThrow({
@@ -289,6 +446,7 @@ export type ExitSettlement = { settlementDays: number; unearned: number; elBalan
  * to or clawed back from the person, per the document's formula.
  */
 export async function computeExitSettlement(userId: string): Promise<ExitSettlement | null> {
+  await catchUpLeaveAccount(userId); // the settlement is only right if the credits are current
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { elBalance: true, monthsWorked: true, elCurrentQuarterCredit: true },

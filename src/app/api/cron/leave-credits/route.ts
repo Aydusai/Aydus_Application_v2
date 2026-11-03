@@ -3,16 +3,15 @@ import { NextResponse } from "next/server";
 import { runMonthlyLeaveCredits } from "@/lib/leave-engine";
 
 /**
- * Runs the monthly leave-accrual job (EL/SL quarterly credits, ML reset,
- * months-worked +1) for every active full-time employee. Meant to be called
- * once, on the 1st of the month IST, by an external scheduler — same
- * pattern and auth as /api/cron/weekly-goals, duplicated rather than shared
- * so this module stays self-contained.
+ * Catches every active full-time employee's leave account up to the current
+ * month (EL/SL quarterly credits, ML reset, months-worked). Call it on the
+ * 1st of the month IST, same pattern and auth as /api/cron/weekly-goals,
+ * duplicated rather than shared so this module stays self-contained.
  *
- * Safe to call more than once on the same day: every effect (SL +3, EL
- * credit, ML reset to 1, months-worked +1) is idempotent in the sense that
- * running it twice on the SAME day double-credits, so the caller (the
- * scheduler) is what's trusted to run it once a day, not this route.
+ * Safe to call any number of times: each account records the month it was
+ * last credited for, so a repeat is a no-op and a missed month is made up
+ * on the next call. Accounts also catch themselves up when opened, so the
+ * balances are right even if this is never scheduled.
  */
 export const dynamic = "force-dynamic";
 
@@ -27,8 +26,8 @@ function authorised(req: Request): boolean {
 
 async function handle(req: Request) {
   if (!authorised(req)) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
-  const results = await runMonthlyLeaveCredits();
-  return NextResponse.json({ ok: true, count: results.length, results });
+  const processed = await runMonthlyLeaveCredits();
+  return NextResponse.json({ ok: true, processed });
 }
 
 export const GET = handle;

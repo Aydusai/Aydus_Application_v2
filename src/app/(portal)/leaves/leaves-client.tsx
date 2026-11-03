@@ -84,7 +84,7 @@ export function LeavesClient({ isApprover }: { isApprover: boolean }) {
   );
 }
 
-/** Same visual language as the old Time Off module's "Leave balance" panel — a tinted card with big headline numbers — adapted to EL/SL/ML. */
+/** Same visual language as the old Time Off module's "Leave balance" panel — a tinted card with big headline numbers — but per leave type: what's left, what's been credited so far, and what's been used. */
 function BalanceCard({ b }: { b: LeaveBalances }) {
   if (!b.hasLeaveAccount) {
     return (
@@ -95,26 +95,68 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
       </div>
     );
   }
-  const stats = [
-    { n: b.elBalance, label: "Earned Leave" },
-    { n: b.slBalance, label: "Sick Leave" },
-    ...(b.mlEligible ? [{ n: b.mlBalance, label: "Menstrual Leave (this month)" }] : []),
+  const types = [
+    {
+      label: "Earned Leave",
+      available: b.el.available,
+      rows: [
+        ["Accrued till date", b.el.accrued],
+        ["Used", b.el.used],
+        ...(b.el.lapsed > 0 ? ([["Lapsed (30-day cap)", b.el.lapsed]] as [string, number][]) : []),
+      ] as [string, number][],
+      note: "Carries forward; capped at 30.",
+    },
+    {
+      label: "Sick Leave",
+      available: b.sl.available,
+      rows: [["Accrued this leave year", b.sl.accrued], ["Used this leave year", b.sl.used]] as [string, number][],
+      note: "Resets every leave year.",
+    },
+    ...(b.mlEligible
+      ? [{
+          label: "Menstrual Leave",
+          available: b.ml.available,
+          rows: [["Credited this month", b.ml.accrued], ["Used this month", b.ml.used]] as [string, number][],
+          note: "Resets every month.",
+        }]
+      : []),
   ];
   return (
     <div style={{ background: "var(--studio-blue-tint)", borderRadius: 22, padding: "22px 24px", boxSizing: "border-box" }}>
-      <h2 style={{ margin: "0 0 16px", fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.01em" }}>
-        Your leave balance
-      </h2>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))`, gap: 12 }}>
-        {stats.map((s) => (
-          <div key={s.label} style={{ background: "rgba(255,255,255,.75)", borderRadius: 16, padding: "14px 16px" }}>
-            <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 40, fontWeight: 800, lineHeight: 1, letterSpacing: "-.02em" }}>
-              {s.n}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 700, fontSize: 21, letterSpacing: "-0.01em" }}>
+          Your leave balance
+        </h2>
+        <span style={{ fontSize: 12.5, color: "#3A3F4F", fontWeight: 500, textAlign: "right", lineHeight: 1.45 }}>
+          Leave year {b.leaveYearLabel}
+        </span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
+        {types.map((t) => (
+          <div key={t.label} style={{ background: "rgba(255,255,255,.75)", borderRadius: 16, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+            <div>
+              <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 40, fontWeight: 800, lineHeight: 1, letterSpacing: "-.02em" }}>
+                {t.available}
+              </div>
+              <div style={{ fontSize: 13, color: "#3A3F4F", marginTop: 6 }}>{t.label} left</div>
             </div>
-            <div style={{ fontSize: 13, color: "#3A3F4F", marginTop: 6 }}>{s.label}</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, borderTop: "1px solid rgba(20,22,31,.08)", paddingTop: 8 }}>
+              {t.rows.map(([k, v]) => (
+                <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13 }}>
+                  <span style={{ color: "#3A3F4F" }}>{k}</span>
+                  <strong>{v}</strong>
+                </div>
+              ))}
+            </div>
+            <div style={{ fontSize: 12, color: "#555B6E" }}>{t.note}</div>
           </div>
         ))}
       </div>
+      {b.lopYear > 0 && (
+        <p style={{ margin: "12px 0 0", fontSize: 13, color: "#8A3A0E" }}>
+          {b.lopYear} unpaid (Loss of Pay) day(s) this leave year, from sick leave beyond your Sick and Earned balance.
+        </p>
+      )}
     </div>
   );
 }
@@ -160,17 +202,16 @@ function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; 
             </button>
           ))}
         </div>
-        {type === "EL" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Needs at least 14 days' notice.</p>}
         {type === "ML" && <p style={{ fontSize: 12.5, color: "var(--soft)", margin: "6px 0 0" }}>Granted instantly — your manager is just notified, no approval needed.</p>}
       </div>
       <div style={{ display: "flex", gap: 12 }}>
         <div style={{ flex: 1 }}>
           <label className="studio-label">From</label>
-          <input type="date" className="studio-input" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <input type="date" className="studio-input" value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} />
         </div>
         <div style={{ flex: 1 }}>
           <label className="studio-label">To</label>
-          <input type="date" className="studio-input" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          <input type="date" className="studio-input" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value < startDate ? startDate : e.target.value)} />
         </div>
       </div>
       <div>
