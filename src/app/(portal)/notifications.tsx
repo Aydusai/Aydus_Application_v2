@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { markNotificationsReadAction, deleteNotificationAction, clearNotificationsAction } from "@/app/actions";
 
@@ -31,15 +31,12 @@ function ago(iso: string): string {
 }
 
 /**
- * The top bar's bell, on every page that doesn't carry its own. The Dashboard
- * puts the bell in its header card, so the bar steps aside there.
+ * The top bar: the bell and your profile, on every page.
  */
 export function PortalTopbar({ items, unread, me }: { items: NotificationItem[]; unread: number; me: { name: string; initials: string; label: string } }) {
-  const pathname = usePathname();
   return (
     <div className="portal-topbar">
-      {/* The Dashboard still carries its own bell in its header. */}
-      {pathname !== "/dashboard" && <NotificationBell items={items} unread={unread} />}
+      <NotificationBell items={items} unread={unread} />
       <ProfileMenu me={me} />
     </div>
   );

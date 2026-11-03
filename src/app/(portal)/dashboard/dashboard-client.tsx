@@ -779,6 +779,16 @@ export function ActionHub({ items, todayISO, boardHref, team }: { items: ActionI
     : <ActionItems items={items} todayISO={todayISO} boardHref={boardHref} title={title} />;
 }
 
+/** Add task: opens the menu's Add task box. */
+export function AddTaskButton() {
+  return (
+    <button type="button" className="fl-btn" onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: {} }))}>
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      Add task
+    </button>
+  );
+}
+
 /**
  * The notice board: time off and birthdays from today to the end of the
  * month, in date order. Today's are marked.
@@ -788,32 +798,30 @@ export function Notices({ monthLabel, items }: {
   items: { kind: "leave" | "birthday"; id: string; name: string; when: string; sortKey: string; now: boolean; past: boolean }[];
 }) {
   const icon = (kind: "leave" | "birthday") => (
-    <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, flexShrink: 0, display: "grid", placeItems: "center", background: kind === "leave" ? "var(--studio-peach)" : "var(--studio-mint)", color: kind === "leave" ? "var(--studio-peach-ink)" : "var(--studio-mint-ink)" }}>
+    <span aria-hidden="true" className="hm-ico">
       {kind === "leave"
-        ? <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-        : <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" /></svg>}
+        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 10h18M8 2v4M16 2v4" /></svg>
+        : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" /></svg>}
     </span>
   );
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12, flex: 1, minHeight: 0 }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <h2 style={cardTitle}>Notices</h2>
-        <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--studio-soft)" }}>{monthLabel}</span>
+    <div className="hm-notices">
+      <div className="hm-sec-head">
+        <h2 className="fl-h">Notices</h2>
+        <span className="hm-note">{monthLabel}</span>
       </div>
       {items.length === 0 ? (
-        <div style={{ flex: 1, display: "grid", placeItems: "center", textAlign: "center", padding: 20 }}>
-          <span style={{ fontSize: 16, fontWeight: 600, color: "var(--studio-soft)" }}>Quiet month. No cake :(</span>
-        </div>
+        <p className="fl-empty">Quiet month. No cake :(</p>
       ) : (
-        <div className="studio-scroll" style={{ display: "flex", flexDirection: "column", gap: 8, flex: "1 1 0", minHeight: 260, overflowY: "auto", margin: "0 -8px", padding: "0 8px" }}>
+        <div className="fl-list hm-nlist">
           {items.map((it) => (
-            <div key={`${it.kind}-${it.id}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 16, background: "var(--studio-ground)", opacity: it.past ? 0.55 : 1 }}>
+            <div key={`${it.kind}-${it.id}`} className="fl-row" style={{ opacity: it.past ? 0.5 : 1 }}>
               {icon(it.kind)}
-              <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", lineHeight: 1.35 }}>
-                <span style={{ fontSize: 15, fontWeight: 700 }}>{it.name}</span>
-                <span style={{ fontSize: 13.5, color: "var(--studio-soft)" }}>{it.when}</span>
+              <span className="fl-grow">
+                <span className="fl-name">{it.name}</span>
+                <span className="fl-meta">{it.when}</span>
               </span>
-              {it.now && <span style={{ flexShrink: 0, height: 24, padding: "0 10px", borderRadius: 999, background: "var(--studio-ink)", color: "#fff", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>Today</span>}
+              {it.now && <span className="fl-chip on hm-today">Today</span>}
             </div>
           ))}
         </div>
