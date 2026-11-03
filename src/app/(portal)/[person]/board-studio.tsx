@@ -418,10 +418,13 @@ function BoardInner({
   const canAdd = !!goals || !!tasks?.canEdit;
   const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
 
+  const kindCount = { all: items.length, goal: items.filter((t) => t.kind === "goal").length, task: items.filter((t) => t.kind === "task").length };
   const kindChips = both && (
-    <div role="tablist" aria-label="Show" className="o3-seg">
+    <div role="tablist" aria-label="Show" className="o3-tabs">
       {([["all", "All"], ["goal", "Goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
-        <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}>{label}</button>
+        <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}>
+          <KindIcon kind={k} />{label}<span className="o3-count">{kindCount[k]}</span>
+        </button>
       ))}
     </div>
   );
@@ -457,7 +460,7 @@ function BoardInner({
     const carried = (byWeek.get(w) ?? []).filter((t) => t.carriedToWeek).length;
     return { total: live.length, done, carried, allDone: live.length > 0 && done === live.length };
   };
-  const tick = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1F9D55" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  const tick = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.25" fill="#1C1B1A" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   const chevron = (open: boolean) => <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s", flexShrink: 0 }}><path d="m6 9 6 6 6-6" /></svg>;
   // One week's table: its rows, then the hover-only Add row.
   const weekTable = (w: string) => {
@@ -502,10 +505,8 @@ function BoardInner({
     <HiddenCols.Provider value={cols.hidden}>
     <div className={`studio-page ab o3${detail ? " has-drawer" : ""}`}>
       <header className={`o3-band${embedded ? " is-embedded" : ""}`}>
-        {!embedded && <span aria-hidden="true" className="o3-av">{initials}</span>}
         {!embedded && <h1>{title}</h1>}
         <div className="o3-tools">
-          {kindChips}
           <span className={`o3-search${searchOpen || query ? " is-open" : ""}`}>
             <button type="button" className="o3-btn" aria-label="Search this board" title="Search" onClick={() => setSearchOpen((v) => !v)}>
               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -538,6 +539,7 @@ function BoardInner({
           )}
         </div>
       </header>
+      {kindChips}
 
       {adding === "top" && (
         <section className="o3-card">
@@ -598,7 +600,7 @@ function BoardInner({
         const named = weekTitle(w) !== weekName(w);
         const toggle = () => w === lastWeek && !opened.has(w) ? setClosedLast((v) => !v) : toggleWeek(w);
         return (
-          <section key={w} className="o3-card">
+          <section key={w} className="o3-card o3-week">
             <div className="o3-week-head">
               <button type="button" className="o3-fold" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${weekTitle(w)}`} onClick={toggle}>{chevron(open)}</button>
               <h2>{w === NO_DATE ? "No deadline" : weekTitle(w)}</h2>
@@ -606,7 +608,7 @@ function BoardInner({
               <span className="o3-week-right">
                 {carryControl(w, byWeek.get(w) ?? [])}
                 {w !== NO_DATE && w !== thisWeek && st.allDone ? <span title="All done" role="img" aria-label="All done">{tick}</span>
-                  : st.total > 0 ? <span className="o3-sub">{st.done} of {st.total} done</span>
+                  : st.total > 0 ? <span className="o3-sub">{st.done}/{st.total} done</span>
                   : w === NO_DATE ? <span className="o3-sub">{(byWeek.get(w) ?? []).length} waiting for a date</span> : null}
               </span>
             </div>
@@ -625,7 +627,7 @@ function BoardInner({
                   <button type="button" className="o3-older-open" aria-expanded={open} onClick={() => toggleWeek(w)}>
                     {chevron(open)}
                     <b>{weekName(w)}</b>
-                    <span className="o3-sub">{st.total ? `${st.done} of ${st.total} done` : "Nothing yet"}</span>
+                    <span className="o3-sub">{st.total ? `${st.done}/${st.total} done` : "Nothing yet"}</span>
                   </button>
                   <span className="o3-week-right">
                     {carryControl(w, byWeek.get(w) ?? []) ?? (st.allDone
@@ -672,7 +674,15 @@ function BoardInner({
  * "Goal" / "Task" under a title. Click it and a small "Change to" menu
  * offers the other kind, so a goal becomes a task (or back) in place.
  */
-function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolean; onSwitch: (k: Kind) => void }) {
+/** Goal: a target. Task: a ticked box. */
+function KindIcon({ kind, size = 15 }: { kind: Kind | "all"; size?: number }) {
+  const d = kind === "goal" ? "M12 22a10 10 0 100-20 10 10 0 000 20zM12 18a6 6 0 100-12 6 6 0 000 12zM12 14a2 2 0 100-4 2 2 0 000 4z"
+    : kind === "task" ? "M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM9 12l2 2 4-4"
+    : "M12.83 2.18a2 2 0 00-1.66 0L2.6 6.08a1 1 0 000 1.83l8.58 3.91a2 2 0 001.66 0l8.58-3.9a1 1 0 000-1.83zM2 12a1 1 0 00.58.91l8.6 3.91a2 2 0 001.65 0l8.58-3.9A1 1 0 0022 12M2 17a1 1 0 00.58.91l8.6 3.91a2 2 0 001.65 0l8.58-3.9A1 1 0 0022 17";
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d={d} /></svg>;
+}
+
+function KindChip({ kind, canSwitch, onSwitch, iconOnly = false }: { kind: Kind; canSwitch: boolean; onSwitch: (k: Kind) => void; iconOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState({ top: 0, left: 0 });
   const ref = useRef<HTMLSpanElement>(null);
@@ -693,16 +703,16 @@ function KindChip({ kind, canSwitch, onSwitch }: { kind: Kind; canSwitch: boolea
       window.removeEventListener("scroll", off, true); window.removeEventListener("resize", off);
     };
   }, [open]);
-  if (!canSwitch) return <span className={`board-kind ${kind}`}>{name(kind)}</span>;
+  if (!canSwitch) return <span className={`board-kind ${kind}${iconOnly ? " is-icon" : ""}`} title={name(kind)}>{iconOnly ? <KindIcon kind={kind} /> : name(kind)}</span>;
   return (
     <span ref={ref} className="board-kind-pick">
-      <button type="button" className={`board-kind ${kind}`} aria-haspopup="menu" aria-expanded={open} title="Change type"
+      <button type="button" className={`board-kind ${kind}${iconOnly ? " is-icon" : ""}`} aria-haspopup="menu" aria-expanded={open} title={iconOnly ? `${name(kind)} · change type` : "Change type"} aria-label={iconOnly ? `${name(kind)}, change type` : undefined}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           setAt({ top: r.bottom + 112 > window.innerHeight ? r.top - 104 : r.bottom + 6, left: Math.min(r.left, window.innerWidth - 168) });
           setOpen((v) => !v);
         }}>
-        {name(kind)}
+        {iconOnly ? <KindIcon kind={kind} /> : name(kind)}
       </button>
       {open && createPortal(
         <span ref={pop} className="board-kind-pop" role="menu" style={{ top: at.top, left: at.left }}>
@@ -978,13 +988,13 @@ type RowActions = {
 /** A status as a small circle: dashed (to do), half-filled (in progress), ticked (done). */
 function StatusIcon({ status, size = 14 }: { status: TaskStatus; size?: number }) {
   if (status === "COMPLETE") return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7" fill="#1F9D55" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7.25" fill="#1C1B1A" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
   );
   if (status === "IN_PROGRESS") return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6" fill="none" stroke="#E5A000" strokeWidth="1.6" /><path d="M8 4a4 4 0 0 1 0 8z" fill="#E5A000" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#1C1B1A" strokeWidth="1.3" /><path d="M8 1.25a6.75 6.75 0 0 1 0 13.5z" fill="#1C1B1A" /></svg>
   );
   return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6" fill="none" stroke="#A3A8B4" strokeWidth="1.6" strokeDasharray="2.4 2" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#A6A39C" strokeWidth="1.3" /></svg>
   );
 }
 const STATUS_NAME: Record<TaskStatus, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", COMPLETE: "Done" };
@@ -1008,7 +1018,7 @@ function StatusButton({ status, disabled, onChange, label = false }: { status: T
           const r = e.currentTarget.getBoundingClientRect();
           setAt({ top: r.bottom + 140 > window.innerHeight ? r.top - 136 : r.bottom + 6, left: Math.max(8, Math.min(r.left - 6, window.innerWidth - 198)) });
         }}>
-        <StatusIcon status={status} size={label ? 15 : 14} />
+        <StatusIcon status={status} size={label ? 16 : 19} />
         {label && STATUS_NAME[status]}
       </button>
       {at && createPortal(
@@ -1077,12 +1087,7 @@ function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: 
               <InlineTitle title={t.title} canEdit={t.canEdit} onRename={(v) => a.rename(t.id, v)} wrap />
             </span>
             <span className="ab-meta">
-              <KindChip kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} />
-              {t.description && (
-                <button type="button" className="ab-desc" title={t.description} aria-label="Description" onClick={() => a.open(t.id)}>
-                  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
-                </button>
-              )}
+              {t.description && <span className="ab-desc-text" title={t.description}>{t.description.split("\n")[0]}</span>}
               {t.carriedToWeek && <span className="board-carry-tag is-to">Moved to {weekLabel(t.carriedToWeek)}</span>}
               {t.carriedFromWeek && !t.carriedToWeek && (
                 <span className="board-carry-tag is-from">
@@ -1097,6 +1102,7 @@ function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: 
       {people && !hide.has("by") && <td className="c"><AssigneeCell value={t.assignees ?? []} people={people} disabled={!t.canEdit} onChange={(v) => a.assign(t.id, v)} /></td>}
       {!hide.has("deadline") && (
         <td className={`ab-when${late ? " is-late" : ""}`} title={late ? `${daysLate} day${daysLate === 1 ? "" : "s"} past the deadline` : dueToday ? "Due today" : undefined}>
+          <span className="ab-kind"><KindChip iconOnly kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} /></span>
           <DateRangeCell short which="range" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} placeholder="No date" onChange={(st, en) => a.dates(t.id, st, en)} />
         </td>
       )}

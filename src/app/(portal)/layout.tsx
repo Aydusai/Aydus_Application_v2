@@ -125,7 +125,11 @@ export default async function PortalLayout({ children }: { children: React.React
       <div className="portal-content">
         {/* Top-right on every page. On mobile this bar goes fixed and overlays
             the sidebar's own header rather than stacking a second bar. */}
-        <PortalTopbar items={notifications} unread={unread} />
+        <PortalTopbar items={notifications} unread={unread} me={{
+          name: user.name?.trim() || user.email || "You",
+          initials: (user.name?.trim() || user.email || "U").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
+          label: user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee",
+        }} />
         <main className="portal-main">{children}</main>
       </div>
     </div>

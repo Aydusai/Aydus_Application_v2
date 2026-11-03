@@ -18,54 +18,46 @@ function can(user: SessionUser | null, key: string): boolean {
 // Inline SVGs for clean, robust icon rendering
 function IconTimeOff({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-      <line x1="16" y1="2" x2="16" y2="6" />
-      <line x1="8" y1="2" x2="8" y2="6" />
-      <line x1="3" y1="10" x2="21" y2="10" />
-      <path d="M8 14h.01" />
-      <path d="M12 14h.01" />
-      <path d="M16 14h.01" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M8 2v4M16 2v4M3 10h18" />
+      <path d="M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" />
+      <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" />
     </svg>
   );
 }
 
 function IconDoc({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <polyline points="14 2 14 8 20 8" />
-      <line x1="8" y1="13" x2="16" y2="13" />
-      <line x1="8" y1="17" x2="13" y2="17" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M15 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V7z" />
+      <path d="M14 2v4a2 2 0 002 2h4M10 9H8M16 13H8M16 17H8" />
     </svg>
   );
 }
 
 function IconTicket({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 6v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-6z" />
-      <path d="M13 5v3M13 11v2M13 16v3" strokeDasharray="0.1 3.5" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M2 9a3 3 0 010 6v2a2 2 0 002 2h16a2 2 0 002-2v-2a3 3 0 010-6V7a2 2 0 00-2-2H4a2 2 0 00-2 2z" />
+      <path d="M13 5v2M13 17v2M13 11v2" />
     </svg>
   );
 }
 
 function IconDashboard({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <rect x="3" y="3" width="7" height="9" rx="1.5" />
-      <rect x="14" y="3" width="7" height="5" rx="1.5" />
-      <rect x="14" y="12" width="7" height="9" rx="1.5" />
-      <rect x="3" y="16" width="7" height="5" rx="1.5" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M15 21v-8a1 1 0 00-1-1h-4a1 1 0 00-1 1v8" />
+      <path d="M3 10a2 2 0 01.71-1.53l7-6a2 2 0 012.58 0l7 6A2 2 0 0121 10v9a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
     </svg>
   );
 }
 
 function IconAdmin({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-      <circle cx="12" cy="10" r="3" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 01-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 011-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 011.52 0C14.51 3.81 17 5 19 5a1 1 0 011 1z" />
+      <path d="M9 12l2 2 4-4" />
     </svg>
   );
 }
@@ -73,8 +65,9 @@ function IconAdmin({ className = "" }: { className?: string }) {
 /** Ascending steps - a ladder, for the escalation settings. */
 function IconEscalation({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M3 20h4v-4H3v4zM10 20h4v-9h-4v9zM17 20h4V5h-4v15z" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M3 11l18-5v12L3 14v-3z" />
+      <path d="M11.6 16.8a3 3 0 11-5.8-1.6" />
     </svg>
   );
 }
@@ -82,9 +75,9 @@ function IconEscalation({ className = "" }: { className?: string }) {
 /** A clock face, for the new Attendance tab. */
 function IconClock({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3.5 2" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M12 22a10 10 0 100-20 10 10 0 000 20z" />
+      <path d="M12 6v6l4 2" />
     </svg>
   );
 }
@@ -92,10 +85,10 @@ function IconClock({ className = "" }: { className?: string }) {
 /** A person with a checkmark, for the new Leaves & WFH tab. */
 function IconLeave({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <circle cx="9" cy="7" r="3.2" />
-      <path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5" />
-      <path d="M16 9l2 2 3.5-4" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" />
+      <path d="M9 11a4 4 0 100-8 4 4 0 000 8z" />
+      <path d="M16 11l2 2 4-4" />
     </svg>
   );
 }
@@ -124,8 +117,8 @@ function rankBy<T>(items: T[], label: (t: T) => string, query: string): T[] {
 
 function IconTeam({ className = "" }: { className?: string }) {
   return (
-    <svg className={className} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
-      <circle cx="9" cy="8" r="3.2" /><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5" /><path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17.5 14.6c2 .6 3.2 2.3 3.5 4.9" />
+    <svg className={className} width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" /><path d="M9 11a4 4 0 100-8 4 4 0 000 8z" /><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
     </svg>
   );
 }
@@ -159,40 +152,34 @@ function IconGrip({ className = "" }: { className?: string }) {
 
 function IconSheets({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <line x1="3" y1="9" x2="21" y2="9" />
-      <line x1="3" y1="15" x2="21" y2="15" />
-      <line x1="9" y1="3" x2="9" y2="21" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M4 20h16a2 2 0 002-2V8a2 2 0 00-2-2h-7.93a2 2 0 01-1.66-.9l-.82-1.2A2 2 0 007.93 3H4a2 2 0 00-2 2v13a2 2 0 002 2z" />
     </svg>
   );
 }
 
 function IconBoard({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <line x1="9" y1="3" x2="9" y2="21" />
-      <line x1="15" y1="3" x2="15" y2="21" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+      <path d="M8 7v7M12 7v4M16 7v9" />
     </svg>
   );
 }
 
 function IconPanel({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <rect x="3" y="3" width="18" height="18" rx="4" />
-      <line x1="9.5" y1="3" x2="9.5" y2="21" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+      <path d="M9 3v18" />
     </svg>
   );
 }
 
 function IconCampaigns({ className = "" }: { className?: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z" />
-      <path d="M16 9a4 4 0 0 1 0 6" />
-      <path d="M19 6a8 8 0 0 1 0 12" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M4 20h16a2 2 0 002-2V8a2 2 0 00-2-2h-7.93a2 2 0 01-1.66-.9l-.82-1.2A2 2 0 007.93 3H4a2 2 0 00-2 2v13a2 2 0 002 2z" />
     </svg>
   );
 }
@@ -266,8 +253,8 @@ const TOP_LEVEL_PAGES = new Set([
 
 const ticketBadge: React.CSSProperties = {
   marginLeft: "auto", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
-  minWidth: 22, height: 22, padding: "0 7px", borderRadius: 999,
-  background: "var(--studio-red)", color: "#fff", fontSize: 12, fontWeight: 700, lineHeight: 1,
+  minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999,
+  background: "#F1E6FD", color: "#7C3AED", fontSize: 11.5, fontWeight: 600, lineHeight: 1,
 };
 
 // A section heading that doubles as a collapse toggle (inherits the section-title look).
@@ -339,6 +326,7 @@ export function SidebarNav({
   // Collapsible section toggles - default closed; state persisted in localStorage
   const [kanbanOpen, setKanbanOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [spacesOpen, setSpacesOpen] = useState(false);
   const [teamSearch, setTeamSearch] = useState("");
   // The keyboard's place in the team list while searching (-1: not searching).
   const [teamHit, setTeamHit] = useState(-1);
@@ -386,11 +374,12 @@ export function SidebarNav({
         const saved = JSON.parse(raw) as Record<string, boolean>;
         if (typeof saved.kanban === "boolean") setKanbanOpen(saved.kanban);
         if (typeof saved.team === "boolean") setTeamOpen(saved.team);
+        if (typeof saved.spaces === "boolean") setSpacesOpen(saved.spaces);
       }
     } catch { /* private browsing or invalid JSON */ }
   }, []);
 
-  function persistToggles(patch: Partial<Record<"kanban" | "team", boolean>>) {
+  function persistToggles(patch: Partial<Record<"kanban" | "team" | "spaces", boolean>>) {
     try {
       const raw = localStorage.getItem("aydus.sidebar.toggles");
       const current = raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
@@ -417,6 +406,7 @@ export function SidebarNav({
 
   function toggleKanban() { const v = !kanbanOpen; setKanbanOpen(v); persistToggles({ kanban: v }); }
   function toggleTeam() { const v = !teamOpen; setTeamOpen(v); persistToggles({ team: v }); }
+  function toggleSpaces() { const v = !spacesOpen; setSpacesOpen(v); persistToggles({ spaces: v }); }
 
   // The universal search box under the logo - jumps to anything already
   // loaded into the sidebar (standalone links, Spaces, Kanban boards).
@@ -570,7 +560,7 @@ export function SidebarNav({
     timeoff: { href: "/timeoff", label: "Time Off", icon: <IconTimeOff />, show: canTimeOff },
     attendance: { href: "/attendance", label: "Attendance", icon: <IconClock />, show: canAttendanceLeave },
     leaveWfh: { href: "/leaves", label: "Leaves & WFH", icon: <IconLeave />, show: canAttendanceLeave },
-    tickets: { href: "/tickets", label: "Raise ticket", icon: <IconTicket />, show: canTickets },
+    tickets: { href: "/tickets", label: "Tickets", icon: <IconTicket />, show: canTickets },
     escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
     docs: { href: "/knowledge", label: "Knowledge Base", icon: <IconDoc />, show: canDocs },
   };
@@ -602,19 +592,15 @@ export function SidebarNav({
 
   const navContent = (
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      {/* Brand Header - centered logo */}
-      <div style={{ position: "relative", padding: "20px 12px 14px", display: "flex", alignItems: "center", justifyContent: "center", minHeight: 34 }}>
-        <Link href="/" style={{ display: "inline-flex", alignItems: "center", minWidth: 0 }} aria-label="Aydus home">
-          <AydusLogo height={30} />
+      {/* Brand header: the wordmark on the left, the collapse button on the right. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "18px 12px 14px 22px", minHeight: 34 }}>
+        <Link href="/" style={{ display: "inline-flex", alignItems: "center", minWidth: 0, flex: 1 }} aria-label="Aydus home">
+          <AydusLogo height={24} />
         </Link>
-        {mobileOpen && (
-          <button
-            onClick={() => setMobileOpen(false)}
-            style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", width: 34, height: 34, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
-            aria-label="Close menu"
-          >
-            <IconClose />
-          </button>
+        {mobileOpen ? (
+          <button onClick={() => setMobileOpen(false)} className="sidebar-icon-btn" aria-label="Close menu"><IconClose /></button>
+        ) : (
+          <button className="sidebar-collapse-btn sidebar-icon-btn" onClick={() => setCollapsedPersist(true)} title="Collapse menu" aria-label="Collapse menu"><IconPanel /></button>
         )}
       </div>
 
@@ -653,15 +639,6 @@ export function SidebarNav({
             style={{ paddingLeft: 34 }}
           />
         </div>
-          <button
-            className="sidebar-collapse-btn"
-            onClick={() => setCollapsedPersist(true)}
-            title="Collapse menu"
-            aria-label="Collapse menu"
-            style={{ width: 36, height: 36, flexShrink: 0, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" }}
-          >
-            <IconPanel />
-          </button>
         </div>
         {globalSearchOpen && (
           <div
@@ -720,14 +697,14 @@ export function SidebarNav({
             className={`sidebar-link ${isLinkActive("/dashboard") ? "active" : ""}`}
           >
             <IconDashboard />
-            <span>Dashboard</span>
+            <span>Home</span>
           </Link>
         )}
         {/* Board: your weekly goals and tasks on one page (switch at its top right). */}
         {kanban.myBoard && (
           <Link href={myBoardHref} className={`sidebar-link ${onPersonBoard && !onTeamBoard ? "active" : ""}`}>
             <IconBoard />
-            <span>Board</span>
+            <span>{(user.name?.trim().split(/\s+/)[0] || "My")}&rsquo;s Board</span>
           </Link>
         )}
 
@@ -741,13 +718,9 @@ export function SidebarNav({
               style={{ width: "100%", border: "none", cursor: "pointer", textAlign: "left", fontFamily: "inherit", marginBottom: 0 }}
             >
               <IconTeam />
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                Team boards
-                {/* Half a pixel below the line's middle: sits right beside the letters. */}
-                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
-                  style={{ display: "block", flexShrink: 0, opacity: .55, transform: `translateY(0.5px)${teamOpen ? " rotate(90deg)" : ""}`, transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
-              </span>
-              <span className="sidebar-count" style={{ marginLeft: "auto" }}>{kanban.teamBoards.length}</span>
+              <span style={{ flex: 1 }}>Team boards</span>
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+                style={{ display: "block", flexShrink: 0, opacity: .5, transform: teamOpen ? "rotate(90deg)" : "none", transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
             </button>
             {teamOpen && (
             <div className="sidebar-team-list">
@@ -802,7 +775,7 @@ export function SidebarNav({
                       title={canDragTeam ? "Drag to reorder" : undefined}
                       style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 11px", cursor: canDragTeam ? "grab" : "pointer" }}
                     >
-                      <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: "50%", background: tint.bg, color: tint.fg, display: "grid", placeItems: "center", fontSize: 10, fontWeight: 700 }}>
+                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#EBE9E5", color: "#3B3936", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600 }}>
                         {initialsOf(bd.name)}
                       </span>
                     </span>
@@ -854,15 +827,31 @@ export function SidebarNav({
         {/* Spaces: every space you're in, as cards on one page. Creating one
             and managing its people live there. */}
         {(campaigns.length > 0 || canCreateCampaign) && (
-          <Link href="/spaces" className={`sidebar-link ${onProjects ? "active" : ""}`}>
-            <IconCampaigns />
-            <span>Spaces</span>
-            {campaigns.length > 0 && (
-              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 999, background: onProjects ? "rgba(255,255,255,.18)" : "var(--studio-blue-tint)", color: onProjects ? "#fff" : "var(--studio-blue-ink)", fontSize: 12, fontWeight: 700 }}>
-                {campaigns.length}
-              </span>
+          <>
+            <div className={`sidebar-link${onProjects && !spacesOpen ? " active" : ""}`} style={{ padding: 0 }}>
+              <Link href="/spaces" style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", gap: 10, padding: "0 0 0 11px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+                <IconCampaigns />
+                <span>Spaces</span>
+              </Link>
+              {campaigns.length > 0 && (
+                <button type="button" onClick={toggleSpaces} aria-expanded={spacesOpen} aria-label={spacesOpen ? "Hide spaces" : "Show spaces"}
+                  style={{ alignSelf: "stretch", width: 34, border: 0, background: "none", color: "inherit", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>
+                  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+                    style={{ display: "block", opacity: .5, transform: spacesOpen ? "rotate(90deg)" : "none", transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
+                </button>
+              )}
+            </div>
+            {spacesOpen && (
+              <div className="sidebar-team-list">
+                {campaigns.map((c) => (
+                  <Link key={c.id} href={spaceHref(c)} className={`sidebar-link ${!!c.slug && pathname === `/${c.slug}` ? "active" : ""}`} style={{ minHeight: 34, fontSize: 14.5 }}>
+                    <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: "#EBE9E5", color: "#3B3936", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600, flexShrink: 0 }}>{initialsOf(c.name).slice(0, 1)}</span>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
+                  </Link>
+                ))}
+              </div>
             )}
-          </Link>
+          </>
         )}
 
         {/* Time Off, Raise ticket, Slack escalation & Knowledge Base -
@@ -902,42 +891,16 @@ export function SidebarNav({
             </Link>
           </div>
         ))}
-        {canAdmin && (
-          <Link
-            href="/admin/employees"
-            className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`}
-          >
+      </div>
+      {canAdmin && (
+        <div style={{ padding: "8px 12px 14px", borderTop: "1px solid var(--studio-line)" }}>
+          <Link href="/admin/employees" className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0 }}>
             <IconAdmin />
             <span>Administration</span>
           </Link>
-        )}
-      </div>
-
-      {/* User Footer Profile & Sign Out */}
-      <div style={{ padding: "6px 12px 12px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 11, padding: 10, background: "var(--studio-peach)", borderRadius: 10 }}>
-          <div
-            aria-hidden="true"
-            style={{ width: 38, height: 38, borderRadius: "50%", background: "var(--studio-orange)", color: "#2A1405", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700, flexShrink: 0 }}
-          >
-            {initials}
-          </div>
-          <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
-            <div style={{ fontSize: 14.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {user.name || user.email}
-            </div>
-            <div style={{ fontSize: 12.5, color: "var(--studio-peach-ink, #8A3A0E)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{accessLabel}</div>
-          </div>
-          <button
-            onClick={() => signOut({ callbackUrl: "/login" })}
-            title="Sign out"
-            aria-label="Sign out"
-            style={{ width: 34, height: 34, flexShrink: 0, border: 0, borderRadius: 8, background: "#fff", color: "var(--studio-peach-ink)", cursor: "pointer", display: "grid", placeItems: "center" }}
-          >
-            <IconSignOut />
-          </button>
         </div>
-      </div>
+      )}
+
     </div>
   );
 

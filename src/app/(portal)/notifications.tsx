@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { markNotificationsReadAction, deleteNotificationAction, clearNotificationsAction } from "@/app/actions";
 
 export type NotificationItem = {
@@ -33,12 +34,44 @@ function ago(iso: string): string {
  * The top bar's bell, on every page that doesn't carry its own. The Dashboard
  * puts the bell in its header card, so the bar steps aside there.
  */
-export function PortalTopbar({ items, unread }: { items: NotificationItem[]; unread: number }) {
+export function PortalTopbar({ items, unread, me }: { items: NotificationItem[]; unread: number; me: { name: string; initials: string; label: string } }) {
   const pathname = usePathname();
-  if (pathname === "/dashboard") return null;
   return (
     <div className="portal-topbar">
-      <NotificationBell items={items} unread={unread} />
+      {/* The Dashboard still carries its own bell in its header. */}
+      {pathname !== "/dashboard" && <NotificationBell items={items} unread={unread} />}
+      <ProfileMenu me={me} />
+    </div>
+  );
+}
+
+/** Your picture, top right: who you're signed in as, and Sign out. */
+function ProfileMenu({ me }: { me: { name: string; initials: string; label: string } }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div ref={wrapRef} style={{ position: "relative" }}>
+      <button type="button" className="topbar-avatar" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={`${me.name}, ${me.label}`} title={`${me.name} · ${me.label}`}>
+        {me.initials}
+      </button>
+      {open && (
+        <div className="topbar-menu" role="menu">
+          <div style={{ padding: "8px 10px 10px" }}>
+            <div style={{ fontWeight: 600, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{me.name}</div>
+            <div style={{ fontSize: 12.5, color: "var(--studio-faint)" }}>{me.label}</div>
+          </div>
+          <Link role="menuitem" href="/change-password" className="topbar-menu-item" onClick={() => setOpen(false)}>Change password</Link>
+          <button role="menuitem" type="button" className="topbar-menu-item" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -97,8 +130,8 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           position: "relative", width: 42, height: 42, border: "2px solid #fff", borderRadius: "50%",
           background: "transparent", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center",
         } : {
-          position: "relative", width: 38, height: 38, border: 0, borderRadius: "50%", cursor: "pointer",
-          background: open ? "var(--studio-ink)" : "#fff", color: open ? "#fff" : "var(--studio-ink)",
+          position: "relative", width: 34, height: 34, border: 0, borderRadius: 8, cursor: "pointer",
+          background: open ? "#EBE9E5" : "transparent", color: "var(--studio-ink)",
           display: "grid", placeItems: "center", transition: "background .15s ease, color .15s ease",
         }}
       >
@@ -110,7 +143,7 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           <span
             style={{
               position: "absolute", top: -4, right: -4, minWidth: 19, height: 19, padding: "0 4px", boxSizing: "border-box",
-              borderRadius: 999, background: "var(--studio-red)", color: "#fff", fontSize: 10.5, fontWeight: 700, border: onHero ? 0 : "2px solid var(--studio-ground)",
+              borderRadius: 999, background: onHero ? "var(--studio-red)" : "#7C3AED", color: "#fff", fontSize: 10.5, fontWeight: 700, border: onHero ? 0 : "2px solid var(--studio-ground)",
               display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1,
             }}
           >
@@ -125,13 +158,13 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           aria-label="Notifications"
           style={{
             position: "absolute", top: "calc(100% + 10px)", right: 0, width: 370, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box",
-            background: "#fff", borderRadius: 22, padding: 8, fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
+            background: "#fff", borderRadius: 14, padding: 8, fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
             boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top right", zIndex: 60,
           }}
         >
           <div style={{ padding: "10px 10px 12px 12px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}>
-              <span style={{ fontFamily: "var(--font-studio-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.01em" }}>Notifications</span>
+              <span style={{ fontSize: 16, fontWeight: 600 }}>Notifications</span>
               {items.length > 0 && <span className="studio-count">{items.length}</span>}
             </span>
             {items.length > 0 && (
