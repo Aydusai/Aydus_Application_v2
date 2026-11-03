@@ -1,12 +1,8 @@
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { Notices } from "./dashboard-client";
+import { Notices, AddTaskButton } from "./dashboard-client";
 import { ActionTimeline, type TimelineItem } from "./action-timeline";
-import { NotificationBell } from "../notifications";
-import { StatRingCard } from "./stat-ring";
-
-const STATUS_COLORS = { NOT_STARTED: "#8C92A6", IN_PROGRESS: "#2847E0", COMPLETE: "#1E9E63" };
 
 /**
  * Dashboard: your own tasks, weekly goals and tickets at a glance, then who's
@@ -31,7 +27,7 @@ export default async function DashboardPage() {
   const istMonth = new Date(Date.now() + 5.5 * 3600 * 1000);
   const monthStart = new Date(Date.UTC(istMonth.getUTCFullYear(), istMonth.getUTCMonth(), 1));
   const monthEnd = new Date(Date.UTC(istMonth.getUTCFullYear(), istMonth.getUTCMonth() + 1, 0));
-  const [onLeaveToday, monthLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems, openTickets, notifRows, unread] = await Promise.all([
+  const [onLeaveToday, monthLeave, taskGroups, ticketGroups, staffBirthdays, people, openItems, openTickets] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: { status: "APPROVED", startDate: { lte: todayDate }, endDate: { gte: todayDate } },
       select: { id: true, endDate: true, user: { select: { id: true, name: true, email: true } } },
@@ -76,14 +72,6 @@ export default async function DashboardPage() {
       select: { id: true, title: true, deadline: true },
       take: 300,
     }),
-    // The bell sits in this page's header (the layout's top bar steps aside here).
-    prisma.notification.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      select: { id: true, message: true, href: true, readAt: true, createdAt: true },
-    }),
-    prisma.notification.count({ where: { userId: user.id, readAt: null } }),
   ]);
 
   // Group them by urgency, in India time: overdue, today, this week (to Sunday), later.
@@ -145,11 +133,11 @@ export default async function DashboardPage() {
 
   const countOf = (weekly: boolean, status: string) =>
     taskGroups.find((g) => g.isWeeklyGoal === weekly && g.status === status)?._count._all ?? 0;
-  const statusSegments = (weekly: boolean) => [
-    { label: "Not started", count: countOf(weekly, "NOT_STARTED"), color: STATUS_COLORS.NOT_STARTED },
-    { label: "In progress", count: countOf(weekly, "IN_PROGRESS"), color: STATUS_COLORS.IN_PROGRESS },
-    { label: "Completed", count: countOf(weekly, "COMPLETE"), color: STATUS_COLORS.COMPLETE },
-  ];
+  // The quiet summary line under each number: to do, in progress, done.
+  const statOf = (weekly: boolean) => {
+    const todo = countOf(weekly, "NOT_STARTED"), doing = countOf(weekly, "IN_PROGRESS"), done = countOf(weekly, "COMPLETE");
+    return { open: todo + doing, detail: `${todo} to do · ${doing} in progress · ${done} done` };
+  };
   // ── Alerts: everyone else's Boards, for leads ──
   // ── The Team view: everyone else's open work, on the same timeline ──
   const team = seesAlerts ? await loadTeamItems() : null;
@@ -211,51 +199,39 @@ export default async function DashboardPage() {
   void hour;
   const greeting = `Hey ${firstName}, good to see you!`;
 
-  const card: React.CSSProperties = { boxSizing: "border-box", borderRadius: 22, background: "#fff", minWidth: 0 };
+  const taskStat = statOf(false);
+  const goalStat = statOf(true);
+  const stats = [
+    { label: "Tasks", num: taskStat.open, unit: "open", detail: taskStat.detail, href: boardHref },
+    { label: "Weekly goals", num: goalStat.open, unit: "open", detail: goalStat.detail, href: myBoard?.slug ? `${boardHref}?view=goals` : boardHref },
+    { label: "Tickets", num: ticketCount("UNRESOLVED"), unit: "unresolved", detail: `${ticketCount("RESOLVED")} resolved`, href: "/tickets" },
+  ];
 
   return (
-    <div className="studio-page" style={{ fontFamily: "var(--font-studio)", color: "var(--studio-ink)", display: "flex", flexDirection: "column", gap: 14 }}>
-      {/* Header: the date, the page, what's pressing - with the bell and Add Task / Goal */}
-      <section className="studio-hero" style={{ position: "relative", borderRadius: 24, background: "var(--studio-blue)", color: "#fff", display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20, minHeight: 176, boxSizing: "border-box" }}>
-        {/* Decoration in its own clipped layer, so the bell's panel can hang below the card. */}
-        <div aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: 24, overflow: "hidden", pointerEvents: "none" }}>
-          <div className="studio-hero-circle" style={{ position: "absolute", borderRadius: "50%", background: "var(--studio-orange)" }} />
-          <div className="studio-hero-square" style={{ position: "absolute", right: 200, top: 22, width: 44, height: 44, borderRadius: 14, border: "2.5px solid #fff", opacity: 0.4, transform: "rotate(14deg)" }} />
+    <div className="studio-page fl-page hm">
+      <header className="hm-head">
+        <div className="hm-hello">
+          <span className="hm-date">{dateLine}</span>
+          <h1 className="fl-title">{greeting}</h1>
         </div>
-        <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 7 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, opacity: 0.9 }}>{dateLine}</span>
-          <h1 style={{ margin: 0, fontFamily: "var(--font-studio-display)", fontWeight: 800, fontSize: "clamp(32px, 3.4vw, 46px)", lineHeight: 1, letterSpacing: "-0.02em" }}>Dashboard</h1>
-          <span style={{ fontSize: 16.5, fontWeight: 500 }}>{greeting}</span>
-        </div>
-        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 8 }}>
-          <NotificationBell
-            onHero
-            unread={unread}
-            items={notifRows.map((n) => ({ id: n.id, message: n.message, href: n.href, at: n.createdAt.toISOString(), read: n.readAt !== null }))}
-          />
-        </div>
+        <AddTaskButton />
+      </header>
+
+      <section aria-label="Summary" className="hm-stats">
+        {stats.map((s) => (
+          <a key={s.label} href={s.href}>
+            <span className="fl-h">{s.label}</span>
+            <span className="hm-num"><b>{s.num}</b><span>{s.unit}</span></span>
+            <span className="hm-detail">{s.detail}</span>
+          </a>
+        ))}
       </section>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))", gap: 14 }}>
-        <StatRingCard title="Tasks" tint="var(--studio-blue-tint)" href={boardHref} segments={statusSegments(false)} empty="No tasks on your board yet." />
-        <StatRingCard title="Weekly Goals" tint="var(--studio-peach)" href={myBoard?.slug ? `${boardHref}?view=goals` : boardHref} segments={statusSegments(true)} empty="No weekly goals yet." />
-        <StatRingCard
-          title="Tickets"
-          tint="var(--studio-mint)"
-          href="/tickets"
-          empty="You haven’t raised any tickets."
-          segments={[
-            { label: "Unresolved", count: ticketCount("UNRESOLVED"), color: "#E8691C" },
-            { label: "Resolved", count: ticketCount("RESOLVED"), color: STATUS_COLORS.COMPLETE },
-          ]}
-        />
-      </div>
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "stretch" }}>
-        <section style={{ ...card, flex: "3 1 450px", padding: "22px 26px" }}>
+      <div className="hm-cols">
+        <section aria-label="Action items" className="hm-main">
           <ActionTimeline items={actionItems} todayISO={todayISO} team={team} />
         </section>
-        <section style={{ ...card, flex: "2 1 340px", padding: "22px 24px", display: "flex", flexDirection: "column" }}>
+        <section aria-label="Notices" className="hm-side">
           <Notices
             monthLabel={MONTHS_FULL[istNow.getUTCMonth()]}
             items={[

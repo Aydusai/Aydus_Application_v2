@@ -12,7 +12,6 @@ import { CreatorsPanel, type CreatorItem } from "./creators-client";
 import { CallsPanel, type InterviewItem, type ApplicationItem } from "./calls-client";
 import { ConfirmDialog } from "../confirm";
 import { CampaignMembersModal } from "../campaign-members";
-import { StudioHead } from "../studio";
 import { ensureUrl } from "./table-cells";
 
 export type SheetItem = {
@@ -84,35 +83,41 @@ export function CampaignView({
   ];
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title={campaignName} tint={kind === "CAMPAIGN" ? "peach" : "mint"} back={{ href: "/spaces", label: "All spaces" }}>
-        {/* Section switcher: Goals · Links · Notes */}
-        <div className="studio-tabs" role="tablist" aria-label="Space sections">
-          {tabs.map((t) => {
-            const on = section === t.id;
-            return (
-              <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => setSection(t.id)} className={`studio-tab${on ? " is-active" : ""}`} style={{ border: 0, cursor: "pointer", fontFamily: "inherit", background: on ? undefined : "transparent" }}>
-                {t.label}
-                {t.count != null && <span style={{ marginLeft: 7, opacity: 0.7, fontWeight: 600 }}>{t.count}</span>}
+    <div className="studio-page fl-page sp-space">
+      <div className="sp-space-top">
+        <a href="/spaces" className="sp-back">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+          All spaces
+        </a>
+        <header className="fl-head">
+          <h1 className="fl-title">{campaignName}</h1>
+          <div className="fl-actions">
+            {section === "goals" && (
+              <button type="button" className="fl-icon-btn" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
               </button>
-            );
-          })}
+            )}
+            <button type="button" className="fl-icon-btn" title="People" aria-label="People" onClick={() => setPeopleOpen(true)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+            </button>
+            {section === "goals" && (
+              <button type="button" className="fl-btn" onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { spaceId: campaignId } }))}>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                Add
+              </button>
+            )}
+          </div>
+        </header>
+        {/* Section switcher: Goals · Links · Notes */}
+        <div className="fl-tabs" role="tablist" aria-label="Space sections">
+          {tabs.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={section === t.id} onClick={() => setSection(t.id)}>
+              {t.label}
+              {t.count != null && <em className="fl-count">{t.count}</em>}
+            </button>
+          ))}
         </div>
-        {section === "goals" && (
-          <button type="button" className="btn btn-ghost btn-round" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
-          </button>
-        )}
-        <button type="button" className="btn btn-ghost btn-round" title="People" aria-label="People" onClick={() => setPeopleOpen(true)}>
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-        </button>
-        {section === "goals" && (
-          <button type="button" className="btn" style={{ background: "var(--studio-blue)" }} onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: { spaceId: campaignId } }))}>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-            Add
-          </button>
-        )}
-      </StudioHead>
+      </div>
       {logsOpen && <LogsPanel boardId={board.boardId} title={campaignName} onClose={() => setLogsOpen(false)} />}
       {peopleOpen && (
         <CampaignMembersModal campaign={{ id: campaignId, name: campaignName }} onClose={() => setPeopleOpen(false)} />
@@ -123,7 +128,7 @@ export function CampaignView({
           boardId={board.boardId} switcher={null} goals={board.goals} tasks={board.tasks} people={board.people} />
       )}
       {section === "sheets" && <LinksPanel campaignId={campaignId} links={sheets} />}
-      {section !== "goals" && section !== "sheets" && <section className="studio-card">
+      {section !== "goals" && section !== "sheets" && <section className="sp-panel">
       {section === "external" && <ExternalPanel campaignId={campaignId} notes={externalNotes} meta={externalMeta} />}
       {isCampaign && section === "creators" && <CreatorsPanel campaignId={campaignId} creators={creators} />}
       {isCampaign && section === "calls" && <CallsPanel campaignId={campaignId} interviews={interviews} applications={applications} />}
@@ -221,20 +226,20 @@ function LinkModal({ campaignId, link, onClose }: { campaignId: string; link: Sh
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
       <div role="dialog" aria-modal="true" aria-label={link ? "Edit link" : "Add a link"} onClick={(e) => e.stopPropagation()}
-        style={{ width: "min(480px, 100%)", boxSizing: "border-box", background: "#fff", borderRadius: 22, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", fontFamily: "var(--font-studio)" }}>
-        <h3 style={{ margin: "0 0 16px", fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700 }}>{link ? "Edit link" : "Add a link"}</h3>
-        <label className="studio-label" htmlFor="lk-name">Name</label>
-        <input id="lk-name" autoFocus className="studio-input" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. P&L 2026"
+        style={{ width: "min(480px, 100%)", boxSizing: "border-box", background: "#fff", borderRadius: 16, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", fontFamily: "var(--font-studio)" }}>
+        <h3 style={{ margin: "0 0 16px", fontSize: 18, fontWeight: 600 }}>{link ? "Edit link" : "Add a link"}</h3>
+        <label className="fl-label" style={{ marginBottom: 6 }} htmlFor="lk-name">Name</label>
+        <input id="lk-name" autoFocus className="fl-input" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. P&L 2026"
           onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
-        <label className="studio-label" htmlFor="lk-url" style={{ marginTop: 14 }}>Link</label>
-        <input id="lk-url" className="studio-input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" inputMode="url"
+        <label className="fl-label" htmlFor="lk-url" style={{ marginTop: 14, marginBottom: 6 }}>Link</label>
+        <input id="lk-url" className="fl-input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" inputMode="url"
           onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
         {err && <div style={{ marginTop: 10, fontSize: 13, color: "var(--err)" }}>{err}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 20 }}>
-          {link && <button type="button" className="btn btn-ghost" style={{ color: "var(--err)", border: 0, paddingLeft: 0 }} onClick={() => setDeleting(true)}>Delete</button>}
+          {link && <button type="button" className="fl-btn quiet" style={{ color: "#C2392F" }} onClick={() => setDeleting(true)}>Delete</button>}
           <span style={{ flex: 1 }} />
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn" disabled={pending} onClick={save}>{pending ? "Saving…" : link ? "Save" : "Add"}</button>
+          <button type="button" className="fl-btn ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="fl-btn" disabled={pending} onClick={save}>{pending ? "Saving…" : link ? "Save" : "Add"}</button>
         </div>
       </div>
       {deleting && link && (
