@@ -1,8 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix } from "../../admin-client";
-import { StudioHead } from "../../../studio";
+import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
 
 export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -35,13 +34,18 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const canDelete = employee.id !== user.id && employee.role.name !== "SUPER_ADMIN";
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title={employee.name || "Edit employee"} tint="blue" subtitle={employee.email} back={{ href: "/admin/employees", label: "Back to Administration" }}>
+    <div className="studio-page fl-page" style={{ maxWidth: 820, gap: 32 }}>
+      <AdminHead
+        userPermissions={user.permissions}
+        title={employee.name || "Edit employee"}
+        sub={employee.email}
+        back={{ href: "/admin/employees", label: "Administration" }}
+      >
         {canManage && employee.role.name !== "SUPER_ADMIN" && <ResetPasswordButton userId={employee.id} userEmail={employee.email} />}
-      </StudioHead>
+      </AdminHead>
       {canManage && (
-      <section className="studio-card">
-      <h2 className="studio-card-title" style={{ marginBottom: 16 }}>Details</h2>
+      <section aria-labelledby="details-h">
+      <h2 id="details-h" className="fl-h" style={{ marginBottom: 12 }}>Details</h2>
 
       <EmployeeForm
         roles={roles.map((r) => ({ id: r.id, label: r.label }))}
@@ -77,9 +81,9 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
 
       {showPermissions && (
         <>
-          <div style={{ padding: "10px 4px 0" }}>
-            <h2 className="studio-card-title">Permissions</h2>
-            <p style={{ margin: "4px 0 0", fontSize: 14.5, color: "var(--soft)" }}>Switch on what {employee.name?.split(" ")[0] || "they"} can do. Changes apply within a minute.</p>
+          <div style={{ marginBottom: -16 }}>
+            <h2 className="fl-h" style={{ margin: 0 }}>Permissions</h2>
+            <p className="fl-sub" style={{ fontSize: 12.5 }}>Switch on what {employee.name?.split(" ")[0] || "they"} can do. Changes apply within a minute.</p>
           </div>
           <PermissionMatrix
             single

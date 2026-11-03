@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireUser, isAdminAccess } from "@/lib/core";
-import { StudioHead } from "../../studio";
-import { AdminNav } from "../admin-client";
+import { AdminHead } from "../admin-client";
 import { AttendanceExportClient } from "./attendance-export-client";
 
 /**
@@ -14,10 +13,8 @@ export default async function AdminAttendanceExportPage() {
   if (!isAdminAccess(user)) redirect("/?denied=1");
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Export attendance" tint="mint" subtitle="Download online clock-in/out events for one or more people, for any date range.">
-        <AdminNav userPermissions={user.permissions} />
-      </StudioHead>
+    <div className="studio-page fl-page" style={{ maxWidth: 980 }}>
+      <AdminHead userPermissions={user.permissions} sub="Download online clock-in/out events for one or more people, for any date range." />
       <AttendanceExportClient />
     </div>
   );

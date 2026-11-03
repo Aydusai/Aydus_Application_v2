@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { requireUser, can } from "@/lib/core";
 import { fetchEscalationChannels } from "@/lib/slack-relay";
 import { EscalationClient, LadderInfoButton } from "./escalation-client";
-import { StudioHead } from "../studio";
 
 /**
  * The Slack escalation ladder - who each channel's unanswered-message chain
@@ -23,21 +22,19 @@ export default async function EscalationPage() {
   const initial = await fetchEscalationChannels();
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead
-        title="Slack escalation"
-        tint="blue"
-        subtitle={
-          <>
+    <div className="studio-page fl-page" style={{ maxWidth: 960, gap: 32 }}>
+      <header className="fl-head" style={{ alignItems: "flex-start" }}>
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          <h1 className="fl-title">Slack escalation</h1>
+          <p style={{ margin: 0, maxWidth: 640, color: "#6B6862" }}>
             When a client message goes unanswered in Slack, these people are emailed, one escalation at a time, until someone replies.
-            <span style={{ display: "block", marginTop: 8 }}>
-              Add the bot into the Slack channels you need: <code className="studio-code">/invite @Mention Relay</code>
-            </span>
-          </>
-        }
-      >
+          </p>
+          <p style={{ margin: 0, fontSize: 12.5, color: "#8A867F" }}>
+            Add the bot into the Slack channels you need: <code className="ops-code">/invite @Mention Relay</code>
+          </p>
+        </div>
         <LadderInfoButton />
-      </StudioHead>
+      </header>
       <EscalationClient initial={initial} />
     </div>
   );

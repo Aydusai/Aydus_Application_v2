@@ -18,9 +18,10 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
   const canManageUsers = userPermissions.includes("users.manage") || userPermissions.includes("users.view");
   const canManagePermissions = userPermissions.includes("permissions.manage");
 
+  // Permissions live on each person's page now (/admin/permissions only
+  // redirects to Employees), so there's no separate tab for them.
   const items = [
-    { key: "employees", href: "/admin/employees", label: "Employees", show: canManageUsers },
-    { key: "permissions", href: "/admin/permissions", label: "Permissions", show: canManagePermissions },
+    { key: "employees", href: "/admin/employees", label: "Employees", show: canManageUsers || canManagePermissions },
     // New: who approves whose Leave/WFH requests (see /admin/managers). Same
     // access as the Employees tab - it's a per-person setting, same spirit.
     { key: "managers", href: "/admin/managers", label: "Managers", show: canManageUsers },
@@ -33,9 +34,7 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
   ].filter((i) => i.show);
 
   let active = "employees";
-  if (pathname.startsWith("/admin/permissions")) {
-    active = "permissions";
-  } else if (pathname.startsWith("/admin/managers")) {
+  if (pathname.startsWith("/admin/managers")) {
     active = "managers";
   } else if (pathname.startsWith("/admin/attendance")) {
     active = "attendance";
@@ -47,13 +46,46 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
 
   if (items.length < 2) return null;
   return (
-    <nav className="studio-tabs" aria-label="Administration">
+    <nav className="fl-tabs ops-adm-tabs" aria-label="Administration">
       {items.map((i) => (
-        <Link key={i.key} href={i.href} aria-current={i.key === active ? "page" : undefined} className={`studio-tab${i.key === active ? " is-active" : ""}`}>
+        <Link key={i.key} href={i.href} aria-current={i.key === active ? "page" : undefined}>
           {i.label}
         </Link>
       ))}
     </nav>
+  );
+}
+
+/**
+ * Every Administration page opens the same way: the title, a line on what
+ * this tab is for, the tab's actions on the right, and the tabs underneath.
+ */
+export function AdminHead({
+  sub, userPermissions, title = "Administration", back, children,
+}: {
+  sub?: React.ReactNode;
+  userPermissions: string[];
+  title?: string;
+  back?: { href: string; label: string };
+  children?: React.ReactNode;
+}) {
+  return (
+    <header className="ops-adm-head">
+      <div className="fl-head" style={{ alignItems: "flex-start", gap: 16 }}>
+        <div style={{ flex: 1, minWidth: "min(260px, 100%)" }}>
+          {back && (
+            <Link href={back.href} className="ops-back" style={{ marginBottom: 6 }}>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+              {back.label}
+            </Link>
+          )}
+          <h1 className="fl-title" style={{ overflowWrap: "anywhere" }}>{title}</h1>
+          {sub && <p className="fl-sub" style={{ fontSize: 12.5, overflowWrap: "anywhere" }}>{sub}</p>}
+        </div>
+        {children && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>{children}</div>}
+      </div>
+      {!back && <AdminNav userPermissions={userPermissions} />}
+    </header>
   );
 }
 
@@ -154,25 +186,25 @@ export function EmployeeForm({
   }
 
   return (
-    <div className="card" style={{ padding: "24px 24px" }}>
+    <div>
       {error && <Banner kind="err">{error}</Banner>}
       {okMsg && <Banner kind="ok">{okMsg}</Banner>}
 
-      <div key={formKey} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 22 }}>
+      <div key={formKey} className="ops-form-grid">
         {isEmployee && (
           <Field label="Employment type" required>
             <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
           </Field>
         )}
         <Field label="Full name" required>
-          <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" />
+          <input className="fl-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" />
         </Field>
         <Field label="Work email" required>
-          <input style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@aydus.co" />
+          <input className="fl-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@aydus.co" />
         </Field>
         {isEmployee && (
           <Field label="Personal email">
-            <input style={inputStyle} value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" />
+            <input className="fl-input" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" />
           </Field>
         )}
         {isEmployee && (
@@ -181,12 +213,12 @@ export function EmployeeForm({
           </Field>
         )}
         <Field label="Join date" required>
-          <DatePicker line value={joinDate} onChange={setJoinDate} />
+          <DatePicker value={joinDate} onChange={setJoinDate} />
         </Field>
         {/* Everyone starts Active. Status is only changed later, from Edit. */}
         {!isCreate && (
           <Field label="Status">
-            <select style={selectStyle} value={status} onChange={(e) => setStatus(e.target.value as "ACTIVE" | "EXITED")}>
+            <select className="fl-input" value={status} onChange={(e) => setStatus(e.target.value as "ACTIVE" | "EXITED")}>
               <option value="ACTIVE">Active</option>
               <option value="EXITED">Exited</option>
             </select>
@@ -194,13 +226,13 @@ export function EmployeeForm({
         )}
         {!isCreate && status === "EXITED" && (
           <Field label="Exit date">
-            <DatePicker line value={exitDate} onChange={setExitDate} />
+            <DatePicker value={exitDate} onChange={setExitDate} />
           </Field>
         )}
         {/* Admin-only: never shown to, or settable by, the employee themselves. */}
         {!isCreate && isEmployee && (
           <Field label="Attendance work mode">
-            <select style={selectStyle} value={workMode} onChange={(e) => setWorkMode(e.target.value as "OFFICE" | "REMOTE")}>
+            <select className="fl-input" value={workMode} onChange={(e) => setWorkMode(e.target.value as "OFFICE" | "REMOTE")}>
               <option value="OFFICE">In-office</option>
               <option value="REMOTE">Remote (WFH)</option>
             </select>
@@ -209,7 +241,7 @@ export function EmployeeForm({
         {/* Admin-only. Only gates Menstrual Leave eligibility. */}
         {!isCreate && isEmployee && (
           <Field label="Gender">
-            <select style={selectStyle} value={gender} onChange={(e) => setGender(e.target.value as "" | "FEMALE" | "MALE")}>
+            <select className="fl-input" value={gender} onChange={(e) => setGender(e.target.value as "" | "FEMALE" | "MALE")}>
               <option value="">Not set</option>
               <option value="FEMALE">Female</option>
               <option value="MALE">Male</option>
@@ -219,14 +251,14 @@ export function EmployeeForm({
       </div>
 
       {isCreate && isEmployee && canGrantAdmin && (
-        <div style={{ marginTop: 22 }}>
-          <div className="adm-label">Access</div>
+        <div style={{ marginTop: 18 }}>
+          <div className="ops-label">Access</div>
           <AccessPicker value={access} onChange={setAccess} />
         </div>
       )}
 
-      <div style={{ marginTop: 24 }}>
-        <button className="btn" onClick={submit} disabled={pending}>
+      <div style={{ marginTop: 22, display: "flex", justifyContent: isCreate ? "flex-end" : "flex-start" }}>
+        <button type="button" className="fl-btn" onClick={submit} disabled={pending}>
           {pending ? "Saving…" : isCreate ? "Add employee" : "Save changes"}
         </button>
       </div>
@@ -236,7 +268,7 @@ export function EmployeeForm({
 
 function EmploymentTypeSelect({ value, onChange }: { value: string; onChange: (v: EmployeeInput["employmentType"] & string) => void }) {
   return (
-    <select style={selectStyle} value={value} onChange={(e) => onChange(e.target.value as EmployeeInput["employmentType"] & string)}>
+    <select className="fl-input" value={value} onChange={(e) => onChange(e.target.value as EmployeeInput["employmentType"] & string)}>
       <option value="">- Select -</option>
       <option value="FULL_TIME">Full time</option>
       <option value="INTERNSHIP">Internship</option>
@@ -268,22 +300,24 @@ export function DobInput({ value, onChange, selectStyle: styleOverride }: { valu
     onChange(real ? `${ny}-${nm}-${nd}` : "");
   }
 
-  const small: React.CSSProperties = { ...(styleOverride ?? selectStyle), width: "auto", flex: 1, minWidth: 0 };
+  // With no override, the selects take the Flow input look from .ops-dob.
+  const small: React.CSSProperties | undefined = styleOverride ? { ...styleOverride, width: "auto", flex: 1, minWidth: 0 } : undefined;
+  const cls = styleOverride ? undefined : "fl-input";
   return (
-    <div style={{ display: "flex", gap: 10 }}>
-      <select aria-label="Day" style={small} value={d} onChange={(e) => { setD(e.target.value); emit(y, m, e.target.value); }}>
+    <div className="ops-dob">
+      <select aria-label="Day" className={cls} style={small} value={d} onChange={(e) => { setD(e.target.value); emit(y, m, e.target.value); }}>
         <option value="">Day</option>
         {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((v) => (
           <option key={v} value={v}>{Number(v)}</option>
         ))}
       </select>
-      <select aria-label="Month" style={small} value={m} onChange={(e) => { setM(e.target.value); emit(y, e.target.value, d); }}>
+      <select aria-label="Month" className={cls} style={small} value={m} onChange={(e) => { setM(e.target.value); emit(y, e.target.value, d); }}>
         <option value="">Month</option>
         {MONTH_NAMES.map((label, i) => (
           <option key={label} value={String(i + 1).padStart(2, "0")}>{label}</option>
         ))}
       </select>
-      <select aria-label="Year" style={small} value={y} onChange={(e) => { setY(e.target.value); emit(e.target.value, m, d); }}>
+      <select aria-label="Year" className={cls} style={small} value={y} onChange={(e) => { setY(e.target.value); emit(e.target.value, m, d); }}>
         <option value="">Year</option>
         {years.map((v) => <option key={v} value={v}>{v}</option>)}
       </select>
@@ -301,22 +335,16 @@ export function AddPersonButton({ roles, canGrantAdmin = false }: { roles: RoleO
 
   return (
     <>
-      <button type="button" className="btn" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
+      <button type="button" className="fl-btn" onClick={() => setOpen(true)}>
         Add a person
       </button>
 
       {open && (
-        <div onClick={() => setOpen(false)} style={overlay}>
-          <div onClick={(e) => e.stopPropagation()} style={modal}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
-              <h3 style={{ fontSize: 19, margin: 0 }}>Add a person</h3>
-              <button
-                onClick={() => setOpen(false)}
-                style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }}
-                aria-label="Close"
-              >
-                ✕
-              </button>
+        <div onClick={() => setOpen(false)} className="ops-scrim">
+          <div role="dialog" aria-modal="true" aria-labelledby="dlg-add-person" onClick={(e) => e.stopPropagation()} className="ops-dialog wide">
+            <div className="ops-dialog-head">
+              <h3 id="dlg-add-person">Add a person</h3>
+              <button type="button" className="ops-x" onClick={() => setOpen(false)} aria-label="Close">{X_ICON}</button>
             </div>
             {/* The form keeps its own success banner - it carries the one-time
                 temporary password, so the modal stays open until dismissed. */}
@@ -381,72 +409,71 @@ export function InvitePersonButton({ canGrantAdmin = false }: { canGrantAdmin?: 
 
   return (
     <>
-      <button type="button" className="btn btn-ghost" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
+      <button type="button" className="fl-btn ghost" onClick={() => setOpen(true)}>
         Invite a person
       </button>
 
       {open && (
-        <div onClick={close} style={overlay}>
-          <div onClick={(e) => e.stopPropagation()} style={{ ...modal, maxWidth: 560 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <h3 style={{ fontSize: 19, margin: 0 }}>Invite a person</h3>
-              <button onClick={close} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--soft)" }} aria-label="Close">✕</button>
+        <div onClick={close} className="ops-scrim">
+          <div role="dialog" aria-modal="true" aria-labelledby="dlg-invite" onClick={(e) => e.stopPropagation()} className="ops-dialog wide" style={{ maxWidth: 560 }}>
+            <div className="ops-dialog-head" style={{ marginBottom: 4 }}>
+              <h3 id="dlg-invite">Invite a person</h3>
+              <button type="button" className="ops-x" onClick={close} aria-label="Close">{X_ICON}</button>
             </div>
-            <p className="faint" style={{ fontSize: 13, margin: "0 0 20px" }}>
+            <p style={{ fontSize: 12.5, color: "#8A867F", margin: "0 0 18px" }}>
               They get a one-time link, valid for 7 days, to fill in their details and choose a password.
             </p>
 
-            <div className="card" style={{ padding: "24px 24px" }}>
+            <div>
               {error && <Banner kind="err">{error}</Banner>}
 
               {result ? (
                 <div>
                   <Banner kind="ok">{result.message}</Banner>
-                  <label style={{ display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 9px" }}>
-                    Invite link
-                  </label>
-                  <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                    <input readOnly value={result.url} onFocus={(e) => e.target.select()}
-                      style={{ ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 13 }} />
-                    <button type="button" className="btn" style={{ padding: "8px 16px", fontSize: 12.5, whiteSpace: "nowrap" }} onClick={copy}>
+                  <label className="ops-label" htmlFor="invite-link">Invite link</label>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input id="invite-link" readOnly value={result.url} onFocus={(e) => e.target.select()}
+                      className="fl-input" style={{ fontSize: 13 }} />
+                    <button type="button" className="fl-btn" onClick={copy}>
                       {copied ? "Copied" : "Copy link"}
                     </button>
                   </div>
-                  <p className="faint" style={{ fontSize: 12, margin: "12px 0 0" }}>
+                  <p className="ops-note" style={{ marginTop: 10 }}>
                     This is the only time the link is shown. If it's lost, create a new invite; the old one stops working.
                   </p>
                   <div style={{ marginTop: 20 }}>
-                    <button type="button" className="btn btn-ghost" style={{ padding: "8px 16px", fontSize: 12.5 }} onClick={reset}>
+                    <button type="button" className="fl-btn ghost" onClick={reset}>
                       Invite someone else
                     </button>
                   </div>
                 </div>
               ) : (
                 <>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 22 }}>
+                  <div className="ops-form-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))" }}>
                     <Field label="Work email" required>
-                      <input style={inputStyle} value={email} placeholder="jane@aydus.co"
+                      <input className="fl-input" value={email} placeholder="jane@aydus.co"
                         onChange={(e) => { setEmail(e.target.value); if (!sendToTouched) setSendTo(e.target.value); }} />
                     </Field>
                     <Field label="Employment type" required>
                       <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
                     </Field>
                     <Field label="Email the invite to">
-                      <input style={inputStyle} value={sendTo} placeholder="jane@gmail.com"
+                      <input className="fl-input" value={sendTo} placeholder="jane@gmail.com"
                         onChange={(e) => { setSendTo(e.target.value); setSendToTouched(true); }} />
                     </Field>
                   </div>
                   {canGrantAdmin && (
-                    <div style={{ marginTop: 20 }}>
-                      <div className="adm-label">Access</div>
+                    <div style={{ marginTop: 18 }}>
+                      <div className="ops-label">Access</div>
                       <AccessPicker value={access} onChange={setAccess} />
                     </div>
                   )}
-                  <p className="faint" style={{ fontSize: 12, margin: "14px 0 0" }}>
+                  <p className="ops-note" style={{ marginTop: 14 }}>
                     Leave &ldquo;Email the invite to&rdquo; blank to just copy the link and send it yourself.
                   </p>
-                  <div style={{ marginTop: 22 }}>
-                    <button className="btn" onClick={submit} disabled={pending}>
+                  <div className="ops-dialog-foot" style={{ marginTop: 22 }}>
+                    <button type="button" className="fl-btn ghost" onClick={close} disabled={pending}>Cancel</button>
+                    <button type="button" className="fl-btn" onClick={submit} disabled={pending}>
                       {pending ? "Creating…" : sendTo.trim() ? "Create and email invite" : "Create invite link"}
                     </button>
                   </div>
@@ -486,44 +513,33 @@ export function PendingInvites({ invites, typeLabels }: { invites: PendingInvite
   }
 
   return (
-    <section className="studio-card adm-card">
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <h2 className="studio-card-title">Pending invites</h2>
-        <span className="studio-count">{invites.length}</span>
+    <section aria-labelledby="inv-h">
+      <div className="ops-sec-head">
+        <h2 id="inv-h" className="fl-h">Pending invites</h2>
+        <span className="n">{invites.length}</span>
       </div>
-      {err && <p style={{ color: "var(--err)", fontSize: 13, margin: 0 }}>{err}</p>}
-      <div className="adm-scroll">
-        <table className="adm-table adm-invites">
-          <tbody>
-            {invites.map((i) => (
-              <tr key={i.id} className="adm-row">
-                <td><b style={{ fontWeight: 600 }}>{i.email}</b></td>
-                <td><span className={`adm-type ${({ FULL_TIME: "ft", INTERNSHIP: "in", FREELANCE: "fl" } as Record<string, string>)[i.employmentType] ?? ""}`}>{TYPE_LABEL[i.employmentType] ?? typeLabels[i.employmentType] ?? i.employmentType}</span></td>
-                <td><AccessChip person={{ id: i.id, access: i.access }} canSet={false} /></td>
-                <td className="soft">{i.expired ? <span className="badge">Expired</span> : <>Sent {i.createdAt}{i.sentTo ? ` to ${i.sentTo}` : ""}</>}</td>
-                <td className="r">
-                  <button type="button" className="adm-ghost" disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.email)}>
-                    {pending && busyId === i.id ? "Revoking…" : "Revoke"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {err && <p className="fl-error" style={{ margin: "0 0 6px" }}>{err}</p>}
+      {invites.map((i) => (
+        <div key={i.id} className="ops-invite">
+          <span className="who">
+            <b>{i.email}</b>
+            <span>{TYPE_LABEL[i.employmentType] ?? typeLabels[i.employmentType] ?? i.employmentType}</span>
+          </span>
+          <AccessChip person={{ id: i.id, access: i.access }} canSet={false} />
+          <span className="sent">
+            {i.expired ? <span className="fl-chip">Expired</span> : <>Sent {i.createdAt}{i.sentTo ? ` to ${i.sentTo}` : ""}</>}
+          </span>
+          <button type="button" className="ops-small-btn" disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.email)}>
+            {pending && busyId === i.id ? "Revoking…" : "Revoke"}
+          </button>
+        </div>
+      ))}
     </section>
   );
 }
 
-const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
-  display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-};
-const modal: React.CSSProperties = {
-  animation: "ui-sheet-in .3s var(--ease-out)",
-  background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16,
-  padding: "24px 24px", width: "100%", maxWidth: 720, maxHeight: "88vh", overflowY: "auto",
-};
+const X_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>;
+
 
 export function ResetPasswordButton({ userId, userEmail }: { userId: string; userEmail: string }) {
   const [temp, setTemp] = useState("");
@@ -554,23 +570,23 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
 
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-      {err && <span className="badge badge-err" style={{ fontSize: 12, textTransform: "none", letterSpacing: 0 }}>{err}</span>}
+      {err && <span className="fl-error">{err}</span>}
       {temp && (
-        <span className="temp-pass" role="status">
-          <span className="temp-pass-label">Temporary password</span>
+        <span className="ops-temp" role="status">
+          <span>Temporary password</span>
           <code id={`temp-pass-${userId}`}>{temp}</code>
-          <button type="button" onClick={copy} className={copied ? "is-done" : ""} aria-label="Copy password">
+          <button type="button" onClick={copy} className="fl-btn sm" aria-label="Copy password">
             {copied
               ? <svg aria-hidden="true" width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M2 6l3 3 5-5" /></svg>
               : <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>}
             {copied ? "Copied" : "Copy"}
           </button>
-          <button type="button" onClick={() => setTemp("")} aria-label="Dismiss" title="Dismiss" className="temp-pass-x">
+          <button type="button" onClick={() => setTemp("")} aria-label="Dismiss" title="Dismiss" className="ops-dots">
             <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
         </span>
       )}
-      <button type="button" className="btn btn-ghost" onClick={handleReset} disabled={pending}>
+      <button type="button" className="fl-btn ghost" onClick={handleReset} disabled={pending}>
         {pending ? "Resetting…" : "Reset password"}
       </button>
     </div>
@@ -593,18 +609,12 @@ export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; us
   }
 
   return (
-    <div style={{ marginTop: 26 }}>
-      <div style={{ height: 1, background: "var(--line)", margin: "0 0 18px" }} />
-      {err && <p style={{ color: "var(--err)", fontSize: 13, margin: "0 0 10px" }}>{err}</p>}
-      <button
-        type="button"
-        onClick={remove}
-        disabled={pending}
-        style={{ background: "none", border: "1px solid var(--err-ln)", color: "var(--err)", borderRadius: 999, padding: "10px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-sans)" }}
-      >
+    <div style={{ marginTop: 26, paddingTop: 18, borderTop: "1px solid #ECEAE6" }}>
+      {err && <p className="fl-error" style={{ margin: "0 0 10px" }}>{err}</p>}
+      <button type="button" className="fl-btn danger" onClick={remove} disabled={pending}>
         {pending ? "Deleting…" : "Delete employee"}
       </button>
-      <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>
+      <p className="ops-note" style={{ marginTop: 10 }}>
         Removes the account and their leave history. This can’t be undone.
       </p>
     </div>
@@ -613,10 +623,10 @@ export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; us
 
 function Field({ label, required = false, children }: { label: string; required?: boolean; children: React.ReactNode }) {
   return (
-    <div>
-      <label style={{ display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", margin: "0 0 9px" }}>
+    <div style={{ minWidth: 0 }}>
+      <label className="ops-label">
         {label}
-        {required && <span aria-hidden="true" style={{ color: "var(--studio-red, #D9362B)", marginLeft: 3 }}>*</span>}
+        {required && <span aria-hidden="true" className="req">*</span>}
         {required && <span className="sr-only"> (required)</span>}
       </label>
       {children}
@@ -626,21 +636,12 @@ function Field({ label, required = false, children }: { label: string; required?
 
 function Banner({ kind, children }: { kind: "err" | "ok"; children: React.ReactNode }) {
   return (
-    <div
-      className={kind === "err" ? "badge-err" : "badge-ok"}
-      style={{ display: "block", padding: "10px 14px", borderRadius: 10, fontSize: 13.5, marginBottom: 18, textTransform: "none", letterSpacing: 0, fontWeight: 400 }}
-    >
+    <div className={`ops-alert${kind === "ok" ? " ok" : ""}`} role={kind === "err" ? "alert" : "status"} style={{ marginBottom: 16, overflowWrap: "anywhere" }}>
       {children}
     </div>
   );
 }
 
-const inputStyle: React.CSSProperties = {
-  width: "100%", fontFamily: "var(--font-serif)", fontSize: 18, color: "var(--ink)",
-  background: "transparent", border: 0, borderBottom: "1px solid var(--line)",
-  padding: "6px 2px 11px", outline: "none",
-};
-const selectStyle: React.CSSProperties = { ...inputStyle, fontFamily: "var(--font-sans)", fontSize: 15 };
 
 
 // ==========================================
@@ -716,11 +717,9 @@ export function PermissionMatrix({
 
   if (employees.length === 0) {
     return (
-      <div className="studio-card" style={{ padding: "36px 24px", textAlign: "center" }}>
-        <p style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>
-          No employees added yet.
-        </p>
-        <p className="faint" style={{ fontSize: 13, marginTop: 8 }}>
+      <div className="fl-empty">
+        <p style={{ fontWeight: 600, color: "#1C1B1A", margin: 0 }}>No employees added yet.</p>
+        <p style={{ fontSize: 12.5, margin: "6px 0 0" }}>
           Add employees in the Employees tab to customize feature permissions per employee.
         </p>
       </div>
@@ -729,34 +728,23 @@ export function PermissionMatrix({
 
   const nameOf = (e: MatrixEmployee) => e.name?.trim() || e.email.split("@")[0];
   const initialsOf = (e: MatrixEmployee) => nameOf(e).split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
-  const TINTS = [
-    { bg: "var(--studio-peach)", fg: "#8A3A0E" },
-    { bg: "var(--studio-mint)", fg: "var(--studio-mint-ink)" },
-    { bg: "var(--studio-blue-tint)", fg: "var(--studio-blue-ink)" },
-  ];
-  const tintOf = (e: MatrixEmployee) => TINTS[[...e.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TINTS.length];
   const onCount = (id: string) => permissions.filter((p) => has(id, p.key)).length;
 
   return (
     <div>
-      {error && (
-        <div className="badge-err" style={{ display: "block", padding: "10px 14px", borderRadius: 12, fontSize: 13.5, margin: "0 0 14px", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
-          {error}
-        </div>
-      )}
+      {error && <div className="ops-alert" role="alert">{error}</div>}
 
       <div className={single ? undefined : "perm-layout"}>
         {/* Everyone, on the left: pick a person to edit. */}
-        {!single && <aside className="studio-card perm-people" style={{ padding: 12 }}>
-          <div style={{ position: "relative", marginBottom: 8 }}>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--faint)" }}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-            <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" className="studio-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people" aria-label="Search people" style={{ paddingLeft: 36, borderRadius: 999 }} />
-          </div>
-          <div className="studio-scroll perm-people-list" role="listbox" aria-label="People">
-            {shownPeople.length === 0 && <div className="faint" style={{ fontSize: 13.5, padding: "12px 10px" }}>No one matches.</div>}
+        {!single && <aside className="fl-box perm-people" style={{ padding: 8 }}>
+          <label className="ops-search" style={{ width: "100%", marginBottom: 6 }}>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" className="fl-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people" aria-label="Search people" />
+          </label>
+          <div className="perm-people-list" role="listbox" aria-label="People">
+            {shownPeople.length === 0 && <div className="fl-muted" style={{ fontSize: 13.5, padding: "12px 10px" }}>No one matches.</div>}
             {shownPeople.map((emp) => {
               const on = emp.id === selected?.id;
-              const t = tintOf(emp);
               return (
                 <button
                   key={emp.id}
@@ -764,14 +752,14 @@ export function PermissionMatrix({
                   role="option"
                   aria-selected={on}
                   onClick={() => setSelectedId(emp.id)}
-                  style={{ display: "flex", alignItems: "center", gap: 11, width: "100%", padding: "9px 10px", border: 0, borderRadius: 14, cursor: "pointer", textAlign: "left", fontFamily: "inherit", background: on ? "var(--studio-ink)" : "transparent", color: on ? "#fff" : "var(--ink)" }}
+                  style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 10px", border: 0, borderRadius: 8, cursor: "pointer", textAlign: "left", font: "inherit", background: on ? "#EBE9E5" : "transparent", color: "#1C1B1A" }}
                 >
-                  <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: "50%", flexShrink: 0, background: t.bg, color: t.fg, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700 }}>{initialsOf(emp)}</span>
+                  <span aria-hidden="true" className="ops-av" style={{ width: 28, height: 28, fontSize: 11 }}>{initialsOf(emp)}</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(emp)}</span>
-                    <span style={{ display: "block", fontSize: 12.5, opacity: 0.7, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emp.email}</span>
+                    <span style={{ display: "block", fontSize: 14, fontWeight: on ? 600 : 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(emp)}</span>
+                    <span style={{ display: "block", fontSize: 12.5, color: "#8A867F", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emp.email}</span>
                   </span>
-                  <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, minWidth: 24, height: 22, padding: "0 7px", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: on ? "rgba(255,255,255,.18)" : "var(--studio-ground)", color: on ? "#fff" : "var(--soft)" }}>{onCount(emp.id)}</span>
+                  <span className="fl-count">{onCount(emp.id)}</span>
                 </button>
               );
             })}
@@ -779,29 +767,27 @@ export function PermissionMatrix({
         </aside>}
 
         {selected && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
-            {!single && <div className="studio-card" style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-              <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: "50%", flexShrink: 0, background: tintOf(selected).bg, color: tintOf(selected).fg, display: "grid", placeItems: "center", fontSize: 17, fontWeight: 700 }}>{initialsOf(selected)}</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: 24, minWidth: 0 }}>
+            {!single && <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span aria-hidden="true" className="ops-av" style={{ width: 40, height: 40, fontSize: 14 }}>{initialsOf(selected)}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: "var(--font-studio-display)", fontSize: 22, fontWeight: 700, letterSpacing: "-0.01em", overflowWrap: "anywhere" }}>{nameOf(selected)}</div>
-                <div className="faint" style={{ fontSize: 14, overflowWrap: "anywhere" }}>{selected.email}</div>
+                <div style={{ fontSize: 17, fontWeight: 600, overflowWrap: "anywhere" }}>{nameOf(selected)}</div>
+                <div style={{ fontSize: 12.5, color: "#8A867F", overflowWrap: "anywhere" }}>{selected.email}</div>
               </div>
-              <span style={{ display: "inline-flex", alignItems: "center", height: 32, padding: "0 14px", borderRadius: 999, background: "var(--studio-blue-tint)", color: "var(--studio-blue-ink)", fontSize: 13.5, fontWeight: 700 }}>
-                {onCount(selected.id)} of {permissions.length} on
-              </span>
+              <span className="fl-chip">{onCount(selected.id)} of {permissions.length} on</span>
             </div>}
 
             {byCategory.map(([category, perms]) => (
-              <section key={category} className="studio-card" style={{ padding: "16px 22px 6px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
-                  <h2 className="studio-card-title" style={{ fontSize: 18 }}>{category}</h2>
-                  <span className="studio-count">{perms.filter((p) => has(selected.id, p.key)).length}/{perms.length}</span>
+              <section key={category}>
+                <div className="ops-sec-head">
+                  <h3 className="fl-h">{category}</h3>
+                  <span className="n">{perms.filter((p) => has(selected.id, p.key)).length}/{perms.length}</span>
                 </div>
-                {perms.map((p, i) => (
-                  <label key={p.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 18, padding: "13px 0", borderTop: i ? "1px solid var(--line)" : "none", cursor: "pointer" }}>
+                {perms.map((p) => (
+                  <label key={p.key} className="ops-perm">
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 15, fontWeight: 600 }}>{p.label}</div>
-                      {p.description && <div className="faint" style={{ fontSize: 13.5, marginTop: 3, lineHeight: 1.5, maxWidth: "70ch" }}>{p.description}</div>}
+                      <div className="l">{p.label}</div>
+                      {p.description && <div className="d">{p.description}</div>}
                     </div>
                     <Toggle on={has(selected.id, p.key)} onClick={() => toggle(selected.id, p.key)} />
                   </label>
@@ -823,19 +809,9 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
       aria-checked={on}
       onClick={onClick}
       title={on ? "Enabled for employee" : "Disabled for employee"}
-      style={{
-        width: 44, height: 26, flexShrink: 0, borderRadius: 999, border: 0,
-        background: on ? "var(--studio-blue)" : "#D9DCE5",
-        position: "relative", cursor: "pointer",
-        transition: "background .15s", verticalAlign: "middle",
-      }}
+      className="ops-switch"
     >
-      <span
-        style={{
-          position: "absolute", top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: "50%",
-          background: "#fff", boxShadow: "0 1px 3px rgba(20,22,31,.25)", transition: "left .15s",
-        }}
-      />
+      <span />
     </button>
   );
 }

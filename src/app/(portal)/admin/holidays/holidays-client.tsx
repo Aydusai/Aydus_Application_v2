@@ -39,40 +39,42 @@ export function HolidaysClient() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {error && <div className="badge badge-err" style={{ width: "fit-content" }}>{error}</div>}
+    <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+      {error && <div className="ops-alert" role="alert" style={{ margin: 0 }}>{error}</div>}
 
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 480 }}>
-        <h2 className="studio-card-title">Add a holiday</h2>
-        <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
-          <div>
-            <label className="studio-label">Date</label>
-            <input type="date" className="studio-input" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <div style={{ flex: 1, minWidth: 160 }}>
-            <label className="studio-label">Name</label>
-            <input className="studio-input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Diwali" />
-          </div>
-          <button type="button" className="btn" disabled={pending} onClick={add}>Add</button>
+      <section aria-labelledby="hol-add-h" style={{ maxWidth: 560 }}>
+        <h2 id="hol-add-h" className="fl-h" style={{ marginBottom: 10 }}>Add a holiday</h2>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <label style={{ flex: "0 1 180px", minWidth: 150 }}>
+            <span className="ops-label">Date</span>
+            <input type="date" className="fl-input" value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+          <label style={{ flex: "1 1 180px", minWidth: 0 }}>
+            <span className="ops-label">Name</span>
+            <input className="fl-input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Diwali" />
+          </label>
+          <button type="button" className="fl-btn" style={{ height: 40 }} disabled={pending} onClick={add}>Add</button>
         </div>
       </section>
 
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <h2 className="studio-card-title">Calendar</h2>
-          <span className="studio-count">{rows?.length ?? 0}</span>
+      <section aria-labelledby="hol-h">
+        <div className="ops-sec-head">
+          <h2 id="hol-h" className="fl-h">Calendar</h2>
+          <span className="n">{rows?.length ?? 0}</span>
         </div>
         {!rows ? (
-          <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>Loading…</p>
+          <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
         ) : rows.length === 0 ? (
-          <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>No holidays added yet.</p>
+          <p className="fl-empty" style={{ margin: 0 }}>No holidays added yet.</p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div className="fl-list">
             {rows.map((r) => (
-              <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 10, background: "var(--studio-ground)" }}>
-                <strong>{r.label}</strong>
-                <span style={{ color: "var(--soft)" }}>{fmtDay(r.date)}</span>
-                <button type="button" className="btn btn-ghost" style={{ marginLeft: "auto", padding: "4px 12px" }} onClick={() => remove(r.id)}>Remove</button>
+              <div key={r.id} className="fl-row">
+                <span className="fl-grow">
+                  <span className="fl-name">{r.label}</span>
+                  <span className="fl-meta">{fmtDay(r.date)}</span>
+                </span>
+                <button type="button" className="ops-small-btn" onClick={() => remove(r.id)}>Remove</button>
               </div>
             ))}
           </div>

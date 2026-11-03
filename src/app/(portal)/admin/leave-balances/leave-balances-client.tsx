@@ -19,8 +19,8 @@ function fmtWhen(iso: string): string {
 function Cell({ left, accrued, used }: { left: number; accrued: number; used: number }) {
   return (
     <div style={{ lineHeight: 1.35 }}>
-      <strong style={{ fontSize: 16 }}>{left}</strong> <span style={{ color: "var(--soft)", fontSize: 12.5 }}>left</span>
-      <div style={{ color: "var(--soft)", fontSize: 12 }}>{accrued} accrued · {used} used</div>
+      <span style={{ fontSize: 15, fontWeight: 600 }}>{left}</span> <span style={{ color: "#8A867F", fontSize: 12.5 }}>left</span>
+      <div style={{ color: "#8A867F", fontSize: 12.5 }}>{accrued} accrued · {used} used</div>
     </div>
   );
 }
@@ -66,84 +66,89 @@ export function LeaveBalancesClient() {
   const shown = (rows ?? []).filter((r) => !q.trim() || `${r.name} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {error && <div className="badge badge-err" style={{ width: "fit-content" }}>{error}</div>}
-      {ok && <div className="badge badge-ok" style={{ width: "fit-content" }}>{ok}</div>}
+    <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+      {error && <div className="ops-alert" role="alert" style={{ margin: 0 }}>{error}</div>}
+      {ok && <div className="ops-alert ok" role="status" style={{ margin: 0 }}>{ok}</div>}
 
       {target && (
-        <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 520 }}>
-          <h2 className="studio-card-title">Adjust {target.name}</h2>
-          <p style={{ fontSize: 13.5, color: "var(--soft)", margin: 0 }}>
-            Earned {target.summary.el.available} left · Sick {target.summary.sl.available} left. Use a negative number to take days off. Menstrual Leave can't be adjusted — it resets to 1 each month.
-          </p>
+        <section aria-labelledby="adj-h" className="fl-box" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 520 }}>
           <div>
-            <label className="studio-label">Leave type</label>
-            <div style={{ display: "flex", gap: 8 }}>
+            <h2 id="adj-h" style={{ margin: 0, fontSize: 16, fontWeight: 600, letterSpacing: 0 }}>Adjust {target.name}</h2>
+            <p className="ops-note" style={{ marginTop: 4 }}>
+              Earned {target.summary.el.available} left · Sick {target.summary.sl.available} left. Use a negative number to take days off. Menstrual Leave can&apos;t be adjusted - it resets to 1 each month.
+            </p>
+          </div>
+          <div>
+            <span className="ops-label">Leave type</span>
+            <div role="group" aria-label="Leave type" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {(["EL", "SL"] as const).map((t) => (
-                <button key={t} type="button" className={`badge ${type === t ? "badge-ok" : ""}`} style={{ cursor: "pointer", border: "1px solid var(--line)" }} onClick={() => setType(t)}>
+                <button key={t} type="button" aria-pressed={type === t} className={`fl-chip${type === t ? " on" : ""}`} onClick={() => setType(t)}>
                   {TYPE_LABEL[t]}
                 </button>
               ))}
             </div>
           </div>
-          <div>
-            <label className="studio-label">Days to add (negative to remove)</label>
-            <input type="number" step="0.5" className="studio-input" value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 2" />
-          </div>
-          <div>
-            <label className="studio-label">Reason</label>
-            <textarea className="studio-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Shown to the employee and kept in the record" style={{ resize: "vertical" }} />
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="btn" disabled={pending} onClick={save}>Save</button>
-            <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => setTarget(null)}>Cancel</button>
+          <label>
+            <span className="ops-label">Days to add <span className="opt">(negative to remove)</span></span>
+            <input type="number" step="0.5" className="fl-input" value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 2" />
+          </label>
+          <label>
+            <span className="ops-label">Reason</span>
+            <textarea className="fl-input" rows={2} style={{ minHeight: 64 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Shown to the employee and kept in the record" />
+          </label>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button type="button" className="fl-btn ghost" disabled={pending} onClick={() => setTarget(null)}>Cancel</button>
+            <button type="button" className="fl-btn" disabled={pending} onClick={save}>Save</button>
           </div>
         </section>
       )}
 
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <h2 className="studio-card-title">Employees</h2>
-          <span className="studio-count">{rows?.length ?? 0}</span>
-          <input className="studio-input" style={{ marginLeft: "auto", maxWidth: 240 }} placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} />
+      <section aria-labelledby="lb-h">
+        <div className="ops-bar">
+          <h2 id="lb-h" className="fl-h">Employees</h2>
+          <span className="n">{rows?.length ?? 0}</span>
+          <label className="ops-search">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input type="search" className="fl-input" placeholder="Search people" aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
         </div>
         {skipped > 0 && (
-          <p style={{ fontSize: 13, color: "var(--soft)", margin: 0 }}>{skipped} interns/freelancers aren't listed — leave accounts are for full-time employees only.</p>
+          <p className="ops-note" style={{ margin: "0 0 8px" }}>{skipped} interns/freelancers aren&apos;t listed - leave accounts are for full-time employees only.</p>
         )}
         {!rows ? (
-          <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>Loading…</p>
+          <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
         ) : shown.length === 0 ? (
-          <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>No one to show.</p>
+          <p className="fl-empty" style={{ margin: 0 }}>No one to show.</p>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+          <div className="ops-scroll">
+            <table className="ops-table auto" style={{ minWidth: 720 }}>
               <thead>
-                <tr style={{ textAlign: "left", color: "var(--soft)" }}>
-                  <th style={{ padding: "6px 10px" }}>Name</th>
-                  <th style={{ padding: "6px 10px" }}>Earned</th>
-                  <th style={{ padding: "6px 10px" }}>Sick</th>
-                  <th style={{ padding: "6px 10px" }}>Menstrual</th>
-                  <th style={{ padding: "6px 10px" }}>Unpaid (LOP)</th>
-                  <th style={{ padding: "6px 10px" }}><span className="sr-only">Adjust</span></th>
+                <tr>
+                  <th>Name</th>
+                  <th>Earned</th>
+                  <th>Sick</th>
+                  <th>Menstrual</th>
+                  <th>Unpaid (LOP)</th>
+                  <th><span className="sr-only">Adjust</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="top">
                 {shown.map((r) => (
-                  <tr key={r.id} style={{ borderTop: "1px solid var(--line)", verticalAlign: "top" }}>
-                    <td style={{ padding: "8px 10px" }}>
-                      <strong>{r.name}</strong>
-                      <div style={{ color: "var(--soft)", fontSize: 12 }}>{r.email}</div>
+                  <tr key={r.id} className="top">
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{r.name}</div>
+                      <div className="soft" style={{ fontSize: 12.5 }}>{r.email}</div>
                     </td>
-                    <td style={{ padding: "8px 10px" }}><Cell left={r.summary.el.available} accrued={r.summary.el.accrued} used={r.summary.el.used} /></td>
-                    <td style={{ padding: "8px 10px" }}><Cell left={r.summary.sl.available} accrued={r.summary.sl.accrued} used={r.summary.sl.used} /></td>
-                    <td style={{ padding: "8px 10px" }}>
+                    <td><Cell left={r.summary.el.available} accrued={r.summary.el.accrued} used={r.summary.el.used} /></td>
+                    <td><Cell left={r.summary.sl.available} accrued={r.summary.sl.accrued} used={r.summary.sl.used} /></td>
+                    <td>
                       {r.summary.mlEligible
                         ? <Cell left={r.summary.ml.available} accrued={r.summary.ml.accrued} used={r.summary.ml.used} />
-                        : <span style={{ color: "var(--soft)" }}>—</span>}
+                        : <span className="soft">-</span>}
                     </td>
-                    <td style={{ padding: "8px 10px" }}>{r.summary.lopYear}</td>
-                    <td style={{ padding: "8px 10px", textAlign: "right" }}>
-                      <button type="button" className="btn btn-ghost" style={{ padding: "4px 12px" }} onClick={() => open(r)}>Adjust</button>
+                    <td>{r.summary.lopYear}</td>
+                    <td className="r">
+                      <button type="button" className="ops-small-btn" onClick={() => open(r)}>Adjust</button>
                     </td>
                   </tr>
                 ))}
@@ -153,18 +158,20 @@ export function LeaveBalancesClient() {
         )}
       </section>
 
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <h2 className="studio-card-title">Recent adjustments</h2>
+      <section aria-labelledby="hist-h">
+        <div className="ops-sec-head">
+          <h2 id="hist-h" className="fl-h">Recent adjustments</h2>
+        </div>
         {history.length === 0 ? (
-          <p style={{ fontSize: 15, color: "var(--soft)", margin: 0 }}>None yet.</p>
+          <p className="fl-empty" style={{ margin: 0 }}>None yet.</p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div className="fl-list">
             {history.map((h) => (
-              <div key={h.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline", padding: "8px 12px", borderRadius: 10, background: "var(--studio-ground)", fontSize: 14 }}>
-                <strong>{h.person}</strong>
+              <div key={h.id} className="fl-row" style={{ flexWrap: "wrap", alignItems: "baseline", gap: "4px 10px" }}>
+                <span style={{ fontWeight: 500 }}>{h.person}</span>
                 <span>{h.days > 0 ? "+" : ""}{h.days} {TYPE_LABEL[h.type]}</span>
-                <span style={{ color: "var(--soft)" }}>“{h.reason}”</span>
-                <span style={{ marginLeft: "auto", color: "var(--soft)", fontSize: 12.5 }}>{h.by} · {fmtWhen(h.at)}</span>
+                <span className="fl-muted" style={{ minWidth: 0, overflowWrap: "anywhere" }}>&ldquo;{h.reason}&rdquo;</span>
+                <span className="fl-muted" style={{ marginLeft: "auto", fontSize: 12.5 }}>{h.by} · {fmtWhen(h.at)}</span>
               </div>
             ))}
           </div>

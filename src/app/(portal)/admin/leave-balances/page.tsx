@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireUser, isAdminAccess } from "@/lib/core";
-import { StudioHead } from "../../studio";
-import { AdminNav } from "../admin-client";
+import { AdminHead } from "../admin-client";
 import { LeaveBalancesClient } from "./leave-balances-client";
 
 /**
@@ -14,10 +13,8 @@ export default async function LeaveBalancesPage() {
   if (!isAdminAccess(user)) redirect("/?denied=1");
 
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Leave balances" tint="mint" subtitle="Everyone's leave at a glance. Add days when someone is owed more, or take them off to fix a mistake.">
-        <AdminNav userPermissions={user.permissions} />
-      </StudioHead>
+    <div className="studio-page fl-page" style={{ maxWidth: 980 }}>
+      <AdminHead userPermissions={user.permissions} sub="Everyone's leave at a glance. Add days when someone is owed more, or take them off to fix a mistake." />
       <LeaveBalancesClient />
     </div>
   );
