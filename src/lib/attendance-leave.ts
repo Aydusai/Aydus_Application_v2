@@ -80,7 +80,7 @@ export async function canClockInToday(userId: string): Promise<{ allowed: boolea
 
   return {
     allowed: false,
-    reason: "You're set up as an in-office employee — clock in at the office, or apply for Work From Home and wait for it to be approved.",
+    reason: "You're set up as an in-office employee, so your attendance comes from the office badge.",
   };
 }
 
@@ -116,13 +116,14 @@ async function fetchAttendanceRows(opts: AttendanceEventQuery) {
   });
 }
 
-export type AttendanceBrowseRow = { id: string; date: string; time: string; name: string; email: string; source: "ONLINE" | "OFFLINE" };
+export type AttendanceBrowseRow = { id: string; userId: string; date: string; time: string; name: string; email: string; source: "ONLINE" | "OFFLINE" };
 
 /** For the admin screen's on-page table — everyone's combined attendance, not a file. */
 export async function browseAttendance(opts: AttendanceEventQuery): Promise<AttendanceBrowseRow[]> {
   const rows = await fetchAttendanceRows(opts);
   return rows.map((r) => ({
     id: r.id,
+    userId: r.userId,
     date: toISODate(r.date),
     time: r.time.toISOString(),
     name: r.user.name?.trim() || r.user.email,
@@ -155,6 +156,20 @@ export async function buildAttendanceExport(opts: AttendanceEventQuery): Promise
   const buffer = await wb.xlsx.writeBuffer();
   const stamp = `${toISODate(opts.startDate)}_to_${toISODate(opts.endDate)}`;
   return { buffer, fileName: `Aydus_Attendance_${stamp}.xlsx` };
+}
+
+/**
+ * An admin types a calendar date and a clock time as people read them (IST);
+ * this turns that into what's stored: the day (UTC midnight, the sheet's own
+ * calendar date) and the exact instant.
+ */
+export function istInstant(dateISO: string, hhmm: string): { date: Date; time: Date } | null {
+  const d = parseISODate(dateISO);
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  if (!d || !m) return null;
+  const h = Number(m[1]), mi = Number(m[2]);
+  if (h > 23 || mi > 59) return null;
+  return { date: d, time: new Date(d.getTime() + h * 3_600_000 + mi * 60_000 - IST_OFFSET_MINUTES * 60_000) };
 }
 
 // ==========================================

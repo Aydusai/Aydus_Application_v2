@@ -1,23 +1,32 @@
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/core";
-import { AttendanceClient } from "./attendance-client";
+import { requireUser, isAdminAccess } from "@/lib/core";
+import { AttendanceClient, type AttendanceTab } from "./attendance-client";
 
 /**
- * New, standalone Attendance tab: clock in/out and a day-type for today, plus
- * your own history. Doesn't touch the existing Time Off module - see
- * src/lib/attendance-leave.ts for why.
+ * Attendance: clock in/out (for people who may) and your own log. Admins
+ * also get the team's attendance on this same screen - upload the office
+ * sheet, download, and correct entries. That Team tab is only rendered for
+ * an admin, and its actions refuse anyone else.
  */
-export default async function AttendancePage() {
+export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireUser();
   if (user.userType === "EXTERNAL") redirect("/");
+
+  const isAdmin = isAdminAccess(user);
+  const { tab } = await searchParams;
+  const initialTab: AttendanceTab = isAdmin && tab === "team" ? "team" : "me";
 
   return (
     <div className="studio-page fl-page fp-page">
       <header>
         <h1 className="fl-title">Attendance</h1>
-        <p className="fl-sub">Clock in and out when you work away from the office. It goes into the same log as the office badge swipes.</p>
+        <p className="fl-sub">
+          {isAdmin
+            ? "Your own attendance, and the whole team's: office badge swipes and online clock-ins in one log."
+            : "Office badge swipes and online clock-ins, in one log."}
+        </p>
       </header>
-      <AttendanceClient />
+      <AttendanceClient isAdmin={isAdmin} initialTab={initialTab} />
     </div>
   );
 }

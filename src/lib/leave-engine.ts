@@ -285,7 +285,10 @@ export type LeaveSummary = {
   hasLeaveAccount: boolean;
   mlEligible: boolean;
   leaveYearLabel: string;
+  joinDateLabel: string;
   monthsWorked: number;
+  /** The next quarterly credit: when, and how much Earned Leave (after the 30-day cap) and Sick Leave it brings. */
+  nextCredit: { dateLabel: string; el: number; sl: number; resetsSick: boolean } | null;
   el: { accrued: number; used: number; lapsed: number; adjusted: number; available: number };
   sl: { accrued: number; used: number; adjusted: number; available: number };
   ml: { accrued: number; used: number; available: number };
@@ -308,7 +311,7 @@ export async function getLeaveSummary(userId: string, ref: Date = today()): Prom
   const mlEligible = u.gender === "FEMALE";
   const zero = { accrued: 0, used: 0, available: 0 };
   if (u.employmentType !== "FULL_TIME" || !u.joinDate || u.joinDate > ref) {
-    return { hasLeaveAccount: false, mlEligible, leaveYearLabel: "", monthsWorked: 0, el: { ...zero, lapsed: 0, adjusted: 0 }, sl: { ...zero, adjusted: 0 }, ml: zero, lopYear: 0 };
+    return { hasLeaveAccount: false, mlEligible, leaveYearLabel: "", joinDateLabel: "", nextCredit: null, monthsWorked: 0, el: { ...zero, lapsed: 0, adjusted: 0 }, sl: { ...zero, adjusted: 0 }, ml: zero, lopYear: 0 };
   }
 
   const usage = await usageSums(userId, u.joinDate, ref);
@@ -321,12 +324,130 @@ export async function getLeaveSummary(userId: string, ref: Date = today()): Prom
     hasLeaveAccount: true,
     mlEligible,
     leaveYearLabel: `${dayLabel(usage.yearStart)} – ${dayLabel(lastDay)}`,
+    joinDateLabel: dayLabel(u.joinDate),
+    nextCredit: nextCreditFor(u.joinDate, ref, u.elBalance),
     monthsWorked: u.monthsWorked,
     el: { accrued: u.elAccrued, used: round1(usage.elAll), lapsed: u.elLapsed, adjusted: round1(elAdj._sum.days ?? 0), available: u.elBalance },
     sl: { accrued: u.slAccrued, used: round1(usage.slYear), adjusted: round1(slAdj._sum.days ?? 0), available: u.slBalance },
     ml: { accrued: mlEligible ? 1 : 0, used: round1(usage.mlMonth), available: u.mlBalance },
     lopYear: round1(usage.lopYear),
   };
+}
+
+function nextCreditFor(join: Date, ref: Date, elBalance: number): LeaveSummary["nextCredit"] {
+  for (let i = 1; i <= 12; i++) {
+    const d = firstOfMonth(ref.getUTCFullYear(), ref.getUTCMonth() + i);
+    if (isQuarterCreditDate(join, d)) {
+      return {
+        dateLabel: dayLabel(d),
+        el: round1(Math.min(EL_QUARTERLY_CREDIT, Math.max(0, EL_CAP - elBalance))),
+        sl: SL_QUARTERLY_CREDIT,
+        resetsSick: isLeaveYearStart(join, d),
+      };
+    }
+  }
+  return null;
+}
+
+// ==========================================
+// Credit history — a statement of how the balance got where it is
+// ==========================================
+
+export type CreditHistoryRow = {
+  at: string; // ISO instant
+  kind: "JOINING" | "QUARTER" | "YEAR_START" | "ADMIN" | "TAKEN";
+  title: string;
+  detail: string | null;
+  /** The change to Earned / Sick Leave on this line (credits positive, leave taken negative). */
+  el: number;
+  sl: number;
+  /** The running balances straight after it. */
+  elAfter: number;
+  slAfter: number;
+};
+
+/**
+ * Replays the account from the joining date, in order: the quarterly and
+ * leave-year credits, anything an admin added or removed, and leave taken
+ * (at the moment it was approved, which is when it left the balance). Newest
+ * first. Replaying — rather than keeping a separate log — means the history
+ * can't disagree with the requests and adjustments it's made of.
+ */
+export async function buildCreditHistory(userId: string, ref: Date = today()): Promise<CreditHistoryRow[] | null> {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { employmentType: true, joinDate: true, gender: true } });
+  if (!u || u.employmentType !== "FULL_TIME" || !u.joinDate || u.joinDate > ref) return null;
+  const join = u.joinDate;
+  const female = u.gender === "FEMALE";
+
+  const [adjustments, taken] = await Promise.all([
+    prisma.leaveAdjustment.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
+    prisma.leaveWfhRequest.findMany({ where: { userId, status: "APPROVED", type: { in: ["EL", "SL"] } } }),
+  ]);
+
+  const rows: CreditHistoryRow[] = [];
+  let s = joiningState(female);
+  const push = (at: Date, kind: CreditHistoryRow["kind"], title: string, detail: string | null, el: number, sl: number) =>
+    rows.push({ at: at.toISOString(), kind, title, detail, el: round1(el), sl: round1(sl), elAfter: round1(s.elBalance), slAfter: round1(s.slBalance) });
+
+  type Ev = { t: number; order: number; run: () => void };
+  const events: Ev[] = [];
+
+  events.push({
+    t: join.getTime(), order: 0,
+    run: () => { s = joiningState(female); push(join, "JOINING", "Joining credit", "The first quarter's leave, credited on your joining date", EL_QUARTERLY_CREDIT, SL_QUARTERLY_CREDIT); },
+  });
+
+  for (let d = firstOfMonth(join.getUTCFullYear(), join.getUTCMonth() + 1), i = 0; d <= ref && i < 600; i++) {
+    const day = d;
+    events.push({
+      t: day.getTime(), order: 0,
+      run: () => {
+        const prev = s;
+        s = stepMonth(s, join, day, female);
+        const yearStart = isLeaveYearStart(join, day);
+        if (!(yearStart || isQuarterCreditDate(join, day))) return;
+        const lapsed = round1(s.elLapsed - prev.elLapsed);
+        const notes = [
+          lapsed > 0 ? `${lapsed} Earned Leave day(s) lapsed at the 30-day cap` : null,
+          yearStart ? (prev.slBalance > 0 ? `${prev.slBalance} unused Sick Leave day(s) from last year lapsed` : "Sick Leave reset for the new leave year") : null,
+        ].filter(Boolean);
+        push(day, yearStart ? "YEAR_START" : "QUARTER", yearStart ? "New leave year" : "Quarterly credit", notes.join(" · ") || null,
+          s.elAccrued - prev.elAccrued, SL_QUARTERLY_CREDIT);
+      },
+    });
+    d = firstOfMonth(d.getUTCFullYear(), d.getUTCMonth() + 1);
+  }
+
+  for (const a of adjustments) {
+    events.push({
+      t: a.createdAt.getTime(), order: 1,
+      run: () => {
+        s = a.type === "EL"
+          ? { ...s, elBalance: Math.max(0, round1(s.elBalance + a.days)) }
+          : { ...s, slBalance: Math.max(0, round1(s.slBalance + a.days)) };
+        push(a.createdAt, "ADMIN", a.days > 0 ? "Added by admin" : "Removed by admin", `${a.reason} · ${a.createdByName}`,
+          a.type === "EL" ? a.days : 0, a.type === "SL" ? a.days : 0);
+      },
+    });
+  }
+
+  for (const r of taken) {
+    if (r.elDays <= 0 && r.slDays <= 0) continue;
+    const at = r.decidedAt ?? r.startDate;
+    events.push({
+      t: at.getTime(), order: 2,
+      run: () => {
+        s = { ...s, elBalance: Math.max(0, round1(s.elBalance - r.elDays)), slBalance: Math.max(0, round1(s.slBalance - r.slDays)) };
+        const range = r.startDate.getTime() === r.endDate.getTime() ? dayLabel(r.startDate) : `${dayLabel(r.startDate)} – ${dayLabel(r.endDate)}`;
+        push(at, "TAKEN", r.type === "EL" ? "Earned Leave taken" : "Sick Leave taken",
+          [range, r.lopDays > 0 ? `${r.lopDays} unpaid` : null].filter(Boolean).join(" · "), -r.elDays, -r.slDays);
+      },
+    });
+  }
+
+  events.sort((x, y) => x.t - y.t || x.order - y.order);
+  for (const e of events) e.run();
+  return rows.reverse();
 }
 
 // ==========================================

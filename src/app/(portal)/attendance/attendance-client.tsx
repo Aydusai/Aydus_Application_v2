@@ -1,51 +1,40 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import Link from "next/link";
 import {
   myAttendanceAction,
   clockInAction,
   clockOutAction,
   type AttendanceEventRow,
 } from "@/app/leave-attendance-actions";
-
-const TZ = "Asia/Kolkata";
-
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
-function monthStartISO(d = new Date()): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`;
-}
-function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
-}
-function utcDay(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
-function fmtDay(iso: string): string {
-  return utcDay(iso).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-}
-function fmtWeekday(iso: string): string {
-  return utcDay(iso).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
-}
-/** Today's date in IST as YYYY-MM-DD, to match the rows' date column. */
-function todayIST(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-}
-/** First to last event of a day, as "8h 56m". */
-function spanLabel(times: string[]): string | null {
-  if (times.length < 2) return null;
-  const ms = times.map((t) => new Date(t).getTime());
-  const mins = Math.round((Math.max(...ms) - Math.min(...ms)) / 60000);
-  return `${Math.floor(mins / 60)}h ${pad2(mins % 60)}m`;
-}
+import { TeamAttendance } from "./team-attendance";
+import { TZ, pad2, monthStartISO, todayIST, fmtTime, fmtDay, fmtWeekday, spanLabel } from "./attendance-format";
 
 const ICON_CLOCK = "M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2";
 const ICON_OFFICE = "M6 22V4a2 2 0 012-2h8a2 2 0 012 2v18zM6 12H4a2 2 0 00-2 2v6a2 2 0 002 2h2M18 9h2a2 2 0 012 2v9a2 2 0 01-2 2h-2M10 6h4M10 10h4M10 14h4M10 18h4";
 
-export function AttendanceClient() {
+export type AttendanceTab = "me" | "team";
+
+export function AttendanceClient({ isAdmin, initialTab = "me" }: { isAdmin: boolean; initialTab?: AttendanceTab }) {
+  const [tab, setTab] = useState<AttendanceTab>(isAdmin ? initialTab : "me");
+  return (
+    <>
+      {/* Admins see their own attendance and the team's on this one screen.
+          The Team tab isn't rendered for anyone else, and every action behind
+          it refuses non-admins on the server too. */}
+      {isAdmin && (
+        <div className="fl-tabs" role="tablist" aria-label="Attendance" style={{ marginTop: -6 }}>
+          <button type="button" role="tab" aria-selected={tab === "me"} onClick={() => setTab("me")}>My attendance</button>
+          <button type="button" role="tab" aria-selected={tab === "team"} onClick={() => setTab("team")}>Team</button>
+        </div>
+      )}
+      {tab === "me" && <MyAttendance />}
+      {tab === "team" && isAdmin && <TeamAttendance />}
+    </>
+  );
+}
+
+function MyAttendance() {
   const [rows, setRows] = useState<AttendanceEventRow[] | null>(null);
   // Starts unknown (not "true") so the buttons never flash visible for an
   // in-office employee before the real check comes back.
@@ -63,15 +52,9 @@ export function AttendanceClient() {
   }
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function clockIn() {
+  function tap(action: typeof clockInAction) {
     startTransition(async () => {
-      const res = await clockInAction();
-      if (!res.ok) setError(res.message); else load();
-    });
-  }
-  function clockOut() {
-    startTransition(async () => {
-      const res = await clockOutAction();
+      const res = await action();
       if (!res.ok) setError(res.message); else load();
     });
   }
@@ -101,38 +84,33 @@ export function AttendanceClient() {
             </span>
           </div>
 
-          <div className="fp-clock">
-            <div className="fp-clock-now">
-              <div className="fp-hint">Last event today</div>
-              {todayTimes.length > 0 ? (
-                <div className="fp-clock-time"><b>{fmtTime(todayTimes[0])}</b><span className="fl-muted">IST</span></div>
-              ) : (
-                <div className="fp-clock-time"><b>-</b></div>
-              )}
-              {canClockIn && (
-                <div className="fp-hint" style={{ marginTop: 6 }}>
-                  {todayTimes.length} event{todayTimes.length === 1 ? "" : "s"} so far · each tap records one timestamped event, same as a badge swipe.
+          {canClockIn ? (
+            <div className="fp-clock" style={{ alignItems: "center" }}>
+              <div className="fp-clock-now">
+                <div style={{ fontSize: 15, fontWeight: 500 }}>
+                  {todayTimes.length === 0 ? "You haven't clocked in yet today" : `Last event ${fmtTime(todayTimes[0])} IST`}
                 </div>
-              )}
-            </div>
-            {canClockIn && (
+                <div className="fp-hint" style={{ marginTop: 4 }}>Each tap records one timestamped event, same as a badge swipe.</div>
+              </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button type="button" className="fl-btn ghost" style={{ height: 40 }} disabled={pending} onClick={clockOut}>Clock out</button>
-                <button type="button" className="fl-btn" style={{ height: 40 }} disabled={pending} onClick={clockIn}>
+                <button type="button" className="fl-btn ghost" style={{ height: 40 }} disabled={pending} onClick={() => tap(clockOutAction)}>Clock out</button>
+                <button type="button" className="fl-btn" style={{ height: 40 }} disabled={pending} onClick={() => tap(clockInAction)}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON_CLOCK} /></svg>
                   Clock in
                 </button>
               </div>
-            )}
-          </div>
-
-          {/* In-office with no approved WFH today: no clock-in/out at all,
-              not even disabled buttons - they badge in at the office. */}
-          {!canClockIn && (
-            <div className="fp-foot" role="status">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A867F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON_OFFICE} /></svg>
+            </div>
+          ) : (
+            // In-office: no clock-in at all, not even disabled buttons. Just say so.
+            <div className="fp-note" role="status">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON_OFFICE} /></svg>
               <span>{(blockedReason ?? "").replace(/\s*—\s*/g, " - ")}</span>
-              <Link href="/leaves">Apply for work from home</Link>
+            </div>
+          )}
+
+          {todayTimes.length > 0 && (
+            <div className="fp-times" aria-label="Today's events">
+              {[...todayTimes].reverse().map((t, i) => <span key={i} className="fp-time">{fmtTime(t)}</span>)}
             </div>
           )}
         </section>

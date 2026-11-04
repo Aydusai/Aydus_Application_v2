@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   applyLeaveWfhAction,
   myLeaveWfhRequestsAction,
@@ -8,52 +8,34 @@ import {
   decideLeaveWfhAction,
   cancelLeaveWfhAction,
   myLeaveBalancesAction,
+  myCreditHistoryAction,
   type LeaveWfhRow,
   type LeaveBalances,
+  type CreditHistoryRow,
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
-
-type LeaveType = "EL" | "SL" | "ML" | "WFH";
-const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "Work from home" };
+import { CreditHistoryTable } from "./credit-history";
+import { TeamBalances, TeamRecords } from "./team-leaves";
+import { TYPE_LABEL, STATUS_LABEL, fmtDay, splitLabel, type LeaveType } from "./leave-format";
 
 function todayISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-function fmtDay(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-}
 
-const STATUS_LABEL: Record<LeaveWfhRow["status"], string> = {
-  PENDING: "Pending",
-  APPROVED: "Approved",
-  DENIED: "Denied",
-  CANCELLED: "Cancelled",
-};
+export type LeavesTab = "apply" | "mine" | "history" | "approve" | "team-balances" | "team-records";
 
-/** The EL/SL/lopDays breakdown, once a request has been decided - blank before then. */
-function splitLabel(r: LeaveWfhRow): string | null {
-  const parts = [
-    r.elDays > 0 ? `${r.elDays} EL` : null,
-    r.slDays > 0 ? `${r.slDays} SL` : null,
-    r.mlDays > 0 ? `${r.mlDays} ML` : null,
-    r.lopDays > 0 ? `${r.lopDays} unpaid (LOP)` : null,
-  ].filter(Boolean);
-  return parts.length ? parts.join(" + ") : null;
-}
-
-type Tab = "apply" | "mine" | "approve";
-
-export function LeavesClient({ isApprover }: { isApprover: boolean }) {
-  const [tab, setTab] = useState<Tab>("apply");
+export function LeavesClient({ isApprover, isAdmin, initialTab = "apply" }: { isApprover: boolean; isAdmin: boolean; initialTab?: LeavesTab }) {
+  const [tab, setTab] = useState<LeavesTab>(initialTab);
   const [balances, setBalances] = useState<LeaveBalances | null>(null);
-  // Both lists live here so the tabs can show their counts, and the Apply tab
+  // Lists live here so the tabs can show their counts, and the Apply tab
   // its recent requests.
   const [mine, setMine] = useState<LeaveWfhRow[] | null>(null);
   const [mineError, setMineError] = useState<string | null>(null);
   const [toApprove, setToApprove] = useState<LeaveWfhRow[] | null>(null);
   const [approveError, setApproveError] = useState<string | null>(null);
+  const [history, setHistory] = useState<CreditHistoryRow[] | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   function loadBalances() {
@@ -75,9 +57,15 @@ export function LeavesClient({ isApprover }: { isApprover: boolean }) {
       if (res.ok) setToApprove(res.rows); else setApproveError(res.message);
     });
   }
+  function loadHistory() {
+    startTransition(async () => {
+      const res = await myCreditHistoryAction();
+      if (res.ok) setHistory(res.rows); else setHistoryError(res.message);
+    });
+  }
   useEffect(loadBalances, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Fresh lists each time a tab opens, as when each tab loaded its own.
-  useEffect(() => { loadMine(); loadApprovals(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Fresh lists each time a tab opens.
+  useEffect(() => { loadMine(); loadApprovals(); if (tab === "history") loadHistory(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function cancel(id: string) {
     startTransition(async () => {
@@ -92,10 +80,14 @@ export function LeavesClient({ isApprover }: { isApprover: boolean }) {
     });
   }
 
-  const tabs: { key: Tab; label: string; count?: number }[] = [
+  const tabs: { key: LeavesTab; label: string; count?: number }[] = [
     { key: "apply", label: "Apply" },
     { key: "mine", label: "My requests", count: mine?.length },
+    ...(balances?.hasLeaveAccount ? [{ key: "history" as const, label: "Credit history" }] : []),
     ...(isApprover ? [{ key: "approve" as const, label: "Approvals", count: toApprove?.length }] : []),
+    // Admin-only. Not rendered for anyone else, and every action behind
+    // them refuses non-admins on the server too.
+    ...(isAdmin ? [{ key: "team-balances" as const, label: "Team balances" }, { key: "team-records" as const, label: "Team records" }] : []),
   ];
 
   return (
@@ -133,14 +125,57 @@ export function LeavesClient({ isApprover }: { isApprover: boolean }) {
           <RequestList rows={mine} error={mineError} onCancel={cancel} />
         </section>
       )}
+      {tab === "history" && balances?.hasLeaveAccount && (
+        <section aria-labelledby="fp-hist-h">
+          <div className="fp-sec-head">
+            <h2 id="fp-hist-h" className="fl-h">Credit history</h2>
+            <span className="fl-count">{history?.length ?? 0}</span>
+            <span className="fp-sec-note">Credits, admin changes and leave taken, newest first</span>
+          </div>
+          <CreditHistoryTable rows={history} error={historyError} />
+        </section>
+      )}
       {tab === "approve" && isApprover && (
         <Approvals rows={toApprove} error={approveError} onDecide={decide} />
       )}
+      {tab === "team-balances" && isAdmin && <TeamBalances />}
+      {tab === "team-records" && isAdmin && <TeamRecords />}
     </>
   );
 }
 
-/** Per leave type: what's left, what's been credited so far, and what's been used. */
+/** The rules behind the numbers, one click away, like the (i) on Time Off's balance. */
+function PolicyInfo() {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
+    const onEsc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onEsc);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onEsc); };
+  }, [open]);
+  return (
+    <div ref={wrapRef} className="fp-info">
+      <button type="button" className="fp-info-btn" onClick={() => setOpen((o) => !o)} aria-label="How leave works" aria-expanded={open} title="How leave works">i</button>
+      {open && (
+        <div className="fp-pop">
+          <div className="fl-h">How leave works</div>
+          <ul>
+            <li><b>Earned Leave:</b> 4.5 days credited every quarter (18 a year). It carries forward, but the balance can never go above 30.</li>
+            <li><b>Sick Leave:</b> 3 days credited every quarter (12 a year). It resets to zero when a new leave year starts; nothing carries over. A sick leave can&rsquo;t be longer than your Sick Leave balance.</li>
+            <li><b>Menstrual Leave:</b> 1 day each month. It doesn&rsquo;t build up, and can&rsquo;t sit next to an Earned or Sick Leave day.</li>
+            <li>Your leave year starts on the 1st of the month you joined.</li>
+            <li>Only working days count: Sundays and public holidays aren&rsquo;t deducted.</li>
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Per leave type: what's left, how much has been credited so far, how much is used - the same layout as Time Off's balance. */
 function BalanceCard({ b }: { b: LeaveBalances }) {
   if (!b.hasLeaveAccount) {
     return (
@@ -153,53 +188,64 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
   }
   const types = [
     {
-      label: "Earned Leave",
-      available: b.el.available,
-      rows: [
-        ["Accrued till date", b.el.accrued],
-        ["Used", b.el.used],
-        ...(b.el.adjusted !== 0 ? ([["Included: added by admin", b.el.adjusted]] as [string, number][]) : []),
-        ...(b.el.lapsed > 0 ? ([["Lapsed (30-day cap)", b.el.lapsed]] as [string, number][]) : []),
-      ] as [string, number][],
-      note: "Carries forward; capped at 30.",
+      key: "el", label: "Earned Leave", available: b.el.available, accrued: b.el.accrued, used: b.el.used,
+      extra: [
+        ...(b.el.adjusted !== 0 ? ([["Added by admin", b.el.adjusted]] as [string, number][]) : []),
+        ...(b.el.lapsed > 0 ? ([["Lapsed at the 30-day cap", b.el.lapsed]] as [string, number][]) : []),
+      ],
+      note: "Carries forward; never above 30.",
     },
     {
-      label: "Sick Leave",
-      available: b.sl.available,
-      rows: [["Accrued this leave year", b.sl.accrued], ["Used this leave year", b.sl.used], ...(b.sl.adjusted !== 0 ? ([["Included: added by admin", b.sl.adjusted]] as [string, number][]) : [])] as [string, number][],
+      key: "sl", label: "Sick Leave", available: b.sl.available, accrued: b.sl.accrued, used: b.sl.used,
+      extra: b.sl.adjusted !== 0 ? ([["Added by admin", b.sl.adjusted]] as [string, number][]) : [],
       note: "Resets every leave year.",
     },
     ...(b.mlEligible
-      ? [{
-          label: "Menstrual Leave",
-          available: b.ml.available,
-          rows: [["Credited this month", b.ml.accrued], ["Used this month", b.ml.used]] as [string, number][],
-          note: "Resets every month.",
-        }]
+      ? [{ key: "ml", label: "Menstrual Leave", available: b.ml.available, accrued: b.ml.accrued, used: b.ml.used, extra: [] as [string, number][], note: "1 a month; resets every month." }]
       : []),
   ];
+  const next = b.nextCredit;
   return (
     <section className="fp-card" aria-labelledby="fp-bal-h">
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: 10 }}>
-        <h2 id="fp-bal-h" className="fp-card-title" style={{ flex: 1 }}>Your leave balance</h2>
-        <span className="fp-hint">Leave year {b.leaveYearLabel}</span>
+      <div className="fp-bal-head">
+        <h2 id="fp-bal-h" className="fp-card-title">Leave balance</h2>
+        <span className="fp-bal-meta">Joined {b.joinDateLabel}<br />Leave year {b.leaveYearLabel}</span>
+        <PolicyInfo />
       </div>
+
       <div className="fp-types">
-        {types.map((t) => (
-          <div key={t.label} className="fp-type">
-            <div>
-              <div className="fp-big-n">{t.available}</div>
-              <div className="fp-type-label">{t.label} left</div>
+        {types.map((t) => {
+          const pct = t.accrued > 0 ? Math.min(100, Math.round((t.used / t.accrued) * 100)) : 0;
+          return (
+            <div key={t.key} className="fp-type">
+              <div>
+                <div className="fp-big-n">{t.available}</div>
+                <div className="fp-type-label">{t.label} left</div>
+              </div>
+              <div>
+                <div className="fp-meter-head"><span>Used so far</span><span>{pct}%</span></div>
+                <div className="fp-meter" role="meter" aria-label={`${t.label} used of accrued`} aria-valuemin={0} aria-valuemax={t.accrued} aria-valuenow={t.used}>
+                  <div style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+              <div className="fp-type-rows">
+                <div><span>Accrued till date</span><span>{t.accrued}</span></div>
+                <div><span>Used</span><span>{t.used}</span></div>
+                {t.extra.map(([k, v]) => (<div key={k}><span>{k}</span><span>{v}</span></div>))}
+              </div>
+              <div className="fp-hint">{t.note}</div>
             </div>
-            <div className="fp-type-rows">
-              {t.rows.map(([k, v]) => (
-                <div key={k}><span>{k}</span><span>{v}</span></div>
-              ))}
-            </div>
-            <div className="fp-hint">{t.note}</div>
-          </div>
-        ))}
+          );
+        })}
       </div>
+
+      <div className="fp-facts">
+        <div><div className="fp-fact-n">{next ? next.dateLabel : "-"}</div><div className="fp-fact-l">next quarterly credit</div></div>
+        {next && <div><div className="fp-fact-n">+{next.el}</div><div className="fp-fact-l">Earned Leave then</div></div>}
+        {next && <div><div className="fp-fact-n">{next.resetsSick ? "reset, +" : "+"}{next.sl}</div><div className="fp-fact-l">Sick Leave then</div></div>}
+        <div><div className="fp-fact-n">{b.monthsWorked}</div><div className="fp-fact-l">month{b.monthsWorked === 1 ? "" : "s"} worked</div></div>
+      </div>
+
       {b.lopYear > 0 && (
         <p style={{ margin: 0, fontSize: 13, color: "#3B3936" }}>
           <b style={{ fontWeight: 600 }}>{b.lopYear}</b> unpaid (Loss of Pay) day(s) this leave year, from sick leave beyond your Sick and Earned balance.

@@ -91,7 +91,7 @@ export default async function EmployeesPage() {
           View KYC documents
           <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" /></svg>
         </a>
-        {/* Managers, Export attendance, Public holidays and Leave balances are tabs under the title now. */}
+        {/* Managers and Public holidays are tabs under the title. Attendance upload/export and leave balances live on the Attendance and Leaves & WFH screens, for admins. */}
         {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
         {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
       </AdminHead>

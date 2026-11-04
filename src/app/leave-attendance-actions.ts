@@ -16,17 +16,21 @@ import {
   buildAttendanceExport,
   browseAttendance,
   ingestOfficeAttendance,
+  istInstant,
   type AttendanceBrowseRow,
 } from "@/lib/attendance-leave";
 export type { AttendanceBrowseRow };
+export type { CreditHistoryRow };
 import {
   validateLeaveApplication,
   applyApprovalEffects,
   approvalBlockReason,
   catchUpLeaveAccount,
   getLeaveSummary,
+  buildCreditHistory,
   type LeaveType,
   type LeaveSummary,
+  type CreditHistoryRow,
 } from "@/lib/leave-engine";
 
 type Result = { ok: true; message?: string } | { ok: false; message: string };
@@ -433,8 +437,67 @@ export async function uploadOfficeAttendanceAction(
     meta: { inserted: result.inserted, duplicates: result.duplicates, unmatchedCount: result.unmatched.length },
   });
 
-  revalidatePath("/admin/attendance");
+  revalidatePath("/attendance");
   return { ok: true, ...result };
+}
+
+/**
+ * Admin corrections to the attendance log: add a missed entry, change one's
+ * time, or remove a wrong one. Every change is audited. Times are as people
+ * read them (IST); an exact repeat of an existing entry is refused rather
+ * than silently doubled.
+ */
+export async function addAttendanceEventAction(input: { userId: string; date: string; time: string }): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  const at = istInstant(input.date, input.time);
+  if (!at) return { ok: false, message: "Enter a valid date and time." };
+  const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
+  if (!person) return { ok: false, message: "That person no longer exists." };
+
+  try {
+    await prisma.attendanceEvent.create({ data: { userId: input.userId, date: at.date, time: at.time, source: "OFFLINE" } });
+  } catch {
+    return { ok: false, message: "There's already an entry at that exact time." };
+  }
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "attendance.add", target: person.email, meta: { date: input.date, time: input.time } });
+  revalidatePath("/attendance");
+  return { ok: true };
+}
+
+export async function updateAttendanceEventAction(input: { id: string; date: string; time: string }): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  const at = istInstant(input.date, input.time);
+  if (!at) return { ok: false, message: "Enter a valid date and time." };
+  const current = await prisma.attendanceEvent.findUnique({ where: { id: input.id }, include: { user: { select: { email: true } } } });
+  if (!current) return { ok: false, message: "That entry no longer exists." };
+
+  try {
+    await prisma.attendanceEvent.update({ where: { id: input.id }, data: { date: at.date, time: at.time } });
+  } catch {
+    return { ok: false, message: "There's already an entry at that exact time." };
+  }
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "attendance.update", target: current.user.email,
+    meta: { from: current.time.toISOString(), to: at.time.toISOString() },
+  });
+  revalidatePath("/attendance");
+  return { ok: true };
+}
+
+export async function deleteAttendanceEventAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  const current = await prisma.attendanceEvent.findUnique({ where: { id }, include: { user: { select: { email: true } } } });
+  if (!current) return { ok: true }; // already gone
+  await prisma.attendanceEvent.delete({ where: { id } });
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "attendance.delete", target: current.user.email,
+    meta: { time: current.time.toISOString(), source: current.source },
+  });
+  revalidatePath("/attendance");
+  return { ok: true };
 }
 
 // ==========================================
@@ -539,7 +602,7 @@ export async function adjustLeaveBalanceAction(input: {
     { href: "/leaves" }
   );
 
-  revalidatePath("/admin/leave-balances");
+  revalidatePath("/leaves");
   revalidatePath("/leaves");
   return { ok: true, message: `${days > 0 ? "Added" : "Removed"} ${Math.abs(days)} day(s) ${days > 0 ? "to" : "from"} ${target.name?.trim() || target.email}.` };
 }
@@ -565,6 +628,95 @@ export async function listLeaveAdjustmentsAction(): Promise<{ ok: true; rows: Le
       reason: r.reason,
       by: r.createdByName,
       at: r.createdAt.toISOString(),
+    })),
+  };
+}
+
+/** The signed-in person's own credit history: how their Earned and Sick Leave got to where it is. */
+export async function myCreditHistoryAction(): Promise<{ ok: true; rows: CreditHistoryRow[] } | { ok: false; message: string }> {
+  const user = await requireUser();
+  const rows = await buildCreditHistory(user.id);
+  return { ok: true, rows: rows ?? [] };
+}
+
+/** The same statement for anyone, for an admin looking into someone's balance. */
+export async function creditHistoryForAction(userId: string): Promise<{ ok: true; rows: CreditHistoryRow[] } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't view leave balances." };
+  const rows = await buildCreditHistory(userId);
+  return { ok: true, rows: rows ?? [] };
+}
+
+export type LeaveRecordRow = {
+  id: string;
+  userId: string;
+  person: string;
+  type: LeaveType;
+  startDate: string;
+  endDate: string;
+  status: RequestStatus;
+  reason: string | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  approverName: string | null;
+  workingDays: number;
+  elDays: number;
+  slDays: number;
+  mlDays: number;
+  lopDays: number;
+};
+
+/**
+ * Everyone's leave and WFH requests, past and present, newest first — the
+ * record an admin reads to see who was off when. Admin only.
+ */
+export async function listLeaveRecordsAction(input: {
+  userId?: string | null;
+  type?: LeaveType | null;
+  status?: RequestStatus | null;
+  from?: string | null;
+  to?: string | null;
+}): Promise<{ ok: true; rows: LeaveRecordRow[]; truncated: boolean } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't view leave records." };
+
+  const from = input.from ? parseISODate(input.from) : null;
+  const to = input.to ? parseISODate(input.to) : null;
+  if ((input.from && !from) || (input.to && !to)) return { ok: false, message: "Please choose valid dates." };
+  if (from && to && to < from) return { ok: false, message: "The last day can't be before the first." };
+
+  const LIMIT = 500;
+  const rows = await prisma.leaveWfhRequest.findMany({
+    where: {
+      ...(input.userId ? { userId: input.userId } : {}),
+      ...(input.type ? { type: input.type } : {}),
+      ...(input.status ? { status: input.status } : {}),
+      // Overlapping the chosen window, so a leave that straddles its edge still shows.
+      ...(from ? { endDate: { gte: from } } : {}),
+      ...(to ? { startDate: { lte: to } } : {}),
+    },
+    orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
+    take: LIMIT,
+    include: { user: { select: { name: true, email: true } }, approver: { select: { name: true, email: true } } },
+  });
+  return {
+    ok: true,
+    truncated: rows.length === LIMIT,
+    rows: rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      person: r.user.name?.trim() || r.user.email,
+      type: r.type as LeaveType,
+      startDate: toISODate(r.startDate),
+      endDate: toISODate(r.endDate),
+      status: r.status as RequestStatus,
+      reason: r.reason,
+      decisionNote: r.decisionNote,
+      decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
+      createdAt: r.createdAt.toISOString(),
+      approverName: r.approver ? r.approver.name?.trim() || r.approver.email : null,
+      workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays,
     })),
   };
 }

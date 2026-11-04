@@ -1,0 +1,27 @@
+export type LeaveType = "EL" | "SL" | "ML" | "WFH";
+export type LeaveStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
+
+export const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "Work from home" };
+export const STATUS_LABEL: Record<LeaveStatus, string> = { PENDING: "Pending", APPROVED: "Approved", DENIED: "Denied", CANCELLED: "Cancelled" };
+
+/** "3 Nov 2026" from a YYYY-MM-DD date. */
+export function fmtDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+}
+
+/** "3 Nov 2026" from a stored instant, as the team reads it (IST). */
+export function fmtInstantDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
+}
+
+/** "2 EL + 1 SL + 1 unpaid" once a request has been decided; null before then. */
+export function splitLabel(r: { elDays: number; slDays: number; mlDays: number; lopDays: number }): string | null {
+  const parts = [
+    r.elDays > 0 ? `${r.elDays} EL` : null,
+    r.slDays > 0 ? `${r.slDays} SL` : null,
+    r.mlDays > 0 ? `${r.mlDays} ML` : null,
+    r.lopDays > 0 ? `${r.lopDays} unpaid (LOP)` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" + ") : null;
+}
