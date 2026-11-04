@@ -1,15 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   listExportablePeopleAction,
   browseAttendanceAction,
   exportAttendanceAction,
   uploadOfficeAttendanceAction,
+  listUnverifiedAttendanceAction,
+  verifyAttendanceNameAction,
+  ignoreAttendanceNameAction,
   addAttendanceEventAction,
   updateAttendanceEventAction,
   deleteAttendanceEventAction,
   type AttendanceBrowseRow,
+  type UnverifiedGroup,
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { Modal, Field, PersonSelect, PeopleMultiSelect, type PersonOption } from "../people-ui";
@@ -62,7 +66,9 @@ export function TeamAttendance() {
   const [to, setTo] = useState(todayISOLocal());
   const [rows, setRows] = useState<AttendanceBrowseRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ text: string; unmatched: string[] } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [unverified, setUnverified] = useState<UnverifiedGroup[]>([]);
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<AttendanceBrowseRow | null>(null);
   const [adding, setAdding] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -75,6 +81,17 @@ export function TeamAttendance() {
       else setError(res.message);
     });
   }, []);
+
+  function loadUnverified() {
+    startTransition(async () => {
+      const res = await listUnverifiedAttendanceAction();
+      if (res.ok) setUnverified(res.groups);
+    });
+  }
+  useEffect(loadUnverified, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleOpen = (key: string) =>
+    setOpen((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const ids = () => (personIds.length ? personIds : ("ALL" as const));
 
@@ -113,9 +130,11 @@ export function TeamAttendance() {
         if (!res.ok) { setError(res.message); return; }
         const bits = [`${res.inserted} entr${res.inserted === 1 ? "y" : "ies"} added`];
         if (res.duplicates > 0) bits.push(`${res.duplicates} already there`);
-        if (res.unmatched.length > 0) bits.push(`${res.unmatched.length} name${res.unmatched.length === 1 ? "" : "s"} didn't match anyone`);
+        if (res.ignored > 0) bits.push(`${res.ignored} skipped (names you marked as not staff)`);
+        if (res.unmatched.length > 0) bits.push(`${res.unmatched.length} name${res.unmatched.length === 1 ? "" : "s"} need verifying below`);
         if (res.range) bits.push(`showing ${fmtDay(res.range.from)} to ${fmtDay(res.range.to)}`);
-        setNotice({ text: bits.join(" · "), unmatched: res.unmatched.map((u) => `${u.name || u.email} (${u.count})`) });
+        setNotice(bits.join(" · "));
+        loadUnverified();
         if (fileRef.current) fileRef.current.value = "";
         // Show what was just uploaded: move the view to its dates, which also reloads it.
         // (If the dates are already in view the effect won't fire, so reload directly.)
@@ -130,22 +149,49 @@ export function TeamAttendance() {
   return (
     <>
       {error && <div className="fp-error" role="alert">{error}</div>}
-      {notice && (
-        <div className="fp-ok" role="status">
-          {notice.text}
-          {notice.unmatched.length > 0 && (
-            <div className="fp-hint" style={{ marginTop: 4 }}>
-              Not matched by email or name: {notice.unmatched.slice(0, 8).join(", ")}{notice.unmatched.length > 8 ? ` and ${notice.unmatched.length - 8} more` : ""}. Fix the name or email on their account and upload again; repeats are skipped.
-            </div>
-          )}
-        </div>
+      {notice && <div className="fp-ok" role="status">{notice}</div>}
+
+      {unverified.length > 0 && (
+        <section aria-labelledby="fp-unv-h">
+          <div className="fp-sec-head">
+            <h2 id="fp-unv-h" className="fl-h">Needs verification</h2>
+            <span className="fl-count">{unverified.length}</span>
+            <span className="fp-sec-note">Names on the sheet that don&rsquo;t match an account. Nothing is added until you confirm.</span>
+          </div>
+          <div className="fp-card" style={{ gap: 6 }}>
+            {unverified.map((g) => (
+              <UnverifiedRow
+                key={`${g.name}|${g.email}`}
+                group={g}
+                people={people}
+                pending={pending}
+                onVerify={(userId, label) => {
+                  if (!window.confirm(`Add the ${g.count} swipes from "${g.name || g.email}" to ${label}? Future uploads will match this name to them.`)) return;
+                  startTransition(async () => {
+                    const res = await verifyAttendanceNameAction({ name: g.name, email: g.email, userId });
+                    if (!res.ok) { setError(res.message); return; }
+                    setNotice(res.message ?? "Verified."); loadUnverified(); load();
+                  });
+                }}
+                onIgnore={() => {
+                  if (!window.confirm(`Ignore "${g.name || g.email}"? Its ${g.count} swipes are dropped, and later uploads skip this name.`)) return;
+                  startTransition(async () => {
+                    const res = await ignoreAttendanceNameAction({ name: g.name, email: g.email });
+                    if (!res.ok) { setError(res.message); return; }
+                    setNotice(res.message ?? "Ignored."); loadUnverified();
+                  });
+                }}
+              />
+            ))}
+          </div>
+        </section>
       )}
 
       <section aria-labelledby="fp-team-h">
         <div className="fp-sec-head">
           <h2 id="fp-team-h" className="fl-h">Team attendance</h2>
           <span className="fl-count">{groups.length}</span>
-          <span className="fp-sec-note">{rows ? `${new Set(groups.map((g) => g.userId)).size} people · ${rows.length} entries · ` : ""}Click a time to correct it</span>
+          <span className="fp-sec-note">{rows ? `${new Set(groups.map((g) => g.userId)).size} people · ${rows.length} entries · ` : ""}Click a day to see every entry</span>
         </div>
 
         <div className="fp-stack" style={{ marginBottom: 14 }}>
@@ -186,30 +232,49 @@ export function TeamAttendance() {
         ) : (
           <>
             <div className="fp-card fp-table-box">
-              <table className="fp-table" style={{ minWidth: 700 }}>
+              <table className="fp-table" style={{ minWidth: 780 }}>
                 <thead>
-                  <tr><th>Person</th><th>Date</th><th>Times (IST)</th><th>First to last</th><th>From</th></tr>
+                  <tr><th style={{ width: 24 }} /><th>Person</th><th>Date</th><th>First</th><th>Last</th><th>Total</th><th>Entries</th><th>From</th></tr>
                 </thead>
                 <tbody>
                   {groups.slice(0, MAX_DAYS_SHOWN).map((g) => {
-                    const span = spanLabel(g.events.map((e) => e.time));
+                    const times = g.events.map((e) => e.time);
+                    const ms = times.map((t) => new Date(t).getTime());
+                    const span = spanLabel(times);
                     const sources = new Set(g.events.map((e) => e.source));
+                    const isOpen = open.has(g.key);
                     return (
-                      <tr key={g.key}>
-                        <td><b style={{ fontWeight: 600 }}>{g.name}</b></td>
-                        <td style={{ whiteSpace: "nowrap" }}>{fmtDay(g.date)}<div className="fp-row-meta">{fmtWeekday(g.date)}</div></td>
-                        <td>
-                          <span className="fp-times">
-                            {[...g.events].reverse().map((e) => (
-                              <button key={e.id} type="button" className="fp-time" style={{ cursor: "pointer", border: 0 }} title="Edit or delete this entry" onClick={() => setEditing(e)}>
-                                {fmtTime(e.time)}
-                              </button>
-                            ))}
-                          </span>
-                        </td>
-                        <td className="num">{span ?? "-"}</td>
-                        <td className="fl-muted">{sources.size > 1 ? "Office + online" : sources.has("ONLINE") ? "Online" : "Office"}</td>
-                      </tr>
+                      <Fragment key={g.key}>
+                        <tr className="is-click" onClick={() => toggleOpen(g.key)}>
+                          <td style={{ paddingRight: 0 }}>
+                            <button type="button" className="fl-icon-btn" aria-expanded={isOpen} aria-label={isOpen ? "Hide entries" : "Show every entry"} onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
+                            </button>
+                          </td>
+                          <td><b style={{ fontWeight: 600 }}>{g.name}</b></td>
+                          <td style={{ whiteSpace: "nowrap" }}>{fmtDay(g.date)}<div className="fp-row-meta">{fmtWeekday(g.date)}</div></td>
+                          <td className="num" style={{ whiteSpace: "nowrap" }}>{fmtTime(new Date(Math.min(...ms)).toISOString())}</td>
+                          <td className="num" style={{ whiteSpace: "nowrap" }}>{ms.length > 1 ? fmtTime(new Date(Math.max(...ms)).toISOString()) : "-"}</td>
+                          <td className="num" style={{ fontWeight: 600 }}>{span ?? "-"}</td>
+                          <td className="num fl-muted">{g.events.length}</td>
+                          <td className="fl-muted">{sources.size > 1 ? "Office + online" : sources.has("ONLINE") ? "Online" : "Office"}</td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="fp-expand">
+                            <td />
+                            <td colSpan={7}>
+                              <div className="fp-hint" style={{ marginBottom: 6 }}>Every entry that day. Click one to correct or delete it.</div>
+                              <span className="fp-times">
+                                {[...g.events].reverse().map((e) => (
+                                  <button key={e.id} type="button" className="fp-time" style={{ cursor: "pointer", border: 0 }} title="Edit or delete this entry" onClick={() => setEditing(e)}>
+                                    {fmtTime(e.time)}
+                                  </button>
+                                ))}
+                              </span>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </tbody>
@@ -317,5 +382,50 @@ function EntryModal({
         <Field label="Time (IST)"><input type="time" className="fl-input" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
       </div>
     </Modal>
+  );
+}
+
+/** One unrecognised name from the sheet, with likely accounts to confirm, or a way to pick someone else, or to ignore it. */
+function UnverifiedRow({
+  group,
+  people,
+  pending,
+  onVerify,
+  onIgnore,
+}: {
+  group: UnverifiedGroup;
+  people: PersonOption[];
+  pending: boolean;
+  onVerify: (userId: string, label: string) => void;
+  onIgnore: () => void;
+}) {
+  const [other, setOther] = useState<string | null>(null);
+  const label = (id: string | null) => people.find((p) => p.id === id)?.label ?? "";
+  return (
+    <div className="fp-row top wrap" style={{ margin: 0, flexDirection: "column", alignItems: "stretch" }}>
+      <div className="fp-row-main" style={{ flex: "none" }}>
+        <span className="fp-row-title">
+          &ldquo;{group.name || "(no name)"}&rdquo;
+          {group.email && <span className="fl-muted" style={{ fontWeight: 400 }}> · {group.email}</span>}
+        </span>
+        <span className="fp-row-meta">{group.count} swipe{group.count === 1 ? "" : "s"} · {fmtDay(group.from)}{group.from === group.to ? "" : ` to ${fmtDay(group.to)}`}</span>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        {group.suggestions.map((s) => (
+          <button key={s.id} type="button" className="fl-btn" style={{ height: 34, fontSize: 13.5 }} disabled={pending} onClick={() => onVerify(s.id, s.label)}>
+            Yes, this is {s.label}
+          </button>
+        ))}
+        <div style={{ width: 230, maxWidth: "100%" }}>
+          <PersonSelect people={people} value={other} onChange={setOther} placeholder={group.suggestions.length ? "Someone else…" : "Who is this?"} ariaLabel={`Who is ${group.name}?`} />
+        </div>
+        {other && (
+          <button type="button" className="fl-btn ghost" style={{ height: 34, fontSize: 13.5 }} disabled={pending} onClick={() => onVerify(other, label(other))}>
+            Confirm
+          </button>
+        )}
+        <button type="button" className="fp-link-btn danger" disabled={pending} onClick={onIgnore}>Not staff, ignore</button>
+      </div>
+    </div>
   );
 }

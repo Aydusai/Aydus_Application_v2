@@ -41,6 +41,7 @@ function MyAttendance() {
   const [canClockIn, setCanClockIn] = useState<boolean | null>(null);
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [pending, startTransition] = useTransition();
 
   function load() {
@@ -121,7 +122,7 @@ function MyAttendance() {
           <h2 id="fp-log-h" className="fl-h">This month</h2>
           {monthLabel && <span className="fl-muted" style={{ fontSize: 12.5 }}>{monthLabel}</span>}
           <span className="fl-count">{rows?.length ?? 0}</span>
-          <span className="fp-sec-note">Office swipes and online taps, newest first</span>
+          <span className="fp-sec-note">Office swipes and online taps. Click a day to see every entry</span>
         </div>
         {!rows ? (
           <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
@@ -130,20 +131,34 @@ function MyAttendance() {
         ) : (
           <div>
             <div aria-hidden="true" className="fp-cols">
-              <span style={{ width: 150 }}>Date</span><span style={{ flex: 1 }}>Time (IST)</span><span>First to last</span>
+              <span style={{ width: 150 }}>Date</span><span style={{ flex: 1 }}>First to last</span><span>Total</span>
             </div>
             {days.map((d) => {
               const span = spanLabel(d.times);
+              const ms = d.times.map((t) => new Date(t).getTime());
+              const first = fmtTime(new Date(Math.min(...ms)).toISOString());
+              const last = ms.length > 1 ? fmtTime(new Date(Math.max(...ms)).toISOString()) : null;
+              const isOpen = open.has(d.date);
+              const toggle = () => setOpen((prev) => { const n = new Set(prev); if (n.has(d.date)) n.delete(d.date); else n.add(d.date); return n; });
               return (
-                <div key={d.date} className="fp-row wrap">
-                  <span className="fp-day">
-                    <span className="fp-row-title">{fmtDay(d.date)}</span>
-                    <span className="fp-row-meta">{fmtWeekday(d.date)}{d.date === today ? " · today" : ""}</span>
-                  </span>
-                  <span className="fp-times">
-                    {d.times.map((t, i) => <span key={i} className="fp-time">{fmtTime(t)}</span>)}
-                  </span>
-                  <span className={`fp-span${span ? "" : " is-off"}`} title="First to last event">{span ?? "-"}</span>
+                <div key={d.date}>
+                  <button type="button" className="fp-row wrap" style={{ width: "calc(100% + 24px)", border: 0, background: "none", font: "inherit", textAlign: "left", cursor: "pointer" }} aria-expanded={isOpen} onClick={toggle}>
+                    <span className="fp-day">
+                      <span className="fp-row-title">{fmtDay(d.date)}</span>
+                      <span className="fp-row-meta">{fmtWeekday(d.date)}{d.date === today ? " · today" : ""}</span>
+                    </span>
+                    <span style={{ flex: "1 1 220px", minWidth: 0 }}>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{first}{last ? ` – ${last}` : ""}</span>
+                      <span className="fp-row-meta" style={{ marginLeft: 8 }}>{d.times.length} entr{d.times.length === 1 ? "y" : "ies"}</span>
+                    </span>
+                    <span className={`fp-span${span ? "" : " is-off"}`} title="First to last entry" style={{ fontWeight: 600 }}>{span ?? "-"}</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A867F" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
+                  </button>
+                  {isOpen && (
+                    <div className="fp-times" style={{ padding: "0 0 10px", margin: "0 0 4px" }} aria-label={`Every entry on ${fmtDay(d.date)}`}>
+                      {[...d.times].reverse().map((t, i) => <span key={i} className="fp-time">{fmtTime(t)}</span>)}
+                    </div>
+                  )}
                 </div>
               );
             })}

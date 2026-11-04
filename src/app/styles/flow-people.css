@@ -177,3 +177,9 @@ p.fp-hint { margin: 0; }
   .fp-row.wrap .fp-row-btns { width: 100%; justify-content: flex-start; padding-left: 46px; }
   .fp-sec-note { margin-left: 0; flex-basis: 100%; }
 }
+
+/* Attendance team table: click a day to see every entry. */
+.fp-table tr.is-click { cursor: pointer; }
+.fp-table tr.is-click:hover td { background: #F8F7F5; }
+.fp-table tr.fp-expand td { border-top: 0; padding-top: 0; background: #FAF9F7; }
+

@@ -951,3 +951,34 @@ model LeaveAdjustment {
 
   @@index([userId, createdAt])
 }
+
+// Swipes from an uploaded office sheet whose name/email matched no account.
+// They're held here, not dropped, until an admin confirms who they are
+// (verifying copies them into AttendanceEvent) or marks them as not staff.
+model UnmatchedAttendance {
+  id         String   @id @default(cuid())
+  sheetName  String
+  sheetEmail String
+  date       DateTime
+  time       DateTime
+  createdAt  DateTime @default(now())
+
+  @@unique([sheetName, sheetEmail, time])
+  @@index([sheetName, sheetEmail])
+}
+
+// An admin's decision about a name/email as written on the office sheet:
+// "this is that account", or "ignore it" (a visitor, a test card). Later
+// uploads apply it automatically, so a nickname like "Test" only has to be
+// confirmed once. `key` is name|email, lowercased, exactly as on the sheet.
+model AttendanceAlias {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  sheetName     String
+  sheetEmail    String
+  userId        String? // null when ignored
+  ignored       Boolean  @default(false)
+  createdByName String
+  createdAt     DateTime @default(now())
+}
+

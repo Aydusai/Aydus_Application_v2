@@ -205,7 +205,10 @@ export type IngestResult = {
   duplicates: number;
   /** First and last day among the rows that matched someone, so the screen can show exactly what was just uploaded. */
   range: { from: string; to: string } | null;
+  /** Names/emails that matched no account. Their swipes are held as "unverified" until an admin confirms who they are. */
   unmatched: { name: string; email: string; count: number }[];
+  /** Swipes skipped because an admin earlier marked that name as not staff. */
+  ignored: number;
 };
 
 /**
@@ -250,8 +253,16 @@ export async function ingestOfficeAttendance(fileBytes: Buffer): Promise<IngestR
     if (u.name) byName.set(u.name.trim().toLowerCase(), u.id);
   }
 
+  // What an admin has already decided about names on past sheets.
+  const aliases = await prisma.attendanceAlias.findMany({ select: { key: true, userId: true, ignored: true } });
+  const aliasByKey = new Map(aliases.map((a) => [a.key, a]));
+  const userIds = new Set(users.map((u) => u.id));
+
   const toInsert: { userId: string; date: Date; time: Date }[] = [];
   const unmatched = new Map<string, { name: string; email: string; count: number }>();
+  const held: { sheetName: string; sheetEmail: string; date: Date; time: Date }[] = [];
+  const matchedKeys = new Map<string, { sheetName: string; sheetEmail: string }>();
+  let ignored = 0;
 
   for (let r = headerRow + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
@@ -264,21 +275,39 @@ export async function ingestOfficeAttendance(fileBytes: Buffer): Promise<IngestR
     const date = new Date(Date.UTC(d.y, d.m, d.d)); // the sheet's own calendar date, not shifted by timezone math
     const time = new Date(Date.UTC(d.y, d.m, d.d, t.h, t.mi, t.s) - IST_OFFSET_MINUTES * 60_000); // sheet times are IST
 
-    const userId = (email && byEmail.get(email.toLowerCase())) || (name && byName.get(name.toLowerCase())) || null;
+    const aliasKey = sheetKey(name, email);
+    const alias = aliasByKey.get(aliasKey);
+    if (alias?.ignored) { ignored++; continue; }
+
+    // An admin's earlier confirmation wins; then work email, personal email, name.
+    const userId =
+      (alias?.userId && userIds.has(alias.userId) ? alias.userId : null) ||
+      (email && byEmail.get(email.toLowerCase())) ||
+      (name && byName.get(name.toLowerCase())) ||
+      null;
     if (!userId) {
       const key = `${name}|${email}`;
       const existing = unmatched.get(key);
       if (existing) existing.count++; else unmatched.set(key, { name, email, count: 1 });
+      held.push({ sheetName: name, sheetEmail: email, date, time });
       continue;
     }
+    matchedKeys.set(`${name}|${email}`, { sheetName: name, sheetEmail: email });
     toInsert.push({ userId, date, time });
+  }
+
+  // Hold what matched nobody, so an admin can verify it without re-uploading,
+  // and clear any held swipes for names that match an account now.
+  if (held.length) await prisma.unmatchedAttendance.createMany({ data: held, skipDuplicates: true });
+  if (matchedKeys.size) {
+    await prisma.unmatchedAttendance.deleteMany({ where: { OR: Array.from(matchedKeys.values()) } });
   }
 
   const days = toInsert.map((r) => r.date.getTime());
   const range = days.length ? { from: toISODate(new Date(Math.min(...days))), to: toISODate(new Date(Math.max(...days))) } : null;
 
   if (toInsert.length === 0) {
-    return { inserted: 0, duplicates: 0, range, unmatched: Array.from(unmatched.values()).sort((a, b) => b.count - a.count) };
+    return { inserted: 0, duplicates: 0, range, ignored, unmatched: Array.from(unmatched.values()).sort((a, b) => b.count - a.count) };
   }
 
   const result = await prisma.attendanceEvent.createMany({
@@ -290,6 +319,109 @@ export async function ingestOfficeAttendance(fileBytes: Buffer): Promise<IngestR
     inserted: result.count,
     duplicates: toInsert.length - result.count,
     range,
+    ignored,
     unmatched: Array.from(unmatched.values()).sort((a, b) => b.count - a.count),
   };
+}
+
+// ==========================================
+// Unverified names — confirm who a sheet name is
+// ==========================================
+
+/** The key an admin's decision is stored under: name|email, lowercased, as written on the sheet. */
+export function sheetKey(name: string, email: string): string {
+  return `${name.trim().toLowerCase()}|${email.trim().toLowerCase()}`;
+}
+
+const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Likely accounts for a name from the sheet — "Test" suggests "Test
+ * employee". Only a hint to speed up the admin's confirmation; nothing is
+ * matched until they confirm it.
+ */
+export function suggestAccounts(
+  sheetName: string,
+  sheetEmail: string,
+  users: { id: string; name: string | null; email: string; personalEmail: string | null }[]
+): { id: string; label: string }[] {
+  const tokens = norm(sheetName).split(" ").filter(Boolean);
+  const local = sheetEmail.split("@")[0]?.toLowerCase() ?? "";
+  const scored = users.map((u) => {
+    const uTokens = norm(u.name ?? "").split(" ").filter(Boolean);
+    let score = 0;
+    if (tokens.length && tokens.every((t) => uTokens.some((x) => x.startsWith(t) || t.startsWith(x)))) score += 3;
+    else if (tokens.some((t) => uTokens.includes(t))) score += 2;
+    const emails = [u.email, u.personalEmail].filter(Boolean).map((e) => e!.split("@")[0].toLowerCase());
+    if (local && emails.some((e) => e === local)) score += 3;
+    else if (tokens[0] && emails.some((e) => e.startsWith(tokens[0]))) score += 1;
+    return { id: u.id, label: u.name?.trim() || u.email, score };
+  });
+  return scored.filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 3).map(({ id, label }) => ({ id, label }));
+}
+
+export type UnverifiedGroup = {
+  name: string;
+  email: string;
+  count: number;
+  from: string;
+  to: string;
+  suggestions: { id: string; label: string }[];
+};
+
+/** Held swipes grouped by the name/email on the sheet, biggest first, each with likely accounts. */
+export async function listUnverified(): Promise<UnverifiedGroup[]> {
+  const [rows, users] = await Promise.all([
+    prisma.unmatchedAttendance.findMany({ select: { sheetName: true, sheetEmail: true, date: true } }),
+    prisma.user.findMany({
+      where: { status: "ACTIVE", userType: "EMPLOYEE" },
+      select: { id: true, name: true, email: true, personalEmail: true },
+    }),
+  ]);
+  const groups = new Map<string, { name: string; email: string; count: number; min: number; max: number }>();
+  for (const r of rows) {
+    const k = `${r.sheetName}|${r.sheetEmail}`;
+    const t = r.date.getTime();
+    const g = groups.get(k);
+    if (g) { g.count++; g.min = Math.min(g.min, t); g.max = Math.max(g.max, t); }
+    else groups.set(k, { name: r.sheetName, email: r.sheetEmail, count: 1, min: t, max: t });
+  }
+  return Array.from(groups.values())
+    .sort((a, b) => b.count - a.count)
+    .map((g) => ({
+      name: g.name, email: g.email, count: g.count,
+      from: toISODate(new Date(g.min)), to: toISODate(new Date(g.max)),
+      suggestions: suggestAccounts(g.name, g.email, users),
+    }));
+}
+
+/** Confirm that a sheet name is this account: its held swipes join their log, and later uploads match it automatically. */
+export async function verifyUnverified(name: string, email: string, userId: string, by: string): Promise<{ added: number; alreadyThere: number }> {
+  const rows = await prisma.unmatchedAttendance.findMany({ where: { sheetName: name, sheetEmail: email } });
+  const created = rows.length
+    ? await prisma.attendanceEvent.createMany({
+        data: rows.map((r) => ({ userId, date: r.date, time: r.time, source: "OFFLINE" })),
+        skipDuplicates: true,
+      })
+    : { count: 0 };
+  const key = sheetKey(name, email);
+  await prisma.attendanceAlias.upsert({
+    where: { key },
+    create: { key, sheetName: name, sheetEmail: email, userId, createdByName: by },
+    update: { userId, ignored: false, createdByName: by },
+  });
+  await prisma.unmatchedAttendance.deleteMany({ where: { sheetName: name, sheetEmail: email } });
+  return { added: created.count, alreadyThere: rows.length - created.count };
+}
+
+/** This name isn't staff (a visitor, a test card): drop its swipes and skip it on future uploads. */
+export async function ignoreUnverified(name: string, email: string, by: string): Promise<{ removed: number }> {
+  const key = sheetKey(name, email);
+  await prisma.attendanceAlias.upsert({
+    where: { key },
+    create: { key, sheetName: name, sheetEmail: email, userId: null, ignored: true, createdByName: by },
+    update: { userId: null, ignored: true, createdByName: by },
+  });
+  const res = await prisma.unmatchedAttendance.deleteMany({ where: { sheetName: name, sheetEmail: email } });
+  return { removed: res.count };
 }

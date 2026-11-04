@@ -16,10 +16,14 @@ import {
   buildAttendanceExport,
   browseAttendance,
   ingestOfficeAttendance,
+  listUnverified,
+  verifyUnverified,
+  ignoreUnverified,
   istInstant,
   type AttendanceBrowseRow,
+  type UnverifiedGroup,
 } from "@/lib/attendance-leave";
-export type { AttendanceBrowseRow };
+export type { AttendanceBrowseRow, UnverifiedGroup };
 export type { CreditHistoryRow };
 import {
   validateLeaveApplication,
@@ -422,7 +426,7 @@ export async function browseAttendanceAction(input: {
 export async function uploadOfficeAttendanceAction(
   base64: string
 ): Promise<
-  | { ok: true; inserted: number; duplicates: number; range: { from: string; to: string } | null; unmatched: { name: string; email: string; count: number }[] }
+  | { ok: true; inserted: number; duplicates: number; ignored: number; range: { from: string; to: string } | null; unmatched: { name: string; email: string; count: number }[] }
   | { ok: false; message: string }
 > {
   const user = await requireUser();
@@ -439,6 +443,42 @@ export async function uploadOfficeAttendanceAction(
 
   revalidatePath("/attendance");
   return { ok: true, ...result };
+}
+
+/** Swipes from an uploaded sheet that matched no account, grouped by the name on the sheet, with likely accounts. Admin only. */
+export async function listUnverifiedAttendanceAction(): Promise<{ ok: true; groups: UnverifiedGroup[] } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't view attendance." };
+  return { ok: true, groups: await listUnverified() };
+}
+
+/** Confirm "this sheet name is this person". Their swipes join the log, and later uploads recognise the name. Admin only. */
+export async function verifyAttendanceNameAction(input: { name: string; email: string; userId: string }): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { name: true, email: true } });
+  if (!person) return { ok: false, message: "That person no longer exists." };
+
+  const res = await verifyUnverified(input.name, input.email, input.userId, actor.name?.trim() || actor.email || "Admin");
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "attendance.verify_name", target: person.email,
+    meta: { sheetName: input.name, sheetEmail: input.email, ...res },
+  });
+  revalidatePath("/attendance");
+  return { ok: true, message: `Added ${res.added} entr${res.added === 1 ? "y" : "ies"} to ${person.name?.trim() || person.email}. Future uploads will match "${input.name}" to them.` };
+}
+
+/** Mark a sheet name as not staff. Its swipes are dropped and later uploads skip it. Admin only. */
+export async function ignoreAttendanceNameAction(input: { name: string; email: string }): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  const res = await ignoreUnverified(input.name, input.email, actor.name?.trim() || actor.email || "Admin");
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "attendance.ignore_name",
+    meta: { sheetName: input.name, sheetEmail: input.email, removed: res.removed },
+  });
+  revalidatePath("/attendance");
+  return { ok: true, message: `Ignoring "${input.name}" from now on.` };
 }
 
 /**
