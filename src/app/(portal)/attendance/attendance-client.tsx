@@ -42,6 +42,7 @@ function MyAttendance() {
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [showToday, setShowToday] = useState(false);
   const [pending, startTransition] = useTransition();
 
   function load() {
@@ -110,8 +111,15 @@ function MyAttendance() {
           )}
 
           {todayTimes.length > 0 && (
-            <div className="fp-times" aria-label="Today's events">
-              {[...todayTimes].reverse().map((t, i) => <span key={i} className="fp-time">{fmtTime(t)}</span>)}
+            <div>
+              <button type="button" className="fp-link-btn" style={{ padding: 0 }} aria-expanded={showToday} onClick={() => setShowToday((v) => !v)}>
+                {showToday ? "Hide" : "Show"} today&rsquo;s {todayTimes.length} entr{todayTimes.length === 1 ? "y" : "ies"}
+              </button>
+              {showToday && (
+                <div className="fp-times" style={{ marginTop: 8 }} aria-label="Today's entries">
+                  {[...todayTimes].reverse().map((t, i) => <span key={i} className="fp-time">{fmtTime(t)}</span>)}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -131,7 +139,7 @@ function MyAttendance() {
         ) : (
           <div>
             <div aria-hidden="true" className="fp-cols">
-              <span style={{ width: 150 }}>Date</span><span style={{ flex: 1 }}>First to last</span><span>Total</span>
+              <span style={{ width: 150 }}>Date</span><span style={{ flex: 1 }}>First and last entry</span><span>Total</span>
             </div>
             {days.map((d) => {
               const span = spanLabel(d.times);
@@ -151,7 +159,7 @@ function MyAttendance() {
                       <span style={{ fontVariantNumeric: "tabular-nums" }}>{first}{last ? ` – ${last}` : ""}</span>
                       <span className="fp-row-meta" style={{ marginLeft: 8 }}>{d.times.length} entr{d.times.length === 1 ? "y" : "ies"}</span>
                     </span>
-                    <span className={`fp-span${span ? "" : " is-off"}`} title="First to last entry" style={{ fontWeight: 600 }}>{span ?? "-"}</span>
+                    <span className={`fp-span${span ? "" : " is-off"}`} title="Time between the first and last entry" style={{ fontWeight: 600 }}>{span ?? "-"}</span>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A867F" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
                   </button>
                   {isOpen && (
