@@ -422,7 +422,7 @@ export async function browseAttendanceAction(input: {
 export async function uploadOfficeAttendanceAction(
   base64: string
 ): Promise<
-  | { ok: true; inserted: number; duplicates: number; unmatched: { name: string; email: string; count: number }[] }
+  | { ok: true; inserted: number; duplicates: number; range: { from: string; to: string } | null; unmatched: { name: string; email: string; count: number }[] }
   | { ok: false; message: string }
 > {
   const user = await requireUser();

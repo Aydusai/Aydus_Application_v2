@@ -203,6 +203,8 @@ function parseSheetTimeCell(cell: unknown): { h: number; mi: number; s: number }
 export type IngestResult = {
   inserted: number;
   duplicates: number;
+  /** First and last day among the rows that matched someone, so the screen can show exactly what was just uploaded. */
+  range: { from: string; to: string } | null;
   unmatched: { name: string; email: string; count: number }[];
 };
 
@@ -272,8 +274,11 @@ export async function ingestOfficeAttendance(fileBytes: Buffer): Promise<IngestR
     toInsert.push({ userId, date, time });
   }
 
+  const days = toInsert.map((r) => r.date.getTime());
+  const range = days.length ? { from: toISODate(new Date(Math.min(...days))), to: toISODate(new Date(Math.max(...days))) } : null;
+
   if (toInsert.length === 0) {
-    return { inserted: 0, duplicates: 0, unmatched: Array.from(unmatched.values()).sort((a, b) => b.count - a.count) };
+    return { inserted: 0, duplicates: 0, range, unmatched: Array.from(unmatched.values()).sort((a, b) => b.count - a.count) };
   }
 
   const result = await prisma.attendanceEvent.createMany({
@@ -284,6 +289,7 @@ export async function ingestOfficeAttendance(fileBytes: Buffer): Promise<IngestR
   return {
     inserted: result.count,
     duplicates: toInsert.length - result.count,
+    range,
     unmatched: Array.from(unmatched.values()).sort((a, b) => b.count - a.count),
   };
 }

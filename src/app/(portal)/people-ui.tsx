@@ -144,3 +144,72 @@ export function PersonSelect({
     </div>
   );
 }
+
+/**
+ * Pick any number of people, with a search box and Select all / Clear. An
+ * empty selection means everyone, which is how the attendance view reads it.
+ */
+export function PeopleMultiSelect({
+  people,
+  selected,
+  onChange,
+  allLabel = "All employees",
+  ariaLabel = "Choose people",
+}: {
+  people: PersonOption[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+  allLabel?: string;
+  ariaLabel?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+  useEffect(() => { if (!open) setQuery(""); }, [open]);
+
+  const chosen = new Set(selected);
+  const q = query.trim().toLowerCase();
+  const shown = q ? people.filter((p) => p.label.toLowerCase().includes(q)) : people;
+  const toggle = (id: string) => onChange(chosen.has(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const label =
+    selected.length === 0 ? allLabel
+    : selected.length === 1 ? people.find((p) => p.id === selected[0])?.label ?? "1 person"
+    : `${selected.length} people`;
+
+  return (
+    <div ref={wrapRef} className="fp-filter">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={ariaLabel} className="fl-input fp-select" style={{ fontWeight: 500 }}>
+        <span>{label}</span>
+        <Chevron open={open} />
+      </button>
+      {open && (
+        <div className="fp-menu">
+          <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
+            autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search names…" className="fl-input" />
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "0 4px 6px" }}>
+            <button type="button" className="fp-link-btn" onClick={() => onChange(people.map((p) => p.id))}>Select all</button>
+            <button type="button" className="fp-link-btn" disabled={selected.length === 0} onClick={() => onChange([])}>Clear (show everyone)</button>
+          </div>
+          <div className="fp-menu-list" role="listbox" aria-multiselectable="true">
+            {shown.length === 0 && <div className="fp-hint" style={{ padding: 10 }}>No one matches “{query}”.</div>}
+            {shown.map((p) => (
+              <label key={p.id} className="fp-option" style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
+                <input type="checkbox" checked={chosen.has(p.id)} onChange={() => toggle(p.id)} />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

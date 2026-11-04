@@ -12,8 +12,8 @@ import {
   type AttendanceBrowseRow,
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { Modal, Field, PersonSelect, type PersonOption } from "../people-ui";
-import { monthStartISO, todayISOLocal, fmtTime, fmtDay, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
+import { Modal, Field, PersonSelect, PeopleMultiSelect, type PersonOption } from "../people-ui";
+import { monthStartISO, todayISOLocal, pad2, fmtTime, fmtDay, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
 
 const MAX_DAYS_SHOWN = 600;
 
@@ -38,12 +38,26 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+/** Quick date ranges, as YYYY-MM-DD pairs. */
+function presets(): { key: string; label: string; from: string; to: string }[] {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const iso = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const back30 = new Date(now); back30.setDate(back30.getDate() - 29);
+  return [
+    { key: "month", label: "This month", from: monthStartISO(), to: todayISOLocal() },
+    { key: "last", label: "Last month", from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) },
+    { key: "30", label: "Last 30 days", from: iso(back30), to: todayISOLocal() },
+  ];
+}
+
 type DayGroup = { key: string; userId: string; name: string; date: string; events: AttendanceBrowseRow[] };
 
 /** Admin: the whole team's attendance - office swipes and online taps together - with upload, download and corrections. */
 export function TeamAttendance() {
   const [people, setPeople] = useState<PersonOption[]>([]);
-  const [personId, setPersonId] = useState<string | null>(null);
+  // Empty means everyone.
+  const [personIds, setPersonIds] = useState<string[]>([]);
   const [from, setFrom] = useState(monthStartISO());
   const [to, setTo] = useState(todayISOLocal());
   const [rows, setRows] = useState<AttendanceBrowseRow[] | null>(null);
@@ -62,7 +76,7 @@ export function TeamAttendance() {
     });
   }, []);
 
-  const ids = () => (personId ? [personId] : ("ALL" as const));
+  const ids = () => (personIds.length ? personIds : ("ALL" as const));
 
   function load() {
     startTransition(async () => {
@@ -70,7 +84,7 @@ export function TeamAttendance() {
       if (res.ok) { setRows(res.rows); setError(null); } else setError(res.message);
     });
   }
-  useEffect(load, [personId, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [personIds.join(","), from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups: DayGroup[] = useMemo(() => {
     const map = new Map<string, DayGroup>();
@@ -83,10 +97,10 @@ export function TeamAttendance() {
     return Array.from(map.values());
   }, [rows]);
 
-  function download() {
+  function download(who: "selected" | "all") {
     setError(null);
     startTransition(async () => {
-      const res = await exportAttendanceAction({ userIds: ids(), startDate: from, endDate: to });
+      const res = await exportAttendanceAction({ userIds: who === "selected" && personIds.length ? personIds : "ALL", startDate: from, endDate: to });
       if (!res.ok) setError(res.message); else downloadBase64(res.base64, res.fileName);
     });
   }
@@ -100,9 +114,13 @@ export function TeamAttendance() {
         const bits = [`${res.inserted} entr${res.inserted === 1 ? "y" : "ies"} added`];
         if (res.duplicates > 0) bits.push(`${res.duplicates} already there`);
         if (res.unmatched.length > 0) bits.push(`${res.unmatched.length} name${res.unmatched.length === 1 ? "" : "s"} didn't match anyone`);
+        if (res.range) bits.push(`showing ${fmtDay(res.range.from)} to ${fmtDay(res.range.to)}`);
         setNotice({ text: bits.join(" · "), unmatched: res.unmatched.map((u) => `${u.name || u.email} (${u.count})`) });
         if (fileRef.current) fileRef.current.value = "";
-        load();
+        // Show what was just uploaded: move the view to its dates, which also reloads it.
+        // (If the dates are already in view the effect won't fire, so reload directly.)
+        if (res.range && (res.range.from !== from || res.range.to !== to)) { setFrom(res.range.from); setTo(res.range.to); }
+        else load();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Upload failed.");
       }
@@ -127,28 +145,44 @@ export function TeamAttendance() {
         <div className="fp-sec-head">
           <h2 id="fp-team-h" className="fl-h">Team attendance</h2>
           <span className="fl-count">{groups.length}</span>
-          <span className="fp-sec-note">One row per person per day. Click a time to correct it.</span>
+          <span className="fp-sec-note">{rows ? `${new Set(groups.map((g) => g.userId)).size} people · ${rows.length} entries · ` : ""}Click a time to correct it</span>
         </div>
 
         <div className="fp-stack" style={{ marginBottom: 14 }}>
           <div className="fp-fields">
-            <div><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
+            <div><PeopleMultiSelect people={people} selected={personIds} onChange={setPersonIds} ariaLabel="Choose people to view" /></div>
             <div><DatePicker flow value={from} onChange={(v) => { setFrom(v); if (to < v) setTo(v); }} /></div>
             <div><DatePicker flow value={to} min={from} align="right" onChange={(v) => setTo(v < from ? from : v)} /></div>
+          </div>
+          <div className="fp-seg" role="group" aria-label="Quick date range">
+            {presets().map((p) => (
+              <button key={p.key} type="button" aria-pressed={from === p.from && to === p.to} onClick={() => { setFrom(p.from); setTo(p.to); }}>{p.label}</button>
+            ))}
           </div>
           <div className="fp-actions">
             <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
             <button type="button" className="fl-btn ghost" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
-            <button type="button" className="fl-btn ghost" disabled={pending} onClick={download}>Download .xlsx</button>
-            <button type="button" className="fl-btn" disabled={pending} onClick={() => setAdding(true)}>Add entry</button>
+            <button type="button" className="fl-btn ghost" disabled={pending} onClick={() => setAdding(true)}>Add entry</button>
+            <span style={{ flex: 1 }} />
+            {personIds.length > 0 && (
+              <button type="button" className="fl-btn" disabled={pending} onClick={() => download("selected")}>
+                Download selected ({personIds.length})
+              </button>
+            )}
+            <button type="button" className={personIds.length > 0 ? "fl-btn ghost" : "fl-btn"} disabled={pending} onClick={() => download("all")}>
+              Download all
+            </button>
           </div>
-          <p className="fp-hint">Upload the .xlsx exported from the office badge system. It joins everyone&rsquo;s online clock-ins in one log, and uploading an overlapping range again is safe. Download gives the same combined log for what&rsquo;s shown here.</p>
+          <p className="fp-hint">
+            The log below updates as you change people or dates, and straight after an upload, which also moves it to the dates you uploaded.
+            Uploading an overlapping range again is safe. Downloads cover the dates shown.
+          </p>
         </div>
 
         {!rows ? (
           <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
         ) : groups.length === 0 ? (
-          <p className="fl-empty" style={{ margin: 0 }}>Nothing recorded in that range.</p>
+          <p className="fl-empty" style={{ margin: 0 }}>Nothing recorded for these people in these dates. Upload the office sheet, or widen the dates.</p>
         ) : (
           <>
             <div className="fp-card fp-table-box">
@@ -211,7 +245,7 @@ export function TeamAttendance() {
       {adding && (
         <EntryModal
           title="Add an attendance entry"
-          initial={{ userId: personId ?? "", date: todayISOLocal(), time: "09:00" }}
+          initial={{ userId: personIds.length === 1 ? personIds[0] : "", date: todayISOLocal(), time: "09:00" }}
           people={people}
           pending={pending}
           onClose={() => setAdding(false)}
