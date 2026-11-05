@@ -266,15 +266,38 @@ export function TeamAttendance() {
                           <tr className="fp-expand">
                             <td />
                             <td colSpan={8}>
-                              <div className="fp-hint" style={{ marginBottom: 6 }}>Every entry that day. Click a time to change or delete it.</div>
-                              <span className="fp-times">
+                              <div className="fp-hint" style={{ marginBottom: 8 }}>Change a time and press Save, or delete an entry. Everything is saved straight to the attendance record.</div>
+                              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                 {[...g.events].reverse().map((e) => (
-                                  <button key={e.id} type="button" className="fp-time" style={{ cursor: "pointer", border: 0 }} title="Edit or delete this entry" onClick={() => setEditing(e)}>
-                                    {fmtTime(e.time)}
-                                  </button>
+                                  <InlineEntry
+                                    key={e.id}
+                                    time={hhmmIST(e.time)}
+                                    label={e.source === "ONLINE" ? "Online" : "Office"}
+                                    pending={pending}
+                                    onSave={(t) => startTransition(async () => {
+                                      const res = await updateAttendanceEventAction({ id: e.id, date: e.date, time: t });
+                                      if (!res.ok) setError(res.message); else { setError(null); load(); }
+                                    })}
+                                    onDelete={() => {
+                                      if (!window.confirm("Delete this attendance entry?")) return;
+                                      startTransition(async () => {
+                                        const res = await deleteAttendanceEventAction(e.id);
+                                        if (!res.ok) setError(res.message); else { setError(null); load(); }
+                                      });
+                                    }}
+                                  />
                                 ))}
-                                <button type="button" className="fp-time" style={{ cursor: "pointer", border: "1px dashed #CFCBC2", background: "none" }} onClick={() => setAdding({ userId: g.events[0].userId, date: g.date })}>+ Add a time</button>
-                              </span>
+                                <InlineEntry
+                                  time=""
+                                  label="New entry"
+                                  isNew
+                                  pending={pending}
+                                  onSave={(t) => startTransition(async () => {
+                                    const res = await addAttendanceEventAction({ userId: g.events[0].userId, date: g.date, time: t });
+                                    if (!res.ok) setError(res.message); else { setError(null); load(); }
+                                  })}
+                                />
+                              </div>
                             </td>
                           </tr>
                         )}
@@ -289,28 +312,6 @@ export function TeamAttendance() {
         )}
       </section>
 
-      {editing && (
-        <EntryModal
-          title={`Edit entry: ${editing.name}`}
-          initial={{ userId: editing.userId, date: editing.date, time: hhmmIST(editing.time) }}
-          people={people}
-          pending={pending}
-          onClose={() => setEditing(null)}
-          onDelete={() => {
-            if (!window.confirm("Delete this attendance entry?")) return;
-            startTransition(async () => {
-              const res = await deleteAttendanceEventAction(editing.id);
-              if (!res.ok) setError(res.message); else { setEditing(null); load(); }
-            });
-          }}
-          onSave={(v) => {
-            startTransition(async () => {
-              const res = await updateAttendanceEventAction({ id: editing.id, date: v.date, time: v.time });
-              if (!res.ok) setError(res.message); else { setEditing(null); load(); }
-            });
-          }}
-        />
-      )}
       {adding && (
         <EntryModal
           title="Add an attendance entry"
@@ -330,7 +331,24 @@ export function TeamAttendance() {
   );
 }
 
-/** Add or edit one entry. With `onDelete` it's an edit: the person is fixed and Delete shows. */
+/** One entry edited in place: a time box, Save once it differs, and Delete. */
+function InlineEntry({ time, label, isNew, pending, onSave, onDelete }: {
+  time: string; label: string; isNew?: boolean; pending: boolean; onSave: (time: string) => void; onDelete?: () => void;
+}) {
+  const [v, setV] = useState(time);
+  useEffect(() => setV(time), [time]);
+  const changed = v !== time && v !== "";
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+      <span className="fl-muted" style={{ width: 64, fontSize: 13 }}>{label}</span>
+      <input type="time" className="fl-input" style={{ width: 150, height: 34 }} value={v} aria-label={isNew ? "Time for a new entry" : "Entry time (IST)"} onChange={(e) => setV(e.target.value)} />
+      <button type="button" className="fl-btn" style={{ height: 32, fontSize: 13 }} disabled={pending || !changed} onClick={() => onSave(v)}>{isNew ? "Add" : "Save"}</button>
+      {onDelete && <button type="button" className="fp-link-btn danger" disabled={pending} onClick={onDelete}>Delete</button>}
+    </div>
+  );
+}
+
+/** Add one entry. With `onDelete` it's an edit: the person is fixed and Delete shows. */
 function EntryModal({
   title,
   initial,
