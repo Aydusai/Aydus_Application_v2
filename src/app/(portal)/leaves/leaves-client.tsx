@@ -87,33 +87,23 @@ export function LeavesClient({ isApprover, isAdmin, initialTab = "apply" }: { is
     ...(isApprover ? [{ key: "approve" as const, label: "Approvals", count: toApprove?.length }] : []),
     // Admin-only. Not rendered for anyone else, and every action behind
     // them refuses non-admins on the server too.
-    ...(isAdmin ? [{ key: "team-balances" as const, label: "Team balances" }, { key: "team-records" as const, label: "Team records" }] : []),
+    ...(isAdmin ? [{ key: "team-balances" as const, label: "Team" }] : []),
   ];
+  const inTeam = tab === "team-balances" || tab === "team-records";
 
   return (
     <>
       {balances && <BalanceCard b={balances} />}
       <div className="fl-tabs" role="tablist" aria-label="Leaves and WFH" style={{ marginTop: -6 }}>
         {tabs.map((t) => (
-          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}>
+          <button key={t.key} type="button" role="tab" aria-selected={t.key === "team-balances" ? inTeam : tab === t.key} onClick={() => setTab(t.key === "team-balances" && inTeam ? tab : t.key)}>
             {t.label}
             {!!t.count && <span className="fl-count">{t.count}</span>}
           </button>
         ))}
       </div>
       {tab === "apply" && (
-        <div className="fp-split">
-          <ApplyForm balances={balances} onSubmitted={() => { setTab("mine"); loadBalances(); }} />
-          <section aria-labelledby="fp-recent-h">
-            <div className="fp-sec-head">
-              <h2 id="fp-recent-h" className="fl-h">Recent requests</h2>
-              {!!mine?.length && (
-                <button type="button" className="fp-sec-note" onClick={() => setTab("mine")}>See all</button>
-              )}
-            </div>
-            <RequestList rows={mine?.slice(0, 4) ?? null} error={mineError} onCancel={cancel} />
-          </section>
-        </div>
+        <ApplyForm balances={balances} onSubmitted={() => { setTab("mine"); loadBalances(); loadMine(); }} />
       )}
       {tab === "mine" && (
         <section aria-labelledby="fp-mine-h">
@@ -138,8 +128,15 @@ export function LeavesClient({ isApprover, isAdmin, initialTab = "apply" }: { is
       {tab === "approve" && isApprover && (
         <Approvals rows={toApprove} error={approveError} onDecide={decide} />
       )}
-      {tab === "team-balances" && isAdmin && <TeamBalances />}
-      {tab === "team-records" && isAdmin && <TeamRecords />}
+      {inTeam && isAdmin && (
+        <>
+          <div className="fp-seg" role="group" aria-label="Team view" style={{ alignSelf: "flex-start" }}>
+            <button type="button" aria-pressed={tab === "team-balances"} onClick={() => setTab("team-balances")}>Balances</button>
+            <button type="button" aria-pressed={tab === "team-records"} onClick={() => setTab("team-records")}>Records</button>
+          </div>
+          {tab === "team-balances" ? <TeamBalances /> : <TeamRecords />}
+        </>
+      )}
     </>
   );
 }
@@ -177,6 +174,7 @@ function PolicyInfo() {
 
 /** Per leave type: what's left, how much has been credited so far, how much is used - the same layout as Time Off's balance. */
 function BalanceCard({ b }: { b: LeaveBalances }) {
+  const [open, setOpen] = useState(false);
   if (!b.hasLeaveAccount) {
     return (
       <section className="fp-card" aria-label="Your leave balance">
@@ -209,7 +207,8 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
     <section className="fp-card" aria-labelledby="fp-bal-h">
       <div className="fp-bal-head">
         <h2 id="fp-bal-h" className="fp-card-title">Leave balance</h2>
-        <span className="fp-bal-meta">Joined {b.joinDateLabel}<br />Leave year {b.leaveYearLabel}</span>
+        <span className="fp-bal-meta">Leave year {b.leaveYearLabel}</span>
+        <button type="button" className="fp-link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide details" : "Details"}</button>
         <PolicyInfo />
       </div>
 
@@ -223,28 +222,32 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
                 <div className="fp-type-label">{t.label} left</div>
               </div>
               <div>
-                <div className="fp-meter-head"><span>Used so far</span><span>{pct}%</span></div>
+                <div className="fp-meter-head"><span>{t.used} of {t.accrued} used</span><span>{pct}%</span></div>
                 <div className="fp-meter" role="meter" aria-label={`${t.label} used of accrued`} aria-valuemin={0} aria-valuemax={t.accrued} aria-valuenow={t.used}>
                   <div style={{ width: `${pct}%` }} />
                 </div>
               </div>
-              <div className="fp-type-rows">
-                <div><span>Accrued till date</span><span>{t.accrued}</span></div>
-                <div><span>Used</span><span>{t.used}</span></div>
-                {t.extra.map(([k, v]) => (<div key={k}><span>{k}</span><span>{v}</span></div>))}
-              </div>
-              <div className="fp-hint">{t.note}</div>
+              {open && (
+                <>
+                  <div className="fp-type-rows">
+                    <div><span>Accrued till date</span><span>{t.accrued}</span></div>
+                    <div><span>Used</span><span>{t.used}</span></div>
+                    {t.extra.map(([k, v]) => (<div key={k}><span>{k}</span><span>{v}</span></div>))}
+                  </div>
+                  <div className="fp-hint">{t.note}</div>
+                </>
+              )}
             </div>
           );
         })}
       </div>
 
-      <div className="fp-facts">
+      {open && <div className="fp-facts">
         <div><div className="fp-fact-n">{next ? next.dateLabel : "-"}</div><div className="fp-fact-l">next quarterly credit</div></div>
         {next && <div><div className="fp-fact-n">+{next.el}</div><div className="fp-fact-l">Earned Leave then</div></div>}
         {next && <div><div className="fp-fact-n">{next.resetsSick ? "reset, +" : "+"}{next.sl}</div><div className="fp-fact-l">Sick Leave then</div></div>}
         <div><div className="fp-fact-n">{b.monthsWorked}</div><div className="fp-fact-l">month{b.monthsWorked === 1 ? "" : "s"} worked</div></div>
-      </div>
+      </div>}
 
       {b.lopYear > 0 && (
         <p style={{ margin: 0, fontSize: 13, color: "#3B3936" }}>

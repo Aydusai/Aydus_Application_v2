@@ -34,7 +34,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
     <div className="studio-page fl-page fp-page" style={{ gap: 28 }}>
       <header>
         <h1 className="fl-title">Leaves &amp; WFH</h1>
-        <p className="fl-sub">Apply for leave or work from home. Your manager decides, and it&rsquo;s recorded in your attendance.</p>
+        <p className="fl-sub">Apply for leave or work from home. Your manager decides.</p>
       </header>
       <LeavesClient isApprover={isApprover} isAdmin={isAdmin} initialTab={initialTab} />
     </div>
