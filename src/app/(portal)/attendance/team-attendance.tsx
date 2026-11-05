@@ -70,7 +70,7 @@ export function TeamAttendance() {
   const [unverified, setUnverified] = useState<UnverifiedGroup[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<AttendanceBrowseRow | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<{ userId: string; date: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -208,7 +208,7 @@ export function TeamAttendance() {
           <div className="fp-actions">
             <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
             <button type="button" className="fl-btn ghost" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
-            <button type="button" className="fl-btn ghost" disabled={pending} onClick={() => setAdding(true)}>Add entry</button>
+            <button type="button" className="fl-btn ghost" disabled={pending} onClick={() => setAdding({ userId: personIds.length === 1 ? personIds[0] : "", date: todayISOLocal() })}>Add entry</button>
             <span style={{ flex: 1 }} />
             {personIds.length > 0 && (
               <button type="button" className="fl-btn" disabled={pending} onClick={() => download("selected")}>
@@ -234,7 +234,7 @@ export function TeamAttendance() {
             <div className="fp-card fp-table-box">
               <table className="fp-table" style={{ minWidth: 780 }}>
                 <thead>
-                  <tr><th style={{ width: 24 }} /><th>Person</th><th>Date</th><th>First</th><th>Last</th><th>Total</th><th>Entries</th><th>From</th></tr>
+                  <tr><th style={{ width: 24 }} /><th>Person</th><th>Date</th><th>First</th><th>Last</th><th>Total</th><th>Entries</th><th>From</th><th /></tr>
                 </thead>
                 <tbody>
                   {groups.slice(0, MAX_DAYS_SHOWN).map((g) => {
@@ -258,18 +258,22 @@ export function TeamAttendance() {
                           <td className="num" style={{ fontWeight: 600 }}>{span ?? "-"}</td>
                           <td className="num fl-muted">{g.events.length}</td>
                           <td className="fl-muted">{sources.size > 1 ? "Office + online" : sources.has("ONLINE") ? "Online" : "Office"}</td>
+                          <td style={{ textAlign: "right" }}>
+                            <button type="button" className="fl-btn ghost" style={{ height: 32, fontSize: 13 }} onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>{isOpen ? "Done" : "Edit"}</button>
+                          </td>
                         </tr>
                         {isOpen && (
                           <tr className="fp-expand">
                             <td />
-                            <td colSpan={7}>
-                              <div className="fp-hint" style={{ marginBottom: 6 }}>Every entry that day. Click one to correct or delete it.</div>
+                            <td colSpan={8}>
+                              <div className="fp-hint" style={{ marginBottom: 6 }}>Every entry that day. Click a time to change or delete it.</div>
                               <span className="fp-times">
                                 {[...g.events].reverse().map((e) => (
                                   <button key={e.id} type="button" className="fp-time" style={{ cursor: "pointer", border: 0 }} title="Edit or delete this entry" onClick={() => setEditing(e)}>
                                     {fmtTime(e.time)}
                                   </button>
                                 ))}
+                                <button type="button" className="fp-time" style={{ cursor: "pointer", border: "1px dashed #CFCBC2", background: "none" }} onClick={() => setAdding({ userId: g.events[0].userId, date: g.date })}>+ Add a time</button>
                               </span>
                             </td>
                           </tr>
@@ -310,14 +314,14 @@ export function TeamAttendance() {
       {adding && (
         <EntryModal
           title="Add an attendance entry"
-          initial={{ userId: personIds.length === 1 ? personIds[0] : "", date: todayISOLocal(), time: "09:00" }}
+          initial={{ userId: adding.userId, date: adding.date, time: "09:00" }}
           people={people}
           pending={pending}
-          onClose={() => setAdding(false)}
+          onClose={() => setAdding(null)}
           onSave={(v) => {
             startTransition(async () => {
               const res = await addAttendanceEventAction({ userId: v.userId, date: v.date, time: v.time });
-              if (!res.ok) setError(res.message); else { setAdding(false); load(); }
+              if (!res.ok) setError(res.message); else { setAdding(null); load(); }
             });
           }}
         />

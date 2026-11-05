@@ -12,6 +12,7 @@ import {
   parseISODate,
   toISODate,
   wouldCreateManagerCycle,
+  managerIdsOf,
   canClockInToday,
   buildAttendanceExport,
   browseAttendance,
@@ -195,8 +196,9 @@ export async function applyLeaveWfhAction(input: {
   if (!start || !end) return { ok: false, message: "Please choose valid dates." };
   if (end < start) return { ok: false, message: "The last day can't be before the first." };
 
-  const me = await prisma.user.findUnique({ where: { id: user.id }, select: { managerId: true, name: true, email: true } });
-  if (!me?.managerId) {
+  const me = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true, email: true } });
+  const managerIds = await managerIdsOf(user.id);
+  if (!me || managerIds.length === 0) {
     return { ok: false, message: "You don't have a manager set yet — ask an admin to set one before applying." };
   }
 
@@ -211,7 +213,7 @@ export async function applyLeaveWfhAction(input: {
       startDate: start,
       endDate: end,
       reason: input.reason?.trim() || null,
-      approverId: me.managerId,
+      approverId: managerIds[0],
       ...(isML ? { status: "APPROVED", decidedAt: new Date(), decisionNote: "Auto-approved — Menstrual Leave" } : {}),
     },
   });
@@ -227,7 +229,7 @@ export async function applyLeaveWfhAction(input: {
 
   const label = TYPE_LABEL[input.type];
   await notify(
-    [me.managerId],
+    managerIds,
     `${me.name?.trim() || me.email} ${isML ? "took" : "asked for"} ${label} (${input.startDate} – ${input.endDate}).`,
     { href: "/leaves" }
   );
@@ -248,7 +250,16 @@ export async function requestsToApproveAction(): Promise<{ ok: true; rows: Leave
   const user = await requireUser();
   const isSuper = user.role === "SUPER_ADMIN";
   const rows = await prisma.leaveWfhRequest.findMany({
-    where: isSuper ? { status: "PENDING" } : { approverId: user.id, status: "PENDING" },
+    where: isSuper
+      ? { status: "PENDING" }
+      : {
+          status: "PENDING",
+          OR: [
+            { approverId: user.id },
+            { user: { managerId: user.id } },
+            { user: { managers: { some: { managerId: user.id } } } },
+          ],
+        },
     orderBy: { createdAt: "asc" },
     include: { user: { select: { name: true, email: true } } },
   });
@@ -271,7 +282,9 @@ export async function decideLeaveWfhAction(
   if (!req) return { ok: false, message: "That request no longer exists." };
   if (req.status !== "PENDING") return { ok: false, message: "That request was already decided." };
   const isSuper = user.role === "SUPER_ADMIN";
-  if (!isSuper && req.approverId !== user.id) return { ok: false, message: "This request isn't yours to decide." };
+  if (!isSuper && req.approverId !== user.id && !(await managerIdsOf(req.userId)).includes(user.id)) {
+    return { ok: false, message: "This request isn't yours to decide." };
+  }
 
   if (action === "approve") {
     const blocked = await approvalBlockReason(req);
@@ -281,7 +294,7 @@ export async function decideLeaveWfhAction(
   const status = action === "approve" ? "APPROVED" : "DENIED";
   await prisma.leaveWfhRequest.update({
     where: { id: requestId },
-    data: { status, decidedAt: new Date(), decisionNote: note?.trim() || null },
+    data: { status, decidedAt: new Date(), decisionNote: note?.trim() || null, approverId: user.id },
   });
 
   if (status === "APPROVED") {
@@ -318,7 +331,7 @@ export async function cancelLeaveWfhAction(requestId: string): Promise<Result> {
 // Admin: who manages whom
 // ==========================================
 
-export type ManagedPersonRow = { id: string; name: string; email: string; managerId: string | null };
+export type ManagedPersonRow = { id: string; name: string; email: string; managerIds: string[] };
 
 /** Every active employee with their current manager, for the admin screen. */
 export async function listManagerAssignmentsAction(): Promise<
@@ -330,22 +343,35 @@ export async function listManagerAssignmentsAction(): Promise<
   const users = await prisma.user.findMany({
     where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, email: true, managerId: true },
+    select: { id: true, name: true, email: true, managerId: true, managers: { select: { managerId: true } } },
   });
-  return { ok: true, rows: users.map((u) => ({ id: u.id, name: u.name?.trim() || u.email, email: u.email, managerId: u.managerId })) };
+  return {
+    ok: true,
+    rows: users.map((u) => ({
+      id: u.id, name: u.name?.trim() || u.email, email: u.email,
+      managerIds: [...new Set([...(u.managerId ? [u.managerId] : []), ...u.managers.map((m) => m.managerId)])],
+    })),
+  };
 }
 
-/** Set (or clear) one person's manager. Admin only. */
-export async function setEmployeeManagerAction(userId: string, managerId: string | null): Promise<Result> {
+/** Set one person's managers (any number, or none). Admin only. Any of them can approve that person's requests. */
+export async function setEmployeeManagersAction(userId: string, managerIds: string[]): Promise<Result> {
   const user = await requireUser();
   if (!isAdmin(user)) return { ok: false, message: "You can't manage this." };
-  if (managerId === userId) return { ok: false, message: "Someone can't be their own manager." };
-  if (managerId && (await wouldCreateManagerCycle(userId, managerId))) {
-    return { ok: false, message: "That would create a reporting loop." };
+  const ids = [...new Set(managerIds)];
+  if (ids.includes(userId)) return { ok: false, message: "Someone can't be their own manager." };
+  for (const m of ids) {
+    if (await wouldCreateManagerCycle(userId, m)) return { ok: false, message: "That would create a reporting loop." };
   }
+  const valid = await prisma.user.count({ where: { id: { in: ids } } });
+  if (valid !== ids.length) return { ok: false, message: "One of those people no longer exists." };
 
-  await prisma.user.update({ where: { id: userId }, data: { managerId } });
-  await audit({ actorId: user.id, actorEmail: user.email, action: "leavewfh.set_manager", target: userId, meta: { managerId } });
+  await prisma.$transaction([
+    prisma.userManager.deleteMany({ where: { userId } }),
+    ...(ids.length ? [prisma.userManager.createMany({ data: ids.map((managerId) => ({ userId, managerId })) })] : []),
+    prisma.user.update({ where: { id: userId }, data: { managerId: ids[0] ?? null } }),
+  ]);
+  await audit({ actorId: user.id, actorEmail: user.email, action: "leavewfh.set_manager", target: userId, meta: { managerIds: ids } });
   revalidatePath("/admin/managers");
   return { ok: true };
 }

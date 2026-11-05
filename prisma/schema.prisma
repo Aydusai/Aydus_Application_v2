@@ -119,6 +119,11 @@ model User {
   managerId String?
   manager   User?   @relation("ManagerOf", fields: [managerId], references: [id], onDelete: SetNull)
   directReports User[] @relation("ManagerOf")
+  // A person can have several managers (UserManager). managerId above stays
+  // as the first/primary one so older code keeps working; the full set is the
+  // union of the two. Any of a person's managers can decide their requests.
+  managers  UserManager[] @relation("ManagedBy")
+  managees  UserManager[] @relation("Manages")
 
   userPermissions     UserPermission[]
   leaveRequests       LeaveRequest[]       @relation("requester")
@@ -987,3 +992,17 @@ model AttendanceAlias {
   createdAt     DateTime @default(now())
 }
 
+
+/// One manager of one person. A person can have several; any of them can
+/// approve that person's Leave/WFH requests.
+model UserManager {
+  userId    String
+  managerId String
+  createdAt DateTime @default(now())
+
+  user    User @relation("ManagedBy", fields: [userId], references: [id], onDelete: Cascade)
+  manager User @relation("Manages", fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@id([userId, managerId])
+  @@index([managerId])
+}

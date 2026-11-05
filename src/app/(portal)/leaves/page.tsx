@@ -22,7 +22,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
 
   const isAdmin = isAdminAccess(user);
   const isSuper = user.role === "SUPER_ADMIN";
-  const reportCount = isSuper ? 0 : await prisma.user.count({ where: { managerId: user.id } });
+  const reportCount = isSuper ? 0 : await prisma.user.count({ where: { OR: [{ managerId: user.id }, { managers: { some: { managerId: user.id } } }] } });
   const isApprover = isSuper || reportCount > 0;
 
   const { tab } = await searchParams;

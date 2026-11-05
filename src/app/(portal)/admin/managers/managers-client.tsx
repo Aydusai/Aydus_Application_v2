@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import {
   listManagerAssignmentsAction,
-  setEmployeeManagerAction,
+  setEmployeeManagersAction,
   type ManagedPersonRow,
 } from "@/app/leave-attendance-actions";
 
@@ -20,10 +20,10 @@ export function ManagersClient() {
   }
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function setManager(userId: string, managerId: string) {
+  function setManagers(userId: string, managerIds: string[]) {
     setError(null);
     startTransition(async () => {
-      const res = await setEmployeeManagerAction(userId, managerId || null);
+      const res = await setEmployeeManagersAction(userId, managerIds);
       if (!res.ok) setError(res.message); else load();
     });
   }
@@ -44,7 +44,7 @@ export function ManagersClient() {
               <tr>
                 <th>Name</th>
                 <th>Email</th>
-                <th>Manager</th>
+                <th>Managers</th>
               </tr>
             </thead>
             <tbody>
@@ -53,18 +53,26 @@ export function ManagersClient() {
                   <td style={{ fontWeight: 500 }}>{p.name}</td>
                   <td className="soft">{p.email}</td>
                   <td>
-                    <select
-                      className="fl-input"
-                      aria-label={`Manager for ${p.name}`}
-                      style={{ minWidth: 200, height: 36, fontSize: 14 }}
-                      value={p.managerId ?? ""}
-                      onChange={(e) => setManager(p.id, e.target.value)}
-                    >
-                      <option value="">No manager</option>
-                      {rows.filter((o) => o.id !== p.id).map((o) => (
-                        <option key={o.id} value={o.id}>{o.name}</option>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                      {p.managerIds.map((mid) => (
+                        <span key={mid} className="fp-chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", border: "1px solid #E4E1DA", borderRadius: 999, fontSize: 13.5 }}>
+                          {rows.find((o) => o.id === mid)?.name ?? "Unknown"}
+                          <button type="button" aria-label={`Remove ${rows.find((o) => o.id === mid)?.name ?? "manager"}`} style={{ border: 0, background: "none", cursor: "pointer", padding: 0, fontSize: 15, lineHeight: 1 }} onClick={() => setManagers(p.id, p.managerIds.filter((x) => x !== mid))}>×</button>
+                        </span>
                       ))}
-                    </select>
+                      <select
+                        className="fl-input"
+                        aria-label={`Add a manager for ${p.name}`}
+                        style={{ minWidth: 160, height: 34, fontSize: 14 }}
+                        value=""
+                        onChange={(e) => e.target.value && setManagers(p.id, [...p.managerIds, e.target.value])}
+                      >
+                        <option value="">{p.managerIds.length ? "Add another…" : "Add a manager…"}</option>
+                        {rows.filter((o) => o.id !== p.id && !p.managerIds.includes(o.id)).map((o) => (
+                          <option key={o.id} value={o.id}>{o.name}</option>
+                        ))}
+                      </select>
+                    </div>
                   </td>
                 </tr>
               ))}

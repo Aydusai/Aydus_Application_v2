@@ -41,16 +41,26 @@ export function today(): Date {
  * Walks up the proposed manager's own chain (bounded, so a bad row can't spin
  * forever) looking for `userId`.
  */
-async function managerOf(id: string): Promise<string | null> {
-  const row = await prisma.user.findUnique({ where: { id }, select: { managerId: true } });
-  return row?.managerId ?? null;
+/** Every manager of a person: the primary User.managerId plus any in UserManager. */
+export async function managerIdsOf(id: string): Promise<string[]> {
+  const row = await prisma.user.findUnique({ where: { id }, select: { managerId: true, managers: { select: { managerId: true } } } });
+  if (!row) return [];
+  return [...new Set([...(row.managerId ? [row.managerId] : []), ...row.managers.map((m) => m.managerId)])];
 }
 
 export async function wouldCreateManagerCycle(userId: string, candidateManagerId: string): Promise<boolean> {
-  let cursor: string | null = candidateManagerId;
-  for (let i = 0; i < 20 && cursor; i++) {
-    if (cursor === userId) return true;
-    cursor = await managerOf(cursor);
+  // Walk up through all of the candidate's managers (bounded) looking for userId.
+  let frontier = [candidateManagerId];
+  const seen = new Set<string>();
+  for (let depth = 0; depth < 20 && frontier.length; depth++) {
+    const next: string[] = [];
+    for (const id of frontier) {
+      if (id === userId) return true;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      next.push(...(await managerIdsOf(id)));
+    }
+    frontier = next;
   }
   return false;
 }
