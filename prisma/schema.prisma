@@ -907,6 +907,11 @@ model LeaveWfhRequest {
   // overflow into EL, and EL can overflow into unpaid LOP. Filled in at
   // approval time, not before: the split can depend on the balance at that
   // moment, not the moment the request was made.
+  // Set only on rows copied in from the old Time Off module (LeaveRequest),
+  // so importing again never copies the same record twice. Those rows have
+  // type "LEAVE" and never touch a balance: they're history only.
+  legacyId String? @unique
+
   workingDays Int   @default(0)
   elDays      Float @default(0)
   slDays      Float @default(0)

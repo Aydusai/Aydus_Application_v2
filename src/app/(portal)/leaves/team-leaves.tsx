@@ -8,6 +8,9 @@ import {
   creditHistoryForAction,
   listLeaveRecordsAction,
   listManagerAssignmentsAction,
+  previewLegacyLeaveAction,
+  importLegacyLeaveAction,
+  type LegacyPreview,
   type LeaveBalanceRow,
   type LeaveAdjustmentRow,
   type LeaveRecordRow,
@@ -198,7 +201,30 @@ function AdjustModal({
   );
 }
 
-const TYPE_FILTERS: (LeaveType | "ALL")[] = ["ALL", "EL", "SL", "ML", "WFH"];
+/** Brings leave taken under the old Time Off into this history. Shown only while there is something left to bring. */
+function LegacyImport({ onDone }: { onDone: () => void }) {
+  const [p, setP] = useState<LegacyPreview | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, startTransition] = useTransition();
+  const check = () => startTransition(async () => { const r = await previewLegacyLeaveAction(); if (r.ok) setP(r.preview); });
+  useEffect(check, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!p || (p.importable === 0 && !msg)) return null;
+  return (
+    <div className="fp-note" role="status" style={{ marginBottom: 14, justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+      <span>
+        {msg ?? `${p.importable} earlier Time Off leave record${p.importable === 1 ? "" : "s"} from ${p.people} ${p.people === 1 ? "person" : "people"} (${p.from} to ${p.to}) can be added to this history.`}
+      </span>
+      {!msg && (
+        <button type="button" className="fl-btn" style={{ height: 36 }} disabled={busy} onClick={() => startTransition(async () => {
+          const r = await importLegacyLeaveAction();
+          setMsg(r.message ?? "Done."); onDone(); check();
+        })}>Add to history</button>
+      )}
+    </div>
+  );
+}
+
+const TYPE_FILTERS: (LeaveType | "ALL")[] = ["ALL", "EL", "SL", "ML", "WFH", "LEAVE"];
 const STATUS_FILTERS: (LeaveStatus | "ALL")[] = ["ALL", "PENDING", "APPROVED", "DENIED", "CANCELLED"];
 
 /** Admin: everyone's leave and WFH requests, past and present, filterable by person, type, status and dates. */
@@ -213,6 +239,7 @@ export function TeamRecords() {
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     startTransition(async () => {
@@ -230,7 +257,7 @@ export function TeamRecords() {
       });
       if (res.ok) { setRows(res.rows); setTruncated(res.truncated); } else setError(res.message);
     });
-  }, [personId, type, status, from, to]);
+  }, [personId, type, status, from, to, reload]);
 
   return (
     <section aria-labelledby="fp-tr-h">
@@ -239,6 +266,8 @@ export function TeamRecords() {
         <span className="fl-count">{rows?.length ?? 0}</span>
         <span className="fp-sec-note">Past and present, newest first</span>
       </div>
+
+      <LegacyImport onDone={() => setReload((n) => n + 1)} />
 
       <div className="fp-stack" style={{ marginBottom: 14 }}>
         <div className="fp-fields">

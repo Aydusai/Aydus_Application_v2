@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, getBalance, fmtDate, type LeaveStatus } from "@/lib/core";
+import { requireUser, can, getBalance, fmtDate, isAdminAccess, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { LeaveForm, StatusBadge, DecisionButtons, TimeOffNav } from "./timeoff-client";
 
@@ -11,8 +11,12 @@ import { LeaveForm, StatusBadge, DecisionButtons, TimeOffNav } from "./timeoff-c
  * Decided leave lives behind the "Leave records" button, so this page stays
  * about what's outstanding rather than the whole archive.
  */
-export default async function TimeOffPage() {
+export default async function TimeOffPage({ searchParams }: { searchParams: Promise<{ legacy?: string }> }) {
   const sessionUser = await requireUser();
+  // Hidden: Leaves & WFH replaced this screen. Admins can still reach it at
+  // ?legacy=1 (e.g. to clear requests still pending in the old queue).
+  const { legacy } = await searchParams;
+  if (!(legacy === "1" && isAdminAccess(sessionUser))) redirect("/leaves");
   // "Request leave" covers both submitting and seeing your own history - they
   // were never worth separating. Approving inherently means seeing everyone's
   // pending requests, so that's one permission too.

@@ -24,7 +24,8 @@
 import { prisma } from "@/lib/prisma";
 import { today, toISODate, parseISODate } from "@/lib/attendance-leave";
 
-export type LeaveType = "EL" | "SL" | "ML" | "WFH";
+/** "LEAVE" is history only: leave taken under the old Time Off module, copied in. It can't be applied for and never touches a balance. */
+export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "LEAVE";
 export const EL_CAP = 30;
 export const EL_QUARTERLY_CREDIT = 4.5;
 export const SL_QUARTERLY_CREDIT = 3;
@@ -469,6 +470,7 @@ export async function validateLeaveApplication(opts: {
   });
   if (!user) return { ok: false, message: "Account not found." };
 
+  if (opts.type === "LEAVE") return { ok: false, message: "Choose Earned Leave, Sick Leave, Menstrual Leave or Work From Home." };
   if (opts.type !== "WFH" && user.employmentType !== "FULL_TIME") {
     return { ok: false, message: "Leave accounts are only for full-time employees." };
   }

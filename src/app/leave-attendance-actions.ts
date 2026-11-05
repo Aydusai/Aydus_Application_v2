@@ -24,7 +24,8 @@ import {
   type UnverifiedGroup,
 } from "@/lib/attendance-leave";
 export type { AttendanceBrowseRow, UnverifiedGroup };
-export type { CreditHistoryRow };
+export type { CreditHistoryRow, LegacyPreview };
+import { previewLegacyLeave, importLegacyLeave, type LegacyPreview } from "@/lib/legacy-leave-import";
 import {
   validateLeaveApplication,
   applyApprovalEffects,
@@ -171,7 +172,7 @@ function toRow(r: {
   };
 }
 
-const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "work from home" };
+const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "work from home", LEAVE: "leave" };
 
 /**
  * Submit an EL / SL / ML / WFH request. Routed to the requester's current
@@ -759,6 +760,23 @@ export async function listLeaveRecordsAction(input: {
       workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays,
     })),
   };
+}
+
+/** What an import of the old Time Off history would bring in, without doing it. Admin only. */
+export async function previewLegacyLeaveAction(): Promise<{ ok: true; preview: LegacyPreview } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't import leave history." };
+  return { ok: true, preview: await previewLegacyLeave() };
+}
+
+/** Copy approved leave from the old Time Off module in as history. Safe to run again. Admin only. */
+export async function importLegacyLeaveAction(): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't import leave history." };
+  const res = await importLegacyLeave();
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "leave.import_legacy", meta: res });
+  revalidatePath("/leaves");
+  return { ok: true, message: res.imported === 0 ? "Nothing new to import." : `Imported ${res.imported} earlier leave record${res.imported === 1 ? "" : "s"}.` };
 }
 
 // ==========================================

@@ -1,7 +1,7 @@
-export type LeaveType = "EL" | "SL" | "ML" | "WFH";
+export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "LEAVE";
 export type LeaveStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 
-export const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "Work from home" };
+export const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "Work from home", LEAVE: "Leave (earlier Time Off)" };
 export const STATUS_LABEL: Record<LeaveStatus, string> = { PENDING: "Pending", APPROVED: "Approved", DENIED: "Denied", CANCELLED: "Cancelled" };
 
 /** "3 Nov 2026" from a YYYY-MM-DD date. */

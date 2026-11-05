@@ -511,11 +511,10 @@ export function SidebarNav({
     setMobileOpen(false);
   }, [pathname, search]);
 
-  // One destination for everything time-off: /timeoff shows pending approvals on
-  // top for reviewers, then the request form and personal history, with decided
-  // records a button away. Any of these four permissions earns the link.
-  const canTimeOff =
-    can(user, "timeoff.request") || can(user, "timeoff.approve") || can(user, "timeoff.view_records");
+  // The old Time Off module is hidden from the menu (and so from search):
+  // Leaves & WFH replaced it. Its pages redirect there and its data is left
+  // exactly as it was. The "timeoff" key stays in the list below only so
+  // sidebar orders people already saved keep parsing.
   const canTickets = user.userType !== "EXTERNAL";
   // The Knowledge Base is out of the menu for now. Its documents and grants
   // are kept; /knowledge still opens for anyone who had access.
@@ -557,7 +556,7 @@ export function SidebarNav({
   // from the existing Time Off module above.
   const canAttendanceLeave = user.userType !== "EXTERNAL";
   const STANDALONE_ITEMS: Record<StandaloneKey, { href: string; label: string; icon: React.ReactNode; show: boolean }> = {
-    timeoff: { href: "/timeoff", label: "Time Off", icon: <IconTimeOff />, show: canTimeOff },
+    timeoff: { href: "/timeoff", label: "Time Off", icon: <IconTimeOff />, show: false },
     attendance: { href: "/attendance", label: "Attendance", icon: <IconClock />, show: canAttendanceLeave },
     leaveWfh: { href: "/leaves", label: "Leaves & WFH", icon: <IconLeave />, show: canAttendanceLeave },
     tickets: { href: "/tickets", label: "Tickets", icon: <IconTicket />, show: canTickets },

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, fmtDate, toISODate, getBalance } from "@/lib/core";
+import { requireUser, can, fmtDate, toISODate, getBalance, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { TimeOffNav } from "../timeoff-client";
 import { LeaveRecordsTable, type RecordRow, type Person } from "./records-client";
@@ -9,8 +9,12 @@ import { LeaveRecordsTable, type RecordRow, type Person } from "./records-client
  * that page stays about what needs doing now. Reached by the "Leave records"
  * button there, and gated by "View leave records".
  */
-export default async function LeaveRecordsPage() {
+export default async function LeaveRecordsPage({ searchParams }: { searchParams: Promise<{ legacy?: string }> }) {
   const user = await requireUser();
+  // Hidden: Leaves & WFH replaced this screen. Admins can still reach it at
+  // ?legacy=1 (e.g. to clear requests still pending in the old queue).
+  const { legacy } = await searchParams;
+  if (!(legacy === "1" && isAdminAccess(user))) redirect("/leaves");
   if (!can(user, "timeoff.view_records")) redirect("/?denied=1");
   const canDecide = can(user, "timeoff.approve");
 
