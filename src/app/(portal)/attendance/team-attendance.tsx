@@ -12,6 +12,7 @@ import {
   addAttendanceEventAction,
   updateAttendanceEventAction,
   deleteAttendanceEventAction,
+  deleteAttendanceDayAction,
   type AttendanceBrowseRow,
   type UnverifiedGroup,
 } from "@/app/leave-attendance-actions";
@@ -287,6 +288,15 @@ export function TeamAttendance() {
                                     }}
                                   />
                                 ))}
+                                <div>
+                                  <button type="button" className="fp-link-btn danger" style={{ padding: 0 }} disabled={pending} onClick={() => {
+                                    if (!window.confirm(`Delete all ${g.events.length} entr${g.events.length === 1 ? "y" : "ies"} for ${g.name} on ${fmtDay(g.date)}?`)) return;
+                                    startTransition(async () => {
+                                      const res = await deleteAttendanceDayAction({ userId: g.events[0].userId, date: g.date });
+                                      if (!res.ok) setError(res.message); else { setError(null); load(); }
+                                    });
+                                  }}>Delete the whole day</button>
+                                </div>
                                 <InlineEntry
                                   time=""
                                   label="New entry"

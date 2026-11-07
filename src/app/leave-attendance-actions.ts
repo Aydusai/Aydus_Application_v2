@@ -567,6 +567,21 @@ export async function deleteAttendanceEventAction(id: string): Promise<Result> {
   return { ok: true };
 }
 
+/** Remove every entry a person has on one day (e.g. a day that was recorded by mistake). Admin only. */
+export async function deleteAttendanceDayAction(input: { userId: string; date: string }): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  const day = parseISODate(input.date);
+  if (!day) return { ok: false, message: "Choose a valid day." };
+  const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
+  if (!person) return { ok: false, message: "That person no longer exists." };
+
+  const res = await prisma.attendanceEvent.deleteMany({ where: { userId: input.userId, date: day } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "attendance.delete_day", target: person.email, meta: { date: input.date, removed: res.count } });
+  revalidatePath("/attendance");
+  return { ok: true };
+}
+
 // ==========================================
 // Leave balances
 // ==========================================
