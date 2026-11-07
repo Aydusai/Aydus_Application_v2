@@ -922,6 +922,9 @@ model LeaveWfhRequest {
   slDays      Float @default(0)
   mlDays      Float @default(0)
   lopDays     Float @default(0)
+  // Comp off only: Earned Leave days credited when it was approved (1, or 0 if
+  // the 30-day cap was already reached). Never counted as leave taken.
+  creditDays  Float @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

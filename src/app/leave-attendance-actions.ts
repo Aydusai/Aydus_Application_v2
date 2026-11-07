@@ -34,6 +34,7 @@ import {
   catchUpLeaveAccount,
   getLeaveSummary,
   buildCreditHistory,
+  publicHolidaySet,
   type LeaveType,
   type LeaveSummary,
   type CreditHistoryRow,
@@ -146,6 +147,8 @@ export type LeaveWfhRow = {
   slDays: number;
   mlDays: number;
   lopDays: number;
+  /** Comp off only: Earned Leave days credited on approval. */
+  creditDays: number;
   // Only populated on rows returned to an approver.
   requesterName?: string;
   requesterEmail?: string;
@@ -155,7 +158,7 @@ type RequestStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 function toRow(r: {
   id: string; type: string; startDate: Date; endDate: Date; reason: string | null;
   status: string; decisionNote: string | null; decidedAt: Date | null; createdAt: Date;
-  workingDays: number; elDays: number; slDays: number; mlDays: number; lopDays: number;
+  workingDays: number; elDays: number; slDays: number; mlDays: number; lopDays: number; creditDays: number;
   user?: { name: string | null; email: string };
 }): LeaveWfhRow {
   return {
@@ -168,12 +171,12 @@ function toRow(r: {
     decisionNote: r.decisionNote,
     decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
-    workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays,
+    workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays, creditDays: r.creditDays,
     ...(r.user ? { requesterName: r.user.name?.trim() || r.user.email, requesterEmail: r.user.email } : {}),
   };
 }
 
-const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "work from home", LEAVE: "leave" };
+const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "work from home", COMPOFF: "comp off", LEAVE: "leave" };
 
 /**
  * Submit an EL / SL / ML / WFH request. Routed to the requester's current
@@ -236,6 +239,12 @@ export async function applyLeaveWfhAction(input: {
 
   revalidatePath("/leaves");
   return { ok: true, message: isML ? "Recorded — your manager has been notified." : "Your request was sent to your manager." };
+}
+
+/** Declared public holidays (YYYY-MM-DD), so the comp off calendar can offer only non-working days. */
+export async function publicHolidayDatesAction(): Promise<{ ok: true; dates: string[] } | { ok: false; message: string }> {
+  await requireUser();
+  return { ok: true, dates: [...(await publicHolidaySet())] };
 }
 
 /** The signed-in person's own requests, newest first. */
@@ -747,6 +756,7 @@ export type LeaveRecordRow = {
   slDays: number;
   mlDays: number;
   lopDays: number;
+  creditDays: number;
 };
 
 /**
@@ -798,7 +808,7 @@ export async function listLeaveRecordsAction(input: {
       decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
       approverName: r.approver ? r.approver.name?.trim() || r.approver.email : null,
-      workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays,
+      workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays, creditDays: r.creditDays,
     })),
   };
 }

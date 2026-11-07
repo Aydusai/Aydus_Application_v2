@@ -63,6 +63,8 @@ function fmtNice(s: string) {
 export function DatePicker({
   value,
   min,
+  max,
+  isDisabled,
   onChange,
   align = "left",
   compact = false,
@@ -76,6 +78,10 @@ export function DatePicker({
 }: {
   value: string;
   min?: string;
+  /** Last selectable day (YYYY-MM-DD). */
+  max?: string;
+  /** Rule for greying out other days, e.g. comp off allows only Sundays and holidays. */
+  isDisabled?: (iso: string) => boolean;
   onChange: (v: string) => void;
   /**
    * Which edge the calendar hangs from. A right-hand field inside a narrow
@@ -154,6 +160,8 @@ export function DatePicker({
 
   const minP = parse(min || "");
   const minKey = minP ? key(minP.y, minP.m, minP.d) : -Infinity;
+  const maxP = parse(max || "");
+  const maxKey = maxP ? key(maxP.y, maxP.m, maxP.d) : Infinity;
   const sel = parse(value);
   const todayKey = key(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
 
@@ -258,7 +266,7 @@ export function DatePicker({
             {cells.map((d, i) => {
               if (d === null) return <div key={i} />;
               const k = key(view.y, view.m, d);
-              const disabled = k < minKey;
+              const disabled = k < minKey || k > maxKey || !!isDisabled?.(iso(view.y, view.m, d));
               const isSel = !!sel && key(sel.y, sel.m, sel.d) === k;
               const isToday = k === todayKey;
               const isWknd = new Date(Date.UTC(view.y, view.m, d)).getUTCDay() % 6 === 0;

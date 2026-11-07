@@ -25,7 +25,7 @@ import { prisma } from "@/lib/prisma";
 import { today, toISODate, parseISODate } from "@/lib/attendance-leave";
 
 /** "LEAVE" is history only: leave taken under the old Time Off module, copied in. It can't be applied for and never touches a balance. */
-export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "LEAVE";
+export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "COMPOFF" | "LEAVE";
 export const EL_CAP = 30;
 export const EL_QUARTERLY_CREDIT = 4.5;
 export const SL_QUARTERLY_CREDIT = 3;
@@ -290,7 +290,7 @@ export type LeaveSummary = {
   monthsWorked: number;
   /** The next quarterly credit: when, and how much Earned Leave (after the 30-day cap) and Sick Leave it brings. */
   nextCredit: { dateLabel: string; el: number; sl: number; resetsSick: boolean } | null;
-  el: { accrued: number; used: number; lapsed: number; adjusted: number; available: number };
+  el: { accrued: number; used: number; lapsed: number; adjusted: number; compOff: number; available: number };
   sl: { accrued: number; used: number; adjusted: number; available: number };
   ml: { accrued: number; used: number; available: number };
   lopYear: number;
@@ -312,13 +312,14 @@ export async function getLeaveSummary(userId: string, ref: Date = today()): Prom
   const mlEligible = u.gender === "FEMALE";
   const zero = { accrued: 0, used: 0, available: 0 };
   if (u.employmentType !== "FULL_TIME" || !u.joinDate || u.joinDate > ref) {
-    return { hasLeaveAccount: false, mlEligible, leaveYearLabel: "", joinDateLabel: "", nextCredit: null, monthsWorked: 0, el: { ...zero, lapsed: 0, adjusted: 0 }, sl: { ...zero, adjusted: 0 }, ml: zero, lopYear: 0 };
+    return { hasLeaveAccount: false, mlEligible, leaveYearLabel: "", joinDateLabel: "", nextCredit: null, monthsWorked: 0, el: { ...zero, lapsed: 0, adjusted: 0, compOff: 0 }, sl: { ...zero, adjusted: 0 }, ml: zero, lopYear: 0 };
   }
 
   const usage = await usageSums(userId, u.joinDate, ref);
-  const [elAdj, slAdj] = await Promise.all([
+  const [elAdj, slAdj, compOff] = await Promise.all([
     prisma.leaveAdjustment.aggregate({ where: { userId, type: "EL" }, _sum: { days: true } }),
     prisma.leaveAdjustment.aggregate({ where: { userId, type: "SL", createdAt: { gte: usage.yearStart } }, _sum: { days: true } }),
+    prisma.leaveWfhRequest.aggregate({ where: { userId, type: "COMPOFF", status: "APPROVED" }, _sum: { creditDays: true } }),
   ]);
   const lastDay = new Date(usage.nextYear.getTime() - 86_400_000);
   return {
@@ -328,7 +329,7 @@ export async function getLeaveSummary(userId: string, ref: Date = today()): Prom
     joinDateLabel: dayLabel(u.joinDate),
     nextCredit: nextCreditFor(u.joinDate, ref, u.elBalance),
     monthsWorked: u.monthsWorked,
-    el: { accrued: u.elAccrued, used: round1(usage.elAll), lapsed: u.elLapsed, adjusted: round1(elAdj._sum.days ?? 0), available: u.elBalance },
+    el: { accrued: u.elAccrued, used: round1(usage.elAll), lapsed: u.elLapsed, adjusted: round1(elAdj._sum.days ?? 0), compOff: round1(compOff._sum.creditDays ?? 0), available: u.elBalance },
     sl: { accrued: u.slAccrued, used: round1(usage.slYear), adjusted: round1(slAdj._sum.days ?? 0), available: u.slBalance },
     ml: { accrued: mlEligible ? 1 : 0, used: round1(usage.mlMonth), available: u.mlBalance },
     lopYear: round1(usage.lopYear),
@@ -356,7 +357,7 @@ function nextCreditFor(join: Date, ref: Date, elBalance: number): LeaveSummary["
 
 export type CreditHistoryRow = {
   at: string; // ISO instant
-  kind: "JOINING" | "QUARTER" | "YEAR_START" | "ADMIN" | "TAKEN";
+  kind: "JOINING" | "QUARTER" | "YEAR_START" | "ADMIN" | "COMPOFF" | "TAKEN";
   title: string;
   detail: string | null;
   /** The change to Earned / Sick Leave on this line (credits positive, leave taken negative). */
@@ -380,8 +381,9 @@ export async function buildCreditHistory(userId: string, ref: Date = today()): P
   const join = u.joinDate;
   const female = u.gender === "FEMALE";
 
-  const [adjustments, taken] = await Promise.all([
+  const [adjustments, compOffs, taken] = await Promise.all([
     prisma.leaveAdjustment.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
+    prisma.leaveWfhRequest.findMany({ where: { userId, status: "APPROVED", type: "COMPOFF" } }),
     prisma.leaveWfhRequest.findMany({ where: { userId, status: "APPROVED", type: { in: ["EL", "SL"] } } }),
   ]);
 
@@ -428,6 +430,19 @@ export async function buildCreditHistory(userId: string, ref: Date = today()): P
           : { ...s, slBalance: Math.max(0, round1(s.slBalance + a.days)) };
         push(a.createdAt, "ADMIN", a.days > 0 ? "Added by admin" : "Removed by admin", `${a.reason} · ${a.createdByName}`,
           a.type === "EL" ? a.days : 0, a.type === "SL" ? a.days : 0);
+      },
+    });
+  }
+
+  for (const c of compOffs) {
+    const at = c.decidedAt ?? c.startDate;
+    events.push({
+      t: at.getTime(), order: 1,
+      run: () => {
+        s = { ...s, elBalance: Math.min(EL_CAP, round1(s.elBalance + c.creditDays)), elAccrued: round1(s.elAccrued + c.creditDays) };
+        push(at, "COMPOFF", "Comp off earned",
+          [`Worked on ${dayLabel(c.startDate)}`, c.creditDays < 1 ? `lapsed: Earned Leave was already at the ${EL_CAP}-day cap` : null].filter(Boolean).join(" · "),
+          c.creditDays, 0);
       },
     });
   }
@@ -479,6 +494,19 @@ export async function validateLeaveApplication(opts: {
   }
 
   const holidays = await publicHolidaySet();
+
+  if (opts.type === "COMPOFF") {
+    if (opts.start.getTime() !== opts.end.getTime()) return { ok: false, message: "A comp off is for one day. Apply separately for each day you worked." };
+    if (isWorkingDay(opts.start, holidays)) return { ok: false, message: "Comp off can only be applied for a Sunday or a declared public holiday." };
+    if (opts.start > today()) return { ok: false, message: "You can only apply for a day you have already worked." };
+    const dup = await prisma.leaveWfhRequest.findFirst({
+      where: { userId: opts.userId, type: "COMPOFF", startDate: opts.start, status: { in: ["PENDING", "APPROVED"] } },
+      select: { id: true },
+    });
+    if (dup) return { ok: false, message: "You've already applied for a comp off on that day." };
+    return { ok: true, workingDays: 0 };
+  }
+
   const workingDays = countWorkingDays(opts.start, opts.end, holidays);
   if (workingDays < 1) return { ok: false, message: "That range has no working days — Sunday and public holidays don't count." };
 
@@ -574,6 +602,17 @@ export async function applyApprovalEffects(req: {
     await prisma.user.update({ where: { id: req.userId }, data: { mlBalance: { decrement: mlDays } } });
   }
   // WFH: no balance effect at all — approval is permission only.
+
+  if (req.type === "COMPOFF") {
+    // One day of Earned Leave, under the same 30-day cap as every other credit.
+    const credited = Math.max(0, Math.min(1, round1(EL_CAP - user.elBalance)));
+    await prisma.user.update({
+      where: { id: req.userId },
+      data: { elBalance: { increment: credited }, elAccrued: { increment: credited }, elLapsed: { increment: round1(1 - credited) } },
+    });
+    await prisma.leaveWfhRequest.update({ where: { id: req.id }, data: { workingDays: 0, creditDays: credited } });
+    return { workingDays: 0, elDays: 0, slDays: 0, mlDays: 0, lopDays: 0 };
+  }
 
   await prisma.leaveWfhRequest.update({
     where: { id: req.id },

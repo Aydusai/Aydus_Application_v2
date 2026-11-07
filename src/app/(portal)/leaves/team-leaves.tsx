@@ -224,7 +224,7 @@ function LegacyImport({ onDone }: { onDone: () => void }) {
   );
 }
 
-const TYPE_FILTERS: (LeaveType | "ALL")[] = ["ALL", "EL", "SL", "ML", "WFH", "LEAVE"];
+const TYPE_FILTERS: (LeaveType | "ALL")[] = ["ALL", "EL", "SL", "ML", "COMPOFF", "WFH", "LEAVE"];
 const STATUS_FILTERS: (LeaveStatus | "ALL")[] = ["ALL", "PENDING", "APPROVED", "DENIED", "CANCELLED"];
 
 /** Admin: everyone's leave and WFH requests, past and present, filterable by person, type, status and dates. */

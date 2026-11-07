@@ -1,7 +1,7 @@
-export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "LEAVE";
+export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "COMPOFF" | "LEAVE";
 export type LeaveStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 
-export const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "Work from home", LEAVE: "Leave (earlier Time Off)" };
+export const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "Work from home", COMPOFF: "Comp off", LEAVE: "Leave (earlier Time Off)" };
 export const STATUS_LABEL: Record<LeaveStatus, string> = { PENDING: "Pending", APPROVED: "Approved", DENIED: "Denied", CANCELLED: "Cancelled" };
 
 /** "3 Nov 2026" from a YYYY-MM-DD date. */
@@ -16,8 +16,9 @@ export function fmtInstantDay(iso: string): string {
 }
 
 /** "2 EL + 1 SL + 1 unpaid" once a request has been decided; null before then. */
-export function splitLabel(r: { elDays: number; slDays: number; mlDays: number; lopDays: number }): string | null {
+export function splitLabel(r: { elDays: number; slDays: number; mlDays: number; lopDays: number; creditDays?: number }): string | null {
   const parts = [
+    r.creditDays && r.creditDays > 0 ? `+${r.creditDays} Earned Leave credited` : null,
     r.elDays > 0 ? `${r.elDays} EL` : null,
     r.slDays > 0 ? `${r.slDays} SL` : null,
     r.mlDays > 0 ? `${r.mlDays} ML` : null,

@@ -9,6 +9,7 @@ import {
   cancelLeaveWfhAction,
   myLeaveBalancesAction,
   myCreditHistoryAction,
+  publicHolidayDatesAction,
   type LeaveWfhRow,
   type LeaveBalances,
   type CreditHistoryRow,
@@ -189,6 +190,7 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
       key: "el", label: "Earned Leave", available: b.el.available, accrued: b.el.accrued, used: b.el.used,
       extra: [
         ...(b.el.adjusted !== 0 ? ([["Added by admin", b.el.adjusted]] as [string, number][]) : []),
+        ...(b.el.compOff > 0 ? ([["Comp off earned", b.el.compOff]] as [string, number][]) : []),
         ...(b.el.lapsed > 0 ? ([["Lapsed at the 30-day cap", b.el.lapsed]] as [string, number][]) : []),
       ],
       note: "Carries forward; never above 30.",
@@ -272,13 +274,33 @@ function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; 
   }, [balances]);
 
   const availableTypes: LeaveType[] = balances?.hasLeaveAccount
-    ? (["EL", "SL", ...(balances.mlEligible ? (["ML"] as const) : []), "WFH"] as LeaveType[])
+    ? (["EL", "SL", ...(balances.mlEligible ? (["ML"] as const) : []), "COMPOFF", "WFH"] as LeaveType[])
     : ["WFH"];
+
+  // Comp off is only for non-working days: Sundays and declared public holidays.
+  const [holidays, setHolidays] = useState<string[]>([]);
+  useEffect(() => {
+    publicHolidayDatesAction().then((r) => { if (r.ok) setHolidays(r.dates); });
+  }, []);
+  const isNonWorking = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() === 0 || holidays.includes(iso);
+  const isComp = type === "COMPOFF";
+
+  function pickType(t: LeaveType) {
+    setType(t);
+    setError(null); setOk(null);
+    if (t === "COMPOFF" && !isNonWorking(startDate)) {
+      // Jump to the most recent day they could have worked.
+      const d = new Date(`${todayISO()}T00:00:00Z`);
+      for (let i = 0; i < 60 && !isNonWorking(d.toISOString().slice(0, 10)); i++) d.setUTCDate(d.getUTCDate() - 1);
+      const iso = d.toISOString().slice(0, 10);
+      setStartDate(iso); setEndDate(iso);
+    }
+  }
 
   function submit() {
     setError(null); setOk(null);
     startTransition(async () => {
-      const res = await applyLeaveWfhAction({ type, startDate, endDate, reason });
+      const res = await applyLeaveWfhAction({ type, startDate, endDate: isComp ? startDate : endDate, reason });
       if (!res.ok) setError(res.message);
       else { setOk(res.message ?? "Sent."); setReason(""); onSubmitted(); }
     });
@@ -290,25 +312,28 @@ function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; 
       {error && <div className="fp-error" role="alert">{error}</div>}
       {ok && <div className="fp-ok" role="status">{ok}</div>}
 
-      <div role="group" aria-labelledby="fp-type-l">
-        <span id="fp-type-l" className="fp-label">Type</span>
-        <div className="fp-seg">
-          {availableTypes.map((t) => (
-            <button key={t} type="button" aria-pressed={type === t} onClick={() => setType(t)}>
-              {TYPE_LABEL[t]}
-            </button>
-          ))}
-        </div>
+      <div>
+        <label className="fp-label" htmlFor="fp-lv-type">Type</label>
+        <select id="fp-lv-type" className="fl-input" value={type} onChange={(e) => pickType(e.target.value as LeaveType)}>
+          {availableTypes.map((t) => (<option key={t} value={t}>{TYPE_LABEL[t]}</option>))}
+        </select>
       </div>
       <div className="fp-fields">
         <div>
-          <label className="fp-label" htmlFor="fp-lv-from">From</label>
-          <DatePicker flow id="fp-lv-from" value={startDate} onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(v); }} />
+          <label className="fp-label" htmlFor="fp-lv-from">{isComp ? "Day you worked" : "From"}</label>
+          <DatePicker
+            flow id="fp-lv-from" value={startDate}
+            max={isComp ? todayISO() : undefined}
+            isDisabled={isComp ? (iso) => !isNonWorking(iso) : undefined}
+            onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(v); }}
+          />
         </div>
-        <div>
-          <label className="fp-label" htmlFor="fp-lv-to">To</label>
-          <DatePicker flow id="fp-lv-to" value={endDate} min={startDate} align="right" onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
-        </div>
+        {!isComp && (
+          <div>
+            <label className="fp-label" htmlFor="fp-lv-to">To</label>
+            <DatePicker flow id="fp-lv-to" value={endDate} min={startDate} align="right" onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
+          </div>
+        )}
       </div>
       <div>
         <label className="fp-label" htmlFor="fp-lv-reason">Reason <span className="fp-opt">(optional)</span></label>
@@ -319,6 +344,7 @@ function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; 
           {type === "ML" ? "Record it" : "Send to my manager"}
         </button>
         {type === "SL" && <span className="fp-hint">Can&rsquo;t be longer than your Sick Leave balance.</span>}
+        {isComp && <span className="fp-hint">Only Sundays and public holidays can be picked. Once your manager approves, 1 day is added to your Earned Leave.</span>}
         {type === "ML" && <span className="fp-hint">Menstrual Leave is granted at once; your manager is only notified.</span>}
       </div>
     </section>
