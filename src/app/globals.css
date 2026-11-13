@@ -2106,3 +2106,10 @@ button.fl-chip:hover { background: #EBE9E5; }
 .o3-sticky .o3-tabs { margin-bottom: 0; }
 .o3-sticky { padding-bottom: 6px !important; }
 @media (max-width: 868px) { .o3-sticky { margin: -20px -16px 0; padding: 20px 16px 0; border-radius: 16px 16px 0 0; } }
+
+/* Nov 13: week headers - the whole row opens and closes the week; no press shrink. */
+.o3-week-head.is-toggle { cursor: pointer; user-select: none; }
+.o3-week-head.is-toggle .o3-week-right { cursor: auto; }
+.o3-fold:active, .o3-older-open:active, .o3-week-head button:active { scale: none !important; transform: none; filter: none; }
+.o3-fold:focus:not(:focus-visible), .o3-older-open:focus:not(:focus-visible) { outline: none; }
+.o3-fold:focus-visible, .o3-older-open:focus-visible { outline: 2px solid #CFCBC4; outline-offset: 2px; }

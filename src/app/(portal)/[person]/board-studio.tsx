@@ -124,6 +124,12 @@ function BoardInner({
 
   const both = !!goals && !!tasks;
   const [filter, setFilter] = useState<"all" | Kind>("all");
+  // Lets the menu's "Add task/goal" pick this Board's person while it's open.
+  useEffect(() => {
+    if (embedded) return;
+    document.documentElement.dataset.boardOwner = ownerId;
+    return () => { if (document.documentElement.dataset.boardOwner === ownerId) delete document.documentElement.dataset.boardOwner; };
+  }, [ownerId, embedded]);
   const [query, setQuery] = useState("");
   // List or Board (kanban), remembered in this browser.
   const [view, setView] = useState<"list" | "board">("list");
@@ -461,7 +467,7 @@ function BoardInner({
     return { total: live.length, done, carried, allDone: live.length > 0 && done === live.length };
   };
   const tick = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.25" fill="#1C1B1A" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-  const chevron = (open: boolean) => <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s", flexShrink: 0 }}><path d="m6 9 6 6 6-6" /></svg>;
+  const chevron = (open: boolean) => <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "none" : "rotate(-90deg)", flexShrink: 0 }}><path d="m6 9 6 6 6-6" /></svg>;
   // One week's table: its rows, then the hover-only Add row.
   const weekTable = (w: string) => {
     const list = byWeek.get(w) ?? [];
@@ -597,7 +603,7 @@ function BoardInner({
         const toggle = () => w === lastWeek && !opened.has(w) ? setClosedLast((v) => !v) : toggleWeek(w);
         return (
           <section key={w} className="o3-card o3-week">
-            <div className="o3-week-head">
+            <div className="o3-week-head is-toggle" onClick={(e) => { if (!(e.target as HTMLElement).closest(".o3-week-right, .o3-fold")) toggle(); }}>
               <button type="button" className="o3-fold" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${weekTitle(w)}`} onClick={toggle}>{chevron(open)}</button>
               <h2>{w === NO_DATE ? "No deadline" : weekTitle(w)}</h2>
               {named && <span className="o3-sub">{weekName(w)}</span>}
@@ -1207,7 +1213,7 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
     <>
       <tr className="board-new">
         <td colSpan={nCols}>
-          <form className="ab-addcard" aria-label="New goal or task" onSubmit={(e) => { e.preventDefault(); save(true); }}
+          <form className="ab-addcard" aria-label="New goal or task" onSubmit={(e) => { e.preventDefault(); save(false); }}
             onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
             <div className="ab-addcard-main">
               <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)}

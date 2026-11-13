@@ -144,15 +144,22 @@ export function DatePicker({
       if (!el) return;
       const r = el.getBoundingClientRect();
       const left = align === "right" ? r.right - PANEL_WIDTH : r.left;
+      // Below the field when it fits; otherwise above it; otherwise as low as
+      // the window allows, so the whole month is always on screen.
+      const h = panelRef.current?.offsetHeight || 380;
+      const below = r.bottom + 8, above = r.top - 8 - h;
+      const top = below + h <= window.innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, window.innerHeight - 8 - h);
       setPos({
-        top: r.bottom + 8,
+        top,
         left: Math.max(8, Math.min(left, window.innerWidth - PANEL_WIDTH - 8)),
       });
     };
     place();
+    const raf = requestAnimationFrame(place); // again once the calendar exists and can be measured
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };

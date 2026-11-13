@@ -243,6 +243,8 @@ function initialsOf(name: string): string {
   return ((parts[0][0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] ?? "" : parts[0][1] ?? "")).toUpperCase();
 }
 
+/** Menu text is sentence case: "Akshara’s Board" shows as "Akshara’s board". */
+const menuName = (n: string) => n.replace(/(['’]s) Board$/, "$1 board");
 /** First path segments that are pages, not people's Boards. */
 const TOP_LEVEL_PAGES = new Set([
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
@@ -309,6 +311,11 @@ export function SidebarNav({
   const [quickAdd, setQuickAdd] = useState(false);
   const [quickOwner, setQuickOwner] = useState<string | null>(null);
   const [quickSpace, setQuickSpace] = useState<string | null>(null);
+  // On someone's Board, the menu's Add picks that person (when you can give them work).
+  const boardOwnerHere = () => {
+    const id = typeof document !== "undefined" ? document.documentElement.dataset.boardOwner : undefined;
+    return id && assignees.some((p) => p.id === id) ? id : null;
+  };
   // A Board's own Add opens this same box, with that Board's person picked.
   useEffect(() => {
     const open = (e: Event) => {
@@ -556,12 +563,12 @@ export function SidebarNav({
   // from the existing Time Off module above.
   const canAttendanceLeave = user.userType !== "EXTERNAL";
   const STANDALONE_ITEMS: Record<StandaloneKey, { href: string; label: string; icon: React.ReactNode; show: boolean }> = {
-    timeoff: { href: "/timeoff", label: "Time Off", icon: <IconTimeOff />, show: false },
+    timeoff: { href: "/timeoff", label: "Time off", icon: <IconTimeOff />, show: false },
     attendance: { href: "/attendance", label: "Attendance", icon: <IconClock />, show: canAttendanceLeave },
     leaveWfh: { href: "/leaves", label: "Leaves & WFH", icon: <IconLeave />, show: canAttendanceLeave },
     tickets: { href: "/tickets", label: "Tickets", icon: <IconTicket />, show: canTickets },
     escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
-    docs: { href: "/knowledge", label: "Knowledge Base", icon: <IconDoc />, show: canDocs },
+    docs: { href: "/knowledge", label: "Knowledge base", icon: <IconDoc />, show: canDocs },
   };
   const visibleStandalone = standaloneOrder
     .map((key) => ({ key, ...STANDALONE_ITEMS[key] }))
@@ -607,7 +614,7 @@ export function SidebarNav({
 
       {canQuickAdd && (
         <div style={{ padding: "0 12px 2px" }}>
-          <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
+          <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
             <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
             Add task/goal
           </button>
@@ -705,7 +712,7 @@ export function SidebarNav({
         {kanban.myBoard && (
           <Link href={myBoardHref} className={`sidebar-link ${onPersonBoard && !onTeamBoard ? "active" : ""}`}>
             <IconBoard />
-            <span>{(user.name?.trim().split(/\s+/)[0] || "My")}&rsquo;s Board</span>
+            <span>{(user.name?.trim().split(/\s+/)[0] || "My")}&rsquo;s board</span>
           </Link>
         )}
 
@@ -781,7 +788,7 @@ export function SidebarNav({
                       </span>
                     </span>
                     <Link href={teamBoardHref(bd)} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 11px 0 10px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{menuName(bd.name)}</span>
                     </Link>
                   </div>
                 );
@@ -806,7 +813,7 @@ export function SidebarNav({
           <div key={bd.id} className={`sidebar-link ${isBoardActive(bd) ? "active" : ""}`} style={{ padding: 0 }}>
             <Link href={boardHref(bd)} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", gap: 12, padding: bd.canManage ? "0 0 0 14px" : "0 14px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
               <IconBoard />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bd.name}</span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{menuName(bd.name)}</span>
             </Link>
             {bd.canManage && (
               <button
@@ -914,7 +921,7 @@ export function SidebarNav({
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
         {canQuickAdd && (
-          <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(null); setQuickSpace(null); setQuickAdd(true); }} title="Add task/goal" aria-label="Add task or goal" style={{ border: 0, cursor: "pointer" }}>
+          <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); }} title="Add task/goal" aria-label="Add task or goal" style={{ border: 0, cursor: "pointer" }}>
             <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: "#1C1B1A", color: "#fff", display: "grid", placeItems: "center" }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             </span>
