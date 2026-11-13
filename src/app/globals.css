@@ -2113,3 +2113,10 @@ button.fl-chip:hover { background: #EBE9E5; }
 .o3-fold:active, .o3-older-open:active, .o3-week-head button:active { scale: none !important; transform: none; filter: none; }
 .o3-fold:focus:not(:focus-visible), .o3-older-open:focus:not(:focus-visible) { outline: none; }
 .o3-fold:focus-visible, .o3-older-open:focus-visible { outline: 2px solid #CFCBC4; outline-offset: 2px; }
+
+/* Nov 13: board inside a space - the All/Goals/Tasks tabs and the search share one row, right under the space's own tabs. */
+.o3-headblock:not(.o3-sticky) { display: flex; align-items: center; gap: 12px; margin: -8px 0 18px; }
+.o3-headblock:not(.o3-sticky) .o3-tabs { order: 1; flex: 1; min-width: 0; margin: 0; border-bottom: 0; }
+.o3-headblock:not(.o3-sticky) .o3-topline { order: 2; margin: 0 0 0 auto; min-height: 0; }
+.fl-tabs button:focus:not(:focus-visible) { outline: none; }
+.fl-tabs button:focus-visible { outline: 2px solid #CFCBC4; outline-offset: -2px; border-radius: 6px; }
