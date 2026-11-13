@@ -3,11 +3,6 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
   applyLeaveWfhAction,
-  myLeaveWfhRequestsAction,
-  requestsToApproveAction,
-  decideLeaveWfhAction,
-  cancelLeaveWfhAction,
-  myLeaveBalancesAction,
   myCreditHistoryAction,
   publicHolidayDatesAction,
   type LeaveWfhRow,
@@ -16,130 +11,11 @@ import {
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { CreditHistoryTable } from "./credit-history";
-import { TeamBalances, TeamRecords } from "./team-leaves";
 import { TYPE_LABEL, STATUS_LABEL, fmtDay, splitLabel, type LeaveType } from "./leave-format";
 
 function todayISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-export type LeavesTab = "apply" | "mine" | "history" | "approve" | "team-balances" | "team-records";
-
-export function LeavesClient({ isApprover, isAdmin, initialTab = "apply" }: { isApprover: boolean; isAdmin: boolean; initialTab?: LeavesTab }) {
-  const [tab, setTab] = useState<LeavesTab>(initialTab);
-  const [balances, setBalances] = useState<LeaveBalances | null>(null);
-  // Lists live here so the tabs can show their counts, and the Apply tab
-  // its recent requests.
-  const [mine, setMine] = useState<LeaveWfhRow[] | null>(null);
-  const [mineError, setMineError] = useState<string | null>(null);
-  const [toApprove, setToApprove] = useState<LeaveWfhRow[] | null>(null);
-  const [approveError, setApproveError] = useState<string | null>(null);
-  const [history, setHistory] = useState<CreditHistoryRow[] | null>(null);
-  const [historyError, setHistoryError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-
-  function loadBalances() {
-    startTransition(async () => {
-      const res = await myLeaveBalancesAction();
-      if (res.ok) setBalances(res.balances);
-    });
-  }
-  function loadMine() {
-    startTransition(async () => {
-      const res = await myLeaveWfhRequestsAction();
-      if (res.ok) setMine(res.rows); else setMineError(res.message);
-    });
-  }
-  function loadApprovals() {
-    if (!isApprover) return;
-    startTransition(async () => {
-      const res = await requestsToApproveAction();
-      if (res.ok) setToApprove(res.rows); else setApproveError(res.message);
-    });
-  }
-  function loadHistory() {
-    startTransition(async () => {
-      const res = await myCreditHistoryAction();
-      if (res.ok) setHistory(res.rows); else setHistoryError(res.message);
-    });
-  }
-  useEffect(loadBalances, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Fresh lists each time a tab opens.
-  useEffect(() => { loadMine(); loadApprovals(); if (tab === "history") loadHistory(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  function cancel(id: string) {
-    startTransition(async () => {
-      const res = await cancelLeaveWfhAction(id);
-      if (!res.ok) setMineError(res.message); else loadMine();
-    });
-  }
-  function decide(id: string, action: "approve" | "deny") {
-    startTransition(async () => {
-      const res = await decideLeaveWfhAction(id, action);
-      if (!res.ok) setApproveError(res.message); else loadApprovals();
-    });
-  }
-
-  const tabs: { key: LeavesTab; label: string; count?: number }[] = [
-    { key: "apply", label: "Apply" },
-    { key: "mine", label: "My requests", count: mine?.length },
-    ...(balances?.hasLeaveAccount ? [{ key: "history" as const, label: "Credit history" }] : []),
-    ...(isApprover ? [{ key: "approve" as const, label: "Approvals", count: toApprove?.length }] : []),
-    // Admin-only. Not rendered for anyone else, and every action behind
-    // them refuses non-admins on the server too.
-    ...(isAdmin ? [{ key: "team-balances" as const, label: "Team" }] : []),
-  ];
-  const inTeam = tab === "team-balances" || tab === "team-records";
-
-  return (
-    <>
-      {balances && <BalanceCard b={balances} />}
-      <div className="fl-tabs" role="tablist" aria-label="Leaves and WFH" style={{ marginTop: -6 }}>
-        {tabs.map((t) => (
-          <button key={t.key} type="button" role="tab" aria-selected={t.key === "team-balances" ? inTeam : tab === t.key} onClick={() => setTab(t.key === "team-balances" && inTeam ? tab : t.key)}>
-            {t.label}
-            {!!t.count && <span className="fl-count">{t.count}</span>}
-          </button>
-        ))}
-      </div>
-      {tab === "apply" && (
-        <ApplyForm balances={balances} onSubmitted={() => { setTab("mine"); loadBalances(); loadMine(); }} />
-      )}
-      {tab === "mine" && (
-        <section aria-labelledby="fp-mine-h">
-          <div className="fp-sec-head">
-            <h2 id="fp-mine-h" className="fl-h">My requests</h2>
-            <span className="fl-count">{mine?.length ?? 0}</span>
-            <span className="fp-sec-note">Most recent first</span>
-          </div>
-          <RequestList rows={mine} error={mineError} onCancel={cancel} />
-        </section>
-      )}
-      {tab === "history" && balances?.hasLeaveAccount && (
-        <section aria-labelledby="fp-hist-h">
-          <div className="fp-sec-head">
-            <h2 id="fp-hist-h" className="fl-h">Credit history</h2>
-            <span className="fl-count">{history?.length ?? 0}</span>
-            <span className="fp-sec-note">Credits, admin changes and leave taken, newest first</span>
-          </div>
-          <CreditHistoryTable rows={history} error={historyError} />
-        </section>
-      )}
-      {tab === "approve" && isApprover && (
-        <Approvals rows={toApprove} error={approveError} onDecide={decide} />
-      )}
-      {inTeam && isAdmin && (
-        <>
-          <div className="fp-seg" role="group" aria-label="Team view" style={{ alignSelf: "flex-start" }}>
-            <button type="button" aria-pressed={tab === "team-balances"} onClick={() => setTab("team-balances")}>Balances</button>
-            <button type="button" aria-pressed={tab === "team-records"} onClick={() => setTab("team-records")}>Records</button>
-          </div>
-          {tab === "team-balances" ? <TeamBalances /> : <TeamRecords />}
-        </>
-      )}
-    </>
-  );
 }
 
 /** The rules behind the numbers, one click away, like the (i) on Time Off's balance. */
@@ -174,8 +50,16 @@ function PolicyInfo() {
 }
 
 /** Per leave type: what's left, how much has been credited so far, how much is used - the same layout as Time Off's balance. */
-function BalanceCard({ b }: { b: LeaveBalances }) {
+export function BalanceCard({ b }: { b: LeaveBalances }) {
   const [open, setOpen] = useState(false);
+  // Credit history opens inside the card (it used to be its own tab).
+  const [histOpen, setHistOpen] = useState(false);
+  const [history, setHistory] = useState<CreditHistoryRow[] | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  function toggleHistory() {
+    setHistOpen((v) => !v);
+    if (!history) myCreditHistoryAction().then((res) => { if (res.ok) setHistory(res.rows); else setHistoryError(res.message); });
+  }
   if (!b.hasLeaveAccount) {
     return (
       <section className="fp-card" aria-label="Your leave balance">
@@ -211,6 +95,10 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
         <h2 id="fp-bal-h" className="fp-card-title">Leave balance</h2>
         <span className="fp-bal-meta">Leave year {b.leaveYearLabel}</span>
         <button type="button" className="fp-link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide details" : "Details"}</button>
+        <button type="button" className="fl-btn ghost sm fp-hist-btn" aria-expanded={histOpen} onClick={toggleHistory}>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" /></svg>
+          {histOpen ? "Hide history" : "Credit history"}
+        </button>
         <PolicyInfo />
       </div>
 
@@ -256,11 +144,17 @@ function BalanceCard({ b }: { b: LeaveBalances }) {
           <b style={{ fontWeight: 600 }}>{b.lopYear}</b> unpaid (Loss of Pay) day(s) this leave year, from sick leave beyond your Sick and Earned balance.
         </p>
       )}
+
+      {histOpen && (
+        <div className="fp-hist" aria-label="Credit history">
+          <CreditHistoryTable rows={history} error={historyError} />
+        </div>
+      )}
     </section>
   );
 }
 
-function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; onSubmitted: () => void }) {
+export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; onSubmitted: () => void }) {
   const [type, setType] = useState<LeaveType>("WFH");
   const [startDate, setStartDate] = useState(todayISO());
   const [endDate, setEndDate] = useState(todayISO());
@@ -352,7 +246,7 @@ function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; 
 }
 
 /** Your own requests, newest first, with Cancel on the ones still pending. */
-function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | null; error: string | null; onCancel: (id: string) => void }) {
+export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | null; error: string | null; onCancel: (id: string) => void }) {
   return (
     <>
       {error && <div className="fp-error" role="alert" style={{ marginBottom: 8 }}>{error}</div>}
@@ -389,7 +283,7 @@ function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | null; er
   );
 }
 
-function Approvals({ rows, error, onDecide }: { rows: LeaveWfhRow[] | null; error: string | null; onDecide: (id: string, action: "approve" | "deny") => void }) {
+export function Approvals({ rows, error, onDecide }: { rows: LeaveWfhRow[] | null; error: string | null; onDecide: (id: string, action: "approve" | "deny") => void }) {
   return (
     <section aria-labelledby="fp-appr-h">
       <div className="fp-sec-head">

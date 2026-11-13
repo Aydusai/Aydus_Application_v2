@@ -16,7 +16,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   // Hidden: Leaves & WFH replaced this screen. Admins can still reach it at
   // ?legacy=1 (e.g. to clear requests still pending in the old queue).
   const { legacy } = await searchParams;
-  if (!(legacy === "1" && isAdminAccess(sessionUser))) redirect("/leaves");
+  if (!(legacy === "1" && isAdminAccess(sessionUser))) redirect("/attendance?tab=apply");
   // "Request leave" covers both submitting and seeing your own history - they
   // were never worth separating. Approving inherently means seeing everyone's
   // pending requests, so that's one permission too.

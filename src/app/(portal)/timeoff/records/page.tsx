@@ -14,7 +14,7 @@ export default async function LeaveRecordsPage({ searchParams }: { searchParams:
   // Hidden: Leaves & WFH replaced this screen. Admins can still reach it at
   // ?legacy=1 (e.g. to clear requests still pending in the old queue).
   const { legacy } = await searchParams;
-  if (!(legacy === "1" && isAdminAccess(user))) redirect("/leaves");
+  if (!(legacy === "1" && isAdminAccess(user))) redirect("/attendance?tab=apply");
   if (!can(user, "timeoff.view_records")) redirect("/?denied=1");
   const canDecide = can(user, "timeoff.approve");
 

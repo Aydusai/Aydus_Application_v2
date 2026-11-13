@@ -234,10 +234,10 @@ export async function applyLeaveWfhAction(input: {
   await notify(
     managerIds,
     `${me.name?.trim() || me.email} ${isML ? "took" : "asked for"} ${label} (${input.startDate} – ${input.endDate}).`,
-    { href: "/leaves" }
+    { href: "/attendance" }
   );
 
-  revalidatePath("/leaves");
+  revalidatePath("/attendance");
   return { ok: true, message: isML ? "Recorded — your manager has been notified." : "Your request was sent to your manager." };
 }
 
@@ -317,10 +317,10 @@ export async function decideLeaveWfhAction(
   await notify(
     [req.userId],
     `Your ${TYPE_LABEL[req.type as LeaveType] ?? "leave"} request (${toISODate(req.startDate)} – ${toISODate(req.endDate)}) was ${status === "APPROVED" ? "approved" : "denied"}.`,
-    { href: "/leaves" }
+    { href: "/attendance?tab=apply" }
   );
 
-  revalidatePath("/leaves");
+  revalidatePath("/attendance");
   return { ok: true };
 }
 
@@ -332,7 +332,7 @@ export async function cancelLeaveWfhAction(requestId: string): Promise<Result> {
   if (req.status !== "PENDING") return { ok: false, message: "That request was already decided." };
 
   await prisma.leaveWfhRequest.update({ where: { id: requestId }, data: { status: "CANCELLED" } });
-  revalidatePath("/leaves");
+  revalidatePath("/attendance");
   return { ok: true };
 }
 
@@ -690,11 +690,11 @@ export async function adjustLeaveBalanceAction(input: {
   await notify(
     [input.userId],
     `${actor.name?.trim() || "An admin"} ${days > 0 ? "added" : "removed"} ${Math.abs(days)} ${ADJUSTABLE_LABEL[input.type]} day(s): ${reason}`,
-    { href: "/leaves" }
+    { href: "/attendance?tab=apply" }
   );
 
-  revalidatePath("/leaves");
-  revalidatePath("/leaves");
+  revalidatePath("/attendance");
+  revalidatePath("/attendance");
   return { ok: true, message: `${days > 0 ? "Added" : "Removed"} ${Math.abs(days)} day(s) ${days > 0 ? "to" : "from"} ${target.name?.trim() || target.email}.` };
 }
 
@@ -826,7 +826,7 @@ export async function importLegacyLeaveAction(): Promise<Result> {
   if (!isAdmin(actor)) return { ok: false, message: "You can't import leave history." };
   const res = await importLegacyLeave();
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "leave.import_legacy", meta: res });
-  revalidatePath("/leaves");
+  revalidatePath("/attendance");
   return { ok: true, message: res.imported === 0 ? "Nothing new to import." : `Imported ${res.imported} earlier leave record${res.imported === 1 ? "" : "s"}.` };
 }
 
@@ -839,6 +839,13 @@ export type HolidayRow = { id: string; date: string; label: string };
 export async function listHolidaysAction(): Promise<{ ok: true; rows: HolidayRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
   if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  const rows = await prisma.publicHoliday.findMany({ orderBy: { date: "asc" } });
+  return { ok: true, rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), label: r.label })) };
+}
+
+/** The holiday calendar, read-only, for everyone (the Attendance page's Holidays view). */
+export async function holidayCalendarAction(): Promise<{ ok: true; rows: HolidayRow[] } | { ok: false; message: string }> {
+  await requireUser();
   const rows = await prisma.publicHoliday.findMany({ orderBy: { date: "asc" } });
   return { ok: true, rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), label: r.label })) };
 }
@@ -857,7 +864,7 @@ export async function addHolidayAction(date: string, label: string): Promise<Res
     return { ok: false, message: "That date is already on the calendar." };
   }
   await audit({ actorId: user.id, actorEmail: user.email, action: "leave.holiday_add", target: date, meta: { label: cleanLabel } });
-  revalidatePath("/admin/holidays");
+  revalidatePath("/attendance");
   return { ok: true };
 }
 
@@ -866,6 +873,6 @@ export async function removeHolidayAction(id: string): Promise<Result> {
   if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
   await prisma.publicHoliday.delete({ where: { id } }).catch(() => {});
   await audit({ actorId: user.id, actorEmail: user.email, action: "leave.holiday_remove", target: id });
-  revalidatePath("/admin/holidays");
+  revalidatePath("/attendance");
   return { ok: true };
 }

@@ -565,7 +565,8 @@ export function SidebarNav({
   const STANDALONE_ITEMS: Record<StandaloneKey, { href: string; label: string; icon: React.ReactNode; show: boolean }> = {
     timeoff: { href: "/timeoff", label: "Time off", icon: <IconTimeOff />, show: false },
     attendance: { href: "/attendance", label: "Attendance", icon: <IconClock />, show: canAttendanceLeave },
-    leaveWfh: { href: "/leaves", label: "Leaves & WFH", icon: <IconLeave />, show: canAttendanceLeave },
+    // Leaves & WFH is part of the Attendance page now; the key stays so saved menu orders still read.
+    leaveWfh: { href: "/attendance?tab=apply", label: "Leaves & WFH", icon: <IconLeave />, show: false },
     tickets: { href: "/tickets", label: "Tickets", icon: <IconTicket />, show: canTickets },
     escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
     docs: { href: "/knowledge", label: "Knowledge base", icon: <IconDoc />, show: canDocs },
