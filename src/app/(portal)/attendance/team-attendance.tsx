@@ -43,17 +43,19 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-/** Quick date ranges, as YYYY-MM-DD pairs. */
-function presets(): { key: string; label: string; from: string; to: string }[] {
+const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The last two years as months, newest first: the month's first day to its last (or today, for this month). */
+function monthRanges(): { key: string; label: string; from: string; to: string }[] {
   const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
   const iso = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  const back30 = new Date(now); back30.setDate(back30.getDate() - 29);
-  return [
-    { key: "month", label: "This month", from: monthStartISO(), to: todayISOLocal() },
-    { key: "last", label: "Last month", from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) },
-    { key: "30", label: "Last 30 days", from: iso(back30), to: todayISOLocal() },
-  ];
+  const out = [];
+  for (let i = 0; i < 24; i++) {
+    const first = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const last = i === 0 ? now : new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
+    out.push({ key: iso(first).slice(0, 7), label: `${MONTH_FULL[first.getMonth()]} ${first.getFullYear()}`, from: iso(first), to: iso(last) });
+  }
+  return out;
 }
 
 type DayGroup = { key: string; userId: string; name: string; date: string; events: AttendanceBrowseRow[] };
@@ -196,15 +198,19 @@ export function TeamAttendance() {
         </div>
 
         <div className="fp-stack" style={{ marginBottom: 14 }}>
-          <div className="fp-fields">
-            <div><PeopleMultiSelect people={people} selected={personIds} onChange={setPersonIds} ariaLabel="Choose people to view" /></div>
-            <div><DatePicker flow value={from} onChange={(v) => { setFrom(v); if (to < v) setTo(v); }} /></div>
-            <div><DatePicker flow value={to} min={from} align="right" onChange={(v) => setTo(v < from ? from : v)} /></div>
-          </div>
-          <div className="fp-seg" role="group" aria-label="Quick date range">
-            {presets().map((p) => (
-              <button key={p.key} type="button" aria-pressed={from === p.from && to === p.to} onClick={() => { setFrom(p.from); setTo(p.to); }}>{p.label}</button>
-            ))}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+            <div style={{ flex: "0 1 260px", minWidth: 220 }}><PeopleMultiSelect people={people} selected={personIds} onChange={setPersonIds} ariaLabel="Choose people to view" /></div>
+            {(() => {
+              const months = monthRanges();
+              const hit = months.find((mo) => mo.from === from && mo.to === to);
+              return (
+                <select className="fl-input" style={{ flex: "0 1 220px", minWidth: 180 }} aria-label="Month" value={hit ? hit.key : "custom"}
+                  onChange={(e) => { const mo = months.find((x) => x.key === e.target.value); if (mo) { setFrom(mo.from); setTo(mo.to); } }}>
+                  {!hit && <option value="custom">{fmtDay(from)} - {fmtDay(to)}</option>}
+                  {months.map((mo) => <option key={mo.key} value={mo.key}>{mo.label}</option>)}
+                </select>
+              );
+            })()}
           </div>
           <div className="fp-actions">
             <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
@@ -221,7 +227,7 @@ export function TeamAttendance() {
             </button>
           </div>
           <p className="fp-hint">
-            The log below updates as you change people or dates, and straight after an upload, which also moves it to the dates you uploaded.
+            The log below updates as you change people or month, and straight after an upload, which also moves it to the dates you uploaded.
             Uploading an overlapping range again is safe. Downloads cover the dates shown.
           </p>
         </div>

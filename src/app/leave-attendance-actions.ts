@@ -604,7 +604,17 @@ export async function myLeaveBalancesAction(): Promise<{ ok: true; balances: Lea
 // Admin: everyone's leave balances, and adding/removing days
 // ==========================================
 
-export type LeaveBalanceRow = { id: string; name: string; email: string; summary: LeaveSummary };
+export type LeaveBalanceRow = {
+  id: string; name: string; email: string; summary: LeaveSummary;
+  /** How far "left" is from "accrued - used", per type; 0 when the numbers add up. */
+  off: { el: number; sl: number };
+};
+
+/** Left should always equal accrued - used. The difference, per type (0 = adds up). */
+function balanceOff(s: LeaveSummary): { el: number; sl: number } {
+  const r = (n: number) => Math.round(n * 10) / 10;
+  return { el: r(s.el.available - (s.el.accrued - s.el.used)), sl: r(s.sl.available - (s.sl.accrued - s.sl.used)) };
+}
 
 /** Every active full-time employee's leave position, for the admin screen. `skipped` counts people with no leave account (interns, freelancers). */
 export async function listLeaveBalancesAction(): Promise<
@@ -623,11 +633,39 @@ export async function listLeaveBalancesAction(): Promise<
     await Promise.all(
       full.map(async (p) => {
         const summary = await getLeaveSummary(p.id);
-        return summary ? { id: p.id, name: p.name?.trim() || p.email, email: p.email, summary } : null;
+        return summary ? { id: p.id, name: p.name?.trim() || p.email, email: p.email, summary, off: balanceOff(summary) } : null;
       })
     )
   ).filter((r): r is LeaveBalanceRow => r !== null);
   return { ok: true, rows, skipped: people.length - full.length };
+}
+
+/**
+ * Admin: bring a balance back in line with its record, so "left" is exactly
+ * accrued - used again for Earned and Sick Leave. Only the balance moves (the
+ * accrued and used figures come from the credits and approved requests, which
+ * are the source of truth), and each correction is written to the audit log.
+ */
+export async function fixLeaveBalancesAction(userIds: string[]): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change leave balances." };
+  let fixed = 0;
+  for (const id of userIds.slice(0, 500)) {
+    const summary = await getLeaveSummary(id);
+    if (!summary) continue;
+    const off = balanceOff(summary);
+    if (off.el === 0 && off.sl === 0) continue;
+    const el = Math.round((summary.el.accrued - summary.el.used) * 10) / 10;
+    const sl = Math.round((summary.sl.accrued - summary.sl.used) * 10) / 10;
+    await prisma.user.update({ where: { id }, data: { elBalance: Math.max(0, el), slBalance: Math.max(0, sl) } });
+    await audit({
+      actorId: actor.id, actorEmail: actor.email, action: "leave.balance_fix", target: id,
+      meta: { elFrom: summary.el.available, elTo: Math.max(0, el), slFrom: summary.sl.available, slTo: Math.max(0, sl) },
+    });
+    fixed++;
+  }
+  revalidatePath("/attendance");
+  return { ok: true, message: fixed === 0 ? "Every balance already adds up." : `Fixed ${fixed} balance${fixed === 1 ? "" : "s"}.` };
 }
 
 const ADJUSTABLE_LABEL = { EL: "Earned Leave", SL: "Sick Leave" } as const;

@@ -190,6 +190,12 @@ async function usageSums(userId: string, join: Date, ref: Date) {
  * as often as you like.
  */
 export async function catchUpLeaveAccount(userId: string, ref: Date = today()): Promise<void> {
+  await catchUpCredits(userId, ref);
+  // Earlier Time Off leave is taken off Earned Leave once, wherever the account is next touched.
+  await settleLegacyLeave(userId);
+}
+
+async function catchUpCredits(userId: string, ref: Date): Promise<void> {
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -334,7 +340,6 @@ export async function settleLegacyLeave(userId: string): Promise<void> {
 /** How much has been accrued, used and is left of each leave type, for the person's own balance card. */
 export async function getLeaveSummary(userId: string, ref: Date = today()): Promise<LeaveSummary | null> {
   await catchUpLeaveAccount(userId, ref);
-  await settleLegacyLeave(userId);
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: {

@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import {
   listLeaveBalancesAction,
+  fixLeaveBalancesAction,
   adjustLeaveBalanceAction,
   listLeaveAdjustmentsAction,
   creditHistoryForAction,
@@ -61,6 +62,15 @@ export function TeamBalances() {
     });
   }
 
+  const offRows = (rows ?? []).filter((r) => r.off.el !== 0 || r.off.sl !== 0);
+  function fixAll() {
+    setError(null); setOk(null);
+    startTransition(async () => {
+      const res = await fixLeaveBalancesAction(offRows.map((r) => r.id));
+      if (res.ok) { setOk(res.message ?? "Fixed."); load(); } else setError(res.message);
+    });
+  }
+
   const shown = (rows ?? []).filter((r) => !q.trim() || `${r.name} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
@@ -74,6 +84,14 @@ export function TeamBalances() {
           <span className="fl-count">{rows?.length ?? 0}</span>
           {skipped > 0 && <span className="fp-sec-note">{skipped} intern/freelancer{skipped === 1 ? "" : "s"} not listed: no leave account</span>}
         </div>
+        {rows && (
+          offRows.length === 0
+            ? <div className="fp-note" role="status" style={{ marginBottom: 10 }}>Every balance adds up: left = accrued - used, for everyone.</div>
+            : <div className="fp-error" role="alert" style={{ marginBottom: 10, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                <span style={{ flex: "1 1 260px" }}>{offRows.length} balance{offRows.length === 1 ? " doesn't" : "s don't"} add up ({offRows.map((r) => r.name).join(", ")}). Fix sets left to accrued - used and is logged.</span>
+                <button type="button" className="fl-btn sm" disabled={pending} onClick={fixAll}>Fix</button>
+              </div>
+        )}
         <div className="fp-toolbar" style={{ marginBottom: 10 }}>
           <input className="fl-input" style={{ maxWidth: 260 }} placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
         </div>
@@ -90,7 +108,7 @@ export function TeamBalances() {
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.id}>
-                    <td><b style={{ fontWeight: 600 }}>{r.name}</b><div className="fp-row-meta">{r.email}</div></td>
+                    <td><b style={{ fontWeight: 600 }}>{r.name}</b><div className="fp-row-meta">{r.email}</div>{(r.off.el !== 0 || r.off.sl !== 0) && <div className="fp-row-meta" style={{ color: "#C2392F" }}>Doesn&rsquo;t add up</div>}</td>
                     <td><Cell left={r.summary.el.available} accrued={r.summary.el.accrued} used={r.summary.el.used} /></td>
                     <td><Cell left={r.summary.sl.available} accrued={r.summary.sl.accrued} used={r.summary.sl.used} /></td>
                     <td>{r.summary.mlEligible ? <Cell left={r.summary.ml.available} accrued={r.summary.ml.accrued} used={r.summary.ml.used} /> : <span className="fl-muted">-</span>}</td>
