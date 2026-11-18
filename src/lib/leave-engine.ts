@@ -24,7 +24,7 @@
 import { prisma } from "@/lib/prisma";
 import { today, toISODate, parseISODate } from "@/lib/attendance-leave";
 
-/** "LEAVE" is history only: leave taken under the old Time Off module, copied in. It can't be applied for and never touches a balance. */
+/** "LEAVE" is leave taken under the old Time Off module, copied in. It can't be applied for; its paid days count as Earned Leave used (see settleLegacyLeave). */
 export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "COMPOFF" | "LEAVE";
 export const EL_CAP = 30;
 export const EL_QUARTERLY_CREDIT = 4.5;
@@ -298,9 +298,43 @@ export type LeaveSummary = {
 
 const dayLabel = (d: Date): string => d.toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
+const LEGACY_COUNTED = " · counted as Earned Leave";
+
+/**
+ * Leave taken under the old Time Off module (copied in as type "LEAVE") is
+ * leave actually taken, so its paid days count as Earned Leave used: taken
+ * off the balance once, the first time the account is read after the copy.
+ * Only leave from the joining date on (that's when Earned Leave starts
+ * building up); unpaid days were never paid, so they don't count. Each record
+ * is marked when it's counted, and the mark is set in the same step as the
+ * deduction, so two readers at once can't take it twice.
+ */
+export async function settleLegacyLeave(userId: string): Promise<void> {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { joinDate: true, employmentType: true, leaveCreditedMonth: true } });
+  if (!u?.joinDate || u.employmentType !== "FULL_TIME" || !u.leaveCreditedMonth) return;
+  const rows = await prisma.leaveWfhRequest.findMany({
+    where: { userId, type: "LEAVE", status: "APPROVED", legacyId: { not: null }, startDate: { gte: u.joinDate }, NOT: { decisionNote: { contains: LEGACY_COUNTED } } },
+    select: { id: true, legacyId: true, decisionNote: true },
+  });
+  for (const r of rows) {
+    const old = await prisma.leaveRequest.findUnique({ where: { id: r.legacyId! }, select: { paidDays: true } });
+    const paid = round1(Math.max(0, old?.paidDays ?? 0));
+    await prisma.$transaction(async (tx) => {
+      const bal = await tx.user.findUnique({ where: { id: userId }, select: { elBalance: true } });
+      const el = round1(Math.min(paid, Math.max(0, bal?.elBalance ?? 0)));
+      const marked = await tx.leaveWfhRequest.updateMany({
+        where: { id: r.id, NOT: { decisionNote: { contains: LEGACY_COUNTED } } },
+        data: { elDays: el, decisionNote: `${r.decisionNote ?? ""}${LEGACY_COUNTED}` },
+      });
+      if (marked.count === 1 && el > 0) await tx.user.update({ where: { id: userId }, data: { elBalance: { decrement: el } } });
+    });
+  }
+}
+
 /** How much has been accrued, used and is left of each leave type, for the person's own balance card. */
 export async function getLeaveSummary(userId: string, ref: Date = today()): Promise<LeaveSummary | null> {
   await catchUpLeaveAccount(userId, ref);
+  await settleLegacyLeave(userId);
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -384,7 +418,7 @@ export async function buildCreditHistory(userId: string, ref: Date = today()): P
   const [adjustments, compOffs, taken] = await Promise.all([
     prisma.leaveAdjustment.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
     prisma.leaveWfhRequest.findMany({ where: { userId, status: "APPROVED", type: "COMPOFF" } }),
-    prisma.leaveWfhRequest.findMany({ where: { userId, status: "APPROVED", type: { in: ["EL", "SL"] } } }),
+    prisma.leaveWfhRequest.findMany({ where: { userId, status: "APPROVED", type: { in: ["EL", "SL", "LEAVE"] } } }),
   ]);
 
   const rows: CreditHistoryRow[] = [];
@@ -455,7 +489,7 @@ export async function buildCreditHistory(userId: string, ref: Date = today()): P
       run: () => {
         s = { ...s, elBalance: Math.max(0, round1(s.elBalance - r.elDays)), slBalance: Math.max(0, round1(s.slBalance - r.slDays)) };
         const range = r.startDate.getTime() === r.endDate.getTime() ? dayLabel(r.startDate) : `${dayLabel(r.startDate)} – ${dayLabel(r.endDate)}`;
-        push(at, "TAKEN", r.type === "EL" ? "Earned Leave taken" : "Sick Leave taken",
+        push(at, "TAKEN", r.type === "EL" ? "Earned Leave taken" : r.type === "LEAVE" ? "Leave taken (earlier Time Off)" : "Sick Leave taken",
           [range, r.lopDays > 0 ? `${r.lopDays} unpaid` : null].filter(Boolean).join(" · "), -r.elDays, -r.slDays);
       },
     });

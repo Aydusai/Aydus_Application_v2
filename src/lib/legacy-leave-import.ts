@@ -4,9 +4,10 @@
 // changed or removed.
 //
 // Deliberately history only:
-//  - type is "LEAVE" (the old module had one undifferentiated kind of leave),
-//    so nothing is deducted from or credited to an Earned/Sick/Menstrual
-//    balance, and the new leave engine ignores these rows.
+//  - type is "LEAVE" (the old module had one undifferentiated kind of leave).
+//    Its paid days count as Earned Leave used: settleLegacyLeave in the
+//    leave engine takes them off the balance once, the first time the
+//    account is read afterwards.
 //  - only APPROVED requests are copied - the leave actually taken, which is
 //    what the old Leave records screen showed. Denied and cancelled ones are
 //    leave that never happened. Requests still PENDING in the old queue are
