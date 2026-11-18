@@ -331,6 +331,17 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
   return { ok: true, message: req.status === "APPROVED" ? "Deleted. Its days are back on the balance." : "Deleted." };
 }
 
+/** Admin: email the manager(s) about one pending request again, with one-click Approve / Deny. */
+export async function emailManagerAboutRequestAction(id: string): Promise<Result> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't send these emails." };
+  const sent = await emailManagersAboutRequest(id);
+  await audit({ actorId: user.id, actorEmail: user.email, action: "leavewfh.email_manager", target: id, meta: { emails: sent } });
+  return sent > 0
+    ? { ok: true, message: `Emailed ${sent} manager${sent === 1 ? "" : "s"}.` }
+    : { ok: false, message: "No email sent: the request isn't pending, or the person has no active manager." };
+}
+
 /** Cancel one's own request while it's still pending. */
 export async function cancelLeaveWfhAction(requestId: string): Promise<Result> {
   const user = await requireUser();

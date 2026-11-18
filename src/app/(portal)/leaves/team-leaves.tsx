@@ -12,6 +12,7 @@ import {
   previewLegacyLeaveAction,
   importLegacyLeaveAction,
   deleteLeaveRecordAction,
+  emailManagerAboutRequestAction,
   type LegacyPreview,
   type LeaveBalanceRow,
   type LeaveAdjustmentRow,
@@ -21,7 +22,7 @@ import {
 import { Modal, PersonSelect, type PersonOption } from "../people-ui";
 import { CreditHistoryTable } from "./credit-history";
 import { ConfirmDialog } from "../confirm";
-import { TYPE_LABEL, STATUS_LABEL, typeLabelOf, fmtDay, fmtInstantDay, splitLabel, type LeaveType, type LeaveStatus } from "./leave-format";
+import { TYPE_LABEL, STATUS_LABEL, typeLabelOf, fmtDay, fmtInstantDay, type LeaveType, type LeaveStatus } from "./leave-format";
 
 const ADJUST_LABEL = { EL: "Earned Leave", SL: "Sick Leave" } as const;
 
@@ -260,6 +261,14 @@ export function TeamRecords() {
   const [deleting, setDeleting] = useState<LeaveRecordRow | null>(null);
   const [deletePending, startDelete] = useTransition();
   const [notice, setNotice] = useState<string | null>(null);
+  const [mailing, startMail] = useTransition();
+  function emailManager(id: string) {
+    setError(null); setNotice(null);
+    startMail(async () => {
+      const res = await emailManagerAboutRequestAction(id);
+      if (res.ok) setNotice(res.message ?? "Sent."); else setError(res.message);
+    });
+  }
   function confirmDelete() {
     if (!deleting) return;
     const id = deleting.id;
@@ -331,36 +340,35 @@ export function TeamRecords() {
       ) : (
         <>
           <div className="fp-card fp-table-box">
-            <table className="fp-table" style={{ minWidth: 860 }}>
+            <table className="fp-table tl-records" style={{ minWidth: 900 }}>
               <thead>
-                <tr><th>Person</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision</th><th /></tr>
+                <tr><th>Person</th><th>Type</th><th>Dates</th><th className="num">Days</th><th>Status</th><th>Decision</th><th /></tr>
               </thead>
               <tbody>
                 {rows.map((r) => {
-                  const split = splitLabel(r);
+                  // A note someone wrote; system notes (imports, auto-approval) are left out.
+                  const note = r.decisionNote && !/^(Earlier Time Off record|Auto-approved)/.test(r.decisionNote) ? r.decisionNote : null;
                   return (
                     <tr key={r.id}>
                       <td><b style={{ fontWeight: 600 }}>{r.person}</b></td>
-                      <td>{typeLabelOf(r)}</td>
-                      <td className="num" style={{ whiteSpace: "nowrap" }}>
+                      <td className="nw">{typeLabelOf(r)}</td>
+                      <td className="nw">
                         {r.startDate === r.endDate ? fmtDay(r.startDate) : `${fmtDay(r.startDate)} – ${fmtDay(r.endDate)}`}
                         {r.reason && <div className="fp-row-quote" style={{ whiteSpace: "normal" }}>“{r.reason}”</div>}
                       </td>
-                      <td className="num">
-                        {r.workingDays > 0 ? r.workingDays : "-"}
-                        {split && <div className="fp-row-meta">{split}</div>}
-                      </td>
-                      <td><span className="fp-status" data-status={r.status}>{STATUS_LABEL[r.status]}</span></td>
+                      <td className="num">{r.workingDays > 0 ? r.workingDays : "-"}</td>
+                      <td className="nw"><span className="fp-status" data-status={r.status}>{STATUS_LABEL[r.status]}</span></td>
                       <td>
                         {r.status === "PENDING" ? <span className="fl-muted">Waiting on {r.approverName ?? "a manager"}</span> : (
                           <>
                             <div>{r.decisionNote?.startsWith("Auto-approved") ? "Auto-approved" : r.approverName ?? "-"}</div>
                             {r.decidedAt && <div className="fp-row-meta">{fmtInstantDay(r.decidedAt)}</div>}
-                            {r.decisionNote && <div className="fp-row-meta">“{r.decisionNote}”</div>}
+                            {note && <div className="fp-row-meta">“{note}”</div>}
                           </>
                         )}
                       </td>
                       <td className="end" style={{ whiteSpace: "nowrap" }}>
+                        {r.status === "PENDING" && <button type="button" className="fp-link-btn" disabled={mailing} onClick={() => emailManager(r.id)}>Email manager</button>}{" "}
                         <button type="button" className="fl-btn quiet sm" onClick={() => setDeleting(r)}>Delete</button>
                       </td>
                     </tr>

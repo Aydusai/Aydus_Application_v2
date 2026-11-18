@@ -194,7 +194,6 @@ export function TeamAttendance() {
         <div className="fp-sec-head">
           <h2 id="fp-team-h" className="fl-h">Team attendance</h2>
           <span className="fl-count">{groups.length}</span>
-          <span className="fp-sec-note">{rows ? `${new Set(groups.map((g) => g.userId)).size} people · ${rows.length} entries · ` : ""}Click a day to see every entry</span>
         </div>
 
         <div className="fp-stack" style={{ marginBottom: 14 }}>
@@ -204,7 +203,7 @@ export function TeamAttendance() {
               const months = monthRanges();
               const hit = months.find((mo) => mo.from === from && mo.to === to);
               return (
-                <select className="fl-input" style={{ flex: "0 1 220px", minWidth: 180 }} aria-label="Month" value={hit ? hit.key : "custom"}
+                <select className="fl-input" style={{ flex: "0 1 220px", minWidth: 180, fontWeight: 500 }} aria-label="Month" value={hit ? hit.key : "custom"}
                   onChange={(e) => { const mo = months.find((x) => x.key === e.target.value); if (mo) { setFrom(mo.from); setTo(mo.to); } }}>
                   {!hit && <option value="custom">{fmtDay(from)} - {fmtDay(to)}</option>}
                   {months.map((mo) => <option key={mo.key} value={mo.key}>{mo.label}</option>)}
@@ -226,10 +225,6 @@ export function TeamAttendance() {
               Download all
             </button>
           </div>
-          <p className="fp-hint">
-            The log below updates as you change people or month, and straight after an upload, which also moves it to the dates you uploaded.
-            Uploading an overlapping range again is safe. Downloads cover the dates shown.
-          </p>
         </div>
 
         {!rows ? (

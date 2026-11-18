@@ -2174,3 +2174,17 @@ button.fl-chip:hover { background: #EBE9E5; }
 .fp-next-credit { margin: 0; padding-top: 12px; border-top: 1px solid #ECEAE6; font-size: 13.5px; color: #6B6862; }
 .fp-next-credit b { font-weight: 600; color: #1C1B1A; }
 .tl-check-row input:focus { outline: none; } .tl-check-row input:focus-visible { outline: 2px solid #CFCBC4; outline-offset: 2px; }
+
+/* Dropdowns: one look everywhere, matching the custom pickers (same arrow, same inset). */
+select.fl-input {
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238A867F' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center; background-size: 14px 14px;
+}
+
+/* Team leave records: tidy columns, one line where it fits. */
+.tl-records td { vertical-align: middle; }
+.tl-records .nw { white-space: nowrap; }
+.tl-records td:first-child { min-width: 160px; }
+.tl-records .fp-row-quote { white-space: normal; max-width: 280px; }

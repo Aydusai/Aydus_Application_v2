@@ -304,7 +304,7 @@ export function Approvals({ rows, error, onDecide }: { rows: LeaveWfhRow[] | nul
                 <span aria-hidden="true" className="fp-avatar">{(who.trim().charAt(0) || "?").toUpperCase()}</span>
                 <div className="fp-row-main">
                   <span className="fp-row-title">
-                    <b>{who}</b><span className="fl-muted"> · </span>{fmtDay(r.startDate)} – {fmtDay(r.endDate)}
+                    <b>{who}</b><span className="fl-muted"> · </span>{r.startDate === r.endDate ? fmtDay(r.startDate) : `${fmtDay(r.startDate)} – ${fmtDay(r.endDate)}`}
                   </span>
                   <span className="fp-row-meta">{typeLabelOf(r)}</span>
                   {r.reason && <span className="fp-row-quote">&ldquo;{r.reason}&rdquo;</span>}
