@@ -22,6 +22,7 @@ export const authConfig = {
         pathname === "/invite" ||
         pathname.startsWith("/api/auth") ||
         pathname.startsWith("/api/timeoff/decision") ||
+        pathname.startsWith("/api/leave/decision") ||
         // Called by the Slack relay with a shared secret, checked in the route.
         pathname.startsWith("/api/cron/") ||
         pathname.startsWith("/_next") ||

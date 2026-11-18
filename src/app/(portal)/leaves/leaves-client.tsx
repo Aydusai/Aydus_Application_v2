@@ -11,7 +11,7 @@ import {
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { CreditHistoryTable } from "./credit-history";
-import { TYPE_LABEL, STATUS_LABEL, fmtDay, splitLabel, type LeaveType } from "./leave-format";
+import { TYPE_LABEL, STATUS_LABEL, fmtDay, type LeaveType } from "./leave-format";
 
 function todayISO(): string {
   const d = new Date();
@@ -19,7 +19,7 @@ function todayISO(): string {
 }
 
 /** The rules behind the numbers, one click away, like the (i) on Time Off's balance. */
-function PolicyInfo() {
+function PolicyInfo({ showMl }: { showMl: boolean }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -39,7 +39,7 @@ function PolicyInfo() {
           <ul>
             <li><b>Earned Leave:</b> 4.5 days credited every quarter (18 a year). It carries forward, but the balance can never go above 30.</li>
             <li><b>Sick Leave:</b> 3 days credited every quarter (12 a year). It resets to zero when a new leave year starts; nothing carries over. A sick leave can&rsquo;t be longer than your Sick Leave balance.</li>
-            <li><b>Menstrual Leave:</b> 1 day each month. It doesn&rsquo;t build up, and can&rsquo;t sit next to an Earned or Sick Leave day.</li>
+            {showMl && <li><b>Menstrual Leave:</b> 1 day each month. It doesn&rsquo;t build up, and can&rsquo;t sit next to an Earned or Sick Leave day.</li>}
             <li>Your leave year starts on the 1st of the month you joined.</li>
             <li>Only working days count: Sundays and public holidays aren&rsquo;t deducted.</li>
           </ul>
@@ -51,7 +51,6 @@ function PolicyInfo() {
 
 /** Per leave type: what's left, how much has been credited so far, how much is used - the same layout as Time Off's balance. */
 export function BalanceCard({ b }: { b: LeaveBalances }) {
-  const [open, setOpen] = useState(false);
   // Credit history opens inside the card (it used to be its own tab).
   const [histOpen, setHistOpen] = useState(false);
   const [history, setHistory] = useState<CreditHistoryRow[] | null>(null);
@@ -94,12 +93,11 @@ export function BalanceCard({ b }: { b: LeaveBalances }) {
       <div className="fp-bal-head">
         <h2 id="fp-bal-h" className="fp-card-title">Leave balance</h2>
         <span className="fp-bal-meta">Leave year {b.leaveYearLabel}</span>
-        <button type="button" className="fp-link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide details" : "Details"}</button>
         <button type="button" className="fl-btn ghost sm fp-hist-btn" aria-expanded={histOpen} onClick={toggleHistory}>
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" /></svg>
           {histOpen ? "Hide history" : "Credit history"}
         </button>
-        <PolicyInfo />
+        <PolicyInfo showMl={b.mlEligible} />
       </div>
 
       <div className="fp-types">
@@ -117,27 +115,16 @@ export function BalanceCard({ b }: { b: LeaveBalances }) {
                   <div style={{ width: `${pct}%` }} />
                 </div>
               </div>
-              {open && (
-                <>
-                  <div className="fp-type-rows">
-                    <div><span>Accrued till date</span><span>{t.accrued}</span></div>
-                    <div><span>Used</span><span>{t.used}</span></div>
-                    {t.extra.map(([k, v]) => (<div key={k}><span>{k}</span><span>{v}</span></div>))}
-                  </div>
-                  <div className="fp-hint">{t.note}</div>
-                </>
-              )}
             </div>
           );
         })}
       </div>
 
-      {open && <div className="fp-facts">
-        <div><div className="fp-fact-n">{next ? next.dateLabel : "-"}</div><div className="fp-fact-l">next quarterly credit</div></div>
-        {next && <div><div className="fp-fact-n">+{next.el}</div><div className="fp-fact-l">Earned Leave then</div></div>}
-        {next && <div><div className="fp-fact-n">{next.resetsSick ? "reset, +" : "+"}{next.sl}</div><div className="fp-fact-l">Sick Leave then</div></div>}
-        <div><div className="fp-fact-n">{b.monthsWorked}</div><div className="fp-fact-l">month{b.monthsWorked === 1 ? "" : "s"} worked</div></div>
-      </div>}
+      {next && (
+        <p className="fp-next-credit">
+          Next credit <b>{next.dateLabel}</b>, <b>+{next.el}</b> EL, <b>{next.resetsSick ? "reset, +" : "+"}{next.sl}</b> SL
+        </p>
+      )}
 
       {b.lopYear > 0 && (
         <p style={{ margin: 0, fontSize: 13, color: "#3B3936" }}>
@@ -167,9 +154,13 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
     if (balances?.hasLeaveAccount) setType((t) => (t === "WFH" ? "EL" : t)); // the common case, once we know they have an account
   }, [balances]);
 
-  const availableTypes: LeaveType[] = balances?.hasLeaveAccount
+  // Someone who works from home every day has no Work From Home to ask for.
+  const availableTypes: LeaveType[] = (balances?.hasLeaveAccount
     ? (["EL", "SL", ...(balances.mlEligible ? (["ML"] as const) : []), "COMPOFF", "WFH"] as LeaveType[])
-    : ["WFH"];
+    : (["WFH"] as LeaveType[])).filter((t) => !(t === "WFH" && balances?.remote));
+  useEffect(() => {
+    if (availableTypes.length && !availableTypes.includes(type)) setType(availableTypes[0]);
+  }, [availableTypes.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Comp off is only for non-working days: Sundays and declared public holidays.
   const [holidays, setHolidays] = useState<string[]>([]);
@@ -198,6 +189,14 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
       if (!res.ok) setError(res.message);
       else { setOk(res.message ?? "Sent."); setReason(""); onSubmitted(); }
     });
+  }
+
+  if (balances && availableTypes.length === 0) {
+    return (
+      <section className="fp-card" aria-label="New request">
+        <p className="fl-muted" style={{ margin: 0, fontSize: 14 }}>You work from home, and leave (Earned, Sick) is for full-time employees, so there&rsquo;s nothing to apply for here.</p>
+      </section>
+    );
   }
 
   return (
@@ -256,22 +255,24 @@ export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | n
       ) : (
         <div>
           {rows.map((r) => {
-            const split = splitLabel(r);
             const off = r.status === "DENIED" || r.status === "CANCELLED";
-            const desc = [split, r.reason ? `“${r.reason}”` : null].filter(Boolean).join(" · ");
+            const dates = r.startDate === r.endDate ? fmtDay(r.startDate) : `${fmtDay(r.startDate)} – ${fmtDay(r.endDate)}`;
+            const days = r.workingDays > 0 ? `${r.workingDays} day${r.workingDays === 1 ? "" : "s"}` : null;
+            const meta = [dates, days, r.reason ? `“${r.reason}”` : null].filter(Boolean).join(" · ");
+            // Only a note a manager actually wrote; system notes (imports, auto-approval) stay out of the way.
+            const note = r.decisionNote && !/^(Earlier Time Off record|Auto-approved)/.test(r.decisionNote) ? r.decisionNote : null;
             return (
-              <div key={r.id} className="fp-row top">
+              <div key={r.id} className="fp-row fp-req">
                 <div className="fp-row-main">
-                  <span className={`fp-row-title${off ? " is-off" : ""}`}>{TYPE_LABEL[r.type]}</span>
-                  <span className="fp-row-quote">{fmtDay(r.startDate)} – {fmtDay(r.endDate)}</span>
-                  {desc && <span className="fp-row-meta">{desc}</span>}
-                  {r.decisionNote && <span className="fp-row-meta">Manager&rsquo;s note: {r.decisionNote}</span>}
+                  <span className={`fp-row-title${off ? " is-off" : ""}`}>{r.type === "LEAVE" ? "Leave" : TYPE_LABEL[r.type]}</span>
+                  <span className="fp-row-meta">{meta}</span>
+                  {note && <span className="fp-row-meta">Note: {note}</span>}
                 </div>
                 <div className="fp-row-end">
-                  <span className="fp-status" data-status={r.status}>{STATUS_LABEL[r.status] ?? r.status}</span>
                   {r.status === "PENDING" && (
-                    <button type="button" className="fp-link-btn" onClick={() => onCancel(r.id)}>Cancel request</button>
+                    <button type="button" className="fp-link-btn" onClick={() => onCancel(r.id)}>Cancel</button>
                   )}
+                  <span className="fp-status" data-status={r.status}>{STATUS_LABEL[r.status] ?? r.status}</span>
                 </div>
               </div>
             );

@@ -520,9 +520,10 @@ export async function validateLeaveApplication(opts: {
   await catchUpLeaveAccount(opts.userId);
   const user = await prisma.user.findUnique({
     where: { id: opts.userId },
-    select: { employmentType: true, gender: true, elBalance: true, slBalance: true, mlBalance: true },
+    select: { employmentType: true, gender: true, elBalance: true, slBalance: true, mlBalance: true, workMode: true },
   });
   if (!user) return { ok: false, message: "Account not found." };
+  if (opts.type === "WFH" && user.workMode === "REMOTE") return { ok: false, message: "You already work from home, so there's no need to apply for it." };
 
   if (opts.type === "LEAVE") return { ok: false, message: "Choose Earned Leave, Sick Leave, Menstrual Leave or Work From Home." };
   if (opts.type !== "WFH" && user.employmentType !== "FULL_TIME") {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   listLeaveBalancesAction,
   fixLeaveBalancesAction,
@@ -11,6 +11,7 @@ import {
   listManagerAssignmentsAction,
   previewLegacyLeaveAction,
   importLegacyLeaveAction,
+  deleteLeaveRecordAction,
   type LegacyPreview,
   type LeaveBalanceRow,
   type LeaveAdjustmentRow,
@@ -19,6 +20,7 @@ import {
 } from "@/app/leave-attendance-actions";
 import { Modal, PersonSelect, type PersonOption } from "../people-ui";
 import { CreditHistoryTable } from "./credit-history";
+import { ConfirmDialog } from "../confirm";
 import { TYPE_LABEL, STATUS_LABEL, fmtDay, fmtInstantDay, splitLabel, type LeaveType, type LeaveStatus } from "./leave-format";
 
 const ADJUST_LABEL = { EL: "Earned Leave", SL: "Sick Leave" } as const;
@@ -248,13 +250,25 @@ const STATUS_FILTERS: (LeaveStatus | "ALL")[] = ["ALL", "PENDING", "APPROVED", "
 export function TeamRecords() {
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [personId, setPersonId] = useState<string | null>(null);
-  const [type, setType] = useState<LeaveType | "ALL">("ALL");
+  const [types, setTypes] = useState<LeaveType[]>([]); // none ticked = all types
   const [status, setStatus] = useState<LeaveStatus | "ALL">("ALL");
   const [rows, setRows] = useState<LeaveRecordRow[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [reload, setReload] = useState(0);
+  const [deleting, setDeleting] = useState<LeaveRecordRow | null>(null);
+  const [deletePending, startDelete] = useTransition();
+  const [notice, setNotice] = useState<string | null>(null);
+  function confirmDelete() {
+    if (!deleting) return;
+    const id = deleting.id;
+    startDelete(async () => {
+      const res = await deleteLeaveRecordAction(id);
+      setDeleting(null);
+      if (res.ok) { setNotice(res.message ?? "Deleted."); setReload((n) => n + 1); } else setError(res.message);
+    });
+  }
 
   useEffect(() => {
     startTransition(async () => {
@@ -267,12 +281,12 @@ export function TeamRecords() {
     setError(null);
     startTransition(async () => {
       const res = await listLeaveRecordsAction({
-        userId: personId, type: type === "ALL" ? null : type, status: status === "ALL" ? null : status,
+        userId: personId, types, status: status === "ALL" ? null : status,
         from: null, to: null,
       });
       if (res.ok) { setRows(res.rows); setTruncated(res.truncated); } else setError(res.message);
     });
-  }, [personId, type, status, reload]);
+  }, [personId, types, status, reload]);
 
   return (
     <section aria-labelledby="fp-tr-h">
@@ -288,9 +302,7 @@ export function TeamRecords() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <div style={{ flex: "0 1 260px", minWidth: 200 }}><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
           <div style={{ flex: "0 1 240px", minWidth: 180 }}>
-            <select className="fl-input" aria-label="Filter by type" value={type} onChange={(e) => setType(e.target.value as LeaveType | "ALL")}>
-              {TYPE_FILTERS.map((t) => (<option key={t} value={t}>{t === "ALL" ? "All types" : TYPE_LABEL[t]}</option>))}
-            </select>
+<TypeChecklist value={types} onChange={setTypes} />
           </div>
         </div>
         <div className="fp-seg" role="group" aria-label="Status">
@@ -301,6 +313,16 @@ export function TeamRecords() {
       </div>
 
       {error && <div className="fp-error" role="alert" style={{ marginBottom: 8 }}>{error}</div>}
+      {notice && <div className="fp-ok" role="status" style={{ marginBottom: 8 }}>{notice}</div>}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this leave record?"
+          body={`${deleting.person} · ${TYPE_LABEL[deleting.type]} · ${deleting.startDate === deleting.endDate ? fmtDay(deleting.startDate) : `${fmtDay(deleting.startDate)} – ${fmtDay(deleting.endDate)}`}${deleting.status === "APPROVED" ? ". Any days it used go back on their balance." : "."}`}
+          pending={deletePending}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
       {!rows ? (
         <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
       ) : rows.length === 0 ? (
@@ -310,7 +332,7 @@ export function TeamRecords() {
           <div className="fp-card fp-table-box">
             <table className="fp-table" style={{ minWidth: 860 }}>
               <thead>
-                <tr><th>Person</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision</th></tr>
+                <tr><th>Person</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision</th><th /></tr>
               </thead>
               <tbody>
                 {rows.map((r) => {
@@ -331,21 +353,54 @@ export function TeamRecords() {
                       <td>
                         {r.status === "PENDING" ? <span className="fl-muted">Waiting on {r.approverName ?? "a manager"}</span> : (
                           <>
-                            <div>{r.type === "ML" ? "Auto-approved" : r.approverName ?? "-"}</div>
+                            <div>{r.decisionNote?.startsWith("Auto-approved") ? "Auto-approved" : r.approverName ?? "-"}</div>
                             {r.decidedAt && <div className="fp-row-meta">{fmtInstantDay(r.decidedAt)}</div>}
                             {r.decisionNote && <div className="fp-row-meta">“{r.decisionNote}”</div>}
                           </>
                         )}
                       </td>
+                      <td className="end"><button type="button" className="fl-btn quiet sm" onClick={() => setDeleting(r)}>Delete</button></td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          {truncated && <p className="fp-hint" style={{ marginTop: 8 }}>Showing the newest 500. Narrow the dates or pick a person to see the rest.</p>}
+          {truncated && <p className="fp-hint" style={{ marginTop: 8 }}>Showing the newest 500. Pick a person or a type to see the rest.</p>}
         </>
       )}
     </section>
+  );
+}
+
+/** Types as a dropdown of checkboxes: tick any number; none ticked means every type. */
+function TypeChecklist({ value, onChange }: { value: LeaveType[]; onChange: (v: LeaveType[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const all = TYPE_FILTERS.filter((t): t is LeaveType => t !== "ALL");
+  const label = value.length === 0 || value.length === all.length ? "All types" : value.length <= 2 ? value.map((t) => TYPE_LABEL[t]).join(", ") : `${value.length} types`;
+  const toggle = (t: LeaveType) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
+  return (
+    <div ref={ref} className="tl-check">
+      <button type="button" className="fl-input tl-check-btn" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span>{label}</span>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A867F" strokeWidth="2.2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="tl-check-menu" role="group" aria-label="Types">
+          <label className="tl-check-row"><input type="checkbox" checked={value.length === 0} onChange={() => onChange([])} />All types</label>
+          {all.map((t) => (
+            <label key={t} className="tl-check-row"><input type="checkbox" checked={value.includes(t)} onChange={() => toggle(t)} />{TYPE_LABEL[t]}</label>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

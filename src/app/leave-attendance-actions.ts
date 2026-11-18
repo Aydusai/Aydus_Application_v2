@@ -6,7 +6,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser, audit, notify, isAdminAccess } from "@/lib/core";
+import { requireUser, audit, notify, isAdminAccess, sendLeaveWfhRequestEmail } from "@/lib/core";
+import { decideLeaveWfh, leaveDecisionToken, LEAVE_TYPE_LABEL } from "@/lib/leave-wfh-decide";
 import {
   today,
   parseISODate,
@@ -155,6 +156,11 @@ export type LeaveWfhRow = {
 };
 type RequestStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 
+/** The "counted as Earned Leave" mark is bookkeeping, not part of the note anyone wrote. */
+function cleanNote(n: string | null): string | null {
+  return n ? n.replace(" · counted as Earned Leave", "") || null : null;
+}
+
 function toRow(r: {
   id: string; type: string; startDate: Date; endDate: Date; reason: string | null;
   status: string; decisionNote: string | null; decidedAt: Date | null; createdAt: Date;
@@ -168,7 +174,7 @@ function toRow(r: {
     endDate: toISODate(r.endDate),
     reason: r.reason,
     status: r.status as RequestStatus,
-    decisionNote: r.decisionNote,
+    decisionNote: cleanNote(r.decisionNote),
     decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
     workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays, creditDays: r.creditDays,
@@ -232,6 +238,14 @@ export async function applyLeaveWfhAction(input: {
     { href: "/attendance" }
   );
 
+  // And an email to each manager, with Approve / Deny that work from the email itself.
+  const managers = await prisma.user.findMany({ where: { id: { in: managerIds }, status: "ACTIVE" }, select: { id: true, name: true, email: true } });
+  await Promise.all(managers.map((m) => sendLeaveWfhRequestEmail({
+    to: m.email, managerName: m.name, name: me.name?.trim() || me.email, email: me.email,
+    type: LEAVE_TYPE_LABEL[input.type], startDate: input.startDate, endDate: input.endDate,
+    reason: input.reason?.trim() || null, requestId: req.id, managerId: m.id, token: leaveDecisionToken(req.id, m.id),
+  })));
+
   revalidatePath("/attendance");
   return { ok: true, message: "Your request was sent to your manager." };
 }
@@ -245,7 +259,7 @@ export async function publicHolidayDatesAction(): Promise<{ ok: true; dates: str
 /** The signed-in person's own requests, newest first. */
 export async function myLeaveWfhRequestsAction(): Promise<{ ok: true; rows: LeaveWfhRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
-  const rows = await prisma.leaveWfhRequest.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
+  const rows = await prisma.leaveWfhRequest.findMany({ where: { userId: user.id, status: { not: "DELETED" } }, orderBy: { createdAt: "desc" } });
   return { ok: true, rows: rows.map(toRow) };
 }
 
@@ -282,41 +296,44 @@ export async function decideLeaveWfhAction(
   note?: string
 ): Promise<Result> {
   const user = await requireUser();
-  const req = await prisma.leaveWfhRequest.findUnique({ where: { id: requestId } });
-  if (!req) return { ok: false, message: "That request no longer exists." };
-  if (req.status !== "PENDING") return { ok: false, message: "That request was already decided." };
-  const isSuper = user.role === "SUPER_ADMIN";
-  if (!isSuper && req.approverId !== user.id && !(await managerIdsOf(req.userId)).includes(user.id)) {
-    return { ok: false, message: "This request isn't yours to decide." };
-  }
+  const res = await decideLeaveWfh({ requestId, action, note, via: "In-app", actor: { id: user.id, email: user.email ?? "", role: user.role } });
+  return res.ok ? { ok: true } : res;
+}
 
-  if (action === "approve") {
-    const blocked = await approvalBlockReason(req);
-    if (blocked) return { ok: false, message: blocked };
-  }
+/**
+ * Admin: delete a leave record. Anything it took from or gave to a balance is
+ * put back first, so the person's used and left figures change with it:
+ * approved leave returns its Earned / Sick / Menstrual days, and an approved
+ * comp off takes back the Earned Leave it credited. The record isn't wiped:
+ * it's marked DELETED (hidden everywhere, kept for the audit trail).
+ */
+export async function deleteLeaveRecordAction(id: string): Promise<Result> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't delete leave records." };
+  const req = await prisma.leaveWfhRequest.findUnique({ where: { id } });
+  if (!req || req.status === "DELETED") return { ok: false, message: "That record no longer exists." };
 
-  const status = action === "approve" ? "APPROVED" : "DENIED";
-  await prisma.leaveWfhRequest.update({
-    where: { id: requestId },
-    data: { status, decidedAt: new Date(), decisionNote: note?.trim() || null, approverId: user.id },
+  await prisma.$transaction(async (tx) => {
+    const marked = await tx.leaveWfhRequest.updateMany({ where: { id, status: req.status }, data: { status: "DELETED" } });
+    if (marked.count !== 1 || req.status !== "APPROVED") return;
+    if (req.type === "COMPOFF") {
+      if (req.creditDays > 0) await tx.user.update({ where: { id: req.userId }, data: { elBalance: { decrement: req.creditDays }, elAccrued: { decrement: req.creditDays } } });
+      return;
+    }
+    if (req.elDays > 0 || req.slDays > 0 || req.mlDays > 0) {
+      await tx.user.update({
+        where: { id: req.userId },
+        data: { elBalance: { increment: req.elDays }, slBalance: { increment: req.slDays }, mlBalance: { increment: req.mlDays } },
+      });
+    }
   });
-
-  if (status === "APPROVED") {
-    await applyApprovalEffects({ id: req.id, userId: req.userId, type: req.type, startDate: req.startDate, endDate: req.endDate });
-  }
 
   await audit({
-    actorId: user.id, actorEmail: user.email, action: `leavewfh.${action}`, target: req.id,
+    actorId: user.id, actorEmail: user.email, action: "leavewfh.delete", target: id,
+    meta: { userId: req.userId, type: req.type, status: req.status, startDate: toISODate(req.startDate), endDate: toISODate(req.endDate), elDays: req.elDays, slDays: req.slDays, mlDays: req.mlDays, creditDays: req.creditDays },
   });
-
-  await notify(
-    [req.userId],
-    `Your ${TYPE_LABEL[req.type as LeaveType] ?? "leave"} request (${toISODate(req.startDate)} – ${toISODate(req.endDate)}) was ${status === "APPROVED" ? "approved" : "denied"}.`,
-    { href: "/attendance?tab=apply" }
-  );
-
   revalidatePath("/attendance");
-  return { ok: true };
+  return { ok: true, message: req.status === "APPROVED" ? "Deleted. Its days are back on the balance." : "Deleted." };
 }
 
 /** Cancel one's own request while it's still pending. */
@@ -590,14 +607,18 @@ export async function deleteAttendanceDayAction(input: { userId: string; date: s
 // Leave balances
 // ==========================================
 
-export type LeaveBalances = LeaveSummary;
+/** `remote`: works from home every day, so Work From Home isn't something to apply for. */
+export type LeaveBalances = LeaveSummary & { remote: boolean };
 
 /** The signed-in person's own leave position — accrued, used and available per type — for the balance card. */
 export async function myLeaveBalancesAction(): Promise<{ ok: true; balances: LeaveBalances } | { ok: false; message: string }> {
   const user = await requireUser();
-  const summary = await getLeaveSummary(user.id);
+  const [summary, me] = await Promise.all([
+    getLeaveSummary(user.id),
+    prisma.user.findUnique({ where: { id: user.id }, select: { workMode: true } }),
+  ]);
   if (!summary) return { ok: false, message: "Account not found." };
-  return { ok: true, balances: summary };
+  return { ok: true, balances: { ...summary, remote: me?.workMode === "REMOTE" } };
 }
 
 // ==========================================
@@ -799,6 +820,8 @@ export type LeaveRecordRow = {
 export async function listLeaveRecordsAction(input: {
   userId?: string | null;
   type?: LeaveType | null;
+  /** Several types at once (the checkbox filter); wins over `type` when given. */
+  types?: LeaveType[] | null;
   status?: RequestStatus | null;
   from?: string | null;
   to?: string | null;
@@ -815,8 +838,8 @@ export async function listLeaveRecordsAction(input: {
   const rows = await prisma.leaveWfhRequest.findMany({
     where: {
       ...(input.userId ? { userId: input.userId } : {}),
-      ...(input.type ? { type: input.type } : {}),
-      ...(input.status ? { status: input.status } : {}),
+      ...(input.types?.length ? { type: { in: input.types } } : input.type ? { type: input.type } : {}),
+      ...(input.status ? { status: input.status } : { status: { not: "DELETED" } }),
       // Overlapping the chosen window, so a leave that straddles its edge still shows.
       ...(from ? { endDate: { gte: from } } : {}),
       ...(to ? { startDate: { lte: to } } : {}),
@@ -837,7 +860,7 @@ export async function listLeaveRecordsAction(input: {
       endDate: toISODate(r.endDate),
       status: r.status as RequestStatus,
       reason: r.reason,
-      decisionNote: r.decisionNote,
+      decisionNote: cleanNote(r.decisionNote),
       decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
       approverName: r.approver ? r.approver.name?.trim() || r.approver.email : null,

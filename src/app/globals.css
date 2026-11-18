@@ -2159,3 +2159,17 @@ button.fl-chip:hover { background: #EBE9E5; }
   .att-cols { display: none; }
 }
 .att-month-select { width: auto; min-width: 170px; height: 34px; padding: 0 10px; font-weight: 600; }
+
+/* Checkbox dropdown (team leave records: types). */
+.tl-check { position: relative; flex: 0 1 240px; min-width: 180px; }
+.tl-check-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; cursor: pointer; }
+.tl-check-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-check-menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 100%; padding: 6px; background: #fff; border-radius: 12px; box-shadow: 0 0 0 1px #ECEAE6, 0 12px 32px rgba(28,27,26,.12); }
+.tl-check-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.tl-check-row:hover { background: #F3F2EF; }
+.tl-check-row input { width: 16px; height: 16px; accent-color: #1C1B1A; margin: 0; }
+.fp-req { align-items: center; padding-top: 12px; padding-bottom: 12px; }
+.fp-req .fp-row-main { gap: 2px; }
+.fp-req .fp-row-end { flex-direction: row; align-items: center; gap: 12px; }
+.fp-next-credit { margin: 0; padding-top: 12px; border-top: 1px solid #ECEAE6; font-size: 13.5px; color: #6B6862; }
+.fp-next-credit b { font-weight: 600; color: #1C1B1A; }

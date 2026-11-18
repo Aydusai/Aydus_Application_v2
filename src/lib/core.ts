@@ -1267,6 +1267,75 @@ function ctaButton(href: string, label: string): string {
   return `<p style="margin:22px 0 0;"><a href="${href}" style="display:inline-block;padding:13px 28px;background:#2847E0;color:#FFFFFF;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">${label}</a></p>`;
 }
 
+/**
+ * To each manager when someone applies for leave or work from home, with
+ * Approve / Deny buttons. Each button opens a confirm page (mail scanners
+ * open links by themselves, so opening one never decides anything) and the
+ * link only works for that manager, on that request, while it's pending.
+ */
+export async function sendLeaveWfhRequestEmail(opts: {
+  to: string;
+  managerName: string | null;
+  name: string;
+  email: string;
+  type: string;
+  startDate: string;
+  endDate: string;
+  reason: string | null;
+  requestId: string;
+  managerId: string;
+  token: string;
+}) {
+  const link = (action: "approve" | "deny") =>
+    `${BASE_URL}/api/leave/decision?id=${encodeURIComponent(opts.requestId)}&m=${encodeURIComponent(opts.managerId)}&t=${encodeURIComponent(opts.token)}&action=${action}`;
+  const dates = opts.startDate === opts.endDate ? opts.startDate : `${opts.startDate}  →  ${opts.endDate}`;
+  const rows =
+    detailRow("Employee", opts.name) +
+    detailRow("Type", opts.type) +
+    detailRow("Dates", dates) +
+    detailRow("Reason", opts.reason || "-");
+  const html = emailShell(
+    `${opts.name} asked for ${opts.type}`,
+    greetingFor(opts.managerName, opts.to) +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(opts.name)} has asked for ${esc(opts.type)}. You can decide right here.</p>` +
+    detailTable(rows) +
+    twoButtons(link("approve"), link("deny")) +
+    `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/attendance" style="color:#2847E0;">Attendance</a>.</p>`,
+    "Attendance"
+  );
+  await sendMail({ to: opts.to, replyTo: opts.email, subject: `${opts.type} request from ${opts.name} - ${dates}`, html });
+}
+
+/** To the employee once their request is approved or denied. */
+export async function sendLeaveWfhDecisionEmail(opts: {
+  to: string;
+  name: string | null;
+  type: string;
+  startDate: string;
+  endDate: string;
+  approved: boolean;
+  decidedBy: string;
+  note: string | null;
+}) {
+  const dates = opts.startDate === opts.endDate ? opts.startDate : `${opts.startDate}  →  ${opts.endDate}`;
+  const verdict = opts.approved ? "approved" : "denied";
+  const rows =
+    detailRow("Type", opts.type) +
+    detailRow("Dates", dates) +
+    detailRow("Status", opts.approved ? "Approved" : "Denied") +
+    detailRow("Decided by", opts.decidedBy) +
+    (opts.note ? detailRow("Note", opts.note) : "");
+  const html = emailShell(
+    `Your ${opts.type} request was ${verdict}`,
+    greetingFor(opts.name, opts.to) +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Your ${esc(opts.type)} request was ${verdict}.</p>` +
+    detailTable(rows) +
+    ctaButton(`${BASE_URL}/attendance?tab=apply`, "Open Attendance"),
+    "Attendance"
+  );
+  await sendMail({ to: opts.to, subject: `Your ${opts.type} request was ${verdict} - ${dates}`, html });
+}
+
 export async function sendTaskAssignedEmail(opts: {
   to: string;
   recipientName: string | null;
