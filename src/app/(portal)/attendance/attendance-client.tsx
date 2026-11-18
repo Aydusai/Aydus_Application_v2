@@ -209,7 +209,14 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
 
   const todayCount = times.get(today)?.length ?? 0;
   const showClock = canClockIn === true;
-  const [y, m] = month.split("-").map(Number);
+  // The last two years, newest first, for the month dropdown.
+  const monthOptions: string[] = [];
+  for (let i = 0; i < 24; i++) {
+    const [ty, tm] = thisMonth.split("-").map(Number);
+    const d = new Date(Date.UTC(ty, tm - 1 - i, 1));
+    monthOptions.push(`${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`);
+  }
+  if (!monthOptions.includes(month)) monthOptions.push(month);
 
   return (
     <section aria-label="Your attendance">
@@ -218,7 +225,9 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
         <button type="button" className="fl-icon-btn" aria-label="Previous month" onClick={() => shift(-1)}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
-        <b>{MONTH_FULL[m - 1]} {y}</b>
+        <select className="fl-input att-month-select" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
+          {monthOptions.map((o) => <option key={o} value={o}>{MONTH_FULL[Number(o.slice(5)) - 1]} {o.slice(0, 4)}</option>)}
+        </select>
         <button type="button" className="fl-icon-btn" aria-label="Next month" disabled={month >= thisMonth} onClick={() => shift(1)}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M9 18l6-6-6-6" /></svg>
         </button>

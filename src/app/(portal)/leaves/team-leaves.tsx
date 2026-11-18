@@ -267,11 +267,13 @@ export function TeamRecords() {
       <LegacyImport onDone={() => setReload((n) => n + 1)} />
 
       <div className="fp-stack" style={{ marginBottom: 14 }}>
-        <div style={{ maxWidth: 360 }}><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
-        <div className="fp-seg" role="group" aria-label="Type">
-          {TYPE_FILTERS.map((t) => (
-            <button key={t} type="button" aria-pressed={type === t} onClick={() => setType(t)}>{t === "ALL" ? "All types" : TYPE_LABEL[t]}</button>
-          ))}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+          <div style={{ flex: "0 1 260px", minWidth: 200 }}><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
+          <div style={{ flex: "0 1 240px", minWidth: 180 }}>
+            <select className="fl-input" aria-label="Filter by type" value={type} onChange={(e) => setType(e.target.value as LeaveType | "ALL")}>
+              {TYPE_FILTERS.map((t) => (<option key={t} value={t}>{t === "ALL" ? "All types" : TYPE_LABEL[t]}</option>))}
+            </select>
+          </div>
         </div>
         <div className="fp-seg" role="group" aria-label="Status">
           {STATUS_FILTERS.map((s) => (
