@@ -6,8 +6,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser, audit, notify, isAdminAccess, sendLeaveWfhRequestEmail } from "@/lib/core";
-import { decideLeaveWfh, leaveDecisionToken, LEAVE_TYPE_LABEL } from "@/lib/leave-wfh-decide";
+import { requireUser, audit, notify, isAdminAccess } from "@/lib/core";
+import { decideLeaveWfh, emailManagersAboutRequest } from "@/lib/leave-wfh-decide";
 import {
   today,
   parseISODate,
@@ -239,12 +239,7 @@ export async function applyLeaveWfhAction(input: {
   );
 
   // And an email to each manager, with Approve / Deny that work from the email itself.
-  const managers = await prisma.user.findMany({ where: { id: { in: managerIds }, status: "ACTIVE" }, select: { id: true, name: true, email: true } });
-  await Promise.all(managers.map((m) => sendLeaveWfhRequestEmail({
-    to: m.email, managerName: m.name, name: me.name?.trim() || me.email, email: me.email,
-    type: LEAVE_TYPE_LABEL[input.type], startDate: input.startDate, endDate: input.endDate,
-    reason: input.reason?.trim() || null, requestId: req.id, managerId: m.id, token: leaveDecisionToken(req.id, m.id),
-  })));
+  await emailManagersAboutRequest(req.id);
 
   revalidatePath("/attendance");
   return { ok: true, message: "Your request was sent to your manager." };
@@ -334,6 +329,31 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
   });
   revalidatePath("/attendance");
   return { ok: true, message: req.status === "APPROVED" ? "Deleted. Its days are back on the balance." : "Deleted." };
+}
+
+/**
+ * Admin: email the managers about requests still waiting (all pending ones,
+ * or just the ids given), each with one-click Approve / Deny.
+ */
+export async function emailManagersAboutPendingAction(ids?: string[]): Promise<Result> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't send these emails." };
+  const pending = await prisma.leaveWfhRequest.findMany({
+    where: { status: "PENDING", ...(ids?.length ? { id: { in: ids } } : {}) },
+    select: { id: true },
+  });
+  let sent = 0, noManager = 0;
+  for (const r of pending) {
+    const n = await emailManagersAboutRequest(r.id);
+    if (n === 0) noManager++; else sent += n;
+  }
+  await audit({ actorId: user.id, actorEmail: user.email, action: "leavewfh.email_managers", target: "pending", meta: { requests: pending.length, emails: sent } });
+  if (pending.length === 0) return { ok: true, message: "No requests are waiting." };
+  return {
+    ok: true,
+    message: `Sent ${sent} email${sent === 1 ? "" : "s"} about ${pending.length - noManager} pending request${pending.length - noManager === 1 ? "" : "s"}.` +
+      (noManager ? ` ${noManager} request${noManager === 1 ? " has" : "s have"} no active manager set.` : ""),
+  };
 }
 
 /** Cancel one's own request while it's still pending. */

@@ -12,6 +12,7 @@ import {
   previewLegacyLeaveAction,
   importLegacyLeaveAction,
   deleteLeaveRecordAction,
+  emailManagersAboutPendingAction,
   type LegacyPreview,
   type LeaveBalanceRow,
   type LeaveAdjustmentRow,
@@ -260,6 +261,14 @@ export function TeamRecords() {
   const [deleting, setDeleting] = useState<LeaveRecordRow | null>(null);
   const [deletePending, startDelete] = useTransition();
   const [notice, setNotice] = useState<string | null>(null);
+  const [mailing, startMail] = useTransition();
+  function emailManagers(ids: string[]) {
+    setError(null); setNotice(null);
+    startMail(async () => {
+      const res = await emailManagersAboutPendingAction(ids);
+      if (res.ok) setNotice(res.message ?? "Sent."); else setError(res.message);
+    });
+  }
   function confirmDelete() {
     if (!deleting) return;
     const id = deleting.id;
@@ -314,6 +323,15 @@ export function TeamRecords() {
 
       {error && <div className="fp-error" role="alert" style={{ marginBottom: 8 }}>{error}</div>}
       {notice && <div className="fp-ok" role="status" style={{ marginBottom: 8 }}>{notice}</div>}
+      {(() => {
+        const waiting = (rows ?? []).filter((x) => x.status === "PENDING");
+        return waiting.length > 0 && (
+          <div className="fp-note" style={{ marginBottom: 10, flexWrap: "wrap" }}>
+            <span style={{ flex: "1 1 260px" }}>{waiting.length} request{waiting.length === 1 ? " is" : "s are"} waiting. Email their managers, with Approve / Deny buttons in the email.</span>
+            <button type="button" className="fl-btn sm" disabled={mailing} onClick={() => emailManagers(waiting.map((x) => x.id))}>{mailing ? "Sending…" : "Email managers"}</button>
+          </div>
+        );
+      })()}
       {deleting && (
         <ConfirmDialog
           title="Delete this leave record?"
@@ -359,7 +377,10 @@ export function TeamRecords() {
                           </>
                         )}
                       </td>
-                      <td className="end"><button type="button" className="fl-btn quiet sm" onClick={() => setDeleting(r)}>Delete</button></td>
+                      <td className="end" style={{ whiteSpace: "nowrap" }}>
+                        {r.status === "PENDING" && <button type="button" className="fp-link-btn" disabled={mailing} onClick={() => emailManagers([r.id])}>Email manager</button>}{" "}
+                        <button type="button" className="fl-btn quiet sm" onClick={() => setDeleting(r)}>Delete</button>
+                      </td>
                     </tr>
                   );
                 })}

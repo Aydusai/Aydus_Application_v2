@@ -5,7 +5,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { audit, notify, sendLeaveWfhDecisionEmail } from "@/lib/core";
+import { audit, notify, sendLeaveWfhDecisionEmail, sendLeaveWfhRequestEmail } from "@/lib/core";
 import { managerIdsOf, toISODate } from "@/lib/attendance-leave";
 import { applyApprovalEffects, approvalBlockReason, type LeaveType } from "@/lib/leave-engine";
 
@@ -26,6 +26,26 @@ export function checkLeaveDecisionToken(requestId: string, managerId: string, to
   const want = Buffer.from(leaveDecisionToken(requestId, managerId));
   const got = Buffer.from(token);
   return want.length === got.length && timingSafeEqual(want, got);
+}
+
+/**
+ * Email each of the requester's managers about one pending request, with
+ * Approve / Deny that work from the email. Used when someone applies, and by
+ * the admin's "Email managers" for requests already waiting. Returns how many
+ * emails went out.
+ */
+export async function emailManagersAboutRequest(requestId: string): Promise<number> {
+  const req = await prisma.leaveWfhRequest.findUnique({ where: { id: requestId }, include: { user: { select: { name: true, email: true } } } });
+  if (!req || req.status !== "PENDING") return 0;
+  const ids = await managerIdsOf(req.userId);
+  if (ids.length === 0) return 0;
+  const managers = await prisma.user.findMany({ where: { id: { in: ids }, status: "ACTIVE" }, select: { id: true, name: true, email: true } });
+  await Promise.all(managers.map((m) => sendLeaveWfhRequestEmail({
+    to: m.email, managerName: m.name, name: req.user.name?.trim() || req.user.email, email: req.user.email,
+    type: LEAVE_TYPE_LABEL[req.type as LeaveType] ?? "Leave", startDate: toISODate(req.startDate), endDate: toISODate(req.endDate),
+    reason: req.reason, requestId: req.id, managerId: m.id, token: leaveDecisionToken(req.id, m.id),
+  })));
+  return managers.length;
 }
 
 export type DecideResult = { ok: true; status: "APPROVED" | "DENIED"; who: string; type: string } | { ok: false; message: string };
