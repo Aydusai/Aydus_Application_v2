@@ -21,7 +21,7 @@ import {
 import { TeamAttendance } from "./team-attendance";
 import { TeamBalances, TeamRecords } from "../leaves/team-leaves";
 import { BalanceCard, ApplyForm, RequestList, Approvals } from "../leaves/leaves-client";
-import { TYPE_LABEL } from "../leaves/leave-format";
+import { typeLabelOf } from "../leaves/leave-format";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { TZ, pad2, todayIST, fmtWeekday, spanLabel } from "./attendance-format";
 
@@ -199,7 +199,7 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
   for (const h of holidays ?? []) if (h.date.startsWith(month)) label.set(h.date, h.label);
   for (const q of requests ?? []) {
     if (q.status !== "APPROVED" || q.type === "COMPOFF") continue;
-    for (let d = q.startDate; d <= q.endDate; d = addDays(d, 1)) if (d.startsWith(month)) label.set(d, TYPE_LABEL[q.type]);
+    for (let d = q.startDate; d <= q.endDate; d = addDays(d, 1)) if (d.startsWith(month)) label.set(d, typeLabelOf(q));
   }
   // The days to show: any day with entries or a label, plus today; nothing after today.
   const days = [...new Set([...times.keys(), ...label.keys(), ...(today.startsWith(month) ? [today] : [])])]

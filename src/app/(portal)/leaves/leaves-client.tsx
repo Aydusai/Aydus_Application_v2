@@ -11,7 +11,7 @@ import {
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { CreditHistoryTable } from "./credit-history";
-import { TYPE_LABEL, STATUS_LABEL, fmtDay, type LeaveType } from "./leave-format";
+import { TYPE_LABEL, STATUS_LABEL, fmtDay, typeLabelOf, type LeaveType } from "./leave-format";
 
 function todayISO(): string {
   const d = new Date();
@@ -264,7 +264,7 @@ export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | n
             return (
               <div key={r.id} className="fp-row fp-req">
                 <div className="fp-row-main">
-                  <span className={`fp-row-title${off ? " is-off" : ""}`}>{r.type === "LEAVE" ? "Leave" : TYPE_LABEL[r.type]}</span>
+                  <span className={`fp-row-title${off ? " is-off" : ""}`}>{typeLabelOf(r)}</span>
                   <span className="fp-row-meta">{meta}</span>
                   {note && <span className="fp-row-meta">Note: {note}</span>}
                 </div>
@@ -306,7 +306,7 @@ export function Approvals({ rows, error, onDecide }: { rows: LeaveWfhRow[] | nul
                   <span className="fp-row-title">
                     <b>{who}</b><span className="fl-muted"> · </span>{fmtDay(r.startDate)} – {fmtDay(r.endDate)}
                   </span>
-                  <span className="fp-row-meta">{TYPE_LABEL[r.type]}</span>
+                  <span className="fp-row-meta">{typeLabelOf(r)}</span>
                   {r.reason && <span className="fp-row-quote">&ldquo;{r.reason}&rdquo;</span>}
                 </div>
                 <div className="fp-row-btns">

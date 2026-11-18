@@ -2,6 +2,16 @@ export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "COMPOFF" | "LEAVE";
 export type LeaveStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 
 export const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave", WFH: "Work from home", COMPOFF: "Comp off", LEAVE: "Leave (earlier Time Off)" };
+/**
+ * The type to show for a record. Leave copied in from the old Time Off module
+ * is counted as Earned Leave once its paid days come off the balance, so it
+ * reads as Earned Leave; with no paid days it was unpaid leave.
+ */
+export function typeLabelOf(r: { type: LeaveType; elDays: number }): string {
+  if (r.type !== "LEAVE") return TYPE_LABEL[r.type];
+  return r.elDays > 0 ? "Earned Leave" : "Unpaid leave";
+}
+
 export const STATUS_LABEL: Record<LeaveStatus, string> = { PENDING: "Pending", APPROVED: "Approved", DENIED: "Denied", CANCELLED: "Cancelled" };
 
 /** "3 Nov 2026" from a YYYY-MM-DD date. */

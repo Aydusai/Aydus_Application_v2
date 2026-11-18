@@ -22,7 +22,7 @@ import {
 import { Modal, PersonSelect, type PersonOption } from "../people-ui";
 import { CreditHistoryTable } from "./credit-history";
 import { ConfirmDialog } from "../confirm";
-import { TYPE_LABEL, STATUS_LABEL, fmtDay, fmtInstantDay, splitLabel, type LeaveType, type LeaveStatus } from "./leave-format";
+import { TYPE_LABEL, STATUS_LABEL, typeLabelOf, fmtDay, fmtInstantDay, splitLabel, type LeaveType, type LeaveStatus } from "./leave-format";
 
 const ADJUST_LABEL = { EL: "Earned Leave", SL: "Sick Leave" } as const;
 
@@ -358,7 +358,7 @@ export function TeamRecords() {
                   return (
                     <tr key={r.id}>
                       <td><b style={{ fontWeight: 600 }}>{r.person}</b></td>
-                      <td>{TYPE_LABEL[r.type]}</td>
+                      <td>{typeLabelOf(r)}</td>
                       <td className="num" style={{ whiteSpace: "nowrap" }}>
                         {r.startDate === r.endDate ? fmtDay(r.startDate) : `${fmtDay(r.startDate)} – ${fmtDay(r.endDate)}`}
                         {r.reason && <div className="fp-row-quote" style={{ whiteSpace: "normal" }}>“{r.reason}”</div>}
