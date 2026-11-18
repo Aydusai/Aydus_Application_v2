@@ -235,11 +235,10 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
       </div>
       <div className="fp-actions">
         <button type="button" className="fl-btn" disabled={pending} onClick={submit}>
-          {type === "ML" ? "Record it" : "Send to my manager"}
+          Send to my manager
         </button>
         {type === "SL" && <span className="fp-hint">Can&rsquo;t be longer than your Sick Leave balance.</span>}
         {isComp && <span className="fp-hint">Only Sundays and public holidays can be picked. Once your manager approves, 1 day is added to your Earned Leave.</span>}
-        {type === "ML" && <span className="fp-hint">Menstrual Leave is granted at once; your manager is only notified.</span>}
       </div>
     </section>
   );
@@ -289,7 +288,6 @@ export function Approvals({ rows, error, onDecide }: { rows: LeaveWfhRow[] | nul
       <div className="fp-sec-head">
         <h2 id="fp-appr-h" className="fl-h">Waiting on you</h2>
         <span className="fl-count">{rows?.length ?? 0}</span>
-        <span className="fp-sec-note">Menstrual Leave isn&rsquo;t here: it&rsquo;s granted at once and you&rsquo;re only notified.</span>
       </div>
       {error && <div className="fp-error" role="alert" style={{ marginBottom: 8 }}>{error}</div>}
       {!rows ? (

@@ -208,7 +208,7 @@ export async function applyLeaveWfhAction(input: {
   const check = await validateLeaveApplication({ userId: user.id, type: input.type, start, end });
   if (!check.ok) return check;
 
-  const isML = input.type === "ML";
+  // Every type, Menstrual Leave included, waits for the manager's approval.
   const req = await prisma.leaveWfhRequest.create({
     data: {
       userId: user.id,
@@ -217,13 +217,8 @@ export async function applyLeaveWfhAction(input: {
       endDate: end,
       reason: input.reason?.trim() || null,
       approverId: managerIds[0],
-      ...(isML ? { status: "APPROVED", decidedAt: new Date(), decisionNote: "Auto-approved — Menstrual Leave" } : {}),
     },
   });
-
-  if (isML) {
-    await applyApprovalEffects({ id: req.id, userId: user.id, type: req.type, startDate: start, endDate: end });
-  }
 
   await audit({
     actorId: user.id, actorEmail: user.email, action: "leavewfh.request", target: req.id,
@@ -233,12 +228,12 @@ export async function applyLeaveWfhAction(input: {
   const label = TYPE_LABEL[input.type];
   await notify(
     managerIds,
-    `${me.name?.trim() || me.email} ${isML ? "took" : "asked for"} ${label} (${input.startDate} – ${input.endDate}).`,
+    `${me.name?.trim() || me.email} asked for ${label} (${input.startDate} – ${input.endDate}).`,
     { href: "/attendance" }
   );
 
   revalidatePath("/attendance");
-  return { ok: true, message: isML ? "Recorded — your manager has been notified." : "Your request was sent to your manager." };
+  return { ok: true, message: "Your request was sent to your manager." };
 }
 
 /** Declared public holidays (YYYY-MM-DD), so the comp off calendar can offer only non-working days. */
