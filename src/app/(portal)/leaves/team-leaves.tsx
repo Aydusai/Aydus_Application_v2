@@ -245,13 +245,14 @@ function LegacyImport({ onDone }: { onDone: () => void }) {
 }
 
 const TYPE_FILTERS: (LeaveType | "ALL")[] = ["ALL", "EL", "SL", "ML", "COMPOFF", "WFH", "LEAVE"];
+const ALL_TYPES = TYPE_FILTERS.filter((t): t is LeaveType => t !== "ALL");
 const STATUS_FILTERS: (LeaveStatus | "ALL")[] = ["ALL", "PENDING", "APPROVED", "DENIED", "CANCELLED"];
 
 /** Admin: everyone's leave and WFH requests, past and present, filterable by person, type and status. */
 export function TeamRecords() {
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [personId, setPersonId] = useState<string | null>(null);
-  const [types, setTypes] = useState<LeaveType[]>([]); // none ticked = all types
+  const [types, setTypes] = useState<LeaveType[]>(ALL_TYPES); // every type ticked to start; untick to narrow
   const [status, setStatus] = useState<LeaveStatus | "ALL">("ALL");
   const [rows, setRows] = useState<LeaveRecordRow[] | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -289,8 +290,10 @@ export function TeamRecords() {
   useEffect(() => {
     setError(null);
     startTransition(async () => {
+      // Nothing ticked: nothing to show.
+      if (types.length === 0) { setRows([]); setTruncated(false); return; }
       const res = await listLeaveRecordsAction({
-        userId: personId, types, status: status === "ALL" ? null : status,
+        userId: personId, types: types.length === ALL_TYPES.length ? null : types, status: status === "ALL" ? null : status,
         from: null, to: null,
       });
       if (res.ok) { setRows(res.rows); setTruncated(res.truncated); } else setError(res.message);
@@ -405,8 +408,9 @@ function TypeChecklist({ value, onChange }: { value: LeaveType[]; onChange: (v: 
     document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
-  const all = TYPE_FILTERS.filter((t): t is LeaveType => t !== "ALL");
-  const label = value.length === 0 || value.length === all.length ? "All types" : value.length <= 2 ? value.map((t) => TYPE_LABEL[t]).join(", ") : `${value.length} types`;
+  const all = ALL_TYPES;
+  const everything = value.length === all.length;
+  const label = everything ? "All types" : value.length === 0 ? "No types" : value.length <= 2 ? value.map((t) => TYPE_LABEL[t]).join(", ") : `${value.length} types`;
   const toggle = (t: LeaveType) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
   return (
     <div ref={ref} className="tl-check">
@@ -416,7 +420,7 @@ function TypeChecklist({ value, onChange }: { value: LeaveType[]; onChange: (v: 
       </button>
       {open && (
         <div className="tl-check-menu" role="group" aria-label="Types">
-          <label className="tl-check-row"><input type="checkbox" checked={value.length === 0} onChange={() => onChange([])} />All types</label>
+          <label className="tl-check-row"><input type="checkbox" checked={everything} onChange={() => onChange(everything ? [] : all)} />All types</label>
           {all.map((t) => (
             <label key={t} className="tl-check-row"><input type="checkbox" checked={value.includes(t)} onChange={() => toggle(t)} />{TYPE_LABEL[t]}</label>
           ))}

@@ -2173,3 +2173,4 @@ button.fl-chip:hover { background: #EBE9E5; }
 .fp-req .fp-row-end { flex-direction: row; align-items: center; gap: 12px; }
 .fp-next-credit { margin: 0; padding-top: 12px; border-top: 1px solid #ECEAE6; font-size: 13.5px; color: #6B6862; }
 .fp-next-credit b { font-weight: 600; color: #1C1B1A; }
+.tl-check-row input:focus { outline: none; } .tl-check-row input:focus-visible { outline: 2px solid #CFCBC4; outline-offset: 2px; }
