@@ -16,7 +16,6 @@ import {
   type LeaveRecordRow,
   type CreditHistoryRow,
 } from "@/app/leave-attendance-actions";
-import { DatePicker } from "../timeoff/timeoff-client";
 import { Modal, PersonSelect, type PersonOption } from "../people-ui";
 import { CreditHistoryTable } from "./credit-history";
 import { TYPE_LABEL, STATUS_LABEL, fmtDay, fmtInstantDay, splitLabel, type LeaveType, type LeaveStatus } from "./leave-format";
@@ -227,14 +226,12 @@ function LegacyImport({ onDone }: { onDone: () => void }) {
 const TYPE_FILTERS: (LeaveType | "ALL")[] = ["ALL", "EL", "SL", "ML", "COMPOFF", "WFH", "LEAVE"];
 const STATUS_FILTERS: (LeaveStatus | "ALL")[] = ["ALL", "PENDING", "APPROVED", "DENIED", "CANCELLED"];
 
-/** Admin: everyone's leave and WFH requests, past and present, filterable by person, type, status and dates. */
+/** Admin: everyone's leave and WFH requests, past and present, filterable by person, type and status. */
 export function TeamRecords() {
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [personId, setPersonId] = useState<string | null>(null);
   const [type, setType] = useState<LeaveType | "ALL">("ALL");
   const [status, setStatus] = useState<LeaveStatus | "ALL">("ALL");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
   const [rows, setRows] = useState<LeaveRecordRow[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -253,11 +250,11 @@ export function TeamRecords() {
     startTransition(async () => {
       const res = await listLeaveRecordsAction({
         userId: personId, type: type === "ALL" ? null : type, status: status === "ALL" ? null : status,
-        from: from || null, to: to || null,
+        from: null, to: null,
       });
       if (res.ok) { setRows(res.rows); setTruncated(res.truncated); } else setError(res.message);
     });
-  }, [personId, type, status, from, to, reload]);
+  }, [personId, type, status, reload]);
 
   return (
     <section aria-labelledby="fp-tr-h">
@@ -270,11 +267,7 @@ export function TeamRecords() {
       <LegacyImport onDone={() => setReload((n) => n + 1)} />
 
       <div className="fp-stack" style={{ marginBottom: 14 }}>
-        <div className="fp-fields">
-          <div><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
-          <div><DatePicker flow clearable placeholder="From (any)" value={from} onChange={setFrom} /></div>
-          <div><DatePicker flow clearable placeholder="To (any)" value={to} min={from || undefined} align="right" onChange={setTo} /></div>
-        </div>
+        <div style={{ maxWidth: 360 }}><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
         <div className="fp-seg" role="group" aria-label="Type">
           {TYPE_FILTERS.map((t) => (
             <button key={t} type="button" aria-pressed={type === t} onClick={() => setType(t)}>{t === "ALL" ? "All types" : TYPE_LABEL[t]}</button>
