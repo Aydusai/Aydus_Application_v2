@@ -87,10 +87,9 @@ export function TeamBalances() {
           <span className="fl-count">{rows?.length ?? 0}</span>
           {skipped > 0 && <span className="fp-sec-note">{skipped} intern/freelancer{skipped === 1 ? "" : "s"} not listed: no leave account</span>}
         </div>
-        {rows && (
-          offRows.length === 0
-            ? <div className="fp-note" role="status" style={{ marginBottom: 10 }}>Every balance adds up: left = accrued - used, for everyone.</div>
-            : <div className="fp-error" role="alert" style={{ marginBottom: 10, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        {/* Only shown when something's off; nothing to say when every balance adds up. */}
+        {rows && offRows.length > 0 && (
+            <div className="fp-error" role="alert" style={{ marginBottom: 10, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
                 <span style={{ flex: "1 1 260px" }}>{offRows.length} balance{offRows.length === 1 ? " doesn't" : "s don't"} add up ({offRows.map((r) => r.name).join(", ")}). Fix sets left to accrued - used and is logged.</span>
                 <button type="button" className="fl-btn sm" disabled={pending} onClick={fixAll}>Fix</button>
               </div>
