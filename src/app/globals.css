@@ -2188,3 +2188,11 @@ select.fl-input {
 .tl-records .nw { white-space: nowrap; }
 .tl-records td:first-child { min-width: 160px; }
 .tl-records .fp-row-quote { white-space: normal; max-width: 280px; }
+
+/* Leave balance header: title, leave year, Credit history and (i) on one centred line. */
+.fp-bal-head { align-items: center; gap: 12px; }
+.fp-bal-head .fp-card-title { margin: 0; }
+.fp-bal-meta { line-height: 1; }
+.fp-bal-head .fp-hist-btn { height: 30px; padding: 0 10px; font-size: 13px; }
+.fp-bal-head .fp-info-btn { width: 30px; height: 30px; font-size: 12px; }
+@media (max-width: 640px) { .fp-bal-head { align-items: center; } .fp-bal-meta { line-height: 1.4; } }

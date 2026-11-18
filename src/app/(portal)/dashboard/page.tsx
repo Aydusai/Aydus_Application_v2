@@ -247,17 +247,14 @@ export default async function DashboardPage() {
                   past: endISO < todayISO,
                 };
               }),
-              // Birthdays falling in this month, earlier ones included.
+              // Birthdays: only the day before and the day itself.
               ...birthdays
-                // Still to come this month (today included).
-                .filter((bd) => bd.nextISO.slice(0, 7) === todayISO.slice(0, 7))
-                .map((bd) => {
-                  const dateISO = `${todayISO.slice(0, 4)}-${bd.nextISO.slice(5)}`;
-                  return {
-                    kind: "birthday" as const, id: bd.id, name: bd.name,
-                    when: `Birthday ${bd.label}`, sortKey: dateISO, now: dateISO === todayISO, past: dateISO < todayISO,
-                  };
-                }),
+                .filter((bd) => bd.days <= 1)
+                .map((bd) => ({
+                  kind: "birthday" as const, id: bd.id, name: bd.name,
+                  when: bd.days === 0 ? `Birthday today, ${bd.label}` : `Birthday tomorrow, ${bd.label}`,
+                  sortKey: bd.nextISO, now: bd.days === 0, past: false,
+                })),
             ].sort((x, y) => x.sortKey.localeCompare(y.sortKey))}
           />
         </section>
