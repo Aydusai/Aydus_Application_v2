@@ -7,10 +7,13 @@ import type { LeaveType } from "@/lib/leave-engine";
  * Approve / Deny a Leave or WFH request from the manager's email. No login
  * needed: the link carries a signature for that one manager and request.
  *
- * Opening the link (GET) only shows the request and asks to confirm; the
- * decision happens on the POST the confirm button sends. Mail security
- * scanners open every link in an email by themselves, so a GET that decided
- * would let a scanner approve or deny leave before anyone read it.
+ * One click in the email decides: the page the link opens submits the
+ * decision by itself, straight away. It's done by a small script on that page
+ * rather than by the link alone because mail security scanners open every
+ * link in an email by themselves, and a link that decided on opening would
+ * let a scanner approve or deny leave before anyone read it. Scanners don't
+ * run the script; a person's browser does. Without scripts, the page shows
+ * the button to press instead.
  */
 type Action = "approve" | "deny";
 
@@ -34,11 +37,12 @@ export async function GET(req: NextRequest) {
   if (r.status !== "PENDING") return html(page(`Already ${r.status.toLowerCase()}`, "Nothing more to do here.", facts));
   const verb = p.action === "approve" ? "Approve" : "Deny";
   const form =
-    `<form method="post" action="/api/leave/decision">` +
+    `<form id="decide" method="post" action="/api/leave/decision">` +
     `<input type="hidden" name="id" value="${esc(p.id)}"><input type="hidden" name="m" value="${esc(p.m)}">` +
     `<input type="hidden" name="t" value="${esc(p.t)}"><input type="hidden" name="action" value="${p.action}">` +
-    `<button type="submit" class="${p.action === "approve" ? "primary" : "ghost"}">${verb}</button></form>`;
-  return html(page(`${verb} this request?`, `${who} will be emailed your decision.`, facts + form));
+    `<noscript><button type="submit" class="${p.action === "approve" ? "primary" : "ghost"}">${verb}</button></noscript></form>` +
+    `<script>document.getElementById("decide").submit();</script>`;
+  return html(page(p.action === "approve" ? "Approving…" : "Denying…", `One moment. ${who} will be emailed your decision.`, facts + form));
 }
 
 export async function POST(req: NextRequest) {
