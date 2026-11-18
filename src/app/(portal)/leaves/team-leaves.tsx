@@ -328,7 +328,7 @@ export function TeamRecords() {
         const waiting = (rows ?? []).filter((x) => x.status === "PENDING");
         return waiting.length > 0 && (
           <div className="fp-note" style={{ marginBottom: 10, flexWrap: "wrap" }}>
-            <span style={{ flex: "1 1 260px" }}>{waiting.length} request{waiting.length === 1 ? " is" : "s are"} waiting. Email their managers, with Approve / Deny buttons in the email.</span>
+            <span style={{ flex: "1 1 260px" }}>{waiting.length} request{waiting.length === 1 ? " is" : "s are"} pending. Email {waiting.length === 1 ? "the manager" : "their managers"} for Approval/Denial.</span>
             <button type="button" className="fl-btn sm" disabled={mailing} onClick={() => emailManagers(waiting.map((x) => x.id))}>{mailing ? "Sending…" : "Email managers"}</button>
           </div>
         );
