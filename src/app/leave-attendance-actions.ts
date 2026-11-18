@@ -331,31 +331,6 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
   return { ok: true, message: req.status === "APPROVED" ? "Deleted. Its days are back on the balance." : "Deleted." };
 }
 
-/**
- * Admin: email the managers about requests still waiting (all pending ones,
- * or just the ids given), each with one-click Approve / Deny.
- */
-export async function emailManagersAboutPendingAction(ids?: string[]): Promise<Result> {
-  const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't send these emails." };
-  const pending = await prisma.leaveWfhRequest.findMany({
-    where: { status: "PENDING", ...(ids?.length ? { id: { in: ids } } : {}) },
-    select: { id: true },
-  });
-  let sent = 0, noManager = 0;
-  for (const r of pending) {
-    const n = await emailManagersAboutRequest(r.id);
-    if (n === 0) noManager++; else sent += n;
-  }
-  await audit({ actorId: user.id, actorEmail: user.email, action: "leavewfh.email_managers", target: "pending", meta: { requests: pending.length, emails: sent } });
-  if (pending.length === 0) return { ok: true, message: "No requests are waiting." };
-  return {
-    ok: true,
-    message: `Sent ${sent} email${sent === 1 ? "" : "s"} about ${pending.length - noManager} pending request${pending.length - noManager === 1 ? "" : "s"}.` +
-      (noManager ? ` ${noManager} request${noManager === 1 ? " has" : "s have"} no active manager set.` : ""),
-  };
-}
-
 /** Cancel one's own request while it's still pending. */
 export async function cancelLeaveWfhAction(requestId: string): Promise<Result> {
   const user = await requireUser();
