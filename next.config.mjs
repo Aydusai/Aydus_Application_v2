@@ -5,6 +5,23 @@ const nextConfig = {
   // /<slug>, served by the same route as a person's Board. The older
   // /projects/<slug>, /campaigns/<slug>, /divisions/<slug> and /sheets?c=<id>
   // links still work: the Spaces page forwards them to /<slug>.
+  // Basic browser protections on every page: no framing by other sites
+  // (clickjacking), no MIME sniffing, HTTPS only, and no referrer leaking
+  // portal URLs to outside links.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       { source: "/spaces", destination: "/sheets" },

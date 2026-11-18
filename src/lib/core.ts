@@ -1,5 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-import { randomBytes } from "crypto";
+import { randomBytes, timingSafeEqual } from "crypto";
 import nodemailer, { type Transporter } from "nodemailer";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
@@ -1135,6 +1135,12 @@ export type DecisionResult =
   | { ok: true; status: "APPROVED" | "DENIED"; employeeName: string; workingDays: number; alreadyDecided?: boolean; message: string };
 
 /** Approve or deny a request. Used by the in-app dashboard AND email links. */
+/** Compares two secrets in constant time, so timing can't reveal how much of a guess was right. */
+function sameSecret(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
+}
+
 export async function decideLeaveRequest(args: {
   requestId: string;
   action: "approve" | "deny";
@@ -1148,8 +1154,12 @@ export async function decideLeaveRequest(args: {
     include: { user: true },
   });
   if (!req) return { ok: false, message: "We couldn't find that leave request." };
-  if (args.token !== undefined && req.token !== args.token) {
+  if (args.token !== undefined && !sameSecret(req.token ?? "", args.token)) {
     return { ok: false, message: "This approval link is not valid." };
+  }
+  // Nobody approves their own leave, however much access they have.
+  if (args.deciderId && args.deciderId === req.userId) {
+    return { ok: false, message: "You can't decide your own leave. Someone else has to." };
   }
 
   const employeeName = req.user.name || req.user.email;
@@ -1244,7 +1254,7 @@ export async function sendInviteEmail(to: string, inviteUrl: string, invitedBy: 
 export async function sendPasswordResetEmail(to: string, name: string, resetUrl: string) {
   const html = emailShell(
     "Reset your password",
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${name.split(" ")[0]},</p>` +
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0])},</p>` +
     `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We received a request to reset your ${COMPANY} portal password. Click below to choose a new one. This link expires in 1 hour and can be used once.</p>` +
     `<p style="margin:0 0 8px;"><a href="${resetUrl}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Reset password</a></p>` +
     `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you didn’t request this, ignore this email - your password won’t change.</p>`
@@ -1260,7 +1270,7 @@ export async function sendPasswordResetEmail(to: string, name: string, resetUrl:
  */
 function greetingFor(name: string | null, email: string): string {
   const first = (name || "").trim().split(" ")[0] || email;
-  return `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${first},</p>`;
+  return `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(first)},</p>`;
 }
 
 function ctaButton(href: string, label: string): string {
@@ -1526,7 +1536,7 @@ async function notifyApprovers(r: {
   const html = emailShell(
     "New leave request",
     warn +
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${r.name} has requested <strong>${r.workingDays} working day(s)</strong> of leave.</p>` +
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(r.name)} has requested <strong>${r.workingDays} working day(s)</strong> of leave.</p>` +
     detailTable(rows) +
     twoButtons(approveUrl, denyUrl) +
     `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/timeoff" style="color:#4b3fd6;">Time Off</a>.</p>`,
@@ -1559,7 +1569,7 @@ async function notifyEmployeeSubmitted(r: {
 
   const html = emailShell(
     "Leave request received",
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${r.name.split(" ")[0]},</p>` +
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(r.name.split(" ")[0])},</p>` +
     `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We’ve received your leave request. It’s now awaiting approval - you’ll get another email once it’s decided.</p>` +
     detailTable(rows),
     "Time Off"
@@ -1588,7 +1598,7 @@ async function notifyEmployeeDecision(r: {
 
   const html = emailShell(
     approved ? "Your leave is approved" : "Your leave request was declined",
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${r.name.split(" ")[0]},</p>` +
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(r.name.split(" ")[0])},</p>` +
     `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${approved ? "Good news - your leave request has been approved." : "Your leave request was not approved this time. Please reach out to discuss."}</p>` +
     detailTable(rows),
     "Time Off"

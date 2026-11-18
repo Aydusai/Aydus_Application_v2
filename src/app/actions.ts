@@ -513,6 +513,8 @@ export async function resetEmployeePasswordAction(
   if (target.role.name === "SUPER_ADMIN" && !isSuper) {
     return { ok: false, message: "Only the admin can reset the admin account's password." };
   }
+  const blockedReset = await guardTargetAccount(actor, userId);
+  if (blockedReset) return { ok: false, message: blockedReset };
 
   const passToSet = newPassword?.trim() || generateTempPassword();
   if (passToSet.length < 6) return { ok: false, message: "Password must be at least 6 characters." };
@@ -590,6 +592,11 @@ export async function requestPasswordResetAction(emailInput: string): Promise<Re
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user || user.status !== "ACTIVE") return generic; // don't leak account existence
 
+  // One reset email every two minutes per account, so nobody can flood an
+  // inbox from the login page. The generic reply still says it was sent.
+  const recent = await prisma.passwordResetToken.count({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 2 * 60 * 1000) } } });
+  if (recent > 0) return generic;
+
   // Invalidate any previous unused tokens for this user.
   await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
 
@@ -634,6 +641,32 @@ export async function resetPasswordWithTokenAction(rawToken: string, newPassword
   return { ok: true, message: "Password updated. You can now sign in." };
 }
 
+/**
+ * Who may edit, reset or delete whom. Managing employees ("users.manage") is a
+ * smaller grant than handing out permissions ("permissions.manage"), so it must
+ * not reach accounts above it: only the Super Admin touches the Super Admin,
+ * and only someone who can manage permissions touches an account that can.
+ * Otherwise an employee manager could change an admin's email, reset their
+ * password and sign in as them. Returns why not, or null when allowed.
+ */
+async function guardTargetAccount(actor: { id: string; role: string; permissions: string[] }, targetId: string): Promise<string | null> {
+  if (actor.role === "SUPER_ADMIN") return null;
+  const t = await prisma.user.findUnique({
+    where: { id: targetId },
+    select: {
+      role: { select: { name: true, permissions: { select: { permission: { select: { key: true } } } } } },
+      userPermissions: { select: { permission: { select: { key: true } } } },
+    },
+  });
+  if (!t) return null;
+  if (t.role.name === "SUPER_ADMIN") return "Only the Super Admin can change the Super Admin account.";
+  const keys = [...t.role.permissions, ...t.userPermissions].map((x) => x.permission.key);
+  if (keys.includes("permissions.manage") && !actor.permissions.includes("permissions.manage")) {
+    return "Only someone who can toggle permissions can change this admin's account.";
+  }
+  return null;
+}
+
 export async function updateEmployee(id: string, input: EmployeeInput): Promise<Result> {
   const actor = await requireUser();
   if (!can(actor, "users.manage")) return { ok: false, message: "You can't manage employees." };
@@ -644,6 +677,13 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
 
   const current = await prisma.user.findUnique({ where: { id } });
   if (!current) return { ok: false, message: "Employee not found." };
+  const blockedTarget = await guardTargetAccount(actor, id);
+  if (blockedTarget) return { ok: false, message: blockedTarget };
+  // Switching someone between employee and external login changes what they
+  // can reach, so it sits with the permission managers, like their grants do.
+  if (d.userType !== current.userType && actor.role !== "SUPER_ADMIN" && !can(actor, "permissions.manage")) {
+    return { ok: false, message: "Only someone who can toggle permissions can change the login type." };
+  }
 
   // Setting someone's role is part of managing them, already required above.
   const roleChanged = d.roleId !== current.roleId;
@@ -654,6 +694,10 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
     if (!nextRole) return { ok: false, message: "Pick a valid role." };
     if (nextRole.name === "SUPER_ADMIN") {
       return { ok: false, message: "The Super Admin role can’t be assigned." };
+    }
+    const nextRoleGrants = await prisma.rolePermission.count({ where: { roleId: nextRole.id, permission: { key: "permissions.manage" } } });
+    if (nextRoleGrants > 0 && actor.role !== "SUPER_ADMIN" && !can(actor, "permissions.manage")) {
+      return { ok: false, message: "Only someone who can toggle permissions can give that role." };
     }
   }
   // Safety: don't let admins change their own role or deactivate themselves here.
@@ -721,6 +765,8 @@ export async function deleteEmployeeAction(id: string): Promise<Result> {
   if (target.role.name === "SUPER_ADMIN") {
     return { ok: false, message: "The Super Admin account can’t be deleted." };
   }
+  const blockedDelete = await guardTargetAccount(actor, id);
+  if (blockedDelete) return { ok: false, message: blockedDelete };
 
   // Detach decisions this person made on others' requests, remove their own
   // requests, then delete the account. (Memberships / personal board / reset
@@ -1186,6 +1232,7 @@ export async function listCampaignPeopleAction(
   | { ok: true; people: { id: string; name: string | null; email: string; isMember: boolean }[] }
 > {
   const actor = await requireUser();
+  if (actor.userType === "EXTERNAL") return { ok: false, message: "Guests can’t manage who's in here." };
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
   }
@@ -1201,6 +1248,7 @@ export async function listCampaignPeopleAction(
 
 export async function setCampaignMemberAction(campaignId: string, userId: string, add: boolean): Promise<Result> {
   const actor = await requireUser();
+  if (actor.userType === "EXTERNAL") return { ok: false, message: "Guests can’t manage who's in here." };
   if (!(await isCampaignManager(actor.id, actor.role, campaignId))) {
     return { ok: false, message: "You don’t have access to this space." };
   }
@@ -1620,7 +1668,10 @@ const LOG_STATE: Record<string, string> = { NOT_STARTED: "To do", IN_PROGRESS: "
 export async function listBoardLogsAction(boardId: string): Promise<{ ok: true; logs: { id: string; text: string; actorName: string | null; at: string }[] } | { ok: false; message: string }> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
-  if (!access) return { ok: false, message: "You can’t see this board." };
+  // Knowing a board's id isn't enough: the board itself has to be open to you.
+  if (!access || !(access.canView || (canManageWeeklyGoals(actor) && isStaffPersonalBoard(access.board)))) {
+    return { ok: false, message: "You can’t see this board." };
+  }
   const rows = await prisma.boardLog.findMany({ where: { boardId }, orderBy: { createdAt: "desc" }, take: 300 });
   return { ok: true, logs: rows.map((r) => ({ id: r.id, text: r.text, actorName: r.actorName, at: r.createdAt.toISOString() })) };
 }
@@ -1695,6 +1746,7 @@ export async function listBoardPeopleAction(
   | { ok: true; people: { id: string; name: string | null; email: string; isMember: boolean }[] }
 > {
   const actor = await requireUser();
+  if (actor.userType === "EXTERNAL") return { ok: false, message: "Guests can’t manage who's in here." };
   const access = await getBoardAccess(actor, boardId);
   if (!access || !access.canManage) {
     return { ok: false, message: "You can’t manage this board." };
@@ -1711,6 +1763,7 @@ export async function listBoardPeopleAction(
 
 export async function setBoardMemberAction(boardId: string, userId: string, add: boolean): Promise<Result> {
   const actor = await requireUser();
+  if (actor.userType === "EXTERNAL") return { ok: false, message: "Guests can’t manage who's in here." };
   const access = await getBoardAccess(actor, boardId);
   if (!access || !access.canManage) {
     return { ok: false, message: "You can’t manage this board." };
@@ -1945,7 +1998,7 @@ export async function toggleTaskStarAction(taskId: string): Promise<Result> {
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
   if (!task) return { ok: false, message: "Task not found." };
   const access = await getBoardAccess(actor, task.boardId);
-  if (!access) return { ok: false, message: "You can’t see this board." };
+  if (!access || !access.canView) return { ok: false, message: "You can’t see this board." };
 
   const existing = await prisma.taskStar.findUnique({
     where: { taskId_userId: { taskId, userId: actor.id } },

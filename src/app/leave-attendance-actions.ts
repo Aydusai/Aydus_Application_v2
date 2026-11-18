@@ -204,6 +204,15 @@ export async function applyLeaveWfhAction(input: {
   const end = parseISODate(input.endDate);
   if (!start || !end) return { ok: false, message: "Please choose valid dates." };
   if (end < start) return { ok: false, message: "The last day can't be before the first." };
+  // Only the types people can apply for; anything else would be stored with no
+  // balance behind it.
+  if (!(["EL", "SL", "ML", "WFH", "COMPOFF"] as string[]).includes(input.type)) {
+    return { ok: false, message: "Pick a leave type." };
+  }
+  if ((end.getTime() - start.getTime()) / 86_400_000 > 92) {
+    return { ok: false, message: "A single request can cover at most three months." };
+  }
+  if ((input.reason ?? "").length > 2000) return { ok: false, message: "Keep the reason under 2000 characters." };
 
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true, email: true } });
   const managerIds = await managerIdsOf(user.id);
@@ -291,6 +300,7 @@ export async function decideLeaveWfhAction(
   note?: string
 ): Promise<Result> {
   const user = await requireUser();
+  if ((note ?? "").length > 2000) return { ok: false, message: "Keep the note under 2000 characters." };
   const res = await decideLeaveWfh({ requestId, action, note, via: "In-app", actor: { id: user.id, email: user.email ?? "", role: user.role } });
   return res.ok ? { ok: true } : res;
 }

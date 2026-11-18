@@ -62,7 +62,10 @@ export async function decideLeaveWfh(args: {
   if (!req) return { ok: false, message: "That request no longer exists." };
   if (req.status !== "PENDING") return { ok: false, message: `That request was already ${req.status.toLowerCase()}.` };
   const isSuper = actor.role === "SUPER_ADMIN";
-  if (!isSuper && req.approverId !== actor.id && !(await managerIdsOf(req.userId)).includes(actor.id)) {
+  if (req.userId === actor.id && !isSuper) return { ok: false, message: "You can't decide your own request." };
+  // Their managers as they are now: someone removed as a manager no longer
+  // decides, even from an email sent while they still were.
+  if (!isSuper && !(await managerIdsOf(req.userId)).includes(actor.id)) {
     return { ok: false, message: "This request isn't yours to decide." };
   }
 

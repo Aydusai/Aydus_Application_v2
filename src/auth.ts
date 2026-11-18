@@ -2,8 +2,16 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPassword, needsRehash } from "@/lib/password";
+import { hashPassword, verifyPasswordAsync, burnPasswordCheck, needsRehash } from "@/lib/password";
 import { ROLES, PERMISSIONS, DEFAULT_GRANTS } from "@/lib/core";
+
+/** Wrong passwords allowed per email in the window before sign-in pauses for it. */
+const MAX_FAILED_LOGINS = 8;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
+async function recordFailedLogin(email: string) {
+  await prisma.auditLog.create({ data: { action: "auth.login_failed", target: email } }).catch(() => {});
+}
 
 /**
  * Full auth (Node runtime) - JWT session strategy with DB-backed Credentials authentication.
@@ -112,7 +120,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           }
         }
 
+        // Too many wrong passwords for this email lately: refuse for a while,
+        // so nobody can keep guessing. Counted from the audit log, so it holds
+        // across servers and restarts.
+        const failedLately = await prisma.auditLog.count({
+          where: { action: "auth.login_failed", target: email, createdAt: { gte: new Date(Date.now() - LOGIN_WINDOW_MS) } },
+        }).catch(() => 0);
+        if (failedLately >= MAX_FAILED_LOGINS) {
+          await burnPasswordCheck(inputPassword);
+          return null;
+        }
+
         if (!dbUser || dbUser.status !== "ACTIVE") {
+          await burnPasswordCheck(inputPassword);
+          await recordFailedLogin(email);
           return null;
         }
 
@@ -122,11 +143,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // anyone sign in as ANY active user (including Super Admin) even after
         // that user had changed their password. An account with no password
         // hash set can no longer be claimed by simply logging in.
-        const ownOk = verifyPassword(inputPassword, dbUser.passwordHash);
+        const ownOk = await verifyPasswordAsync(inputPassword, dbUser.passwordHash);
         // An admin's Reset password leaves the real password working: the
         // temporary one is a second way in that leads to "Set your password".
-        const tempOk = !ownOk && !!dbUser.tempPasswordHash && verifyPassword(inputPassword, dbUser.tempPasswordHash);
+        const tempOk = !ownOk && !!dbUser.tempPasswordHash && (await verifyPasswordAsync(inputPassword, dbUser.tempPasswordHash));
         if (!ownOk && !tempOk) {
+          await recordFailedLogin(email);
           return null;
         }
         if (tempOk) {
@@ -174,8 +196,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const stale = Date.now() - cachedAt > PERMISSION_TTL_MS;
 
       if (email && (!token.permissions || !!user || trigger === "update" || stale)) {
+        // Once signed in, follow the account by its id, not its email: if an
+        // email is changed and later given to someone else, an old session
+        // must not turn into the new owner's.
+        const knownId = !user && typeof token.uid === "string" ? (token.uid as string) : null;
         const dbUser = await prisma.user.findUnique({
-          where: { email },
+          where: knownId ? { id: knownId } : { email },
           include: {
             role: { include: { permissions: { include: { permission: true } } } },
             userPermissions: { include: { permission: true } },
@@ -184,6 +210,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (dbUser) {
           token.permsAt = Date.now();
           token.uid = dbUser.id;
+          token.email = dbUser.email;
           token.role = dbUser.role?.name ?? "EMPLOYEE";
           token.roleLabel = dbUser.role?.label ?? "Employee";
           token.status = dbUser.status;
