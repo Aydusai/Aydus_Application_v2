@@ -304,7 +304,6 @@ export function TeamRecords() {
       <div className="fp-sec-head">
         <h2 id="fp-tr-h" className="fl-h">Team leave records</h2>
         <span className="fl-count">{rows?.length ?? 0}</span>
-        <span className="fp-sec-note">Past and present, newest first</span>
       </div>
 
       <LegacyImport onDone={() => setReload((n) => n + 1)} />
