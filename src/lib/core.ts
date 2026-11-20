@@ -198,7 +198,7 @@ export function priorityIdFor(t: { priorityId: string | null }, priorities: Goal
   if (t.priorityId && priorities.some((p) => p.id === t.priorityId)) return t.priorityId;
   return priorities.find((p) => p.id === DEFAULT_PRIORITY_ID)?.id ?? priorities[0]?.id ?? "";
 }
-export type GoalStatusItem = { id: string; label: string; tone: string; category: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE"; builtIn: boolean };
+export type GoalStatusItem = { id: string; label: string; tone: string; category: "NOT_STARTED" | "IN_PROGRESS" | "PARTLY_DONE" | "COMPLETE"; builtIn: boolean };
 
 /** One shared status list, in order; falls back to the built-ins before the seed has run. */
 export async function loadGoalStatuses(scope: StatusScope = "GOAL"): Promise<GoalStatusItem[]> {

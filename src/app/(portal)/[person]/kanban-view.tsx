@@ -44,6 +44,7 @@ export type KanbanLane = { key: string; label: string; isThisWeek: boolean; item
 const COLS: { key: TaskStatus; label: string; dot: string }[] = [
   { key: "NOT_STARTED", label: "To do", dot: "#C3C8D6" },
   { key: "IN_PROGRESS", label: "In progress", dot: "#F5B700" },
+  { key: "PARTLY_DONE", label: "Partly done", dot: "#8A6414" },
   { key: "COMPLETE", label: "Completed", dot: "var(--studio-mint-ink)" },
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -174,6 +175,8 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
 
   const statusIcon = (k: TaskStatus) => k === "COMPLETE"
     ? <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1F9D55" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    : k === "PARTLY_DONE"
+      ? <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#FDF1D8" stroke="#E5A000" strokeWidth="1.6" /><path d="M8 8V2a6 6 0 1 1 -6 6z" fill="#E5A000" /></svg>
     : k === "IN_PROGRESS"
       ? <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#FDF1D8" stroke="#E5A000" strokeWidth="1.6" /></svg>
       : <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="#A3A8B4" strokeWidth="1.6" strokeDasharray="2.4 2" /></svg>;

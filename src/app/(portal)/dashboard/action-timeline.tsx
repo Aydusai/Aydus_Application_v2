@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { moveTaskAction, setTicketStatusAction } from "@/app/actions";
 import { PersonAvatar } from "../avatar";
 
-type Status = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
+type Status = "NOT_STARTED" | "IN_PROGRESS" | "PARTLY_DONE" | "COMPLETE";
 
 export type TimelineItem = {
   id: string;
@@ -30,7 +30,7 @@ const KIND: Record<TimelineItem["kind"], { label: string; cls: string }> = {
   T: { label: "Task", cls: "t" },
   TK: { label: "Ticket", cls: "tk" },
 };
-const STATUS_LABEL: Record<Status, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", COMPLETE: "Complete" };
+const STATUS_LABEL: Record<Status, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Complete" };
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY = 86400000;
 
@@ -164,7 +164,7 @@ function Row({ it, late, date, onSet }: { it: TimelineItem; late: number; date: 
     document.addEventListener("keydown", esc);
     return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", esc); };
   }, [menu]);
-  const options: Status[] = it.kind === "TK" ? ["NOT_STARTED", "COMPLETE"] : ["NOT_STARTED", "IN_PROGRESS", "COMPLETE"];
+  const options: Status[] = it.kind === "TK" ? ["NOT_STARTED", "COMPLETE"] : ["NOT_STARTED", "IN_PROGRESS", "PARTLY_DONE", "COMPLETE"];
   const label = (s: Status) => (it.kind === "TK" ? (s === "COMPLETE" ? "Resolved" : "Open") : STATUS_LABEL[s]);
   const k = KIND[it.kind];
   const title = <span className="fl-name hm-title" title={it.title}>{it.title}</span>;
@@ -186,7 +186,7 @@ function Row({ it, late, date, onSet }: { it: TimelineItem; late: number; date: 
         <span className="fl-meta hm-meta">
           <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#A8A49C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{KIND_ICON[it.kind]}</svg>
           {k.label}
-          {it.status === "IN_PROGRESS" && <span>· In progress</span>}
+          {(it.status === "IN_PROGRESS" || it.status === "PARTLY_DONE") && <span>· {STATUS_LABEL[it.status]}</span>}
           {late > 0 && <span className="fl-late">· {late}d late</span>}
         </span>
       </span>

@@ -34,6 +34,7 @@ type Section = { key: TaskStatus; label: string; dot: string };
 const SECTIONS: Section[] = [
   { key: "NOT_STARTED", label: "To do", dot: "#C3C8D6" },
   { key: "IN_PROGRESS", label: "In progress", dot: "#F5B700" },
+  { key: "PARTLY_DONE", label: "Partly done", dot: "#8A6414" },
   { key: "COMPLETE", label: "Completed", dot: "var(--studio-mint-ink)" },
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -978,7 +979,7 @@ function CarryForward({ week, to, items, onCarry }: { week: string; to: string; 
                     onClick={() => setOff((prev) => { const n = new Set(prev); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); return n; })}>
                     <Check on={on} />
                     <span className="t">{t.title}</span>
-                    <span className={`st${t.status === "IN_PROGRESS" ? " ip" : ""}`}>{t.status === "IN_PROGRESS" ? "In progress" : "To do"}</span>
+                    <span className={`st${t.status === "IN_PROGRESS" || t.status === "PARTLY_DONE" ? " ip" : ""}`}>{STATUS_NAME[t.status]}</span>
                   </button>
                 );
               })}
@@ -1014,8 +1015,11 @@ type RowActions = {
   undoCarry: (id: string) => void;
 };
 
-/** A status as a small circle: dashed (to do), half-filled (in progress), ticked (done). */
+/** A status as a small circle: empty (to do), half-filled (in progress), three-quarters (partly done), ticked (done). */
 function StatusIcon({ status, size = 14 }: { status: TaskStatus; size?: number }) {
+  if (status === "PARTLY_DONE") return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#1C1B1A" strokeWidth="1.3" /><path d="M8 8V1.25a6.75 6.75 0 1 1 -6.75 6.75z" fill="#1C1B1A" /></svg>
+  );
   if (status === "COMPLETE") return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7.25" fill="#6B6862" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
   );
@@ -1026,9 +1030,9 @@ function StatusIcon({ status, size = 14 }: { status: TaskStatus; size?: number }
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#A6A39C" strokeWidth="1.3" /></svg>
   );
 }
-const STATUS_NAME: Record<TaskStatus, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", COMPLETE: "Done" };
+const STATUS_NAME: Record<TaskStatus, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Done" };
 
-/** The status circle; click it for To do, In progress and Done. */
+/** The status circle; click it for To do, In progress, Partly done and Done. */
 function StatusButton({ status, disabled, onChange, label = false }: { status: TaskStatus; disabled?: boolean; onChange: (s: TaskStatus) => void; label?: boolean }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   useEffect(() => {
@@ -1045,7 +1049,7 @@ function StatusButton({ status, disabled, onChange, label = false }: { status: T
           e.stopPropagation();
           if (at) { setAt(null); return; }
           const r = e.currentTarget.getBoundingClientRect();
-          setAt({ top: r.bottom + 140 > window.innerHeight ? r.top - 136 : r.bottom + 6, left: Math.max(8, Math.min(r.left - 6, window.innerWidth - 198)) });
+          setAt({ top: r.bottom + 180 > window.innerHeight ? r.top - 176 : r.bottom + 6, left: Math.max(8, Math.min(r.left - 6, window.innerWidth - 198)) });
         }}>
         <StatusIcon status={status} size={label ? 16 : 22} />
         {label && STATUS_NAME[status]}
@@ -1054,7 +1058,7 @@ function StatusButton({ status, disabled, onChange, label = false }: { status: T
         <>
           <div onClick={(e) => { e.stopPropagation(); setAt(null); }} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
           <div role="menu" className="board-menu ab-status-menu" style={{ top: at.top, left: at.left }} onClick={(e) => e.stopPropagation()}>
-            {(["NOT_STARTED", "IN_PROGRESS", "COMPLETE"] as const).map((s) => (
+            {(["NOT_STARTED", "IN_PROGRESS", "PARTLY_DONE", "COMPLETE"] as const).map((s) => (
               <button key={s} type="button" role="menuitemradio" aria-checked={s === status} onClick={() => { setAt(null); if (s !== status) onChange(s); }}>
                 <StatusIcon status={s} />{STATUS_NAME[s]}
               </button>

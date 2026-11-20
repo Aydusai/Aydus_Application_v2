@@ -135,8 +135,8 @@ export default async function DashboardPage() {
     taskGroups.find((g) => g.isWeeklyGoal === weekly && g.status === status)?._count._all ?? 0;
   // The quiet summary line under each number: to do, in progress, done.
   const statOf = (weekly: boolean) => {
-    const todo = countOf(weekly, "NOT_STARTED"), doing = countOf(weekly, "IN_PROGRESS"), done = countOf(weekly, "COMPLETE");
-    return { open: todo + doing, detail: `${todo} to do · ${doing} in progress · ${done} done` };
+    const todo = countOf(weekly, "NOT_STARTED"), doing = countOf(weekly, "IN_PROGRESS"), partly = countOf(weekly, "PARTLY_DONE"), done = countOf(weekly, "COMPLETE");
+    return { open: todo + doing + partly, detail: `${todo} to do · ${doing} in progress${partly ? ` · ${partly} partly done` : ""} · ${done} done` };
   };
   // ── Alerts: everyone else's Boards, for leads ──
   // ── The Team view: everyone else's open work, on the same timeline ──

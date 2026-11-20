@@ -1553,7 +1553,7 @@ export async function deleteApplicationRowAction(id: string): Promise<Result> {
 // 5. Kanban boards & tasks
 // ==========================================
 
-const TASK_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "COMPLETE"] as const;
+const TASK_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "PARTLY_DONE", "COMPLETE"] as const;
 type TaskStatus = (typeof TASK_STATUSES)[number];
 
 // Resolve what an actor may do with a board.
@@ -1662,7 +1662,7 @@ async function logBoard(
 }
 const kindWord = (isGoal: boolean) => (isGoal ? "goal" : "task");
 const q = (t: string) => `“${t}”`;
-const LOG_STATE: Record<string, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", COMPLETE: "Completed" };
+const LOG_STATE: Record<string, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Completed" };
 
 /** A Board's Logs, newest first. Anyone who can open the Board can read them. */
 export async function listBoardLogsAction(boardId: string): Promise<{ ok: true; logs: { id: string; text: string; actorName: string | null; at: string }[] } | { ok: false; message: string }> {

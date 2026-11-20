@@ -11,9 +11,9 @@ import { SelectionBar, RowCheckbox } from "./selection-bar";
 import { useRowReorder } from "./row-reorder";
 import { PersonAvatar } from "./avatar";
 
-export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
+export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "PARTLY_DONE" | "COMPLETE";
 
-/** The three status values, in the order work moves through them. */
+/** The four status values, in the order work moves through them. */
 export const TASK_COLUMNS: {
   id: TaskStatus;
   label: string;
@@ -22,14 +22,16 @@ export const TASK_COLUMNS: {
 }[] = [
   { id: "NOT_STARTED", label: "Not started", dot: "var(--soft)", filled: false },
   { id: "IN_PROGRESS", label: "In Progress", dot: "var(--accent, #4b3fd6)", filled: false },
+  { id: "PARTLY_DONE", label: "Partly done", dot: "#8a6414", filled: false },
   { id: "COMPLETE", label: "Complete", dot: "var(--ok, #2f9e6b)", filled: true },
 ];
 
-const STATUS_ORDER: Record<TaskStatus, number> = { NOT_STARTED: 0, IN_PROGRESS: 1, COMPLETE: 2 };
+const STATUS_ORDER: Record<TaskStatus, number> = { NOT_STARTED: 0, IN_PROGRESS: 1, PARTLY_DONE: 2, COMPLETE: 3 };
 
 const STATUS_OPTIONS: PillOption[] = [
   { value: "NOT_STARTED", label: "Not started", tone: "blue" },
   { value: "IN_PROGRESS", label: "In Progress", tone: "amber" },
+  { value: "PARTLY_DONE", label: "Partly done", tone: "orange" },
   { value: "COMPLETE", label: "Complete", tone: "green" },
 ];
 

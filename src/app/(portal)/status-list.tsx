@@ -15,7 +15,7 @@ import type { TaskStatus } from "./task-list";
 export type StatusScope = "GOAL" | "TASK" | "PRIORITY";
 export type StatusItem = { id: string; label: string; tone: string; category: TaskStatus; builtIn: boolean };
 
-const CATEGORY_LABEL: Record<TaskStatus, string> = { NOT_STARTED: "Not done", IN_PROGRESS: "In progress", COMPLETE: "Done" };
+const CATEGORY_LABEL: Record<TaskStatus, string> = { NOT_STARTED: "Not done", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Done" };
 
 type Ctx = { statuses: StatusItem[]; options: PillOption[]; canEdit: boolean; openEditor: () => void };
 const empty: Ctx = { statuses: [], options: [], canEdit: false, openEditor: () => {} };
