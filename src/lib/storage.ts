@@ -18,14 +18,14 @@ const BUCKET = process.env.S3_BUCKET || "";
 let cached: S3Client | null = null;
 
 function client(): S3Client | null {
-  if (!BUCKET || !process.env.S3_ACCESS_KEY_ID || !process.env.S3_SECRET_ACCESS_KEY) return null;
+  if (!BUCKET) return null;
   if (!cached) {
+    const keyId = process.env.S3_ACCESS_KEY_ID;
+    const secret = process.env.S3_SECRET_ACCESS_KEY;
+    // Without explicit keys, fall back to the runtime's role (the ECS task role on AWS).
     cached = new S3Client({
       region: REGION,
-      credentials: {
-        accessKeyId: process.env.S3_ACCESS_KEY_ID,
-        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
-      },
+      ...(keyId && secret ? { credentials: { accessKeyId: keyId, secretAccessKey: secret } } : {}),
     });
   }
   return cached;

@@ -1,0 +1,18 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+      - REGISTRY=$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com
+      - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $REGISTRY
+      - TAG=$(date -u +%Y%m%d%H%M%S)
+  build:
+    commands:
+      - docker build -t $REGISTRY/aydus-v2-portal:$TAG -t $REGISTRY/aydus-v2-portal:latest .
+      - docker build -t $REGISTRY/aydus-v2-relay:$TAG -t $REGISTRY/aydus-v2-relay:latest slack-mention-relay
+  post_build:
+    commands:
+      - docker push --all-tags $REGISTRY/aydus-v2-portal
+      - docker push --all-tags $REGISTRY/aydus-v2-relay
+      - echo "Pushed tag $TAG"

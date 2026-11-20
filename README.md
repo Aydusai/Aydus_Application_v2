@@ -6,10 +6,22 @@ module on the same foundation.
 
 ## Stack
 - **Next.js (App Router) + TypeScript** - UI + API in one scalable codebase
-- **MySQL + Prisma** - typed, migration-driven schema
-- **Auth.js (NextAuth v5) + Google Workspace SSO** - `@aydus.co`-only login
+- **PostgreSQL + Prisma** - typed schema
+- **Auth.js (NextAuth v5)** - email/password, `@aydus.co`-only
 - **RBAC** - Roles × Permissions, toggled by a Super Admin
-- **Docker Compose** - one command to run everything
+
+## Hosting (v2, AWS ap-south-1)
+Everything is defined in `infra/aws-v2.yml` (CloudFormation stack `aydus-v2`):
+- **ECS Fargate** runs the portal and the Slack relay behind one **ALB** (HTTPS via ACM, DNS in Route 53)
+- **RDS PostgreSQL 17** (private subnets, encrypted, 7-day backups)
+- **S3** for receipts (task role, no static keys), **EFS** for the relay's SQLite file
+- **Secrets Manager** for every credential (`aydus-v2/*`), **SES** for email
+- **EventBridge** for the monthly leave-credit job, **CloudWatch** logs + alarms
+
+Deploy: zip the repo to `s3://aydus-v2-artifacts-<account>/source/v2.zip`, start CodeBuild
+project `aydus-v2-build` (builds and pushes both images), then
+`aws ecs update-service --cluster aydus-v2 --service portal --force-new-deployment`.
+On start the container runs `npm run release` (schema sync + idempotent seed) before serving.
 
 ## Architecture at a glance
 ```

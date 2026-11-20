@@ -1,0 +1,770 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Aydus Portal v2 - portal + Slack relay on ECS Fargate, RDS Postgres, S3, EFS, ALB (ap-south-1)
+
+Parameters:
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Default: Z0652632230PYORCPDIWK
+  PortalDomain:
+    Type: String
+    Default: team-v2.aydus.co
+  RelayDomain:
+    Type: String
+    Default: relay-v2.aydus.co
+  PortalDesiredCount:
+    Type: Number
+    Default: 0
+  RelayDesiredCount:
+    Type: Number
+    Default: 0
+  NeonSourceSecretArn:
+    Type: String
+    Description: Secret holding the v1 Neon connection string (one-time migration source)
+  SchedulesState:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [ENABLED, DISABLED]
+  RelayMailProvider:
+    Type: String
+    Default: console
+    AllowedValues: [console, smtp]
+  PortalSmtpHost:
+    Type: String
+    Default: ""
+    Description: Empty disables portal email. Set to email-smtp.us-east-1.amazonaws.com at cutover.
+
+Conditions:
+  PortalMailOn: !Not [!Equals [!Ref PortalSmtpHost, ""]]
+
+Resources:
+  # ─── Network ───────────────────────────────────────────────────────
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{ Key: Name, Value: aydus-v2 }]
+  Igw:
+    Type: AWS::EC2::InternetGateway
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw }
+  PublicA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: aydus-v2-public-a }]
+  PublicB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: aydus-v2-public-b }]
+  PrivateA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{ Key: Name, Value: aydus-v2-private-a }]
+  PrivateB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags: [{ Key: Name, Value: aydus-v2-private-b }]
+  PublicRt:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  PublicDefault:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: { RouteTableId: !Ref PublicRt, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw }
+  PublicAAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicA, RouteTableId: !Ref PublicRt }
+  PublicBAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicB, RouteTableId: !Ref PublicRt }
+  PrivateRt:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  PrivateAAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateA, RouteTableId: !Ref PrivateRt }
+  PrivateBAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateB, RouteTableId: !Ref PrivateRt }
+
+  AlbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aydus-v2 ALB
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+  PortalSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aydus-v2 portal tasks
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 3000, ToPort: 3000, SourceSecurityGroupId: !Ref AlbSg }
+  RelaySg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aydus-v2 relay tasks
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourceSecurityGroupId: !Ref AlbSg }
+  MigrateSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aydus-v2 one-off DB migration tasks
+      VpcId: !Ref Vpc
+  DbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aydus-v2 Postgres
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref PortalSg }
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref MigrateSg }
+  EfsSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: aydus-v2 relay EFS
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref RelaySg }
+
+  # ─── Secrets ───────────────────────────────────────────────────────
+  DbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: aydus-v2/db
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"aydus"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+  AuthSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: aydus-v2/auth-secret
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+  CronSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: aydus-v2/relay-api-token
+      Description: Shared bearer token - portal <-> relay API and cron endpoints
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+  RelayAdminSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: aydus-v2/relay-admin-password
+      GenerateSecretString: { PasswordLength: 24, ExcludePunctuation: true }
+  SlackSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: aydus-v2/slack
+      Description: Fill SLACK_BOT_TOKEN and SLACK_APP_TOKEN before starting the relay
+      SecretString: '{"SLACK_BOT_TOKEN":"","SLACK_APP_TOKEN":""}'
+  SmtpSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: aydus-v2/ses-smtp
+      Description: SES SMTP credentials (filled at cutover)
+      SecretString: '{"SMTP_USER":"","SMTP_PASS":""}'
+
+  # ─── Database ──────────────────────────────────────────────────────
+  DbSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: aydus-v2 private subnets
+      SubnetIds: [!Ref PrivateA, !Ref PrivateB]
+  Db:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: aydus-v2
+      Engine: postgres
+      EngineVersion: "17.11"
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: "20"
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: aydus
+      MasterUsername: aydus
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DbSecret}:SecretString:password}}"
+      DBSubnetGroupName: !Ref DbSubnets
+      VPCSecurityGroups: [!Ref DbSg]
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 7
+      PreferredBackupWindow: "20:30-21:00"
+      DeletionProtection: true
+      AutoMinorVersionUpgrade: true
+      EnablePerformanceInsights: true
+      CopyTagsToSnapshot: true
+
+  # ─── Storage ───────────────────────────────────────────────────────
+  ReceiptsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Sub aydus-v2-receipts-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        { BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+      VersioningConfiguration: { Status: Enabled }
+  ArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub aydus-v2-artifacts-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        { BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true }
+      LifecycleConfiguration:
+        Rules: [{ Id: expire, Status: Enabled, ExpirationInDays: 30 }]
+
+  RelayFs:
+    Type: AWS::EFS::FileSystem
+    Properties:
+      Encrypted: true
+      BackupPolicy: { Status: ENABLED }
+      FileSystemTags: [{ Key: Name, Value: aydus-v2-relay }]
+  RelayFsMountA:
+    Type: AWS::EFS::MountTarget
+    Properties: { FileSystemId: !Ref RelayFs, SubnetId: !Ref PublicA, SecurityGroups: [!Ref EfsSg] }
+  RelayFsMountB:
+    Type: AWS::EFS::MountTarget
+    Properties: { FileSystemId: !Ref RelayFs, SubnetId: !Ref PublicB, SecurityGroups: [!Ref EfsSg] }
+  RelayFsAp:
+    Type: AWS::EFS::AccessPoint
+    Properties:
+      FileSystemId: !Ref RelayFs
+      PosixUser: { Uid: "0", Gid: "0" }
+      RootDirectory:
+        Path: /relay
+        CreationInfo: { OwnerUid: "0", OwnerGid: "0", Permissions: "755" }
+
+  # ─── Container registry + build ────────────────────────────────────
+  PortalRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: aydus-v2-portal
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}'
+  RelayRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: aydus-v2-relay
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}'
+
+  BuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: codebuild.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: build
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: "*"
+              - Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                Resource: !Sub "${ArtifactsBucket.Arn}/*"
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: [!GetAtt PortalRepo.Arn, !GetAtt RelayRepo.Arn]
+  Build:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: aydus-v2-build
+      ServiceRole: !GetAtt BuildRole.Arn
+      Source: { Type: S3, Location: !Sub "${ArtifactsBucket}/source/v2.zip", BuildSpec: buildspec.yml }
+      Artifacts: { Type: NO_ARTIFACTS }
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_MEDIUM
+        Image: aws/codebuild/standard:7.0
+        PrivilegedMode: true
+      TimeoutInMinutes: 30
+      LogsConfig:
+        CloudWatchLogs: { Status: ENABLED, GroupName: /aydus-v2/build }
+
+  # ─── ECS ───────────────────────────────────────────────────────────
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: aydus-v2
+      ClusterSettings: [{ Name: containerInsights, Value: enabled }]
+  PortalLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aydus-v2/portal, RetentionInDays: 90 }
+  RelayLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aydus-v2/relay, RetentionInDays: 90 }
+  MigrateLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aydus-v2/migrate, RetentionInDays: 30 }
+
+  ExecRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]
+      Policies:
+        - PolicyName: secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:aydus-v2/*"
+  ExecCommandPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [ssmmessages:CreateControlChannel, ssmmessages:CreateDataChannel, ssmmessages:OpenControlChannel, ssmmessages:OpenDataChannel]
+            Resource: "*"
+  PortalTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [!Ref ExecCommandPolicy]
+      Policies:
+        - PolicyName: receipts
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+                Resource: !Sub "${ReceiptsBucket.Arn}/*"
+  RelayTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [!Ref ExecCommandPolicy]
+      Policies:
+        - PolicyName: efs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [elasticfilesystem:ClientMount, elasticfilesystem:ClientWrite]
+                Resource: !GetAtt RelayFs.Arn
+
+  PortalTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: aydus-v2-portal
+      Cpu: "512"
+      Memory: "1024"
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt ExecRole.Arn
+      TaskRoleArn: !GetAtt PortalTaskRole.Arn
+      ContainerDefinitions:
+        - Name: portal
+          Image: !Sub "${PortalRepo.RepositoryUri}:latest"
+          PortMappings: [{ ContainerPort: 3000 }]
+          Environment:
+            - { Name: AUTH_URL, Value: !Sub "https://${PortalDomain}" }
+            - { Name: DB_HOST, Value: !GetAtt Db.Endpoint.Address }
+            - { Name: DB_NAME, Value: aydus }
+            - { Name: DB_USER, Value: aydus }
+            - { Name: COMPANY_NAME, Value: Aydus }
+            - { Name: DEFAULT_ANNUAL_LEAVES, Value: "18" }
+            - { Name: HR_EMAIL, Value: hr@aydus.co }
+            - { Name: MAIL_FROM, Value: "Aydus Time Off <notifications@aydus.co>" }
+            - { Name: SMTP_HOST, Value: !Ref PortalSmtpHost }
+            - { Name: SMTP_PORT, Value: "587" }
+            - { Name: S3_BUCKET, Value: !Ref ReceiptsBucket }
+            - { Name: S3_REGION, Value: !Ref AWS::Region }
+            - { Name: RELAY_BASE_URL, Value: !Sub "https://${RelayDomain}" }
+          Secrets:
+            - !If
+              - PortalMailOn
+              - { Name: SMTP_USER, ValueFrom: !Sub "${SmtpSecret}:SMTP_USER::" }
+              - !Ref AWS::NoValue
+            - !If
+              - PortalMailOn
+              - { Name: SMTP_PASS, ValueFrom: !Sub "${SmtpSecret}:SMTP_PASS::" }
+              - !Ref AWS::NoValue
+            - { Name: DB_PASSWORD, ValueFrom: !Sub "${DbSecret}:password::" }
+            - { Name: AUTH_SECRET, ValueFrom: !Ref AuthSecret }
+            - { Name: RELAY_API_TOKEN, ValueFrom: !Ref CronSecret }
+            - { Name: CRON_SECRET, ValueFrom: !Ref CronSecret }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref PortalLogs, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: portal }
+
+  RelayTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: aydus-v2-relay
+      Cpu: "256"
+      Memory: "512"
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt ExecRole.Arn
+      TaskRoleArn: !GetAtt RelayTaskRole.Arn
+      Volumes:
+        - Name: data
+          EFSVolumeConfiguration:
+            FilesystemId: !Ref RelayFs
+            TransitEncryption: ENABLED
+            AuthorizationConfig: { AccessPointId: !Ref RelayFsAp, IAM: ENABLED }
+      ContainerDefinitions:
+        - Name: relay
+          Image: !Sub "${RelayRepo.RepositoryUri}:latest"
+          PortMappings: [{ ContainerPort: 8080 }]
+          MountPoints: [{ SourceVolume: data, ContainerPath: /data }]
+          Environment:
+            - { Name: PORT, Value: "8080" }
+            - { Name: PUBLIC_URL, Value: !Sub "https://${RelayDomain}" }
+            - { Name: PORTAL_URL, Value: !Sub "https://${PortalDomain}" }
+            - { Name: DB_PATH, Value: /data/relay.db }
+            - { Name: ALLOWED_EMAIL_DOMAINS, Value: aydus.co }
+            - { Name: TZ_DISPLAY, Value: Asia/Kolkata }
+            - { Name: MAIL_PROVIDER, Value: !Ref RelayMailProvider }
+            - { Name: MAIL_FROM, Value: "Aydus Slack Relay <relay@aydus.co>" }
+            - { Name: SMTP_HOST, Value: email-smtp.us-east-1.amazonaws.com }
+            - { Name: SMTP_PORT, Value: "465" }
+          Secrets:
+            - { Name: SLACK_BOT_TOKEN, ValueFrom: !Sub "${SlackSecret}:SLACK_BOT_TOKEN::" }
+            - { Name: SLACK_APP_TOKEN, ValueFrom: !Sub "${SlackSecret}:SLACK_APP_TOKEN::" }
+            - { Name: SMTP_USER, ValueFrom: !Sub "${SmtpSecret}:SMTP_USER::" }
+            - { Name: SMTP_PASS, ValueFrom: !Sub "${SmtpSecret}:SMTP_PASS::" }
+            - { Name: API_TOKEN, ValueFrom: !Ref CronSecret }
+            - { Name: ADMIN_PASSWORD, ValueFrom: !Ref RelayAdminSecret }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref RelayLogs, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: relay }
+
+  # One-off: copy the v1 Neon database into RDS, then print per-table row counts.
+  # Refuses to touch a non-empty target unless run with env RESET=1.
+  MigrateTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: aydus-v2-migrate
+      Cpu: "512"
+      Memory: "1024"
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !GetAtt ExecRole.Arn
+      ContainerDefinitions:
+        - Name: migrate
+          Image: public.ecr.aws/docker/library/postgres:17
+          EntryPoint: [sh, -c]
+          Command:
+            - |
+              set -eu
+              export PGPASSWORD="$DB_PASSWORD"
+              DST="host=$DB_HOST port=5432 dbname=aydus user=aydus sslmode=require"
+              echo "source server: $(psql "$SRC_URL" -tAc 'show server_version')"
+              N=$(psql "$DST" -tAc "select count(*) from information_schema.tables where table_schema='public'")
+              if [ "$N" != "0" ] && [ "${RESET:-0}" != "1" ]; then echo "target already has $N tables; rerun with RESET=1 to replace"; exit 1; fi
+              psql "$DST" -v ON_ERROR_STOP=1 -q -c "drop schema if exists public cascade; create schema public;"
+              pg_dump "$SRC_URL" --no-owner --no-acl --schema=public | sed '/^CREATE SCHEMA public;$/d' | psql "$DST" -v ON_ERROR_STOP=1 -q
+              echo "table source target"
+              BAD=0
+              for t in $(psql "$SRC_URL" -tAc "select tablename from pg_tables where schemaname='public' order by 1"); do
+                s=$(psql "$SRC_URL" -tAc "select count(*) from \"$t\""); d=$(psql "$DST" -tAc "select count(*) from \"$t\"")
+                echo "$t $s $d"; [ "$s" = "$d" ] || BAD=1
+              done
+              echo "super_admin_count: $(psql "$DST" -tAc "select count(*) from \"User\" u join \"Role\" r on r.id=u.\"roleId\" where r.name='SUPER_ADMIN'")"
+              [ "$BAD" = "0" ] && echo MIGRATION_OK || { echo MIGRATION_MISMATCH; exit 2; }
+          Environment:
+            - { Name: DB_HOST, Value: !GetAtt Db.Endpoint.Address }
+          Secrets:
+            - { Name: SRC_URL, ValueFrom: !Ref NeonSourceSecretArn }
+            - { Name: DB_PASSWORD, ValueFrom: !Sub "${DbSecret}:password::" }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref MigrateLogs, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: migrate }
+
+  # ─── Load balancer, TLS, DNS (test hostnames only; team.aydus.co untouched) ──
+  Cert:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref PortalDomain
+      SubjectAlternativeNames: [!Ref RelayDomain]
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - { DomainName: !Ref PortalDomain, HostedZoneId: !Ref HostedZoneId }
+        - { DomainName: !Ref RelayDomain, HostedZoneId: !Ref HostedZoneId }
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: aydus-v2
+      Scheme: internet-facing
+      Subnets: [!Ref PublicA, !Ref PublicB]
+      SecurityGroups: [!Ref AlbSg]
+      LoadBalancerAttributes:
+        - { Key: routing.http.drop_invalid_header_fields.enabled, Value: "true" }
+  PortalTg:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 3000
+      TargetType: ip
+      HealthCheckPath: /login
+      Matcher: { HttpCode: "200-399" }
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "30" }]
+  RelayTg:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 8080
+      TargetType: ip
+      HealthCheckPath: /healthz
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "30" }]
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: redirect
+          RedirectConfig: { Protocol: HTTPS, Port: "443", StatusCode: HTTP_301 }
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{ CertificateArn: !Ref Cert }]
+      DefaultActions:
+        - Type: fixed-response
+          FixedResponseConfig: { StatusCode: "404", ContentType: text/plain, MessageBody: not found }
+  PortalRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref HttpsListener
+      Priority: 10
+      Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Ref PortalDomain] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref PortalTg }]
+  RelayRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref HttpsListener
+      Priority: 20
+      Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Ref RelayDomain] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref RelayTg }]
+  PortalDns:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref PortalDomain
+      Type: A
+      AliasTarget: { DNSName: !GetAtt Alb.DNSName, HostedZoneId: !GetAtt Alb.CanonicalHostedZoneID }
+  RelayDns:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref RelayDomain
+      Type: A
+      AliasTarget: { DNSName: !GetAtt Alb.DNSName, HostedZoneId: !GetAtt Alb.CanonicalHostedZoneID }
+
+  PortalService:
+    Type: AWS::ECS::Service
+    DependsOn: PortalRule
+    Properties:
+      ServiceName: portal
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref PortalTask
+      DesiredCount: !Ref PortalDesiredCount
+      LaunchType: FARGATE
+      EnableExecuteCommand: true
+      HealthCheckGracePeriodSeconds: 300
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: [!Ref PublicA, !Ref PublicB]
+          SecurityGroups: [!Ref PortalSg]
+      LoadBalancers: [{ ContainerName: portal, ContainerPort: 3000, TargetGroupArn: !Ref PortalTg }]
+  RelayService:
+    Type: AWS::ECS::Service
+    DependsOn: [RelayRule, RelayFsMountA, RelayFsMountB]
+    Properties:
+      ServiceName: relay
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref RelayTask
+      DesiredCount: !Ref RelayDesiredCount
+      LaunchType: FARGATE
+      EnableExecuteCommand: true
+      HealthCheckGracePeriodSeconds: 120
+      # SQLite on EFS: never run two copies at once.
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: [!Ref PublicA, !Ref PublicB]
+          SecurityGroups: [!Ref RelaySg]
+      LoadBalancers: [{ ContainerName: relay, ContainerPort: 8080, TargetGroupArn: !Ref RelayTg }]
+
+  # ─── Scheduled jobs (replace Vercel cron; off until cutover) ───────
+  CronConnection:
+    Type: AWS::Events::Connection
+    Properties:
+      Name: aydus-v2-portal-cron
+      AuthorizationType: API_KEY
+      AuthParameters:
+        ApiKeyAuthParameters:
+          ApiKeyName: Authorization
+          ApiKeyValue: !Sub "Bearer {{resolve:secretsmanager:${CronSecret}:SecretString}}"
+  LeaveCreditsDest:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: aydus-v2-leave-credits
+      ConnectionArn: !GetAtt CronConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub "https://${PortalDomain}/api/cron/leave-credits"
+      InvocationRateLimitPerSecond: 1
+  EventsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: events.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: invoke
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: events:InvokeApiDestination
+                Resource: !GetAtt LeaveCreditsDest.Arn
+  LeaveCreditsRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: aydus-v2-leave-credits-monthly
+      Description: 00:05 IST on the 1st of each month
+      ScheduleExpression: cron(35 18 L * ? *)
+      State: !Ref SchedulesState
+      Targets:
+        - Id: leave-credits
+          Arn: !GetAtt LeaveCreditsDest.Arn
+          RoleArn: !GetAtt EventsRole.Arn
+          RetryPolicy: { MaximumRetryAttempts: 5, MaximumEventAgeInSeconds: 3600 }
+
+  # ─── Alarms ────────────────────────────────────────────────────────
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties: { TopicName: aydus-v2-alerts }
+  Alb5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: aydus-v2-portal-5xx
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions: [{ Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+  PortalUnhealthyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: aydus-v2-portal-unhealthy
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - { Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !GetAtt PortalTg.TargetGroupFullName }
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+  DbCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: aydus-v2-db-cpu
+      Namespace: AWS/RDS
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref Db }]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: [!Ref AlertsTopic]
+  DbStorageAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: aydus-v2-db-storage
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref Db }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 2000000000
+      ComparisonOperator: LessThanThreshold
+      AlarmActions: [!Ref AlertsTopic]
+
+Outputs:
+  PortalUrl: { Value: !Sub "https://${PortalDomain}" }
+  RelayUrl: { Value: !Sub "https://${RelayDomain}" }
+  AlbDnsName: { Value: !GetAtt Alb.DNSName }
+  ArtifactsBucket: { Value: !Ref ArtifactsBucket }
+  MigrateSubnets: { Value: !Sub "${PublicA},${PublicB}" }
+  MigrateSecurityGroup: { Value: !Ref MigrateSg }
+  DbEndpoint: { Value: !GetAtt Db.Endpoint.Address }

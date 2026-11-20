@@ -5,8 +5,9 @@
   "description": "Aydus internal platform - time-off first, more modules to come.",
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && prisma db push --accept-data-loss && tsx prisma/seed.ts && (tsx prisma/import-legacy-leave.ts || true) && next build",
+    "build": "prisma generate && next build",
     "start": "next start",
+    "release": "prisma db push --skip-generate && tsx prisma/seed.ts && (tsx prisma/import-legacy-leave.ts || true)",
     "lint": "next lint",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
