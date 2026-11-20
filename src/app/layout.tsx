@@ -1,34 +1,37 @@
 import type { Metadata } from "next";
-import { Newsreader, Inter, Bricolage_Grotesque, Figtree } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./styles/flow-home-spaces.css";
 import "./styles/flow-people.css";
 import "./styles/flow-ops.css";
 
-const serif = Newsreader({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+// Self-hosted from @fontsource-variable (Google's own font files): Google Fonts
+// serves AWS build hosts a response next/font/google can't parse.
+const serif = localFont({
+  src: "../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2",
+  weight: "200 800",
   variable: "--font-serif",
   display: "swap",
+  adjustFontFallback: "Times New Roman",
 });
-const sans = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const sans = localFont({
+  src: "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+  weight: "100 900",
   variable: "--font-sans",
   display: "swap",
 });
 
 // The "Studio" redesign: Bricolage Grotesque for display, Figtree for text.
 // Rolled out page by page; screens not yet redesigned keep Newsreader/Inter.
-const display = Bricolage_Grotesque({
-  subsets: ["latin"],
-  weight: ["500", "700", "800"],
+const display = localFont({
+  src: "../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2",
+  weight: "200 800",
   variable: "--font-display",
   display: "swap",
 });
-const text = Figtree({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const text = localFont({
+  src: "../../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2",
+  weight: "300 900",
   variable: "--font-text",
   display: "swap",
 });
