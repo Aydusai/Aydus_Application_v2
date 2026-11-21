@@ -23,6 +23,13 @@ project `aydus-v2-build` (builds and pushes both images), then
 `aws ecs update-service --cluster aydus-v2 --service portal --force-new-deployment`.
 On start the container runs `npm run release` (schema sync + idempotent seed) before serving.
 
+Live since 2026-11-21: `team.aydus.co` (portal) and `relay.aydus.co` (relay settings page).
+The relay keeps its SQLite file on EFS; never run more than one relay task.
+
+Rollback to v1 (kept intact): scale the `portal` and `relay` services to 0, replace the
+`team.aydus.co` A-alias with `CNAME 15a0ec40a8741508.vercel-dns-017.com`, and redeploy the
+Railway relay. Data written on AWS after the cutover would need copying back to Neon.
+
 ## Architecture at a glance
 ```
 Browser ──▶ Next.js (App Router)

@@ -7,31 +7,31 @@ Parameters:
     Default: Z0652632230PYORCPDIWK
   PortalDomain:
     Type: String
-    Default: team-v2.aydus.co
+    Default: team.aydus.co
   RelayDomain:
     Type: String
-    Default: relay-v2.aydus.co
+    Default: relay.aydus.co
   PortalDesiredCount:
     Type: Number
-    Default: 0
+    Default: 1
   RelayDesiredCount:
     Type: Number
-    Default: 0
+    Default: 1
   NeonSourceSecretArn:
     Type: String
     Description: Secret holding the v1 Neon connection string (one-time migration source)
   SchedulesState:
     Type: String
-    Default: DISABLED
+    Default: ENABLED
     AllowedValues: [ENABLED, DISABLED]
   RelayMailProvider:
     Type: String
-    Default: console
+    Default: smtp
     AllowedValues: [console, smtp]
   PortalSmtpHost:
     Type: String
-    Default: ""
-    Description: Empty disables portal email. Set to email-smtp.us-east-1.amazonaws.com at cutover.
+    Default: email-smtp.us-east-1.amazonaws.com
+    Description: Empty disables portal email.
 
 Conditions:
   PortalMailOn: !Not [!Equals [!Ref PortalSmtpHost, ""]]
@@ -467,7 +467,18 @@ Resources:
             - { Name: ALLOWED_EMAIL_DOMAINS, Value: aydus.co }
             - { Name: TZ_DISPLAY, Value: Asia/Kolkata }
             - { Name: MAIL_PROVIDER, Value: !Ref RelayMailProvider }
-            - { Name: MAIL_FROM, Value: "Aydus Slack Relay <relay@aydus.co>" }
+            - { Name: MAIL_FROM, Value: "Aydus Slack Relay <slack@aydus.co>" }
+            # Behaviour settings carried over unchanged from the Railway deployment.
+            - { Name: BURST_WINDOW_MINUTES, Value: "5" }
+            - { Name: DEFAULT_OWNERS, Value: "soumya@aydus.co,ak@aydus.co" }
+            - { Name: EXPAND_USER_GROUPS, Value: "false" }
+            - { Name: IGNORE_BOT_MESSAGES, Value: "true" }
+            - { Name: NOTIFY_ON_CHANNEL_WIDE, Value: "false" }
+            - { Name: NUDGE_DELAY_MINUTES, Value: "15" }
+            - { Name: OWNERS_ONLY_FOR_QUESTIONS, Value: "false" }
+            - { Name: REPEAT_EVERY_MINUTES, Value: "60" }
+            - { Name: SEND_IMMEDIATE_EMAIL, Value: "true" }
+            - { Name: SWEEP_INTERVAL_SECONDS, Value: "30" }
             - { Name: SMTP_HOST, Value: email-smtp.us-east-1.amazonaws.com }
             - { Name: SMTP_PORT, Value: "465" }
           Secrets:
@@ -523,7 +534,7 @@ Resources:
             LogDriver: awslogs
             Options: { awslogs-group: !Ref MigrateLogs, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: migrate }
 
-  # ─── Load balancer, TLS, DNS (test hostnames only; team.aydus.co untouched) ──
+  # ─── Load balancer, TLS, DNS  ──
   Cert:
     Type: AWS::CertificateManager::Certificate
     Properties:
@@ -654,7 +665,7 @@ Resources:
           SecurityGroups: [!Ref RelaySg]
       LoadBalancers: [{ ContainerName: relay, ContainerPort: 8080, TargetGroupArn: !Ref RelayTg }]
 
-  # ─── Scheduled jobs (replace Vercel cron; off until cutover) ───────
+  # ─── Scheduled jobs (replaces Vercel cron) ───────
   CronConnection:
     Type: AWS::Events::Connection
     Properties:
