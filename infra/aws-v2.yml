@@ -178,6 +178,12 @@ Resources:
       Name: aydus-v2/slack
       Description: Fill SLACK_BOT_TOKEN and SLACK_APP_TOKEN before starting the relay
       SecretString: '{"SLACK_BOT_TOKEN":"","SLACK_APP_TOKEN":""}'
+  GoogleOAuthSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: aydus-v2/google-oauth
+      Description: Google OAuth client for "Continue with Google" (empty = button hidden)
+      SecretString: '{"AUTH_GOOGLE_ID":"","AUTH_GOOGLE_SECRET":""}'
   SmtpSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
@@ -431,6 +437,8 @@ Resources:
               - !Ref AWS::NoValue
             - { Name: DB_PASSWORD, ValueFrom: !Sub "${DbSecret}:password::" }
             - { Name: AUTH_SECRET, ValueFrom: !Ref AuthSecret }
+            - { Name: AUTH_GOOGLE_ID, ValueFrom: !Sub "${GoogleOAuthSecret}:AUTH_GOOGLE_ID::" }
+            - { Name: AUTH_GOOGLE_SECRET, ValueFrom: !Sub "${GoogleOAuthSecret}:AUTH_GOOGLE_SECRET::" }
             - { Name: RELAY_API_TOKEN, ValueFrom: !Ref CronSecret }
             - { Name: CRON_SECRET, ValueFrom: !Ref CronSecret }
           LogConfiguration:

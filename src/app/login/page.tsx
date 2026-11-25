@@ -1,4 +1,4 @@
-import { auth } from "@/auth";
+import { auth, googleSignInEnabled } from "@/auth";
 import { SignInButton } from "./sign-in-button";
 import { AlreadySignedIn } from "./already-signed-in";
 
@@ -59,11 +59,15 @@ export default async function LoginPage({
           >
             {error === "CredentialsSignin" || error === "AccessDenied"
               ? "Invalid email or password."
-              : "Something went wrong signing in. Please try again."}
+              : error === "GoogleNotAllowed"
+                ? `Use your @${domain} Google account.`
+                : error === "GoogleNoAccount"
+                  ? "There's no active portal account for that Google account. Ask an admin to add you."
+                  : "Something went wrong signing in. Please try again."}
           </div>
         )}
 
-        <SignInButton />
+        <SignInButton googleEnabled={googleSignInEnabled} />
       </div>
     </main>
   );

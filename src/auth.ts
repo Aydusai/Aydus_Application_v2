@@ -1,5 +1,6 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import Google from "next-auth/providers/google";
 import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPasswordAsync, burnPasswordCheck, needsRehash } from "@/lib/password";
@@ -34,10 +35,24 @@ async function recordFailedLogin(email: string) {
  */
 const PERMISSION_TTL_MS = 60_000;
 
+const ALLOWED_DOMAIN = (process.env.ALLOWED_EMAIL_DOMAIN || "aydus.co").toLowerCase();
+
+export const googleSignInEnabled = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   session: { strategy: "jwt" },
   providers: [
+    ...(googleSignInEnabled
+      ? [
+          Google({
+            clientId: process.env.AUTH_GOOGLE_ID,
+            clientSecret: process.env.AUTH_GOOGLE_SECRET,
+            // `hd` only pre-filters Google's account picker; the domain is enforced in signIn below.
+            authorization: { params: { hd: ALLOWED_DOMAIN, prompt: "select_account" } },
+          }),
+        ]
+      : []),
     Credentials({
       name: "Credentials",
       credentials: {
@@ -177,8 +192,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     ...authConfig.callbacks,
 
-    async signIn({ user }) {
-      return !!user;
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== "google") return !!user;
+
+      // Google proves who they are; the portal still decides whether they may enter:
+      // a verified work address belonging to an existing, active account.
+      const email = (profile?.email ?? "").toLowerCase();
+      const domainOk = email.endsWith(`@${ALLOWED_DOMAIN}`) && profile?.hd === ALLOWED_DOMAIN;
+      if (!profile?.email_verified || !domainOk) {
+        await recordFailedLogin(email || "google:unknown");
+        return "/login?error=GoogleNotAllowed";
+      }
+      const dbUser = await prisma.user.findUnique({ where: { email } });
+      if (!dbUser || dbUser.status !== "ACTIVE") {
+        await recordFailedLogin(email);
+        return "/login?error=GoogleNoAccount";
+      }
+      // Signing in with Google doesn't need a portal password, so don't force one.
+      if (dbUser.mustChangePassword) {
+        await prisma.user.update({ where: { id: dbUser.id }, data: { mustChangePassword: false } }).catch(() => {});
+      }
+      await prisma.auditLog
+        .create({ data: { actorId: dbUser.id, actorEmail: dbUser.email, action: "auth.login_google", target: dbUser.email } })
+        .catch(() => {});
+      user.email = dbUser.email;
+      return true;
     },
 
     async jwt({ token, user, trigger }) {
