@@ -3,7 +3,8 @@
  * test deployment for team.aydus.co. Renders nothing when the label is unset.
  */
 export function EnvBanner() {
-  const label = process.env.NEXT_PUBLIC_ENV_LABEL;
+  // ENV_LABEL is read at runtime; NEXT_PUBLIC_ENV_LABEL only works if set at build time.
+  const label = process.env.ENV_LABEL || process.env.NEXT_PUBLIC_ENV_LABEL;
   if (!label) return null;
   return (
     <div
