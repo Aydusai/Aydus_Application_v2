@@ -20,6 +20,7 @@ export const authConfig = {
         pathname === "/login" ||
         pathname === "/reset-password" ||
         pathname === "/invite" ||
+        pathname === "/join" ||
         pathname.startsWith("/api/auth") ||
         pathname.startsWith("/api/timeoff/decision") ||
         pathname.startsWith("/api/leave/decision") ||

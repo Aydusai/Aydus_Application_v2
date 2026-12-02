@@ -3,6 +3,7 @@ import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, acc
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
 import { PortalTopbar, type NotificationItem } from "./notifications";
+import { EnvBanner } from "./env-banner";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -132,6 +133,7 @@ export default async function PortalLayout({ children }: { children: React.React
         }} />
         <main className="portal-main">{children}</main>
       </div>
+      <EnvBanner />
     </div>
   );
 }

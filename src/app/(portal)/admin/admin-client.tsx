@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { AccessPicker, AccessChip, TYPE_LABEL, type Access } from "./people-table";
-import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, type EmployeeInput } from "@/app/actions";
+import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, revokeOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
 
 // ==========================================
 // 1. AdminNav Component
@@ -528,6 +528,158 @@ export function PendingInvites({ invites, typeLabels }: { invites: PendingInvite
 }
 
 const X_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>;
+
+/**
+ * "New hire intake link": unlike Invite a person, HR doesn't know the work
+ * email yet (there's no Google account to put it in) - just the employment
+ * type. The candidate's own submission generates the work email and feeds
+ * Access provisioning, which is where Google account creation happens.
+ */
+export function OnboardingInviteButton() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [employmentType, setEmploymentType] = useState("");
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{ url: string; message: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [pending, startT] = useTransition();
+
+  function reset() {
+    setEmploymentType(""); setError(""); setResult(null); setCopied(false);
+  }
+  function close() { setOpen(false); reset(); }
+
+  function submit() {
+    setError("");
+    if (!employmentType) { setError("Choose an employment type."); return; }
+    startT(async () => {
+      const res = await createOnboardingInviteAction({ employmentType: employmentType as "FULL_TIME" | "INTERNSHIP" | "FREELANCE" });
+      if (!res.ok || !res.url) { setError(res.message || "Couldn't create the link."); return; }
+      setResult({ url: res.url, message: res.message || "Link created." });
+      router.refresh();
+    });
+  }
+
+  async function copy() {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result.url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="fl-btn ghost" onClick={() => setOpen(true)}>
+        New hire intake link
+      </button>
+
+      {open && (
+        <div onClick={close} className="ops-scrim">
+          <div role="dialog" aria-modal="true" aria-labelledby="dlg-intake" onClick={(e) => e.stopPropagation()} className="ops-dialog wide" style={{ maxWidth: 560 }}>
+            <div className="ops-dialog-head" style={{ marginBottom: 4 }}>
+              <h3 id="dlg-intake">New hire intake link</h3>
+              <button type="button" className="ops-x" onClick={close} aria-label="Close">{X_ICON}</button>
+            </div>
+            <p style={{ fontSize: 12.5, color: "#8A867F", margin: "0 0 18px" }}>
+              Share this before they have a work email. They fill in their name, personal email, date of birth and
+              joining date. Their work email and Google account are created later, from Access.
+            </p>
+
+            <div>
+              {error && <Banner kind="err">{error}</Banner>}
+
+              {result ? (
+                <div>
+                  <Banner kind="ok">{result.message}</Banner>
+                  <label className="ops-label" htmlFor="intake-link">Intake link</label>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input id="intake-link" readOnly value={result.url} onFocus={(e) => e.target.select()}
+                      className="fl-input" style={{ fontSize: 13 }} />
+                    <button type="button" className="fl-btn" onClick={copy}>
+                      {copied ? "Copied" : "Copy link"}
+                    </button>
+                  </div>
+                  <p className="ops-note" style={{ marginTop: 10 }}>
+                    This is the only time the link is shown. If it's lost, create a new one; the old one stops working.
+                  </p>
+                  <div style={{ marginTop: 20 }}>
+                    <button type="button" className="fl-btn ghost" onClick={reset}>
+                      Create another
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <Field label="Employment type" required>
+                    <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
+                  </Field>
+                  <div className="ops-dialog-foot" style={{ marginTop: 22 }}>
+                    <button type="button" className="fl-btn ghost" onClick={close} disabled={pending}>Cancel</button>
+                    <button type="button" className="fl-btn" onClick={submit} disabled={pending}>
+                      {pending ? "Creating…" : "Create intake link"}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export type PendingOnboardingInvite = {
+  id: string; employmentType: string; createdAt: string; expiresAt: string; expired: boolean;
+};
+
+/** Intake links not yet used or revoked. Links can't be re-shown (only a hash is kept), so the only action is Revoke. */
+export function PendingOnboardingInvites({ invites, typeLabels }: { invites: PendingOnboardingInvite[]; typeLabels: Record<string, string> }) {
+  const router = useRouter();
+  const [pending, startT] = useTransition();
+  const [busyId, setBusyId] = useState("");
+  const [err, setErr] = useState("");
+
+  if (invites.length === 0) return null;
+
+  function revoke(id: string) {
+    if (!confirm("Revoke this intake link? The link will stop working.")) return;
+    setErr(""); setBusyId(id);
+    startT(async () => {
+      const res = await revokeOnboardingInviteAction(id);
+      setBusyId("");
+      if (!res.ok) { setErr(res.message || "Couldn't revoke."); return; }
+      router.refresh();
+    });
+  }
+
+  return (
+    <section aria-labelledby="intake-h">
+      <div className="ops-sec-head">
+        <h2 id="intake-h" className="fl-h">Pending intake links</h2>
+        <span className="n">{invites.length}</span>
+      </div>
+      {err && <p className="fl-error" style={{ margin: "0 0 6px" }}>{err}</p>}
+      {invites.map((i) => (
+        <div key={i.id} className="ops-invite">
+          <span className="who">
+            <b>{TYPE_LABEL[i.employmentType] ?? typeLabels[i.employmentType] ?? i.employmentType}</b>
+            <span>Intake link</span>
+          </span>
+          <span className="sent">
+            {i.expired ? <span className="fl-chip">Expired</span> : <>Created {i.createdAt}</>}
+          </span>
+          <button type="button" className="ops-small-btn" disabled={pending && busyId === i.id} onClick={() => revoke(i.id)}>
+            {pending && busyId === i.id ? "Revoking…" : "Revoke"}
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 
 export function ResetPasswordButton({ userId, userEmail }: { userId: string; userEmail: string }) {
