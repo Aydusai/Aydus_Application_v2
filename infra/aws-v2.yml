@@ -31,10 +31,21 @@ Parameters:
   PortalSmtpHost:
     Type: String
     Default: email-smtp.us-east-1.amazonaws.com
+  # Tool access connectors. ARN of the "aydus-v2/access" secret (JSON with
+  # BITWARDEN_CLIENT_ID, BITWARDEN_CLIENT_SECRET, GOOGLE_SA_JSON_B64,
+  # SIDESHIFT_API_KEY). Blank keeps every connector off.
+  AccessSecretArn:
+    Type: String
+    Default: ""
+  # Google Workspace folder new hires are created in.
+  AccessGoogleOrgUnit:
+    Type: String
+    Default: /aydus.co
     Description: Empty disables portal email.
 
 Conditions:
   PortalMailOn: !Not [!Equals [!Ref PortalSmtpHost, ""]]
+  AccessOn: !Not [!Equals [!Ref AccessSecretArn, ""]]
 
 Resources:
   # ─── Network ───────────────────────────────────────────────────────
@@ -426,7 +437,15 @@ Resources:
             - { Name: S3_BUCKET, Value: !Ref ReceiptsBucket }
             - { Name: S3_REGION, Value: !Ref AWS::Region }
             - { Name: RELAY_BASE_URL, Value: !Sub "https://${RelayDomain}" }
+            - !If [AccessOn, { Name: ACCESS_LIVE_CONNECTORS, Value: "1" }, !Ref AWS::NoValue]
+            - !If [AccessOn, { Name: GOOGLE_DOMAIN, Value: aydus.co }, !Ref AWS::NoValue]
+            - !If [AccessOn, { Name: GOOGLE_ADMIN_SUBJECT, Value: admin@aydus.co }, !Ref AWS::NoValue]
+            - !If [AccessOn, { Name: GOOGLE_ORG_UNIT, Value: !Ref AccessGoogleOrgUnit }, !Ref AWS::NoValue]
           Secrets:
+            - !If [AccessOn, { Name: BITWARDEN_CLIENT_ID, ValueFrom: !Sub "${AccessSecretArn}:BITWARDEN_CLIENT_ID::" }, !Ref AWS::NoValue]
+            - !If [AccessOn, { Name: BITWARDEN_CLIENT_SECRET, ValueFrom: !Sub "${AccessSecretArn}:BITWARDEN_CLIENT_SECRET::" }, !Ref AWS::NoValue]
+            - !If [AccessOn, { Name: GOOGLE_SA_JSON_B64, ValueFrom: !Sub "${AccessSecretArn}:GOOGLE_SA_JSON_B64::" }, !Ref AWS::NoValue]
+            - !If [AccessOn, { Name: SIDESHIFT_API_KEY, ValueFrom: !Sub "${AccessSecretArn}:SIDESHIFT_API_KEY::" }, !Ref AWS::NoValue]
             - !If
               - PortalMailOn
               - { Name: SMTP_USER, ValueFrom: !Sub "${SmtpSecret}:SMTP_USER::" }
