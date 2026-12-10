@@ -134,6 +134,7 @@ export const PERMISSIONS = [
   // Folded into "Employees" (users.manage); hidden but kept so grants stay.
   { key: "users.view", label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone.", hidden: true },
   { key: "users.manage", label: "Employees", category: "Administration", description: "See the employee and external login lists, add, edit and deactivate people, and set join date and leave entitlement." },
+  { key: "access.manage", label: "Access provisioning", category: "Administration", description: "Set job roles and tool access, and onboard or offboard people's tools in one click." },
   { key: "permissions.manage", label: "Toggle permissions", category: "Administration", description: "Control what each person can do (this screen)." },
 
   // Integrations - the escalation ladder lists internal email addresses and
@@ -156,7 +157,9 @@ export const VISIBLE_PERMISSIONS = PERMISSIONS
  * a visible one took over go with it when someone is set to Employee.
  */
 export type AccessLevel = "ADMIN" | "EMPLOYEE";
-export const ADMIN_ACCESS_KEYS: string[] = VISIBLE_PERMISSIONS.map((p) => p.key);
+// Access provisioning can create and suspend company accounts, so it is
+// granted on its own rather than bundled into "Admin access".
+export const ADMIN_ACCESS_KEYS: string[] = VISIBLE_PERMISSIONS.filter((p) => p.key !== "access.manage").map((p) => p.key);
 export const EMPLOYEE_ACCESS_KEYS: string[] = ["timeoff.request", "sheets.manage"];
 export const FOLDED_PERMISSION_KEYS: string[] = ["weeklygoals.manage", "dashboard.alerts", "users.view"];
 /** Admin when they hold every visible permission; anything less reads as Employee. */
@@ -280,7 +283,7 @@ export function toSlug(text: string): string {
  */
 export const RESERVED_SLUGS = [
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
-  "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "api",
+  "knowledge", "escalation", "admin", "access", "change-password", "login", "reset-password", "invite", "join", "api",
   // New Attendance & Leave/WFH module (see src/lib/attendance-leave.ts).
   "attendance", "leaves",
 ];
@@ -1248,6 +1251,78 @@ export async function sendInviteEmail(to: string, inviteUrl: string, invitedBy: 
     `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you weren't expecting this, you can ignore it.</p>`
   );
   await sendMail({ to, subject: `You're invited to Team ${COMPANY}`, html });
+}
+
+/**
+ * Sent once, right after Access provisioning creates someone's Google
+ * Workspace account: their new work email and the one-time password it was
+ * created with. The password is otherwise only ever shown once in-app
+ * ("Reveal temporary password"), so losing this email means asking an admin
+ * to reset it instead.
+ */
+export async function sendOnboardingCredentialsEmail(to: string, name: string, workEmail: string, tempPassword: string) {
+  const rows =
+    detailRow("Work email", workEmail) +
+    detailRow("Temporary password", tempPassword, "You'll be asked to set your own on first sign-in");
+  const html = emailShell(
+    `Your ${COMPANY} account is ready`,
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0] || name)},</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Your ${COMPANY} Google Workspace account has been created. Use these to sign in for the first time - you'll be asked to choose your own password straight away.</p>` +
+    detailTable(rows) +
+    `<p style="margin:22px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Keep this email private. If you weren't expecting it, let us know.</p>`
+  );
+  await sendMail({ to, subject: `Your ${COMPANY} account is ready`, html });
+}
+
+/**
+ * For tools with no provisioning API: the account only comes into existence
+ * when the person signs in themselves via "Continue with Google," so instead
+ * of a real grant step this just points them at it. Nothing to reveal later -
+ * unlike sendOnboardingCredentialsEmail, there's no secret, just a link.
+ */
+export async function sendToolAccessEmail(to: string, name: string, toolName: string, signInUrl: string) {
+  const html = emailShell(
+    `${toolName} access is ready`,
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0] || name)},</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You now have ${esc(toolName)} access. Sign in with your ${COMPANY} Google account - no separate password needed.</p>` +
+    `<p style="margin:0 0 8px;"><a href="${esc(signInUrl)}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Open ${esc(toolName)}</a></p>`
+  );
+  await sendMail({ to, subject: `${toolName} access is ready`, html });
+}
+
+/**
+ * Bitwarden emails the organization invite itself, to the person's work
+ * address - this is just the heads-up to their personal inbox so they know
+ * to go look for it, same best-effort pattern as the other access emails.
+ */
+export async function sendBitwardenInviteEmail(to: string, name: string, toolName: string, workEmail: string) {
+  const rows = detailRow("Check your inbox at", workEmail, "Bitwarden emails the invite there, not here");
+  const html = emailShell(
+    `${toolName} access is on the way`,
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0] || name)},</p>` +
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You've been granted ${esc(toolName)} access through our shared password vault (Bitwarden). Bitwarden is sending you an organization invite by email - but to your work inbox, not this one.</p>` +
+    detailTable(rows) +
+    `<p style="margin:22px 0 0;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Open that invite, set a master password to create your Bitwarden account, and you'll see the ${esc(toolName)} login once it's confirmed on our end.</p>`
+  );
+  await sendMail({ to, subject: `${toolName} access is on the way`, html });
+}
+
+/**
+ * When Google Workspace isn't part of onboarding, there's no account-ready
+ * email to send - but the person still just got real tool access, usually
+ * through Bitwarden invites landing straight in this same inbox. This ties
+ * it together with one summary so it doesn't look like nothing happened.
+ */
+export async function sendWelcomeToolsEmail(to: string, name: string, toolNames: string[]) {
+  const list = toolNames.map((t) => `<li style="margin:0 0 6px;">${esc(t)}</li>`).join("");
+  const html = emailShell(
+    `Welcome to ${COMPANY}`,
+    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0] || name)},</p>` +
+    `<p style="margin:0 0 18px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Welcome aboard! You've just been granted access to:</p>` +
+    `<ul style="margin:0 0 22px;padding-left:20px;font-family:Georgia,serif;font-size:16px;color:#17150f;">${list}</ul>` +
+    `<p style="margin:0;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Any shared-login tools in that list invite you by email separately - keep an eye on this inbox for those.</p>`
+  );
+  await sendMail({ to, subject: `Welcome to ${COMPANY} - your tool access`, html });
 }
 
 /** Password-reset email with a one-time, expiring link. */

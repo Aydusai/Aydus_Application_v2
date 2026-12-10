@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate, accessOf, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AddPersonButton, InvitePersonButton, PendingInvites, AdminHead } from "../admin-client";
+import { AddPersonButton, InvitePersonButton, PendingInvites, OnboardingInviteButton, PendingOnboardingInvites, AdminHead } from "../admin-client";
 import { PeopleSection, type PersonRow } from "../people-table";
 
 const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
@@ -36,7 +36,7 @@ export default async function EmployeesPage() {
   // ⋯ opens a person's page: details and password (manage), permissions (toggle permissions).
   const canOpen = canManage || canPermissions;
 
-  const [users, roles, invites] = await Promise.all([
+  const [users, roles, invites, onboardingInvites] = await Promise.all([
     // The Super Admin is the portal's own account, not a member of staff - it
     // has no real join date, no exit date and no meaningful Active/Exited
     // status, so listing it among people just invited confusion.
@@ -52,10 +52,20 @@ export default async function EmployeesPage() {
           orderBy: { createdAt: "desc" },
         })
       : Promise.resolve([]),
+    canManage
+      ? prisma.onboardingInvite.findMany({
+          where: { usedAt: null, revokedAt: null },
+          orderBy: { createdAt: "desc" },
+        })
+      : Promise.resolve([]),
   ]);
   const now = new Date();
   const pendingInvites = invites.map((i) => ({
     id: i.id, email: i.email, employmentType: i.employmentType, sentTo: i.sentTo, access: (i.access === "ADMIN" ? "ADMIN" : "EMPLOYEE") as "ADMIN" | "EMPLOYEE",
+    createdAt: fmtDate(i.createdAt), expiresAt: fmtDate(i.expiresAt), expired: i.expiresAt < now,
+  }));
+  const pendingOnboardingInvites = onboardingInvites.map((i) => ({
+    id: i.id, employmentType: i.employmentType,
     createdAt: fmtDate(i.createdAt), expiresAt: fmtDate(i.expiresAt), expired: i.expiresAt < now,
   }));
   // Super Admin is the portal's own account, not a role to hand out. Offering it
@@ -93,12 +103,14 @@ export default async function EmployeesPage() {
         </a>
         {/* Managers and Public holidays are tabs under the title. Attendance upload/export and leave balances live on the Attendance and Leaves & WFH screens, for admins. */}
         {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
+        {canManage && <OnboardingInviteButton />}
         {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
       </AdminHead>
 
       <PeopleSection people={rows} canOpen={canOpen} canSetAccess={canPermissions} />
 
       {canManage && <PendingInvites invites={pendingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}
+      {canManage && <PendingOnboardingInvites invites={pendingOnboardingInvites} typeLabels={EMPLOYMENT_TYPE_LABEL} />}
 
       {externals.length > 0 && (
         <section aria-labelledby="ext-h">

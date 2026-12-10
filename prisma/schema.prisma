@@ -144,6 +144,16 @@ model User {
   leaveAdjustments    LeaveAdjustment[]
   leaveWfhRequests    LeaveWfhRequest[]    @relation("LeaveWfhRequester")
   leaveWfhApprovals   LeaveWfhRequest[]    @relation("LeaveWfhApprover")
+  // ─── Access provisioning (People Stack) ─────────────────────────────
+  // The job role decides which tools (and at what level) onboarding grants.
+  // Separate from `role` (Super Admin / Employee), which is portal permissions.
+  jobRoleId         String?
+  jobRole           JobRole?      @relation(fields: [jobRoleId], references: [id], onDelete: SetNull)
+  // HR ticks these off; onboarding stays locked until both are set.
+  backgroundCheckAt DateTime?
+  agreementSignedAt DateTime?
+  accessGrants      AccessGrant[]
+  accessRuns        AccessRun[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -151,6 +161,7 @@ model User {
   @@index([roleId])
   @@index([status])
   @@index([managerId])
+  @@index([jobRoleId])
 }
 
 // A campaign groups sheets and has its own member list (private to members;
@@ -385,6 +396,23 @@ model EmployeeInvite {
   createdAt      DateTime  @default(now())
 
   @@index([email])
+}
+
+// A public link HR hands a candidate before their work email or Google
+// account exist. They fill in their own name, personal email, date of birth
+// and joining date; the work email is generated from their name once they
+// submit (see generateWorkEmail in actions.ts), not fixed up front like
+// EmployeeInvite's. Only a hash of the token is stored, like EmployeeInvite.
+model OnboardingInvite {
+  id             String    @id @default(cuid())
+  tokenHash      String    @unique
+  employmentType String // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
+  createdById    String?
+  createdByEmail String?
+  expiresAt      DateTime
+  usedAt         DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
 }
 
 // Password reset — only a HASH of the token is stored, so a DB leak can't be
@@ -1008,4 +1036,138 @@ model UserManager {
 
   @@id([userId, managerId])
   @@index([managerId])
+}
+
+// ─── Access provisioning (People Stack) ──────────────────────────────
+// A job role ("Talent lead", "Content team") bundles tool access. Distinct
+// from Role, which only governs what someone can do inside this portal.
+model JobRole {
+  id          String       @id @default(cuid())
+  key         String       @unique
+  name        String
+  description String?
+  isDefault   Boolean      @default(false)
+  sortOrder   Int          @default(0)
+  users       User[]
+  apps        JobRoleApp[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+// One tool in the catalog. `connector` says how access is given: a real API,
+// SCIM, the sandbox simulator, or a manual task for the tool's owner. `config`
+// holds non-secret settings only - tokens are read from env vars it names.
+model AccessApp {
+  id         String          @id @default(cuid())
+  key        String          @unique
+  name       String
+  category   String          @default("General")
+  tier       String          @default("C") // "A" SCIM via the IdP | "B" admin API | "C" manual
+  connector  String          @default("manual") // see src/lib/access/types.ts CONNECTOR_KEYS
+  config     String          @default("{}") @db.Text // JSON object, non-secret
+  levels     String          @default("member") // comma-separated access levels it offers
+  ownerEmail String?
+  // The identity app (Google Workspace) runs alone first on onboarding and
+  // first on offboarding. At most one app has this set.
+  identity   Boolean         @default(false)
+  enabled    Boolean         @default(true)
+  notes      String?         @db.Text
+  sortOrder  Int             @default(100)
+  roles      JobRoleApp[]
+  grants     AccessGrant[]
+  steps      AccessRunStep[]
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+}
+
+// The role x app matrix: which level of which tool a job role gets, plus
+// per-role parameters (e.g. which Google groups or Bitwarden collections).
+model JobRoleApp {
+  jobRoleId String
+  appId     String
+  level     String    @default("member")
+  params    String    @default("{}") @db.Text // JSON object
+  jobRole   JobRole   @relation(fields: [jobRoleId], references: [id], onDelete: Cascade)
+  app       AccessApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@id([jobRoleId, appId])
+  @@index([appId])
+}
+
+// What a person actually has in a tool, as far as the portal knows.
+model AccessGrant {
+  id         String    @id @default(cuid())
+  userId     String
+  appId      String
+  // PENDING | PROVISIONING | ACTIVE | MANUAL_PENDING | FAILED |
+  // REVOKING | REVOKED | MANUAL_REVOKE_PENDING | REVOKE_FAILED
+  status     String    @default("PENDING")
+  level      String    @default("member")
+  params     String    @default("{}") @db.Text // the role params it was granted with, reused to revoke
+  externalId String?
+  lastError  String?   @db.Text
+  grantedAt  DateTime?
+  revokedAt  DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app        AccessApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([userId, appId])
+  @@index([appId])
+  @@index([status])
+}
+
+// One click of Onboard or Offboard. Its steps are worked through one at a
+// time by the run screen; every step result is also written to AuditLog.
+model AccessRun {
+  id             String          @id @default(cuid())
+  userId         String
+  kind           String // "ONBOARD" | "OFFBOARD"
+  status         String          @default("RUNNING") // AWAITING_APPROVAL | RUNNING | WAITING | COMPLETE | PARTIAL | FAILED | CANCELLED | REJECTED
+  dryRun         Boolean         @default(false)
+  startedById    String?
+  startedByEmail String?
+  // Onboarding waits for a manager's (or an access admin's) approval before any
+  // tool is touched. Empty on offboarding, dry runs and runs from before this existed.
+  decidedById    String?
+  decidedByEmail String?
+  decidedAt      DateTime?
+  decisionNote   String?         @db.Text
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps          AccessRunStep[]
+  startedAt      DateTime        @default(now())
+  finishedAt     DateTime?
+
+  @@index([userId, startedAt])
+  @@index([status])
+}
+
+model AccessRunStep {
+  id               String    @id @default(cuid())
+  runId            String
+  appId            String
+  action           String // "GRANT" | "REVOKE" | "TASK"
+  phase            Int       @default(2)
+  position         Int       @default(0)
+  level            String    @default("member")
+  params           String    @default("{}") @db.Text
+  status           String    @default("PENDING") // PENDING | RUNNING | DONE | MANUAL | FAILED | SKIPPED | WAIVED
+  attempts         Int       @default(0)
+  externalId       String?
+  message          String?   @db.Text
+  error            String?   @db.Text
+  // A one-time secret (e.g. a new account's temporary password), encrypted
+  // with secret-box, cleared the moment someone reveals it.
+  secretOnce       String?   @db.Text
+  taskTitle        String?
+  ownerEmail       String?
+  completedByEmail String?
+  run              AccessRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  app              AccessApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  startedAt        DateTime?
+  finishedAt       DateTime?
+
+  @@unique([runId, appId, action])
+  @@index([runId, phase, position])
 }

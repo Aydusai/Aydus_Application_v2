@@ -11,6 +11,7 @@ export function InviteForm({ token, email }: { token: string; email: string }) {
   const [name, setName] = useState("");
   const [personalEmail, setPersonalEmail] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
+  const [gender, setGender] = useState<"" | "FEMALE" | "MALE">("");
   const [joinDate, setJoinDate] = useState("");
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -24,11 +25,12 @@ export function InviteForm({ token, email }: { token: string; email: string }) {
     if (!name.trim()) return setErr("Enter your full name.");
     if (!personalEmail.trim()) return setErr("Enter your personal email.");
     if (!dateOfBirth) return setErr("Enter your date of birth.");
+    if (!gender) return setErr("Choose your gender.");
     if (!joinDate) return setErr("Choose your joining date.");
     if (pw.length < 8) return setErr("Password must be at least 8 characters.");
     if (pw !== confirm) return setErr("The two passwords don’t match.");
     startT(async () => {
-      const res = await acceptInviteAction(token, { name, personalEmail, dateOfBirth, joinDate, password: pw });
+      const res = await acceptInviteAction(token, { name, personalEmail, dateOfBirth, gender, joinDate, password: pw });
       if (!res.ok) { setErr(res.message || "Couldn’t set up your account."); return; }
       setOk((res.message || "Your account is ready.") + " Redirecting to sign in…");
       setTimeout(() => router.push("/login"), 2200);
@@ -55,6 +57,14 @@ export function InviteForm({ token, email }: { token: string; email: string }) {
       <div>
         <label style={labelStyle}>Date of birth</label>
         <DobInput value={dateOfBirth} onChange={setDateOfBirth} selectStyle={inputStyle} />
+      </div>
+      <div>
+        <label style={labelStyle}>Gender</label>
+        <select required value={gender} onChange={(e) => setGender(e.target.value as typeof gender)} style={inputStyle}>
+          <option value="">- Select -</option>
+          <option value="FEMALE">Female</option>
+          <option value="MALE">Male</option>
+        </select>
       </div>
       <div>
         <label style={labelStyle}>Joining date</label>

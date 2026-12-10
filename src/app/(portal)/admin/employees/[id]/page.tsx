@@ -2,6 +2,10 @@ import { notFound, redirect } from "next/navigation";
 import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
+import { canManageAccess } from "@/lib/access/guard";
+import { getPersonAccess } from "@/lib/access/queries";
+import { PersonAccess } from "@/app/(portal)/access/people/[id]/person-client";
+import { AccessPermissionToggle } from "./access-permission-toggle";
 
 export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -10,7 +14,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   if ((!canManage && !canPermissions) || !isAdminAccess(user)) redirect("/?denied=1");
 
   const { id } = await params;
-  const [employee, roles] = await Promise.all([
+  const [employee, roles, accessData] = await Promise.all([
     prisma.user.findUnique({
       where: { id },
       include: {
@@ -19,8 +23,10 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
       },
     }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
+    getPersonAccess(id),
   ]);
   if (!employee) notFound();
+  const showAccess = canManageAccess(user) && employee.role.name !== "SUPER_ADMIN" && !!accessData;
   // External logins' permissions are the Super Admin's to set, as on the old Permissions page.
   const showPermissions = canPermissions && employee.role.name !== "SUPER_ADMIN" && (user.role === "SUPER_ADMIN" || employee.userType !== "EXTERNAL");
   const grants = {
@@ -88,9 +94,24 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           <PermissionMatrix
             single
             employees={[{ id: employee.id, name: employee.name, email: employee.email }]}
-            permissions={VISIBLE_PERMISSIONS.map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
+            permissions={VISIBLE_PERMISSIONS.filter((p) => p.key !== "access.manage").map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
             grants={grants}
           />
+        </>
+      )}
+
+      {showAccess && (
+        <>
+          <div style={{ padding: "10px 4px 0" }}>
+            <h2 className="studio-card-title">Access</h2>
+            <p style={{ margin: "4px 0 0", fontSize: 14.5, color: "var(--soft)" }}>Job role, checks, tool access, and onboarding or offboarding runs.</p>
+          </div>
+          {canPermissions && (
+            <section className="studio-card">
+              <AccessPermissionToggle userId={employee.id} initialOn={grants[employee.id].includes("access.manage")} />
+            </section>
+          )}
+          <PersonAccess data={accessData} />
         </>
       )}
     </div>

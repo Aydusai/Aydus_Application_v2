@@ -4,6 +4,7 @@ import { randomBytes, createHash } from "crypto";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   requireUser,
@@ -46,7 +47,8 @@ import {
   ensureSpaceBoard,
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
-import { findUsableInvite, hashInviteToken } from "@/lib/invites";
+import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@/lib/invites";
+import { notifyIntakeSubmitted } from "@/lib/access/approvals";
 import { encryptField } from "@/lib/secret-box";
 import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
@@ -868,6 +870,7 @@ const acceptSchema = z.object({
   name: z.string().trim().min(1, "Enter your full name.").max(120),
   personalEmail: z.string().trim().email("Enter a valid personal email.").refine(notWorkEmail, WORK_EMAIL_MSG),
   dateOfBirth: z.string().trim().regex(ISO_DATE, "Enter your date of birth."),
+  gender: z.enum(["FEMALE", "MALE"], { message: "Choose your gender." }),
   joinDate: z.string().trim().regex(ISO_DATE, "Enter your joining date."),
   password: z.string().min(8, "Password must be at least 8 characters.").max(200),
 });
@@ -917,6 +920,7 @@ export async function acceptInviteAction(rawToken: string, input: AcceptInviteIn
           annualEntitlement: 18,
           roleId: role.id,
           employmentType: invite.employmentType,
+          gender: d.gender,
           personalEmail: d.personalEmail.toLowerCase(),
           passwordHash: hashPassword(d.password),
           mustChangePassword: false,
@@ -941,6 +945,187 @@ export async function acceptInviteAction(rawToken: string, input: AcceptInviteIn
     meta: { invitedBy: invite.createdByEmail } });
   revalidatePath("/admin/employees");
   return { ok: true, message: "Your account is ready. Sign in with your work email and the password you just chose." };
+}
+
+// ==========================================
+// 2c. New-hire intake links (OnboardingInvite)
+// ==========================================
+// A lighter sibling of the invite links above: HR doesn't know the person's
+// work email yet (there isn't one - no Google account exists), so the link
+// only carries the employment type. The candidate submits their name,
+// personal email, date of birth and joining date; the work email is
+// generated from their name on submit, and no password is set here - the
+// account stays without portal login until Access provisioning creates their
+// Google Workspace account and emails them its credentials.
+
+const ONBOARD_INVITE_DAYS = 14;
+
+const onboardingInviteSchema = z.object({
+  employmentType: z.enum(["FULL_TIME", "INTERNSHIP", "FREELANCE"], { message: "Choose an employment type." }),
+});
+
+export type OnboardingInviteInput = z.infer<typeof onboardingInviteSchema>;
+export type OnboardingInviteResult = { ok: boolean; message?: string; url?: string };
+
+export async function createOnboardingInviteAction(input: OnboardingInviteInput): Promise<OnboardingInviteResult> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage")) return { ok: false, message: "You can't manage employees." };
+
+  const parsed = onboardingInviteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+
+  const rawToken = randomBytes(32).toString("base64url");
+  await prisma.onboardingInvite.create({
+    data: {
+      tokenHash: hashInviteToken(rawToken),
+      employmentType: parsed.data.employmentType,
+      createdById: actor.id,
+      createdByEmail: actor.email,
+      expiresAt: new Date(Date.now() + ONBOARD_INVITE_DAYS * 24 * 3600 * 1000),
+    },
+  });
+
+  const base = process.env.AUTH_URL || "http://localhost:3000";
+  const url = `${base}/join?token=${encodeURIComponent(rawToken)}`;
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.onboarding_invite", target: url });
+  revalidatePath("/admin/employees");
+  return { ok: true, url, message: "Intake link created." };
+}
+
+export async function revokeOnboardingInviteAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage")) return { ok: false, message: "You can't manage employees." };
+  const res = await prisma.onboardingInvite.updateMany({
+    where: { id, usedAt: null, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  if (res.count === 0) return { ok: false, message: "That link was already used or revoked." };
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.onboarding_invite_revoke", target: id });
+  revalidatePath("/admin/employees");
+  return { ok: true };
+}
+
+function slugifyNamePart(s: string): string {
+  return s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** "Anuj Gambhir" -> "anuj.gambhir"; a single name falls back to just that word. */
+function workEmailBase(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean).map(slugifyNamePart).filter(Boolean);
+  if (parts.length === 0) return "user";
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]}.${parts[parts.length - 1]}`;
+}
+
+/** Picks the first unused `base[@domain]`, trying base2, base3, ... on a clash. */
+async function generateUniqueWorkEmail(tx: Prisma.TransactionClient, fullName: string): Promise<string> {
+  const domain = process.env.ALLOWED_EMAIL_DOMAIN || "aydus.co";
+  const base = workEmailBase(fullName);
+  for (let n = 1; n <= 50; n++) {
+    const local = n === 1 ? base : `${base}${n}`;
+    const email = `${local}@${domain}`;
+    if (!(await tx.user.findUnique({ where: { email }, select: { id: true } }))) return email;
+  }
+  throw new Error("Couldn't generate a unique work email for that name.");
+}
+
+const onboardingIntakeSchema = z.object({
+  name: z.string().trim().min(1, "Enter your full name.").max(120),
+  personalEmail: z.string().trim().email("Enter a valid personal email.").refine(notWorkEmail, WORK_EMAIL_MSG),
+  dateOfBirth: z.string().trim().regex(ISO_DATE, "Enter your date of birth."),
+  gender: z.enum(["FEMALE", "MALE"], { message: "Choose your gender." }),
+  joinDate: z.string().trim().regex(ISO_DATE, "Enter your joining date."),
+});
+
+export type OnboardingIntakeInput = z.infer<typeof onboardingIntakeSchema>;
+
+/**
+ * Public: the candidate submits their own details. Creates a person with no
+ * portal login yet (no password set) and a work email generated from their
+ * name - HR picks up from here in Access: set a job role, tick the checks,
+ * then Onboard creates their Google account at that address and emails the
+ * credentials to the personal email given here.
+ */
+export async function submitOnboardingIntakeAction(rawToken: string, input: OnboardingIntakeInput): Promise<Result & { workEmail?: string }> {
+  const parsed = onboardingIntakeSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
+  const d = parsed.data;
+  if (!validDob(d.dateOfBirth)) return { ok: false, message: "Enter a valid date of birth." };
+  const joinDate = parseISODate(d.joinDate);
+  if (!joinDate) return { ok: false, message: "Enter your joining date." };
+
+  const invite = await findUsableOnboardingInvite(rawToken);
+  if (!invite) return { ok: false, message: "This link is invalid, expired or already used. Ask for a new one." };
+
+  const role = await prisma.role.findUnique({ where: { name: "EMPLOYEE" } });
+  if (!role) return { ok: false, message: "The portal isn't set up to add employees yet. Contact the admin." };
+
+  const defaultPerms = await prisma.permission.findMany({
+    where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
+    select: { id: true },
+  });
+
+  let workEmail: string;
+  try {
+    workEmail = await prisma.$transaction(async (tx) => {
+      const claim = await tx.onboardingInvite.updateMany({
+        where: { id: invite.id, usedAt: null, revokedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (claim.count !== 1) throw new Error("INVITE_USED");
+
+      const email = await generateUniqueWorkEmail(tx, d.name);
+      const user = await tx.user.create({
+        data: {
+          name: d.name,
+          email,
+          userType: "EMPLOYEE",
+          status: "ACTIVE",
+          joinDate,
+          dateOfBirth: parseISODate(d.dateOfBirth),
+          annualEntitlement: 18,
+          roleId: role.id,
+          employmentType: invite.employmentType,
+          gender: d.gender,
+          personalEmail: d.personalEmail.toLowerCase(),
+          // No password: this account isn't for portal login yet. It gets its
+          // real credentials (a Google Workspace account at this address)
+          // once HR onboards them from Access.
+          passwordHash: null,
+          mustChangePassword: true,
+        },
+      });
+      if (defaultPerms.length > 0) {
+        await tx.userPermission.createMany({
+          data: defaultPerms.map((p) => ({ userId: user.id, permissionId: p.id })),
+          skipDuplicates: true,
+        });
+      }
+      return email;
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "INVITE_USED") {
+      return { ok: false, message: "This link has already been used." };
+    }
+    console.error("[onboarding-intake] submit failed:", e);
+    return { ok: false, message: "Couldn't submit your details. Try again, or ask for a new link." };
+  }
+
+  // Same as adding someone by hand: set up their leave account (full-time only).
+  const created = await prisma.user.findUnique({ where: { email: workEmail }, select: { id: true } });
+  if (created) await applyJoiningCredit(created.id).catch((e) => console.error("applyJoiningCredit failed:", e));
+
+  // Bell notification to whoever manages tool access: time to pick a job role and send it for approval.
+  if (created) await notifyIntakeSubmitted({ id: created.id, name: d.name, email: workEmail }).catch((e) => console.error("notifyIntakeSubmitted failed:", e));
+
+  await audit({ actorId: null, actorEmail: workEmail, action: "user.onboarding_intake", target: workEmail,
+    meta: { personalEmail: d.personalEmail.toLowerCase(), invitedBy: invite.createdByEmail } });
+  revalidatePath("/admin/employees");
+  return {
+    ok: true,
+    workEmail,
+    message: `Thanks - we've got your details. Your work email will be ${workEmail}. We'll share your login details once your account is ready.`,
+  };
 }
 
 // ==========================================
