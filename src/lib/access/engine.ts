@@ -193,7 +193,7 @@ export async function startRun(args: {
 }
 
 type RunForStep = {
-  id: string; userId: string; kind: string; dryRun: boolean;
+  id: string; userId: string; kind: string; dryRun: boolean; startedById: string | null;
   user: { id: string; email: string; name: string | null; personalEmail: string | null };
 };
 
@@ -201,7 +201,7 @@ export async function advanceRun(runId: string, actor: Actor): Promise<{ ok: boo
   const run = await prisma.accessRun.findUnique({
     where: { id: runId },
     select: {
-      id: true, userId: true, kind: true, status: true, dryRun: true,
+      id: true, userId: true, kind: true, status: true, dryRun: true, startedById: true,
       user: { select: { id: true, email: true, name: true, personalEmail: true } },
       steps: { select: { id: true, phase: true, position: true, status: true, startedAt: true } },
     },
@@ -280,6 +280,15 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
     },
   });
   if (!run.dryRun) await applyToGrant(run.userId, step.appId, step.action, result, now);
+  // A manual step (e.g. Notion invite/removal) waits on the tool's owner: ping them in the bell.
+  if (!run.dryRun && status === "MANUAL") {
+    const ownerUser = step.app.ownerEmail
+      ? await prisma.user.findFirst({ where: { email: step.app.ownerEmail.toLowerCase(), status: "ACTIVE" }, select: { id: true } })
+      : null;
+    const to = ownerUser ? [ownerUser.id] : run.startedById ? [run.startedById] : [];
+    const who = run.user.name?.trim() || run.user.email;
+    if (to.length) await notify(to, `${step.action === "GRANT" ? "Add" : "Remove"} ${who} ${step.action === "GRANT" ? "to" : "from"} ${step.app.name}, then mark it done.`, { href: `/access/runs/${run.id}` }).catch(() => {});
+  }
   await audit({
     actorId: actor.id, actorEmail: actor.email,
     action: `access.${step.action.toLowerCase()}_${status.toLowerCase()}`,
