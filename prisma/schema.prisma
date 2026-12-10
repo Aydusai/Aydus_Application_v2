@@ -1124,10 +1124,16 @@ model AccessRun {
   id             String          @id @default(cuid())
   userId         String
   kind           String // "ONBOARD" | "OFFBOARD"
-  status         String          @default("RUNNING") // RUNNING | WAITING | COMPLETE | PARTIAL | FAILED | CANCELLED
+  status         String          @default("RUNNING") // AWAITING_APPROVAL | RUNNING | WAITING | COMPLETE | PARTIAL | FAILED | CANCELLED | REJECTED
   dryRun         Boolean         @default(false)
   startedById    String?
   startedByEmail String?
+  // Onboarding waits for a manager's (or an access admin's) approval before any
+  // tool is touched. Empty on offboarding, dry runs and runs from before this existed.
+  decidedById    String?
+  decidedByEmail String?
+  decidedAt      DateTime?
+  decisionNote   String?         @db.Text
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   steps          AccessRunStep[]
   startedAt      DateTime        @default(now())

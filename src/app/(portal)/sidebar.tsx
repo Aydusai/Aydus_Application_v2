@@ -72,6 +72,18 @@ function IconEscalation({ className = "" }: { className?: string }) {
   );
 }
 
+/** A key, for Tool access. */
+function IconKey({ className = "" }: { className?: string }) {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="M10.7 12.3L21 2" />
+      <path d="M16 7l3 3" />
+      <path d="M19 4l2 2" />
+    </svg>
+  );
+}
+
 /** A clock face, for the new Attendance tab. */
 function IconClock({ className = "" }: { className?: string }) {
   return (
@@ -248,7 +260,7 @@ const menuName = (n: string) => n.replace(/(['’]s) Board$/, "$1 board");
 /** First path segments that are pages, not people's Boards. */
 const TOP_LEVEL_PAGES = new Set([
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
-  "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite",
+  "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "access", "join",
   // New Attendance & Leave/WFH module.
   "attendance", "leaves",
 ]);
@@ -286,6 +298,7 @@ export function SidebarNav({
   accessLabel = "Employee",
   openTicketCount = 0,
   assignees = [],
+  toolAccess = null,
 }: {
   user: SessionUser;
   campaigns?: { id: string; name: string; kind: string; slug?: string | null }[];
@@ -303,6 +316,8 @@ export function SidebarNav({
   openTicketCount?: number;
   /** Who "Add task" can give work to. */
   assignees?: { id: string; name: string }[];
+  /** The Tool access link: null hides it. href is the Access home for access admins, Approvals for managers. */
+  toolAccess?: { href: string; pending: number } | null;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -454,8 +469,8 @@ export function SidebarNav({
   // Server-saved and per-user (User.sidebarLinkOrder) rather than per-browser:
   // a reading-order preference set on one device should still be there on the
   // next one, the same way a Space's own reorder already is.
-  type StandaloneKey = "timeoff" | "attendance" | "leaveWfh" | "tickets" | "escalation" | "docs";
-  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "attendance", "leaveWfh", "tickets", "escalation", "docs"];
+  type StandaloneKey = "timeoff" | "attendance" | "leaveWfh" | "tickets" | "escalation" | "docs" | "access";
+  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "attendance", "leaveWfh", "tickets", "escalation", "docs", "access"];
 
   // Tolerant of a saved order from before a new standalone item existed (or
   // naming one that's since gone): known keys keep the order someone dragged
@@ -570,6 +585,8 @@ export function SidebarNav({
     tickets: { href: "/tickets", label: "Tickets", icon: <IconTicket />, show: canTickets },
     escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
     docs: { href: "/knowledge", label: "Knowledge base", icon: <IconDoc />, show: canDocs },
+    // Tool access (job roles, tools, onboarding approvals): its own tab, apart from everything above.
+    access: { href: toolAccess?.href ?? "/access", label: "Tool access", icon: <IconKey />, show: !!toolAccess },
   };
   const visibleStandalone = standaloneOrder
     .map((key) => ({ key, ...STANDALONE_ITEMS[key] }))
@@ -897,6 +914,11 @@ export function SidebarNav({
                   {openTicketCount}
                 </span>
               )}
+              {item.key === "access" && (toolAccess?.pending ?? 0) > 0 && (
+                <span title={`${toolAccess!.pending} waiting for your approval`} style={ticketBadge}>
+                  {toolAccess!.pending}
+                </span>
+              )}
             </Link>
           </div>
         ))}
@@ -958,6 +980,11 @@ export function SidebarNav({
             {item.key === "tickets" && openTicketCount > 0 && (
               <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 0, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
                 {openTicketCount}
+              </span>
+            )}
+            {item.key === "access" && (toolAccess?.pending ?? 0) > 0 && (
+              <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 0, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
+                {toolAccess!.pending}
               </span>
             )}
           </Link>

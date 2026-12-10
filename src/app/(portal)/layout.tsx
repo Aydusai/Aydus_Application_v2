@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
 import { PortalTopbar, type NotificationItem } from "./notifications";
 import { EnvBanner } from "./env-banner";
+import { canManageAccess } from "@/lib/access/guard";
+import { isPeopleManager, pendingApprovalsFor } from "@/lib/access/approvals";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -101,6 +103,22 @@ export default async function PortalLayout({ children }: { children: React.React
 
   const kanban = { myBoard, sharedBoards, teamBoards };
 
+  // Tool access: access admins get the whole module; people who manage someone
+  // get the Approvals screen for their own people. Everyone else doesn't see it.
+  // Best-effort: a failure here hides the link rather than breaking every page.
+  let toolAccess: { href: string; pending: number } | null = null;
+  if (user.userType !== "EXTERNAL") {
+    try {
+      const admin = canManageAccess(user);
+      if (admin || (await isPeopleManager(user.id))) {
+        const pending = (await pendingApprovalsFor(user.id)).length;
+        toolAccess = { href: admin && pending === 0 ? "/access" : "/access/approvals", pending };
+      }
+    } catch (err) {
+      console.error("tool access link:", err);
+    }
+  }
+
   const notifications: NotificationItem[] = notifRows.map((n) => ({
     id: n.id,
     message: n.message,
@@ -122,6 +140,7 @@ export default async function PortalLayout({ children }: { children: React.React
         accessLabel={user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee"}
         openTicketCount={openTickets}
         assignees={assignees.map((a) => ({ id: a.id, name: a.name?.trim() || a.email }))}
+        toolAccess={toolAccess}
       />
       <div className="portal-content">
         {/* Top-right on every page. On mobile this bar goes fixed and overlays

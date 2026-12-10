@@ -191,6 +191,11 @@ function RunDialog({ person, dialog, onClose, onStarted }: {
           <input type="checkbox" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} />
           Dry run: show what each tool would do, change nothing
         </label>
+        {!off && !dryRun && (
+          <p className="faint" style={{ margin: 0, fontSize: 13 }}>
+            Nothing is created yet: their manager (or another access admin) gets a notification to approve, and the tools are set up the moment they do.
+          </p>
+        )}
         {error && <Banner kind="err">{error}</Banner>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
@@ -201,7 +206,7 @@ function RunDialog({ person, dialog, onClose, onStarted }: {
             disabled={pending || blocked || chosen.length === 0 || !nameOk}
             onClick={start}
           >
-            {pending ? "Starting…" : dryRun ? `Dry-run ${chosen.length} step${chosen.length === 1 ? "" : "s"}` : off ? `Offboard: ${chosen.length} step${chosen.length === 1 ? "" : "s"}` : `Onboard: ${chosen.length} step${chosen.length === 1 ? "" : "s"}`}
+            {pending ? "Starting…" : dryRun ? `Dry-run ${chosen.length} step${chosen.length === 1 ? "" : "s"}` : off ? `Offboard: ${chosen.length} step${chosen.length === 1 ? "" : "s"}` : `Send for approval: ${chosen.length} tool${chosen.length === 1 ? "" : "s"}`}
           </button>
         </div>
       </div>

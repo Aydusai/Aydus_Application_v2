@@ -11,6 +11,7 @@ import sathyaWeeklyGoals from "./data/sathya-weekly-goals-import.json";
 import aksharaWeeklyGoals from "./data/akshara-weekly-goals-import.json";
 import eveekaWeeklyGoals from "./data/eveeka-weekly-goals-import.json";
 import deepakWeeklyGoals from "./data/deepak-weekly-goals-import.json";
+import accessCatalog from "./data/access-catalog.json";
 
 const prisma = new PrismaClient();
 
@@ -647,7 +648,43 @@ async function main() {
     }
   }
 
+  await seedAccessCatalog();
+
   console.log(`✓ Seeded ${PERMISSIONS.length} permissions, ${ROLES.length} roles, super admin: ${email}, personal boards: +${boardsCreated}`);
+}
+
+/**
+ * The Access tool catalog (job roles, apps, which role gets which app), loaded
+ * once into an environment that has none yet. After that it's edited in the app
+ * (Tool access → Apps / Job roles), so a re-seed never overwrites those edits.
+ */
+async function seedAccessCatalog(): Promise<void> {
+  if ((await prisma.accessApp.count()) > 0) return;
+  const roleIds = new Map<string, string>();
+  for (const r of accessCatalog.jobRoles) {
+    const row = await prisma.jobRole.upsert({
+      where: { key: r.key },
+      update: {},
+      create: { key: r.key, name: r.name, description: r.description ?? null, isDefault: r.isDefault, sortOrder: r.sortOrder },
+    });
+    roleIds.set(r.key, row.id);
+  }
+  const appIds = new Map<string, string>();
+  for (const a of accessCatalog.apps) {
+    const row = await prisma.accessApp.create({
+      data: {
+        key: a.key, name: a.name, category: a.category, tier: a.tier, connector: a.connector, identity: a.identity,
+        enabled: a.enabled, levels: a.levels, config: a.config, ownerEmail: a.ownerEmail ?? null, sortOrder: a.sortOrder, notes: a.notes ?? null,
+      },
+    });
+    appIds.set(a.key, row.id);
+  }
+  for (const m of accessCatalog.matrix) {
+    const jobRoleId = roleIds.get(m.role);
+    const appId = appIds.get(m.app);
+    if (jobRoleId && appId) await prisma.jobRoleApp.create({ data: { jobRoleId, appId, level: m.level, params: m.params } });
+  }
+  console.log(`✓ Access catalog: ${accessCatalog.jobRoles.length} job roles, ${accessCatalog.apps.length} apps`);
 }
 
 main()

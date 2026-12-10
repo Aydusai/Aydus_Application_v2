@@ -3,8 +3,9 @@
 // Drives a run: while it's RUNNING, ask the server to do the next step, show
 // the result, repeat. Closing the tab just pauses it; reopening resumes.
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { advanceRunAction, resolveStepAction, retryStepAction, cancelRunAction, revealSecretAction } from "@/app/(portal)/access/actions";
+import { advanceRunAction, resolveStepAction, retryStepAction, cancelRunAction, revealSecretAction, approveRunAction, rejectRunAction } from "@/app/(portal)/access/actions";
 import type { RunSnapshot, RunStepView } from "@/lib/access/queries";
 import { PHASE_LABEL, fmtWhen } from "@/lib/access/types";
 import { Banner, StatusPill, dangerButton } from "@/app/(portal)/access/ui";
@@ -12,8 +13,16 @@ import { Banner, StatusPill, dangerButton } from "@/app/(portal)/access/ui";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type ActRes = { ok: boolean; message?: string; run?: RunSnapshot };
 
-export function RunView({ initial }: { initial: RunSnapshot }) {
+export function RunView({ initial, mayDecide = false }: { initial: RunSnapshot; mayDecide?: boolean }) {
+  const router = useRouter();
   const [run, setRun] = useState(initial);
+  useEffect(() => { setRun(initial); }, [initial]);
+  // While it waits for someone else's approval, check back now and then.
+  useEffect(() => {
+    if (run.status !== "AWAITING_APPROVAL") return;
+    const t = setInterval(() => router.refresh(), 8000);
+    return () => clearInterval(t);
+  }, [run.status, router]);
   const [error, setError] = useState("");
   const [paused, setPaused] = useState(false);
   const [secrets, setSecrets] = useState<Record<string, string>>({});
@@ -66,7 +75,20 @@ export function RunView({ initial }: { initial: RunSnapshot }) {
   const done = run.steps.filter((s) => s.status === "DONE").length;
   const manual = run.steps.filter((s) => s.status === "MANUAL").length;
   const failed = run.steps.filter((s) => s.status === "FAILED").length;
-  const open = run.status === "RUNNING" || run.status === "WAITING";
+  const open = run.status === "RUNNING" || run.status === "WAITING" || run.status === "AWAITING_APPROVAL";
+  const decide = (approve: boolean) =>
+    startT(async () => {
+      setError("");
+      let note = "";
+      if (!approve) {
+        const n = window.prompt("Turn down this request? Add a note for the person who asked (optional).", "");
+        if (n === null) return;
+        note = n;
+      }
+      const res = approve ? await approveRunAction(run.id) : await rejectRunAction(run.id, note);
+      if (!res.ok) { setError(res.message ?? "That didn't work."); return; }
+      router.refresh();
+    });
 
   return (
     <>
@@ -79,6 +101,23 @@ export function RunView({ initial }: { initial: RunSnapshot }) {
             </button>
           )}
         </Banner>
+      )}
+
+      {run.status === "AWAITING_APPROVAL" && (
+        <Banner kind="warn">
+          Waiting for approval from {run.person.name}'s manager or an access admin. Nothing has been created yet.
+          {mayDecide && (
+            <span style={{ display: "inline-flex", gap: 8, marginLeft: 12 }}>
+              <button type="button" className="btn" disabled={pending} onClick={() => decide(true)}>Approve</button>
+              <button type="button" style={dangerButton} disabled={pending} onClick={() => decide(false)}>Turn down</button>
+            </span>
+          )}
+        </Banner>
+      )}
+      {run.decidedByEmail && run.status !== "AWAITING_APPROVAL" && (
+        <p className="faint" style={{ fontSize: 13, margin: "0 4px" }}>
+          {run.status === "REJECTED" ? "Turned down" : "Approved"} by {run.decidedByEmail}{run.decidedAt ? ` · ${fmtWhen(run.decidedAt)}` : ""}{run.decisionNote ? ` · “${run.decisionNote}”` : ""}
+        </p>
       )}
 
       <section className="studio-card" style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", justifyContent: "space-between" }}>

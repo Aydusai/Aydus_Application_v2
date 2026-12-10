@@ -11,7 +11,7 @@ export default async function RolesPage() {
   const data = await getRolesMatrix();
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Access" tint="mint" subtitle="Which tools each job role gets, and at what level. Onboarding follows this matrix.">
+      <StudioHead title="Tool access" tint="mint" subtitle="Which tools each job role gets, and at what level. Onboarding follows this matrix.">
         <AccessNav />
       </StudioHead>
       <RolesMatrix data={data} />

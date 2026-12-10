@@ -33,7 +33,7 @@ export type Tier = (typeof TIERS)[number];
 export const TIER_LABELS: Record<Tier, string> = { A: "A · SCIM via Google", B: "B · Admin API", C: "C · Manual" };
 
 export type RunKind = "ONBOARD" | "OFFBOARD";
-export type RunStatus = "RUNNING" | "WAITING" | "COMPLETE" | "PARTIAL" | "FAILED" | "CANCELLED";
+export type RunStatus = "AWAITING_APPROVAL" | "RUNNING" | "WAITING" | "COMPLETE" | "PARTIAL" | "FAILED" | "CANCELLED" | "REJECTED";
 export type StepAction = "GRANT" | "REVOKE" | "TASK";
 export type StepStatus = "PENDING" | "RUNNING" | "DONE" | "MANUAL" | "FAILED" | "SKIPPED" | "WAIVED";
 export type GrantStatus =

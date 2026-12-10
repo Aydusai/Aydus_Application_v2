@@ -11,7 +11,7 @@ export default async function AppsPage() {
   const apps = await listApps();
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Access" tint="mint" subtitle="The tool catalog: how each tool is provisioned, and who owns it.">
+      <StudioHead title="Tool access" tint="mint" subtitle="The tool catalog: how each tool is provisioned, and who owns it.">
         <AccessNav />
       </StudioHead>
       <AppsManager apps={apps} />

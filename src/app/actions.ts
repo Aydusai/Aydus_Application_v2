@@ -48,6 +48,7 @@ import {
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@/lib/invites";
+import { notifyIntakeSubmitted } from "@/lib/access/approvals";
 import { encryptField } from "@/lib/secret-box";
 import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
@@ -1114,13 +1115,16 @@ export async function submitOnboardingIntakeAction(rawToken: string, input: Onbo
   const created = await prisma.user.findUnique({ where: { email: workEmail }, select: { id: true } });
   if (created) await applyJoiningCredit(created.id).catch((e) => console.error("applyJoiningCredit failed:", e));
 
+  // Bell notification to whoever manages tool access: time to pick a job role and send it for approval.
+  if (created) await notifyIntakeSubmitted({ id: created.id, name: d.name, email: workEmail }).catch((e) => console.error("notifyIntakeSubmitted failed:", e));
+
   await audit({ actorId: null, actorEmail: workEmail, action: "user.onboarding_intake", target: workEmail,
     meta: { personalEmail: d.personalEmail.toLowerCase(), invitedBy: invite.createdByEmail } });
   revalidatePath("/admin/employees");
   return {
     ok: true,
     workEmail,
-    message: `Thanks - we've got your details. Your work email will be ${workEmail}. We'll email your login details to ${d.personalEmail.toLowerCase()} once your account is ready.`,
+    message: `Thanks - we've got your details. Your work email will be ${workEmail}. We'll share your login details once your account is ready.`,
   };
 }
 

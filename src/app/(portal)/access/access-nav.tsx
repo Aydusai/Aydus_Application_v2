@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { SlidingTabs } from "../sliding-tabs";
 
-/** Access's four screens, as tabs in the page header. */
+/** Tool access screens, as tabs in the page header. */
 export function AccessNav() {
   const p = usePathname();
   const items = [
@@ -11,6 +11,7 @@ export function AccessNav() {
     { href: "/access/roles", label: "Job roles", active: p.startsWith("/access/roles") },
     { href: "/access/apps", label: "Apps", active: p.startsWith("/access/apps") },
     { href: "/access/runs", label: "Runs", active: p.startsWith("/access/runs") },
+    { href: "/access/approvals", label: "Approvals", active: p.startsWith("/access/approvals") },
   ];
-  return <SlidingTabs label="Access" items={items} />;
+  return <SlidingTabs label="Tool access" items={items} />;
 }

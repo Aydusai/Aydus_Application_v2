@@ -10,6 +10,7 @@ import { requireUser, audit, parseISODate, toSlug, type SessionUser } from "@/li
 import { canManageAccess } from "@/lib/access/guard";
 import { startRun, advanceRun, previewRun, resolveManualStep, retryStep, cancelRun, revealSecret } from "@/lib/access/engine";
 import { getRunSnapshot, type RunSnapshot } from "@/lib/access/queries";
+import { requestApproval, approveRun, rejectRun } from "@/lib/access/approvals";
 import { CONNECTOR_KEYS, TIERS, isJsonObject, secretLookingKey, levelList, type PreviewStep, type RunKind } from "@/lib/access/types";
 
 type Result = { ok: boolean; message?: string };
@@ -79,7 +80,7 @@ const startSchema = z.object({
   confirmName: z.string().max(200).optional(),
 });
 
-export async function startRunAction(input: z.input<typeof startSchema>): Promise<Result & { runId?: string }> {
+export async function startRunAction(input: z.input<typeof startSchema>): Promise<Result & { runId?: string; awaitingApproval?: boolean }> {
   const actor = await manager();
   if (!actor) return DENIED;
   const parsed = startSchema.safeParse(input);
@@ -96,8 +97,29 @@ export async function startRunAction(input: z.input<typeof startSchema>): Promis
     userId: d.userId, kind: d.kind, dryRun: d.dryRun, appIds: d.appIds,
     endDate: d.endDate ? parseISODate(d.endDate) : null, actor,
   });
+  if (!res.ok) return { ok: false, message: res.message };
+  let awaitingApproval = res.awaitingApproval;
+  if (awaitingApproval) awaitingApproval = !(await requestApproval(res.runId, actor)).autoApproved;
   revalidatePath("/access", "layout");
-  return res.ok ? { ok: true, runId: res.runId } : { ok: false, message: res.message };
+  return { ok: true, runId: res.runId, awaitingApproval };
+}
+
+// ─── Approvals ───────────────────────────────────────────────────────
+// Open to the new hire's managers as well as access admins; approveRun and
+// rejectRun check that this person may decide this particular request.
+
+export async function approveRunAction(runId: string): Promise<Result> {
+  const actor = await requireUser();
+  const res = await approveRun(runId, actor);
+  revalidatePath("/access", "layout");
+  return res;
+}
+
+export async function rejectRunAction(runId: string, note: string): Promise<Result> {
+  const actor = await requireUser();
+  const res = await rejectRun(runId, actor, String(note ?? "").slice(0, 500));
+  revalidatePath("/access", "layout");
+  return res;
 }
 
 export async function advanceRunAction(runId: string): Promise<Result & { run?: RunSnapshot }> {

@@ -8,7 +8,7 @@ import { TONE, type Tone } from "../pill";
 const STATUS_TONE: Record<string, Tone> = {
   DONE: "green", ACTIVE: "green", COMPLETE: "green", ONBOARDED: "green",
   PENDING: "blue", RUNNING: "blue", PROVISIONING: "blue", REVOKING: "blue",
-  MANUAL: "amber", WAITING: "amber", MANUAL_PENDING: "amber", MANUAL_REVOKE_PENDING: "amber",
+  MANUAL: "amber", WAITING: "amber", AWAITING_APPROVAL: "amber", REJECTED: "red", MANUAL_PENDING: "amber", MANUAL_REVOKE_PENDING: "amber",
   PARTIAL: "orange", FAILED: "red", REVOKE_FAILED: "red", ACCESS_LEFT: "red",
   REVOKED: "grey", SKIPPED: "grey", WAIVED: "grey", CANCELLED: "grey", EXITED: "grey",
   PRE_JOINING: "purple", READY: "teal",
@@ -16,7 +16,7 @@ const STATUS_TONE: Record<string, Tone> = {
 
 export const STATUS_LABEL: Record<string, string> = {
   PENDING: "Pending", RUNNING: "Running", DONE: "Done", MANUAL: "Task open", FAILED: "Failed", SKIPPED: "Skipped",
-  WAIVED: "Waived", WAITING: "Waiting on tasks", COMPLETE: "Complete", PARTIAL: "Partly done", CANCELLED: "Cancelled",
+  WAIVED: "Waived", WAITING: "Waiting on tasks", AWAITING_APPROVAL: "Waiting for approval", REJECTED: "Turned down", COMPLETE: "Complete", PARTIAL: "Partly done", CANCELLED: "Cancelled",
   ACTIVE: "Active", PROVISIONING: "Provisioning", MANUAL_PENDING: "Task open", REVOKING: "Revoking", REVOKED: "Revoked",
   MANUAL_REVOKE_PENDING: "Removal task open", REVOKE_FAILED: "Revoke failed",
   PRE_JOINING: "Pre-joining", READY: "Ready to onboard", ONBOARDED: "Onboarded", ACCESS_LEFT: "Exited, access left", EXITED: "Exited",
@@ -31,9 +31,9 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
-export function Banner({ kind, children }: { kind: "err" | "ok"; children: React.ReactNode }) {
+export function Banner({ kind, children }: { kind: "err" | "ok" | "warn"; children: React.ReactNode }) {
   return (
-    <div className={kind === "err" ? "badge badge-err" : "badge badge-ok"} style={{ display: "block", padding: "10px 14px", borderRadius: 10, fontSize: 13.5, whiteSpace: "normal", lineHeight: 1.5 }}>
+    <div className={kind === "err" ? "badge badge-err" : kind === "warn" ? "badge badge-warn" : "badge badge-ok"} style={{ display: "block", padding: "10px 14px", borderRadius: 10, fontSize: 13.5, whiteSpace: "normal", lineHeight: 1.5 }}>
       {children}
     </div>
   );

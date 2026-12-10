@@ -3,7 +3,8 @@
 // until nothing is left. Steps are claimed atomically, so two open tabs can't
 // run the same step twice.
 import { prisma } from "@/lib/prisma";
-import { audit, sendOnboardingCredentialsEmail, sendToolAccessEmail, sendBitwardenInviteEmail, sendWelcomeToolsEmail } from "@/lib/core";
+import { audit, notify, sendOnboardingCredentialsEmail, sendToolAccessEmail, sendBitwardenInviteEmail, sendWelcomeToolsEmail } from "@/lib/core";
+import type { Prisma } from "@prisma/client";
 import { encryptField, decryptField } from "@/lib/secret-box";
 import { connectorFor } from "./connectors";
 import { liveCollectionsFor, collectionIdsFromConfig } from "./connectors/bitwarden";
@@ -59,7 +60,35 @@ export async function reconcileBitwardenDrift(userId: string): Promise<void> {
 
 export type Actor = { id: string; email?: string | null };
 const STALE_MS = 120_000;
-const OPEN_RUN = ["RUNNING", "WAITING"];
+const OPEN_RUN = ["AWAITING_APPROVAL", "RUNNING", "WAITING"];
+
+/**
+ * The portal's own onboarding emails (Google sign-in details, tool links, the
+ * Bitwarden heads-up, the welcome) are on hold unless ACCESS_SEND_WELCOME_EMAILS=1.
+ * Bitwarden's and Google's own invite emails are not ours and still go out.
+ * Held emails are written to the audit log, so nothing is silently lost.
+ */
+const welcomeEmailsOn = () => process.env.ACCESS_SEND_WELCOME_EMAILS === "1";
+
+/** Marks the tools of an onboarding/offboarding run as in progress on the person's grants. */
+export async function applyStartGrants(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  steps: { appId: string; action: string; level: string; params: string }[],
+): Promise<void> {
+  for (const s of steps) {
+    const where = { userId_appId: { userId, appId: s.appId } };
+    if (s.action === "GRANT") {
+      await tx.accessGrant.upsert({
+        where,
+        create: { userId, appId: s.appId, status: "PENDING", level: s.level, params: s.params },
+        update: { status: "PENDING", level: s.level, params: s.params, lastError: null },
+      });
+    } else if (s.action === "REVOKE") {
+      await tx.accessGrant.update({ where, data: { status: "REVOKING" } });
+    }
+  }
+}
 
 export async function loadPlanInputs(userId: string) {
   const user = await prisma.user.findUnique({
@@ -95,7 +124,7 @@ export async function previewRun(userId: string, kind: RunKind): Promise<{ steps
   };
 }
 
-export type StartResult = { ok: true; runId: string } | { ok: false; message: string };
+export type StartResult = { ok: true; runId: string; awaitingApproval: boolean } | { ok: false; message: string };
 
 export async function startRun(args: {
   userId: string; kind: RunKind; dryRun: boolean; appIds?: string[]; endDate?: Date | null; actor: Actor;
@@ -120,6 +149,8 @@ export async function startRun(args: {
   if (steps.length === 0) {
     return { ok: false, message: args.kind === "ONBOARD" ? "Nothing to grant: everything in their job role is already active." : "Nothing to revoke." };
   }
+  // Real onboarding waits for approval; offboarding and dry runs go straight ahead.
+  const needsApproval = args.kind === "ONBOARD" && !args.dryRun;
   try {
     const run = await prisma.$transaction(async (tx) => {
       if (!args.dryRun) {
@@ -129,6 +160,7 @@ export async function startRun(args: {
       const created = await tx.accessRun.create({
         data: {
           userId: user.id, kind: args.kind, dryRun: args.dryRun,
+          status: needsApproval ? "AWAITING_APPROVAL" : "RUNNING",
           startedById: args.actor.id, startedByEmail: args.actor.email ?? null,
           steps: {
             create: steps.map((s) => ({
@@ -139,19 +171,8 @@ export async function startRun(args: {
         },
         select: { id: true },
       });
-      if (!args.dryRun) {
-        for (const s of steps) {
-          const where = { userId_appId: { userId: user.id, appId: s.appId } };
-          if (s.action === "GRANT") {
-            await tx.accessGrant.upsert({
-              where,
-              create: { userId: user.id, appId: s.appId, status: "PENDING", level: s.level, params: s.params },
-              update: { status: "PENDING", level: s.level, params: s.params, lastError: null },
-            });
-          } else if (s.action === "REVOKE") {
-            await tx.accessGrant.update({ where, data: { status: "REVOKING" } });
-          }
-        }
+      if (!args.dryRun && !needsApproval) {
+        await applyStartGrants(tx, user.id, steps);
         // Offboarding locks them out of the portal first, like suspending Google.
         if (args.kind === "OFFBOARD") {
           await tx.user.update({ where: { id: user.id }, data: { status: "EXITED", exitDate: args.endDate ?? new Date() } });
@@ -164,7 +185,7 @@ export async function startRun(args: {
       action: args.dryRun ? `access.${args.kind.toLowerCase()}_dry_run` : `access.${args.kind.toLowerCase()}_start`,
       target: user.email, meta: { runId: run.id, steps: steps.length },
     });
-    return { ok: true, runId: run.id };
+    return { ok: true, runId: run.id, awaitingApproval: needsApproval };
   } catch (e) {
     if (e instanceof Error && e.message === "BUSY") return { ok: false, message: "There's already a run in progress for this person." };
     throw e;
@@ -186,7 +207,8 @@ export async function advanceRun(runId: string, actor: Actor): Promise<{ ok: boo
     },
   });
   if (!run) return { ok: false, status: "MISSING", message: "Run not found." };
-  if (run.status === "CANCELLED") return { ok: true, status: run.status };
+  // Nothing runs before it's approved, or after it's cancelled or turned down.
+  if (run.status === "CANCELLED" || run.status === "AWAITING_APPROVAL" || run.status === "REJECTED") return { ok: true, status: run.status };
 
   // Reclaim steps stuck in RUNNING (a closed tab mid-call, a function timeout).
   const staleIds = run.steps
@@ -269,7 +291,12 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
   // credential, not just an audit detail - mail it to them the moment it's
   // issued, same as the portal mails any other invite link. Best-effort: a
   // bounced or unset personal email never undoes the account that was created.
-  if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail) {
+  if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail && !welcomeEmailsOn()) {
+    await audit({
+      actorId: actor.id, actorEmail: actor.email, action: "access.email_held",
+      target: run.user.email, meta: { runId: run.id, email: "sign-in details", note: "Reveal the password on the run page to hand it over." },
+    });
+  } else if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail) {
     await sendOnboardingCredentialsEmail(run.user.personalEmail, run.user.name || run.user.email, run.user.email, result.secretOnce);
     await audit({
       actorId: actor.id, actorEmail: actor.email, action: "access.credentials_emailed",
@@ -280,7 +307,7 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
   // No-API tools (Apollo, Tally Forms, ...): the account only comes into
   // existence when the person signs in themselves, so there's no secret to
   // mail - just the link, same best-effort rule as the credentials email above.
-  if (!run.dryRun && step.action === "GRANT" && step.app.connector === "google_login" && result.outcome === "done" && run.user.personalEmail) {
+  if (!run.dryRun && step.action === "GRANT" && step.app.connector === "google_login" && result.outcome === "done" && run.user.personalEmail && welcomeEmailsOn()) {
     const signInUrl = typeof ctx.app.config.signInUrl === "string" ? ctx.app.config.signInUrl : null;
     if (signInUrl) {
       await sendToolAccessEmail(run.user.personalEmail, run.user.name || run.user.email, step.app.name, signInUrl);
@@ -298,7 +325,7 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
   // connector already sent that invite straight to their personal inbox - nothing more
   // to point them at, so this heads-up only fires for a real work-email invite.
   if (!run.dryRun && step.action === "GRANT" && step.app.connector === "bitwarden" && result.outcome === "done"
-    && result.message?.startsWith("Invited") && workEmailActive && run.user.personalEmail) {
+    && result.message?.startsWith("Invited") && workEmailActive && run.user.personalEmail && welcomeEmailsOn()) {
     await sendBitwardenInviteEmail(run.user.personalEmail, run.user.name || run.user.email, step.app.name, run.user.email);
     await audit({
       actorId: actor.id, actorEmail: actor.email, action: "access.bitwarden_invite_emailed",
@@ -329,12 +356,12 @@ export async function settleRun(runId: string): Promise<string> {
   const run = await prisma.accessRun.findUniqueOrThrow({
     where: { id: runId },
     select: {
-      kind: true, status: true, dryRun: true, userId: true,
+      kind: true, status: true, dryRun: true, userId: true, startedById: true,
       user: { select: { email: true, name: true, personalEmail: true } },
       steps: { select: { id: true, phase: true, position: true, status: true, action: true, app: { select: { name: true } } } },
     },
   });
-  if (run.status === "CANCELLED") return run.status;
+  if (run.status === "CANCELLED" || run.status === "AWAITING_APPROVAL" || run.status === "REJECTED") return run.status;
   const status = deriveRunStatus(run.kind as RunKind, run.steps);
   const open = run.steps.some((s) => ["PENDING", "RUNNING", "MANUAL"].includes(s.status));
   const justFinished = status !== run.status && !open && (status === "COMPLETE" || status === "PARTIAL");
@@ -345,7 +372,14 @@ export async function settleRun(runId: string): Promise<string> {
   // No Google Workspace account means no "your account is ready" email - but real
   // tool access still just landed, so send a plain welcome instead. Skipped once
   // Workspace is active, since that email already covers the welcome.
-  if (justFinished && !run.dryRun && run.kind === "ONBOARD" && run.user.personalEmail) {
+  // Tell whoever asked for it that it's finished (bell, not email).
+  if (justFinished && !run.dryRun && run.kind === "ONBOARD" && run.startedById) {
+    const name = run.user.name?.trim() || run.user.email;
+    const how = status === "COMPLETE" ? "is all set up" : "is partly done - some tools need a look";
+    await notify([run.startedById], `Tool access for ${name} ${how}.`, { href: `/access/runs/${runId}` });
+  }
+
+  if (justFinished && !run.dryRun && run.kind === "ONBOARD" && run.user.personalEmail && welcomeEmailsOn()) {
     const tools = run.steps.filter((s) => s.action === "GRANT" && s.status === "DONE").map((s) => s.app.name);
     if (tools.length > 0) {
       const workspaceActive = await prisma.accessGrant.findFirst({
@@ -410,7 +444,7 @@ export async function cancelRun(runId: string, actor: Actor): Promise<{ ok: bool
   const skipped = run.steps.filter((s) => s.status === "PENDING" || s.status === "MANUAL");
   await prisma.$transaction(async (tx) => {
     await tx.accessRunStep.updateMany({ where: { id: { in: skipped.map((s) => s.id) } }, data: { status: "SKIPPED", finishedAt: new Date() } });
-    if (!run.dryRun) {
+    if (!run.dryRun && run.status !== "AWAITING_APPROVAL") {
       for (const s of skipped) {
         if (s.action === "GRANT") await tx.accessGrant.updateMany({ where: { userId: run.userId, appId: s.appId, status: { in: ["PENDING", "MANUAL_PENDING"] } }, data: { status: "FAILED", lastError: "Cancelled before it ran." } });
         if (s.action === "REVOKE") await tx.accessGrant.updateMany({ where: { userId: run.userId, appId: s.appId, status: { in: ["REVOKING", "MANUAL_REVOKE_PENDING"] } }, data: { status: "REVOKE_FAILED", lastError: "Cancelled before it ran." } });

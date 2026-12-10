@@ -113,6 +113,7 @@ export type RunStepView = {
 export type RunSnapshot = {
   id: string; kind: string; status: string; dryRun: boolean; startedAt: string; finishedAt: string | null;
   startedByEmail: string | null; person: { id: string; name: string; email: string }; steps: RunStepView[];
+  decidedByEmail: string | null; decidedAt: string | null; decisionNote: string | null;
 };
 
 export async function getRunSnapshot(runId: string): Promise<RunSnapshot | null> {
@@ -127,6 +128,7 @@ export async function getRunSnapshot(runId: string): Promise<RunSnapshot | null>
   return {
     id: r.id, kind: r.kind, status: r.status, dryRun: r.dryRun,
     startedAt: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null, startedByEmail: r.startedByEmail,
+    decidedByEmail: r.decidedByEmail, decidedAt: r.decidedAt?.toISOString() ?? null, decisionNote: r.decisionNote,
     person: { id: r.user.id, name: r.user.name?.trim() || r.user.email, email: r.user.email },
     steps: r.steps.map((s) => ({
       id: s.id, appName: s.app.name, appKey: s.app.key, connector: s.app.connector, action: s.action, phase: s.phase,

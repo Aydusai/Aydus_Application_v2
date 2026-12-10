@@ -11,7 +11,7 @@ export default async function AccessPage() {
   const people = await listPeople();
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Access" tint="mint" subtitle="Who has which tools. Set a job role, tick off the checks, then onboard or offboard in one click.">
+      <StudioHead title="Tool access" tint="mint" subtitle="Who has which tools. Set a job role, tick off the checks, then onboard or offboard in one click.">
         <AccessNav />
       </StudioHead>
       <PeopleAccess people={people} />

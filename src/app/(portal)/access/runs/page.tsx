@@ -13,7 +13,7 @@ export default async function RunsPage() {
   const runs = await listRuns(100);
   return (
     <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead title="Access" tint="mint" subtitle="Every onboarding and offboarding run, newest first.">
+      <StudioHead title="Tool access" tint="mint" subtitle="Every onboarding and offboarding run, newest first.">
         <AccessNav />
       </StudioHead>
       <section className="studio-card adm-card">
