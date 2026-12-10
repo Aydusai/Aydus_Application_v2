@@ -155,3 +155,14 @@ src/app/(portal)/        signed-in shell: dashboard, timeoff, admin
 - Core logic lives in `src/lib/timeoff.ts` (balance, create, decide) and
   `src/lib/leave.ts` (working-days + rolling-year math), shared by the in-app
   actions and the email route.
+
+## Tool access (from ayd-sft-test, live 2026-12-10)
+
+A separate module and sidebar tab ("Tool access", `/access`), kept apart from Attendance, Leaves & WFH, Tickets and the rest.
+
+- **Who sees it:** the Super Admin and anyone with the *Access provisioning* (`access.manage`) permission get the whole module. People who manage someone see only **Approvals** for their own people. Turn the permission on per person on their Administration page (Access section).
+- **Flow:** new hire fills the `/join` link (access admins get a bell notification) → set job role and checks on their Tool access page → *Send for approval* → their manager(s), or another access admin, approve from the bell / Approvals tab (never the person who asked) → tools are set up on the server; the requester is notified when it's done. Offboarding needs no approval.
+- **Emails:** the portal's own onboarding emails (sign-in details, tool links, welcome) are **on hold** unless `ACCESS_SEND_WELCOME_EMAILS=1`; held ones are in the audit log, and the Google temporary password can be revealed once on the run page. Bitwarden sends its own invite: to the work email if their Google account was created, otherwise to their personal email.
+- **Connectors:** Google Workspace (new accounts in `/aydus.co`), Bitwarden (shared-login collections), SideShift (team invite), Google sign-in tools (Wispr Flow, Claude). Keys live in Secrets Manager `aydus-v2/access`; the stack parameter `AccessSecretArn` switches them on.
+- **Catalog:** `prisma/data/access-catalog.json` is loaded once into an empty environment; after that edit tools and job roles in the app.
+- **Testing first:** branch `staging` → App Runner `aydus-v2-staging` (its own database and the sandbox Google folder). Merge to `main` only after it works there.

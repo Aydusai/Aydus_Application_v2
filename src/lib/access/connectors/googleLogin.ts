@@ -24,7 +24,7 @@ export const googleLoginConnector: Connector = {
   async grant(ctx) {
     if (ctx.dryRun) return { outcome: "done", message: `Would email ${ctx.person.email} their ${ctx.app.name} sign-in link.` };
     if (!liveConnectorsEnabled()) return { outcome: "failed", message: LIVE_OFF_MESSAGE };
-    return { outcome: "done", message: `Self-serve via "Continue with Google" - no account to create by API. They'll be emailed the sign-in link.` };
+    return { outcome: "done", message: `Self-serve: they sign in with their work Google account ("Continue with Google"). No account to create by API.` };
   },
   async revoke(ctx) {
     if (ctx.dryRun) return { outcome: "done", message: `Nothing to do - ${ctx.app.name} access already ends when Google Workspace is suspended.` };
