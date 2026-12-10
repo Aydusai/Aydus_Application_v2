@@ -22,7 +22,7 @@ describe("planOnboard", () => {
   it("offers an unassigned app as optional, not required, with its lowest level", () => {
     const steps = planOnboard(apps, [{ appId: "google", level: "member", params: "{}" }], []);
     const bw = steps.find((s) => s.appId === "bw")!;
-    expect(bw).toMatchObject({ required: false, level: "member", reason: "optional — not in their job role" });
+    expect(bw).toMatchObject({ required: false, level: "member", reason: "tick to give access" });
   });
   it("never offers a disabled app, assigned or not", () => {
     expect(planOnboard([app("off", { enabled: false })], [{ appId: "off", level: "member", params: "{}" }], [])).toEqual([]);
@@ -79,6 +79,6 @@ describe("stageOf / onboardBlockers", () => {
   });
   it("lists blockers", () => {
     expect(onboardBlockers({ ...base, role: { name: "EMPLOYEE" } })).toEqual([]);
-    expect(onboardBlockers({ ...base, jobRoleId: null, backgroundCheckAt: null, role: { name: "EMPLOYEE" } })).toHaveLength(2);
+    expect(onboardBlockers({ ...base, jobRoleId: null, backgroundCheckAt: null, role: { name: "EMPLOYEE" } })).toHaveLength(1); // job role is optional
   });
 });

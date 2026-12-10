@@ -5,7 +5,7 @@ import { levelList, type GrantStatus } from "./types";
 
 export type AccessPersonRow = {
   id: string; name: string; email: string; jobRole: string | null; stage: Stage;
-  activeApps: number; failing: number;
+  activeApps: number; activeAppNames: string[]; failing: number;
   lastRun: { id: string; kind: string; status: string; at: string } | null;
 };
 
@@ -16,7 +16,7 @@ export async function listPeople(): Promise<AccessPersonRow[]> {
     select: {
       id: true, name: true, email: true, status: true, jobRoleId: true, backgroundCheckAt: true, agreementSignedAt: true,
       jobRole: { select: { name: true } },
-      accessGrants: { select: { status: true } },
+      accessGrants: { select: { status: true, app: { select: { name: true, sortOrder: true } } } },
       accessRuns: { where: { dryRun: false }, orderBy: { startedAt: "desc" }, take: 1, select: { id: true, kind: true, status: true, startedAt: true } },
     },
   });
@@ -27,6 +27,7 @@ export async function listPeople(): Promise<AccessPersonRow[]> {
     jobRole: u.jobRole?.name ?? null,
     stage: stageOf(u, u.accessGrants),
     activeApps: u.accessGrants.filter((g) => g.status === "ACTIVE").length,
+    activeAppNames: u.accessGrants.filter((g) => g.status === "ACTIVE").sort((a, b) => a.app.sortOrder - b.app.sortOrder).map((g) => g.app.name),
     failing: u.accessGrants.filter((g) => g.status === "FAILED" || g.status === "REVOKE_FAILED").length,
     lastRun: u.accessRuns[0]
       ? { id: u.accessRuns[0].id, kind: u.accessRuns[0].kind, status: u.accessRuns[0].status, at: u.accessRuns[0].startedAt.toISOString() }

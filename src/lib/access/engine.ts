@@ -147,7 +147,7 @@ export async function startRun(args: {
     steps = steps.filter((s) => pick.has(s.appId));
   }
   if (steps.length === 0) {
-    return { ok: false, message: args.kind === "ONBOARD" ? "Nothing to grant: everything in their job role is already active." : "Nothing to revoke." };
+    return { ok: false, message: args.kind === "ONBOARD" ? "Nothing to grant: every tool is already active." : "Nothing to revoke." };
   }
   // Real onboarding waits for approval; offboarding and dry runs go straight ahead.
   const needsApproval = args.kind === "ONBOARD" && !args.dryRun;
@@ -291,12 +291,8 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
   // credential, not just an audit detail - mail it to them the moment it's
   // issued, same as the portal mails any other invite link. Best-effort: a
   // bounced or unset personal email never undoes the account that was created.
-  if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail && !welcomeEmailsOn()) {
-    await audit({
-      actorId: actor.id, actorEmail: actor.email, action: "access.email_held",
-      target: run.user.email, meta: { runId: run.id, email: "sign-in details", note: "Reveal the password on the run page to hand it over." },
-    });
-  } else if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail) {
+  // Always sent, even while welcome emails are held: it's how they sign in and reset it.
+  if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail) {
     await sendOnboardingCredentialsEmail(run.user.personalEmail, run.user.name || run.user.email, run.user.email, result.secretOnce);
     await audit({
       actorId: actor.id, actorEmail: actor.email, action: "access.credentials_emailed",

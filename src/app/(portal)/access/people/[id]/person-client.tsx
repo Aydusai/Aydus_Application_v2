@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { setJobRoleAction, setCheckAction, previewRunAction, startRunAction } from "@/app/(portal)/access/actions";
+import { setCheckAction, previewRunAction, startRunAction } from "@/app/(portal)/access/actions";
 import type { PersonAccessData } from "@/lib/access/queries";
 import { PHASE_LABEL, TIER_LABELS, fmtWhen, type PreviewStep, type Tier } from "@/lib/access/types";
 import { Banner, Field, Modal, StatusPill, Switch, dangerButton } from "@/app/(portal)/access/ui";
@@ -40,12 +40,6 @@ export function PersonAccess({ data }: { data: PersonAccessData }) {
       <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <h2 className="studio-card-title">Before onboarding</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 18 }}>
-          <Field label="Job role" hint="Decides which tools they get, and at what level.">
-            <select className="studio-input" value={p.jobRoleId ?? ""} disabled={pending} onChange={(e) => save(() => setJobRoleAction(p.id, e.target.value || null))}>
-              <option value="">Not set</option>
-              {data.roles.map((r) => <option key={r.id} value={r.id}>{r.name}{r.isDefault ? " (default)" : ""}</option>)}
-            </select>
-          </Field>
           <CheckRow label="Background check complete" at={p.backgroundCheckAt} disabled={pending} onToggle={(on) => save(() => setCheckAction(p.id, "background", on))} />
           <CheckRow label="Employment agreement signed" at={p.agreementSignedAt} disabled={pending} onToggle={(on) => save(() => setCheckAction(p.id, "agreement", on))} />
         </div>
@@ -67,15 +61,14 @@ export function PersonAccess({ data }: { data: PersonAccessData }) {
         </div>
         <div className="adm-scroll">
           <table className="adm-table">
-            <colgroup><col style={{ width: 220 }} /><col style={{ width: 170 }} /><col style={{ width: 130 }} /><col style={{ width: 160 }} /><col /></colgroup>
-            <thead><tr><th>App</th><th className="c">Tier</th><th className="c">In job role</th><th className="c">Status</th><th>Detail</th></tr></thead>
+            <colgroup><col style={{ width: 220 }} /><col style={{ width: 170 }} /><col style={{ width: 160 }} /><col /></colgroup>
+            <thead><tr><th>App</th><th className="c">Tier</th><th className="c">Status</th><th>Detail</th></tr></thead>
             <tbody>
-              {data.tools.length === 0 && <tr><td colSpan={5} className="adm-empty">{p.jobRoleId ? "Their job role has no tools yet. Add some under Job roles." : "Pick a job role to see what they'll get."}</td></tr>}
+              {data.tools.length === 0 && <tr><td colSpan={4} className="adm-empty">No tools switched on yet.</td></tr>}
               {data.tools.map((t) => (
                 <tr key={t.appId} className="adm-row">
                   <td><b>{t.appName}</b><span className="soft" style={{ display: "block", fontSize: 12.5 }}>{t.category}{t.enabled ? "" : " · switched off"}</span></td>
                   <td className="c">{TIER_LABELS[t.tier as Tier] ?? t.tier}</td>
-                  <td className="c">{t.roleLevel ?? <span className="faint">-</span>}</td>
                   <td className="c">{t.grant ? <StatusPill status={t.grant.status} /> : <span className="faint">Not granted</span>}</td>
                   <td style={{ fontSize: 13 }}>
                     {t.grant?.lastError ? <span style={{ color: "var(--err)" }}>{t.grant.lastError}</span>
@@ -159,7 +152,7 @@ function RunDialog({ person, dialog, onClose, onStarted }: {
     <Modal title={off ? `Offboard ${person.name}` : `Onboard ${person.name}`} onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         {blocked && <Banner kind="err">Not yet: {dialog.blockers.join(" ")}</Banner>}
-        {dialog.steps.length === 0 && <p className="faint" style={{ margin: 0 }}>{off ? "Nothing to revoke." : "Nothing to grant: everything in their job role is already active."}</p>}
+        {dialog.steps.length === 0 && <p className="faint" style={{ margin: 0 }}>{off ? "Nothing to revoke." : "Nothing to grant: every tool is already active."}</p>}
         {phases.map((ph) => (
           <div key={ph}>
             <div style={{ fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase", fontWeight: 600, color: "var(--soft)", marginBottom: 6 }}>{PHASE_LABEL[ph] ?? `Phase ${ph}`}</div>
