@@ -27,6 +27,9 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   ]);
   if (!employee) notFound();
   const showAccess = canManageAccess(user) && employee.role.name !== "SUPER_ADMIN" && !!accessData;
+  // Whoever can toggle permissions can also hand out Tool access, even before they have it themselves
+  // (otherwise only the Super Admin could ever switch it on for the first person).
+  const showAccessToggle = canPermissions && employee.role.name !== "SUPER_ADMIN";
   // External logins' permissions are the Super Admin's to set, as on the old Permissions page.
   const showPermissions = canPermissions && employee.role.name !== "SUPER_ADMIN" && (user.role === "SUPER_ADMIN" || employee.userType !== "EXTERNAL");
   const grants = {
@@ -100,7 +103,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         </>
       )}
 
-      {showAccess && (
+      {(showAccess || showAccessToggle) && (
         <>
           <div style={{ padding: "10px 4px 0" }}>
             <h2 className="studio-card-title">Access</h2>
@@ -111,7 +114,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
               <AccessPermissionToggle userId={employee.id} initialOn={grants[employee.id].includes("access.manage")} />
             </section>
           )}
-          <PersonAccess data={accessData} />
+          {showAccess && accessData && <PersonAccess data={accessData} />}
         </>
       )}
     </div>
