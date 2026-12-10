@@ -922,9 +922,8 @@ model LeaveWfhRequest {
   endDate   DateTime
   reason    String?  @db.Text
 
-  // PENDING | APPROVED | DENIED | CANCELLED. ML skips PENDING entirely —
-  // it's auto-APPROVED on submit (the manager is notified, not asked); see
-  // the leave engine for why.
+  // PENDING | APPROVED | DENIED | CANCELLED. Every type, ML included, starts
+  // PENDING and waits for the manager.
   status String @default("PENDING")
 
   // The manager this request was sent to, captured from User.managerId at
