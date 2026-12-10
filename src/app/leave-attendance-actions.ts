@@ -187,9 +187,8 @@ const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Le
 /**
  * Submit an EL / SL / ML / WFH request. Routed to the requester's current
  * manager. EL/SL/ML are validated and balance-checked against the leave
- * engine (src/lib/leave-engine.ts) before anything is written. ML skips the
- * pending state entirely — it's auto-approved on submit, the manager is only
- * notified, per the policy document's own wording for it.
+ * engine (src/lib/leave-engine.ts) before anything is written. Every type,
+ * Menstrual Leave included, waits for the manager's approval.
  */
 export async function applyLeaveWfhAction(input: {
   type: LeaveType;

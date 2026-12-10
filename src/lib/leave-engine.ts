@@ -17,8 +17,8 @@
 //     has no duration cap and lets excess spill into EL, then unpaid LOP; the
 //     business capped it at the balance instead. applyApprovalEffects keeps
 //     the spill-over only as a safety net.
-//   - ML: auto-APPROVED on submit, manager only notified — not a blocking
-//     approval like EL/SL (matches the document's own differing wording).
+//   - ML: waits for the manager's approval like EL/SL (business decision,
+//     2026-12-10; the policy document had it auto-approved).
 //   - ML eligibility: User.gender === "FEMALE", admin-set only.
 
 import { prisma } from "@/lib/prisma";
@@ -594,13 +594,14 @@ export async function validateLeaveApplication(opts: {
  * together not — so it's checked again at the moment of approval.
  */
 export async function approvalBlockReason(req: { userId: string; type: string; startDate: Date; endDate: Date }): Promise<string | null> {
-  if (req.type !== "EL" && req.type !== "SL") return null;
+  if (req.type !== "EL" && req.type !== "SL" && req.type !== "ML") return null;
   await catchUpLeaveAccount(req.userId);
-  const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { elBalance: true, slBalance: true } });
+  const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { elBalance: true, slBalance: true, mlBalance: true } });
   if (!user) return "That person's account no longer exists.";
   const days = countWorkingDays(req.startDate, req.endDate, await publicHolidaySet());
   if (req.type === "EL" && days > user.elBalance) return `Their Earned Leave balance is ${user.elBalance} day(s), not enough for ${days}.`;
   if (req.type === "SL" && days > user.slBalance) return `Their Sick Leave balance is ${user.slBalance} day(s), not enough for ${days}.`;
+  if (req.type === "ML" && days > user.mlBalance) return `Their Menstrual Leave balance this month is ${user.mlBalance} day(s), not enough for ${days}.`;
   return null;
 }
 
@@ -609,7 +610,7 @@ export type ApprovalSplit = { workingDays: number; elDays: number; slDays: numbe
 /**
  * Applies the balance effects of approving a request and records the split
  * on the row itself. Call this exactly once, at the moment a request moves
- * to APPROVED (including ML's auto-approval on submit).
+ * to APPROVED.
  */
 export async function applyApprovalEffects(req: {
   id: string;
