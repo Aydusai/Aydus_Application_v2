@@ -147,7 +147,7 @@ export async function startRun(args: {
     steps = steps.filter((s) => pick.has(s.appId));
   }
   if (steps.length === 0) {
-    return { ok: false, message: args.kind === "ONBOARD" ? "Nothing to grant: everything in their job role is already active." : "Nothing to revoke." };
+    return { ok: false, message: args.kind === "ONBOARD" ? "Nothing to grant: every tool is already active." : "Nothing to revoke." };
   }
   // Real onboarding waits for approval; offboarding and dry runs go straight ahead.
   const needsApproval = args.kind === "ONBOARD" && !args.dryRun;
@@ -193,7 +193,7 @@ export async function startRun(args: {
 }
 
 type RunForStep = {
-  id: string; userId: string; kind: string; dryRun: boolean;
+  id: string; userId: string; kind: string; dryRun: boolean; startedById: string | null;
   user: { id: string; email: string; name: string | null; personalEmail: string | null };
 };
 
@@ -201,7 +201,7 @@ export async function advanceRun(runId: string, actor: Actor): Promise<{ ok: boo
   const run = await prisma.accessRun.findUnique({
     where: { id: runId },
     select: {
-      id: true, userId: true, kind: true, status: true, dryRun: true,
+      id: true, userId: true, kind: true, status: true, dryRun: true, startedById: true,
       user: { select: { id: true, email: true, name: true, personalEmail: true } },
       steps: { select: { id: true, phase: true, position: true, status: true, startedAt: true } },
     },
@@ -280,6 +280,15 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
     },
   });
   if (!run.dryRun) await applyToGrant(run.userId, step.appId, step.action, result, now);
+  // A manual step (e.g. Notion invite/removal) waits on the tool's owner: ping them in the bell.
+  if (!run.dryRun && status === "MANUAL") {
+    const ownerUser = step.app.ownerEmail
+      ? await prisma.user.findFirst({ where: { email: step.app.ownerEmail.toLowerCase(), status: "ACTIVE" }, select: { id: true } })
+      : null;
+    const to = ownerUser ? [ownerUser.id] : run.startedById ? [run.startedById] : [];
+    const who = run.user.name?.trim() || run.user.email;
+    if (to.length) await notify(to, `${step.action === "GRANT" ? "Add" : "Remove"} ${who} ${step.action === "GRANT" ? "to" : "from"} ${step.app.name}, then mark it done.`, { href: `/access/runs/${run.id}` }).catch(() => {});
+  }
   await audit({
     actorId: actor.id, actorEmail: actor.email,
     action: `access.${step.action.toLowerCase()}_${status.toLowerCase()}`,
@@ -291,12 +300,8 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
   // credential, not just an audit detail - mail it to them the moment it's
   // issued, same as the portal mails any other invite link. Best-effort: a
   // bounced or unset personal email never undoes the account that was created.
-  if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail && !welcomeEmailsOn()) {
-    await audit({
-      actorId: actor.id, actorEmail: actor.email, action: "access.email_held",
-      target: run.user.email, meta: { runId: run.id, email: "sign-in details", note: "Reveal the password on the run page to hand it over." },
-    });
-  } else if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail) {
+  // Always sent, even while welcome emails are held: it's how they sign in and reset it.
+  if (!run.dryRun && step.action === "GRANT" && step.app.identity && result.outcome === "done" && result.secretOnce && run.user.personalEmail) {
     await sendOnboardingCredentialsEmail(run.user.personalEmail, run.user.name || run.user.email, run.user.email, result.secretOnce);
     await audit({
       actorId: actor.id, actorEmail: actor.email, action: "access.credentials_emailed",

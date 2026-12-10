@@ -50,7 +50,7 @@ export function planOnboard(apps: PlanApp[], assignments: PlanAssignment[], gran
       const level = levelList(app.levels)[0] ?? "member";
       steps.push({
         appId: app.id, action: "GRANT", phase: app.identity ? 1 : 2, position: i, level, params: "{}",
-        taskTitle: null, ownerEmail: app.ownerEmail, reason: "optional — not in their job role", required: false,
+        taskTitle: null, ownerEmail: app.ownerEmail, reason: "tick to give access", required: false,
       });
     }
   });
@@ -121,7 +121,7 @@ export function stageOf(u: StageInput, grants: { status: string }[]): Stage {
   const live = grants.some((g) => LIVE_GRANT_STATUSES.includes(g.status as GrantStatus));
   if (u.status === "EXITED") return live ? "ACCESS_LEFT" : "EXITED";
   if (grants.some((g) => g.status === "ACTIVE")) return "ONBOARDED";
-  if (u.jobRoleId && u.backgroundCheckAt && u.agreementSignedAt) return "READY";
+  if (u.backgroundCheckAt && u.agreementSignedAt) return "READY";
   return "PRE_JOINING";
 }
 
@@ -130,7 +130,6 @@ export function onboardBlockers(u: StageInput & { role: { name: string } }): str
   const out: string[] = [];
   if (u.role.name === "SUPER_ADMIN") out.push("The Super Admin account isn't provisioned.");
   if (u.status !== "ACTIVE") out.push("They're marked as exited.");
-  if (!u.jobRoleId) out.push("Pick a job role.");
   if (!u.backgroundCheckAt) out.push("Mark the background check complete.");
   if (!u.agreementSignedAt) out.push("Mark the employment agreement signed.");
   return out;

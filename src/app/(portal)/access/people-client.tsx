@@ -22,7 +22,7 @@ export function PeopleAccess({ people }: { people: AccessPersonRow[] }) {
   const query = q.trim().toLowerCase();
   const rows = people.filter(
     (p) => (stage === "all" || p.stage === stage) &&
-      (!query || p.name.toLowerCase().includes(query) || p.email.includes(query) || (p.jobRole ?? "").toLowerCase().includes(query)),
+      (!query || p.name.toLowerCase().includes(query) || p.email.includes(query) || p.activeAppNames.some((n) => n.toLowerCase().includes(query))),
   );
 
   return (
@@ -34,7 +34,7 @@ export function PeopleAccess({ people }: { people: AccessPersonRow[] }) {
         </div>
         <label className="adm-search">
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people or roles" aria-label="Search people" />
+          <input type="search" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people or tools" aria-label="Search people" />
         </label>
       </div>
       <div className="adm-chips" role="group" aria-label="Stage">
@@ -46,12 +46,12 @@ export function PeopleAccess({ people }: { people: AccessPersonRow[] }) {
       </div>
       <div className="adm-scroll">
         <table className="adm-table">
-          <colgroup><col style={{ width: 270 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col style={{ width: 120 }} /><col /><col style={{ width: 90 }} /></colgroup>
+          <colgroup><col style={{ width: 260 }} /><col style={{ width: 160 }} /><col /><col style={{ width: 200 }} /><col style={{ width: 90 }} /></colgroup>
           <thead>
-            <tr><th>Name</th><th className="c">Job role</th><th className="c">Stage</th><th className="c">Tools</th><th className="c">Last run</th><th><span className="sr-only">Open</span></th></tr>
+            <tr><th>Name</th><th className="c">Stage</th><th>Tools they have</th><th className="c">Last run</th><th><span className="sr-only">Open</span></th></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={6} className="adm-empty">{people.length ? "No one matches." : "No one here yet."}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={5} className="adm-empty">{people.length ? "No one matches." : "No one here yet."}</td></tr>}
             {rows.map((p) => (
               <tr key={p.id} className="adm-row">
                 <td>
@@ -60,11 +60,10 @@ export function PeopleAccess({ people }: { people: AccessPersonRow[] }) {
                     <span><b>{p.name}</b><span className="soft" style={{ display: "block", fontSize: 12.5 }}>{p.email}</span></span>
                   </span>
                 </td>
-                <td className="c">{p.jobRole ?? <span className="faint">Not set</span>}</td>
                 <td className="c"><StatusPill status={p.stage} /></td>
-                <td className="c">
-                  {p.activeApps}
-                  {p.failing > 0 && <span style={{ color: "var(--err)", marginLeft: 6 }}>· {p.failing} failing</span>}
+                <td>
+                  {p.activeAppNames.length ? <span>{p.activeAppNames.join(", ")}</span> : <span className="faint">None</span>}
+                  {p.failing > 0 && <span style={{ color: "var(--err)", display: "block", fontSize: 12.5 }}>{p.failing} failing</span>}
                 </td>
                 <td className="c">
                   {p.lastRun ? (
