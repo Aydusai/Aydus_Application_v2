@@ -20,7 +20,7 @@ export const CONNECTOR_HELP: Record<ConnectorKey, string> = {
   mock: 'Simulates a tool. Config: {"mockIssuesPassword": true} issues a one-time password; {"mockFail": "grant"|"revoke"|"always"} fails; {"mockFlaky": true} fails once, then succeeds on retry.',
   manual: "No API: the run creates a task for the owner email. Config: {}.",
   google_workspace: 'Creates / suspends the Google account (Directory API). Config: {"orgUnitPath": "/Sandbox"}. Credentials come from GOOGLE_* env vars.',
-  google_group: 'Adds / removes group membership. Set {"groups": ["all-staff@yourdomain"]} on the app or per job role.',
+  google_group: 'Adds / removes group membership. Set {"groups": ["all-staff@yourdomain"]} on the app or per job role. Optional "afterGrantNotice" / "afterRevokeNotice" (use {name}) bell the owner afterwards.',
   scim: 'Any SCIM 2.0 tool (Slack, Notion...). Config: {"baseUrlEnv": "SLACK_SCIM_URL", "tokenEnv": "SLACK_SCIM_TOKEN", "revokeMode": "deactivate"|"delete"}.',
   bitwarden: 'Invites to / removes from the organization with collections. Set {"collections": ["<collection id>"]} per job role. Offboarding adds a password-rotation task.',
   sideshift: 'sideshift.app Platform API (creator/campaign marketing, not the crypto exchange). ctx.level maps to Owner/Admin/Employee; params.permissions passes through to their permissions object. Credentials come from a scoped SIDESHIFT_API_KEY (x-api-key), not OAuth.',
