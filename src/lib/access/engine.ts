@@ -281,13 +281,19 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
   });
   if (!run.dryRun) await applyToGrant(run.userId, step.appId, step.action, result, now);
   // A manual step (e.g. Notion invite/removal) waits on the tool's owner: ping them in the bell.
-  if (!run.dryRun && status === "MANUAL") {
+  // An app can also ask for a heads-up after an automatic step, e.g. Claude: access is cut by
+  // the Google group, but the paid seat is only freed by removing them in Claude itself.
+  const who = run.user.name?.trim() || run.user.email;
+  const after = step.action === "GRANT" ? ctx.app.config.afterGrantNotice : ctx.app.config.afterRevokeNotice;
+  const message = status === "MANUAL"
+    ? `${step.action === "GRANT" ? "Add" : "Remove"} ${who} ${step.action === "GRANT" ? "to" : "from"} ${step.app.name}, then mark it done.`
+    : status === "DONE" && typeof after === "string" && after.trim() ? after.replaceAll("{name}", who) : null;
+  if (!run.dryRun && message) {
     const ownerUser = step.app.ownerEmail
       ? await prisma.user.findFirst({ where: { email: step.app.ownerEmail.toLowerCase(), status: "ACTIVE" }, select: { id: true } })
       : null;
     const to = ownerUser ? [ownerUser.id] : run.startedById ? [run.startedById] : [];
-    const who = run.user.name?.trim() || run.user.email;
-    if (to.length) await notify(to, `${step.action === "GRANT" ? "Add" : "Remove"} ${who} ${step.action === "GRANT" ? "to" : "from"} ${step.app.name}, then mark it done.`, { href: `/access/runs/${run.id}` }).catch(() => {});
+    if (to.length) await notify(to, message, { href: `/access/runs/${run.id}` }).catch(() => {});
   }
   await audit({
     actorId: actor.id, actorEmail: actor.email,
