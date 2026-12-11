@@ -6,6 +6,7 @@ import { canManageAccess } from "@/lib/access/guard";
 import { getPersonAccess } from "@/lib/access/queries";
 import { PersonAccess } from "@/app/(portal)/access/people/[id]/person-client";
 import { AccessPermissionToggle } from "./access-permission-toggle";
+import { KycCard } from "./kyc-card";
 
 export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -87,6 +88,8 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
       )}
       </section>
       )}
+
+      {canManage && employee.userType === "EMPLOYEE" && <KycCard userId={employee.id} viewer={user} personEmail={employee.email} />}
 
       {showPermissions && (
         <>

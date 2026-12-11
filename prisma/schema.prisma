@@ -154,6 +154,9 @@ model User {
   agreementSignedAt DateTime?
   accessGrants      AccessGrant[]
   accessRuns        AccessRun[]
+  // KYC from the new-hire intake link (/join). Its own model so these
+  // sensitive fields never ride along on ordinary User queries.
+  kyc               EmployeeKyc?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -403,6 +406,37 @@ model EmployeeInvite {
 // and joining date; the work email is generated from their name once they
 // submit (see generateWorkEmail in actions.ts), not fixed up front like
 // EmployeeInvite's. Only a hash of the token is stored, like EmployeeInvite.
+// KYC a new hire submits on the intake link. Documents live in the private S3
+// bucket (only the key is stored here; viewed through short-lived signed
+// links). Aadhaar, PAN, UAN and the account number go through secret-box:
+// encrypted once DATA_ENCRYPTION_KEY is set, plain text until then.
+model EmployeeKyc {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aadhaarNumber      String
+  panNumber          String
+  uan                String?
+  bankName           String
+  accountNumber      String
+  ifsc               String
+  branchName         String
+  emergency1Name     String
+  emergency1Relation String
+  emergency1Phone    String
+  emergency2Name     String
+  emergency2Relation String
+  emergency2Phone    String
+  aadhaarFileKey     String
+  aadhaarFileName    String
+  panFileKey         String
+  panFileName        String
+  photoFileKey       String
+  photoFileName      String
+  submittedAt        DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
 model OnboardingInvite {
   id             String    @id @default(cuid())
   tokenHash      String    @unique

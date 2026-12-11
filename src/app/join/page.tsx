@@ -23,7 +23,7 @@ export default async function JoinPage({
 
   return (
     <main className="studio-page studio-auth" style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <div className="card" style={{ width: "100%", maxWidth: 520, padding: "44px 40px" }}>
+      <div className="card" style={{ width: "100%", maxWidth: 600, padding: "44px 40px" }}>
         <img src="/aydus-logo.png" alt="Aydus" style={{ height: 34, width: "auto", display: "block", margin: "0 auto 30px", mixBlendMode: "multiply" }} />
 
         {!invite || !token ? (
@@ -38,7 +38,7 @@ export default async function JoinPage({
           <>
             <h1 style={{ fontSize: 30, marginBottom: 12 }}>Welcome to Aydus</h1>
             <p className="serif muted" style={{ fontSize: 16.5, lineHeight: 1.5, margin: "0 0 8px" }}>
-              Fill in your details to get started. We&rsquo;ll set up your work account and email the login details
+              Fill in your details and KYC to get started. Keep your Aadhaar card, PAN card, a photo and your bank details handy. We&rsquo;ll set up your work account and email the login details
               to your personal email below once it&rsquo;s ready.
             </p>
             <p className="faint" style={{ fontSize: 13, margin: "0 0 26px" }}>

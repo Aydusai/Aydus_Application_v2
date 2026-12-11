@@ -47,7 +47,10 @@ const nextConfig = {
     // It can't show stale data after an edit: every action calls
     // revalidatePath and the client calls router.refresh(), both of which
     // discard this cache.
-    staleTimes: { dynamic: 30, static: 180 }
+    staleTimes: { dynamic: 30, static: 180 },
+    // The new-hire intake form (/join) uploads Aadhaar, PAN and a photo,
+    // up to 5 MB each, in one submit. The default cap is 1 MB.
+    serverActions: { bodySizeLimit: "16mb" }
   }
 };
 

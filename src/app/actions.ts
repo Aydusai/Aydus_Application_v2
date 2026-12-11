@@ -50,6 +50,8 @@ import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/passwo
 import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@/lib/invites";
 import { notifyIntakeSubmitted } from "@/lib/access/approvals";
 import { encryptField } from "@/lib/secret-box";
+import { kycSchema } from "@/lib/kyc";
+import { putKycFile, deleteKycFile, kycFileProblem, type KycKind } from "@/lib/storage";
 import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
 import { applyJoiningCredit, computeExitSettlement } from "@/lib/leave-engine";
@@ -1039,6 +1041,10 @@ const onboardingIntakeSchema = z.object({
 
 export type OnboardingIntakeInput = z.infer<typeof onboardingIntakeSchema>;
 
+const KYC_FILES: KycKind[] = ["aadhaar", "pan", "photo"];
+const formText = (f: FormData, k: string) => { const v = f.get(k); return typeof v === "string" ? v : ""; };
+const formFile = (f: FormData, k: string) => { const v = f.get(k); return v instanceof File ? v : null; };
+
 /**
  * Public: the candidate submits their own details. Creates a person with no
  * portal login yet (no password set) and a work email generated from their
@@ -1046,10 +1052,24 @@ export type OnboardingIntakeInput = z.infer<typeof onboardingIntakeSchema>;
  * then Onboard creates their Google account at that address and emails the
  * credentials to the personal email given here.
  */
-export async function submitOnboardingIntakeAction(rawToken: string, input: OnboardingIntakeInput): Promise<Result & { workEmail?: string }> {
-  const parsed = onboardingIntakeSchema.safeParse(input);
+export async function submitOnboardingIntakeAction(rawToken: string, form: FormData): Promise<Result & { workEmail?: string }> {
+  const parsed = onboardingIntakeSchema.safeParse({
+    name: formText(form, "name"), personalEmail: formText(form, "personalEmail"), dateOfBirth: formText(form, "dateOfBirth"),
+    gender: formText(form, "gender"), joinDate: formText(form, "joinDate"),
+  });
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
   const d = parsed.data;
+  const kycParsed = kycSchema.safeParse(Object.fromEntries(
+    ["aadhaarNumber", "panNumber", "uan", "bankName", "accountNumber", "accountNumberConfirm", "ifsc", "branchName",
+      "emergency1Name", "emergency1Relation", "emergency1Phone", "emergency2Name", "emergency2Relation", "emergency2Phone"]
+      .map((k) => [k, formText(form, k)]),
+  ));
+  if (!kycParsed.success) return { ok: false, message: kycParsed.error.issues[0]?.message ?? "Check your KYC details." };
+  const kyc = kycParsed.data;
+  for (const kind of KYC_FILES) {
+    const problem = kycFileProblem(kind, formFile(form, kind));
+    if (problem) return { ok: false, message: problem };
+  }
   if (!validDob(d.dateOfBirth)) return { ok: false, message: "Enter a valid date of birth." };
   const joinDate = parseISODate(d.joinDate);
   if (!joinDate) return { ok: false, message: "Enter your joining date." };
@@ -1064,6 +1084,20 @@ export async function submitOnboardingIntakeAction(rawToken: string, input: Onbo
     where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
     select: { id: true },
   });
+
+  // Documents go to S3 first, under a folder of their own; if saving the person
+  // then fails, they're deleted again so nothing is left orphaned.
+  const folder = randomBytes(12).toString("base64url");
+  const stored: Partial<Record<KycKind, { key: string; fileName: string }>> = {};
+  const discardUploads = () => Promise.all(Object.values(stored).map((f) => deleteKycFile(f!.key)));
+  for (const kind of KYC_FILES) {
+    const file = formFile(form, kind)!;
+    const put = await putKycFile({
+      folder, kind, bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type, originalName: file.name, personName: d.name,
+    });
+    if (!put.ok) { await discardUploads(); return { ok: false, message: put.message }; }
+    stored[kind] = { key: put.key, fileName: put.fileName };
+  }
 
   let workEmail: string;
   try {
@@ -1101,9 +1135,27 @@ export async function submitOnboardingIntakeAction(rawToken: string, input: Onbo
           skipDuplicates: true,
         });
       }
+      await tx.employeeKyc.create({
+        data: {
+          userId: user.id,
+          aadhaarNumber: encryptField(kyc.aadhaarNumber),
+          panNumber: encryptField(kyc.panNumber),
+          uan: kyc.uan ? encryptField(kyc.uan) : null,
+          bankName: kyc.bankName,
+          accountNumber: encryptField(kyc.accountNumber),
+          ifsc: kyc.ifsc,
+          branchName: kyc.branchName,
+          emergency1Name: kyc.emergency1Name, emergency1Relation: kyc.emergency1Relation, emergency1Phone: kyc.emergency1Phone,
+          emergency2Name: kyc.emergency2Name, emergency2Relation: kyc.emergency2Relation, emergency2Phone: kyc.emergency2Phone,
+          aadhaarFileKey: stored.aadhaar!.key, aadhaarFileName: stored.aadhaar!.fileName,
+          panFileKey: stored.pan!.key, panFileName: stored.pan!.fileName,
+          photoFileKey: stored.photo!.key, photoFileName: stored.photo!.fileName,
+        },
+      });
       return email;
     });
   } catch (e) {
+    await discardUploads();
     if (e instanceof Error && e.message === "INVITE_USED") {
       return { ok: false, message: "This link has already been used." };
     }
