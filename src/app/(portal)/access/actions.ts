@@ -11,6 +11,7 @@ import { canManageAccess } from "@/lib/access/guard";
 import { startRun, advanceRun, previewRun, resolveManualStep, retryStep, cancelRun, revealSecret } from "@/lib/access/engine";
 import { getRunSnapshot, type RunSnapshot } from "@/lib/access/queries";
 import { requestApproval, approveRun, rejectRun } from "@/lib/access/approvals";
+import { syncGroupMembers } from "@/lib/access/sync";
 import { CONNECTOR_KEYS, TIERS, isJsonObject, secretLookingKey, levelList, type PreviewStep, type RunKind } from "@/lib/access/types";
 
 type Result = { ok: boolean; message?: string };
@@ -224,6 +225,26 @@ export async function deleteAppAction(id: string): Promise<Result> {
   await prisma.accessApp.delete({ where: { id } });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.app_delete", target: app.key });
   return done();
+}
+
+/** Record who is already in a Google-group tool (e.g. Claude), so offboarding removes them later. */
+export async function syncGroupMembersAction(appId: string): Promise<Result> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const res = await syncGroupMembers(String(appId ?? ""));
+  if (!res.ok) return res;
+  const app = await prisma.accessApp.findUnique({ where: { id: appId }, select: { key: true, name: true } });
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: "access.app_sync", target: app?.key ?? appId,
+    meta: { recorded: res.recorded, alreadyTracked: res.alreadyTracked, notInPortal: res.notInPortal },
+  });
+  revalidatePath("/access", "layout");
+  const parts = [
+    res.recorded.length ? `Recorded ${res.recorded.length} ${res.recorded.length === 1 ? "person" : "people"} as already having ${app?.name ?? "it"}.` : `Nobody new to record for ${app?.name ?? "it"}.`,
+    res.alreadyTracked ? `${res.alreadyTracked} already tracked.` : "",
+    res.notInPortal.length ? `Not in the portal: ${res.notInPortal.join(", ")}.` : "",
+  ];
+  return { ok: true, message: parts.filter(Boolean).join(" ") };
 }
 
 // ─── Job roles and the matrix ────────────────────────────────────────
