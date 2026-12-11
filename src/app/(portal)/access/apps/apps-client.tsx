@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveAppAction, deleteAppAction } from "@/app/(portal)/access/actions";
+import { saveAppAction, deleteAppAction, syncGroupMembersAction } from "@/app/(portal)/access/actions";
 import type { AppRow } from "@/lib/access/queries";
 import { CONNECTOR_KEYS, CONNECTOR_LABELS, CONNECTOR_HELP, TIERS, TIER_LABELS, type ConnectorKey, type Tier } from "@/lib/access/types";
 import { Banner, Field, Modal, Switch, monoArea } from "@/app/(portal)/access/ui";
@@ -34,6 +34,13 @@ export function AppsManager({ apps }: { apps: AppRow[] }) {
       const res = await saveAppAction({ ...draft, key: draft.key || undefined, ownerEmail: draft.ownerEmail || undefined, notes: draft.notes || undefined });
       if (!res.ok) { setError(res.message ?? "Couldn't save the app."); return; }
       setDraft(null); setError(""); router.refresh();
+    });
+  const sync = (a: AppRow) =>
+    startT(async () => {
+      setNote("");
+      const res = await syncGroupMembersAction(a.id);
+      setNote(res.message ?? (res.ok ? "Done." : "Couldn't check the group."));
+      router.refresh();
     });
   const remove = (a: AppRow) =>
     startT(async () => {
@@ -74,6 +81,9 @@ export function AppsManager({ apps }: { apps: AppRow[] }) {
                 <td className="c">{a.levels.split(",").join(", ")}</td>
                 <td className="c">{a.ownerEmail ?? <span className="faint">-</span>}<span className="faint" style={{ display: "block", fontSize: 12 }}>{a.roleCount} role(s) · {a.grantCount} grant(s)</span></td>
                 <td className="r" style={{ whiteSpace: "nowrap" }}>
+                  {a.connector === "google_group" && (
+                    <><button type="button" className="adm-ghost" disabled={pending} onClick={() => sync(a)} title="Record everyone already in this tool's Google group, so offboarding removes them later. Changes nothing in Google.">Find existing members</button>{" "}</>
+                  )}
                   <button type="button" className="adm-ghost" disabled={pending} onClick={() => { setError(""); setDraft(toDraft(a)); }}>Edit</button>{" "}
                   <button type="button" className="adm-ghost" disabled={pending} onClick={() => remove(a)} style={{ color: "var(--err)" }}>Delete</button>
                 </td>

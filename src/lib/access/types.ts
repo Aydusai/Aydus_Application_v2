@@ -30,7 +30,7 @@ export const CONNECTOR_HELP: Record<ConnectorKey, string> = {
 
 export const TIERS = ["A", "B", "C"] as const;
 export type Tier = (typeof TIERS)[number];
-export const TIER_LABELS: Record<Tier, string> = { A: "A · SCIM via Google", B: "B · Admin API", C: "C · Manual" };
+export const TIER_LABELS: Record<Tier, string> = { A: "A · Automatic (Google)", B: "B · Admin API", C: "C · Manual" };
 
 export type RunKind = "ONBOARD" | "OFFBOARD";
 export type RunStatus = "AWAITING_APPROVAL" | "RUNNING" | "WAITING" | "COMPLETE" | "PARTIAL" | "FAILED" | "CANCELLED" | "REJECTED";
