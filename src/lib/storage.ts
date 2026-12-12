@@ -141,3 +141,66 @@ export async function deleteReceipt(key: string): Promise<void> {
     console.error("[s3] delete failed:", err);
   }
 }
+
+// ─── KYC documents ───────────────────────────────────────────────────
+// Same private bucket as receipts, under kyc/. Aadhaar, PAN and a photo are
+// identity documents: never public, only ever opened through a signed link
+// that lasts a few minutes, issued after the portal has checked who's asking.
+
+export type KycKind = "aadhaar" | "pan" | "photo";
+const KYC_MAX_BYTES = 5 * 1024 * 1024;
+const KYC_IMAGE = ["image/jpeg", "image/png", "image/webp"];
+const KYC_LABEL: Record<KycKind, string> = { aadhaar: "Aadhaar card", pan: "PAN card", photo: "Photo" };
+
+/** Why this file can't be used for this document, or null if it's fine. */
+export function kycFileProblem(kind: KycKind, file: { size: number; type: string } | null): string | null {
+  const label = KYC_LABEL[kind];
+  if (!file || file.size === 0) return `Upload your ${label.toLowerCase()}.`;
+  if (file.size > KYC_MAX_BYTES) return `${label}: the file is larger than 5 MB. Please upload a smaller photo or scan.`;
+  const ok = kind === "photo" ? KYC_IMAGE.includes(file.type) : [...KYC_IMAGE, "application/pdf"].includes(file.type);
+  if (!ok) return kind === "photo" ? "Photo: upload a JPG, PNG or WebP image." : `${label}: upload a JPG, PNG, WebP or PDF.`;
+  return null;
+}
+
+/** Store one KYC document under kyc/<folder>/ and return its key. */
+export async function putKycFile(opts: {
+  folder: string;
+  kind: KycKind;
+  bytes: Uint8Array;
+  contentType: string;
+  originalName: string;
+  personName: string;
+}): Promise<{ ok: false; message: string } | { ok: true; key: string; fileName: string }> {
+  const s3 = client();
+  if (!s3) return { ok: false, message: "Document storage isn’t configured yet. Please tell whoever sent you this link." };
+  const problem = kycFileProblem(opts.kind, { size: opts.bytes.byteLength, type: opts.contentType });
+  if (problem) return { ok: false, message: problem };
+  const ext = extensionFor(opts.contentType, opts.originalName);
+  const safe = receiptBaseName(opts.personName, new Date()).replace(/_\d{6}$/, "");
+  const fileName = `${safe}_${opts.kind}.${ext}`;
+  const key = `kyc/${opts.folder}/${opts.kind}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  try {
+    await s3.send(new PutObjectCommand({
+      Bucket: BUCKET, Key: key, Body: opts.bytes, ContentType: opts.contentType,
+      ContentDisposition: `inline; filename="${fileName}"`,
+    }));
+  } catch (err) {
+    console.error("[s3] kyc upload failed:", err);
+    return { ok: false, message: `Couldn’t upload your ${KYC_LABEL[opts.kind].toLowerCase()}. Please try again.` };
+  }
+  return { ok: true, key, fileName };
+}
+
+/** A five-minute link to one KYC document. */
+export async function kycFileUrl(key: string): Promise<string | null> {
+  const s3 = client();
+  if (!s3) return null;
+  try {
+    return await getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: 300 });
+  } catch (err) {
+    console.error("[s3] kyc signing failed:", err);
+    return null;
+  }
+}
+
+export const deleteKycFile = deleteReceipt;
