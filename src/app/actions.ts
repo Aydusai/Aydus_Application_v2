@@ -49,7 +49,7 @@ import {
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@/lib/invites";
 import { notifyIntakeSubmitted } from "@/lib/access/approvals";
-import { encryptField } from "@/lib/secret-box";
+import { encryptField, encryptKyc } from "@/lib/secret-box";
 import { kycSchema } from "@/lib/kyc";
 import { putKycFile, deleteKycFile, kycFileProblem, type KycKind } from "@/lib/storage";
 import { getDocAccess } from "@/lib/docs";
@@ -1138,11 +1138,11 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
       await tx.employeeKyc.create({
         data: {
           userId: user.id,
-          aadhaarNumber: encryptField(kyc.aadhaarNumber),
-          panNumber: encryptField(kyc.panNumber),
-          uan: kyc.uan ? encryptField(kyc.uan) : null,
+          aadhaarNumber: encryptKyc(kyc.aadhaarNumber),
+          panNumber: encryptKyc(kyc.panNumber),
+          uan: kyc.uan ? encryptKyc(kyc.uan) : null,
           bankName: kyc.bankName,
-          accountNumber: encryptField(kyc.accountNumber),
+          accountNumber: encryptKyc(kyc.accountNumber),
           ifsc: kyc.ifsc,
           branchName: kyc.branchName,
           emergency1Name: kyc.emergency1Name, emergency1Relation: kyc.emergency1Relation, emergency1Phone: kyc.emergency1Phone,

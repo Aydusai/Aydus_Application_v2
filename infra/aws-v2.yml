@@ -446,6 +446,7 @@ Resources:
             - !If [AccessOn, { Name: BITWARDEN_CLIENT_SECRET, ValueFrom: !Sub "${AccessSecretArn}:BITWARDEN_CLIENT_SECRET::" }, !Ref AWS::NoValue]
             - !If [AccessOn, { Name: GOOGLE_SA_JSON_B64, ValueFrom: !Sub "${AccessSecretArn}:GOOGLE_SA_JSON_B64::" }, !Ref AWS::NoValue]
             - !If [AccessOn, { Name: SIDESHIFT_API_KEY, ValueFrom: !Sub "${AccessSecretArn}:SIDESHIFT_API_KEY::" }, !Ref AWS::NoValue]
+            - !If [AccessOn, { Name: KYC_ENCRYPTION_KEY, ValueFrom: !Sub "${AccessSecretArn}:KYC_ENCRYPTION_KEY::" }, !Ref AWS::NoValue]
             - !If
               - PortalMailOn
               - { Name: SMTP_USER, ValueFrom: !Sub "${SmtpSecret}:SMTP_USER::" }

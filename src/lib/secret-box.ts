@@ -63,3 +63,40 @@ export function decryptField(stored: string): string {
   decipher.setAuthTag(Buffer.from(tag, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(body, "base64url")), decipher.final()]).toString("utf8");
 }
+
+/*
+ * KYC numbers (Aadhaar, PAN, UAN, account number from the intake link) use a
+ * key of their own, KYC_ENCRYPTION_KEY, so switching it on encrypts only new
+ * KYC rows and leaves everything above exactly as it is. Same AES-256-GCM
+ * format with its own prefix. Without the key, values are stored as given.
+ */
+const KYC_PREFIX = "enc:kyc1:";
+let cachedKycKey: Buffer | null = null;
+function kycKey(): Buffer | null {
+  if (cachedKycKey) return cachedKycKey;
+  const secret = process.env.KYC_ENCRYPTION_KEY;
+  if (!secret) return null;
+  cachedKycKey = createHash("sha256").update(secret).digest();
+  return cachedKycKey;
+}
+
+export function encryptKyc(plain: string): string {
+  const k = kycKey();
+  if (!k || !plain || plain.startsWith(KYC_PREFIX)) return plain;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", k, iv);
+  const body = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${KYC_PREFIX}${iv.toString("base64url")}.${tag.toString("base64url")}.${body.toString("base64url")}`;
+}
+
+/** Plain text (stored before the key was set) reads as-is; a bad key throws. */
+export function decryptKyc(stored: string): string {
+  if (!stored.startsWith(KYC_PREFIX)) return stored;
+  const k = kycKey();
+  if (!k) throw new Error("KYC_ENCRYPTION_KEY isn't set, so KYC numbers can't be read.");
+  const [iv, tag, body] = stored.slice(KYC_PREFIX.length).split(".");
+  const decipher = createDecipheriv("aes-256-gcm", k, Buffer.from(iv, "base64url"));
+  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(body, "base64url")), decipher.final()]).toString("utf8");
+}

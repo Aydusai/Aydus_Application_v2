@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { decryptField } from "@/lib/secret-box";
+import { decryptKyc } from "@/lib/secret-box";
 import { kycFileUrl } from "@/lib/storage";
 import { formatAadhaar } from "@/lib/kyc";
 import { audit, type SessionUser } from "@/lib/core";
@@ -11,7 +11,7 @@ import { audit, type SessionUser } from "@/lib/core";
 function reveal(v: string | null): string {
   if (!v) return "";
   try {
-    return decryptField(v);
+    return decryptKyc(v);
   } catch {
     return "(can't be read: encryption key missing)";
   }

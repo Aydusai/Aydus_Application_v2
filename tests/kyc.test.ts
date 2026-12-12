@@ -55,3 +55,18 @@ describe("kycFileProblem", () => {
     expect(kycFileProblem("aadhaar", { size: mb, type: "text/html" })).toMatch(/PDF/);
   });
 });
+
+describe("KYC encryption", () => {
+  it("round-trips with its own key and leaves plain text readable", async () => {
+    process.env.KYC_ENCRYPTION_KEY = "test-kyc-key";
+    const { encryptKyc, decryptKyc, encryptField } = await import("@/lib/secret-box");
+    const enc = encryptKyc("234567890123");
+    expect(enc.startsWith("enc:kyc1:")).toBe(true);
+    expect(enc).not.toContain("234567890123");
+    expect(decryptKyc(enc)).toBe("234567890123");
+    expect(decryptKyc("ABCDE1234F")).toBe("ABCDE1234F");
+    // The shared key is untouched: without DATA_ENCRYPTION_KEY other fields stay as they were.
+    delete process.env.DATA_ENCRYPTION_KEY;
+    expect(encryptField("plain")).toBe("plain");
+  });
+});
