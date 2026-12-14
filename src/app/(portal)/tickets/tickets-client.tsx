@@ -217,7 +217,7 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
           </span>
         )}
         {ticket.deadline && (
-          <span className="ops-tk-due" aria-label={`Due ${ticket.deadline}${ticket.overdue ? ", overdue" : ""}`} style={ticket.overdue ? { color: "#DF827C" } : undefined}>
+          <span className="ops-tk-due" aria-label={`Due ${ticket.deadline}${ticket.overdue ? ", overdue" : ""}`} style={ticket.overdue ? { color: "var(--kf-C2392F)" } : undefined}>
             {ticket.deadline}
           </span>
         )}
@@ -228,11 +228,11 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
           <div role="dialog" aria-modal="true" aria-labelledby={`dlg-detail-${ticket.id}`} onClick={(e) => e.stopPropagation()} className="ops-dialog">
             <DialogHead id={`dlg-detail-${ticket.id}`} title={ticket.title} onClose={() => setExpanded(false)} gap={6} />
             {ticket.description && (
-              <p style={{ margin: "0 0 8px", color: "#D0CDE0", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{ticket.description}</p>
+              <p style={{ margin: "0 0 8px", color: "var(--kf-4A4844)", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{ticket.description}</p>
             )}
-            <div style={{ fontSize: 12.5, color: "#948FAD" }}>
+            <div style={{ fontSize: 12.5, color: "var(--kf-8A867F)" }}>
               Raised by {ticket.raisedBy} · {ticket.raisedOn}
-              {ticket.deadline && <> · <span style={ticket.overdue ? { color: "#DF827C" } : undefined}>Due {ticket.deadline}</span></>}
+              {ticket.deadline && <> · <span style={ticket.overdue ? { color: "var(--kf-C2392F)" } : undefined}>Due {ticket.deadline}</span></>}
               {resolved ? " · Resolved" : ""}
             </div>
             {resolved && ticket.resolution && (
@@ -274,7 +274,7 @@ function TicketComments({
   return (
     <div onClick={(e) => e.stopPropagation()} className="ops-comments">
       <h4 className="ops-h4">Comments</h4>
-      {comments.length === 0 && <p style={{ fontSize: 14, color: "#948FAD", margin: "0 0 4px" }}>No comments yet.</p>}
+      {comments.length === 0 && <p style={{ fontSize: 14, color: "var(--kf-8A867F)", margin: "0 0 4px" }}>No comments yet.</p>}
       {comments.map((c) => (
         <div key={c.id} className="ops-comment">
           <span aria-hidden="true" className="ops-initial">{(c.author.trim()[0] ?? "?").toUpperCase()}</span>
@@ -334,7 +334,7 @@ function ResolveModal({
     <div onClick={(e) => { e.stopPropagation(); onCancel(); }} className="ops-scrim">
       <div role="dialog" aria-modal="true" aria-labelledby="dlg-close" onClick={(e) => e.stopPropagation()} className="ops-dialog">
         <DialogHead id="dlg-close" title="Close ticket" onClose={onCancel} gap={4} />
-        <p style={{ margin: "0 0 18px", fontSize: 12.5, color: "#948FAD", overflowWrap: "anywhere" }}>{title}</p>
+        <p style={{ margin: "0 0 18px", fontSize: 12.5, color: "var(--kf-8A867F)", overflowWrap: "anywhere" }}>{title}</p>
 
         {err && <div className="ops-alert" role="alert">{err}</div>}
 

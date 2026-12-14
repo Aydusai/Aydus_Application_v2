@@ -68,7 +68,7 @@ export function Switch({ on, onClick, disabled = false, label }: { on: boolean; 
         position: "relative", cursor: disabled ? "default" : "pointer", transition: "background .15s", opacity: disabled ? 0.6 : 1,
       }}
     >
-      <span style={{ position: "absolute", top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: "50%", background: "#1C1A2C", boxShadow: "0 1px 3px rgba(20,22,31,.25)", transition: "left .15s" }} />
+      <span style={{ position: "absolute", top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: "50%", background: "var(--kb-FFFFFF)", boxShadow: "0 1px 3px rgba(20,22,31,.25)", transition: "left .15s" }} />
     </button>
   );
 }
@@ -80,7 +80,7 @@ export function Modal({ title, onClose, children, width = 620 }: { title: string
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "var(--kb-17150F-a04)", animation: "ui-scrim-in .2s ease", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} style={{ animation: "ui-sheet-in .3s var(--ease-out)", background: "var(--sheet)", border: "1px solid var(--line)", borderRadius: 16, padding: 24, width: "100%", maxWidth: width, maxHeight: "88vh", overflowY: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, gap: 12 }}>
           <h3 style={{ fontSize: 19, margin: 0 }}>{title}</h3>

@@ -195,7 +195,7 @@ function RunDialog({ person, dialog, onClose, onStarted }: {
           <button
             type="button"
             className={off && !dryRun ? undefined : "btn"}
-            style={off && !dryRun ? { ...dangerButton, background: "var(--err)", color: "#FFFFFF", border: 0 } : undefined}
+            style={off && !dryRun ? { ...dangerButton, background: "var(--err)", color: "var(--kf-FFFFFF)", border: 0 } : undefined}
             disabled={pending || blocked || chosen.length === 0 || !nameOk}
             onClick={start}
           >

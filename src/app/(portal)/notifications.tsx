@@ -65,6 +65,7 @@ function ProfileMenu({ me }: { me: { name: string; initials: string; label: stri
             <div style={{ fontWeight: 600, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{me.name}</div>
             <div style={{ fontSize: 12.5, color: "var(--studio-faint)" }}>{me.label}</div>
           </div>
+          <ThemePicker />
           <Link role="menuitem" href="/change-password" className="topbar-menu-item" onClick={() => setOpen(false)}>Change password</Link>
           <button role="menuitem" type="button" className="topbar-menu-item" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
         </div>
@@ -124,8 +125,8 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
         onClick={toggle}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
         style={onHero ? {
-          position: "relative", width: 42, height: 42, border: "2px solid #1C1A2C", borderRadius: "50%",
-          background: "transparent", color: "#FFFFFF", cursor: "pointer", display: "grid", placeItems: "center",
+          position: "relative", width: 42, height: 42, border: "2px solid var(--kl-FFFFFF)", borderRadius: "50%",
+          background: "transparent", color: "var(--kf-FFFFFF)", cursor: "pointer", display: "grid", placeItems: "center",
         } : {
           position: "relative", width: 34, height: 34, border: 0, borderRadius: 8, cursor: "pointer",
           background: open ? "#EBE9E5" : "transparent", color: "var(--studio-ink)",
@@ -140,7 +141,7 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           <span
             style={{
               position: "absolute", top: -4, right: -4, minWidth: 19, height: 19, padding: "0 4px", boxSizing: "border-box",
-              borderRadius: 999, background: onHero ? "var(--studio-red)" : "#7C3AED", color: "#FFFFFF", fontSize: 10.5, fontWeight: 700, border: onHero ? 0 : "2px solid var(--studio-ground)",
+              borderRadius: 999, background: onHero ? "var(--studio-red)" : "#7C3AED", color: "var(--kf-FFFFFF)", fontSize: 10.5, fontWeight: 700, border: onHero ? 0 : "2px solid var(--studio-ground)",
               display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1,
             }}
           >
@@ -155,7 +156,7 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           aria-label="Notifications"
           style={{
             position: "absolute", top: "calc(100% + 10px)", right: 0, width: 370, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box",
-            background: "#1C1A2C", borderRadius: 14, padding: 8, fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
+            background: "var(--kb-FFFFFF)", borderRadius: 14, padding: 8, fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
             boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top right", zIndex: 60,
           }}
         >
@@ -260,10 +261,39 @@ function NotificationRow({
         onClick={onDismiss}
         title="Dismiss"
         aria-label="Dismiss notification"
-        style={{ width: 28, height: 28, border: 0, borderRadius: "50%", background: "rgba(28,26,44,0.7)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center", flexShrink: 0 }}
+        style={{ width: 28, height: 28, border: 0, borderRadius: "50%", background: "var(--kb-FFFFFF-a07)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center", flexShrink: 0 }}
       >
         <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
       </button>
+    </div>
+  );
+}
+
+const THEMES = [
+  { key: "default", label: "Default", dot: "#7F56D9" },
+  { key: "client", label: "Client", dot: "#3D7B5C" },
+  { key: "dark", label: "Dark", dot: "#13121E" },
+] as const;
+
+/** Theme, as on campaigns.aydus.co: kept in a cookie for a year, applied at once. */
+function ThemePicker() {
+  const [theme, setTheme] = useState<string>("dark");
+  useEffect(() => { setTheme(document.documentElement.getAttribute("data-theme") || "dark"); }, []);
+  function pick(key: string) {
+    document.documentElement.setAttribute("data-theme", key);
+    document.cookie = `theme=${key}; path=/; max-age=31536000; samesite=lax`;
+    setTheme(key);
+  }
+  return (
+    <div role="group" aria-label="Theme" style={{ borderBottom: "1px solid var(--t-line)", paddingBottom: 6, marginBottom: 6 }}>
+      <div className="theme-head">Theme</div>
+      {THEMES.map((t) => (
+        <button key={t.key} role="menuitemradio" aria-checked={theme === t.key} type="button" className="topbar-menu-item theme-item" onClick={() => pick(t.key)}>
+          <span className="theme-dot" style={{ background: t.dot }} />
+          {t.label}
+          {theme === t.key && <span className="theme-check" aria-hidden="true">✓</span>}
+        </button>
+      ))}
     </div>
   );
 }

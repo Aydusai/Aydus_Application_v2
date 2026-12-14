@@ -95,7 +95,7 @@ export function DocView({
   return (
     <div className="studio-page" style={{ maxWidth: 980, margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 14 }}>
-        <Link href="/knowledge" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 16px 0 12px", borderRadius: 999, background: "#1C1A2C", textDecoration: "none", color: "var(--ink)", fontSize: 14, fontWeight: 600 }}>
+        <Link href="/knowledge" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 16px 0 12px", borderRadius: 999, background: "var(--kb-FFFFFF)", textDecoration: "none", color: "var(--ink)", fontSize: 14, fontWeight: 600 }}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
           Knowledge Base
         </Link>
@@ -329,11 +329,11 @@ function AccessSelect({ value, onChange, quiet = false }: { value: OrgAccess; on
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 70,
+  position: "fixed", inset: 0, background: "var(--kb-14161F-a04)", animation: "ui-scrim-in .2s ease", zIndex: 70,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {
   animation: "ui-sheet-in .3s var(--ease-out)",
-  background: "#1C1A2C", borderRadius: 22, boxSizing: "border-box",
+  background: "var(--kb-FFFFFF)", borderRadius: 22, boxSizing: "border-box",
   padding: "24px 24px", width: "100%", maxWidth: 480, maxHeight: "88vh", overflowY: "auto",
 };

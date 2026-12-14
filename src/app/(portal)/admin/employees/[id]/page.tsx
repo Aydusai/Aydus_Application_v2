@@ -51,6 +51,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         sub={employee.email}
         back={{ href: "/admin/employees", label: "Administration" }}
       >
+        {canManage && employee.userType === "EMPLOYEE" && <a href="#kyc" className="btn btn-ghost">KYC documents</a>}
         {canManage && employee.role.name !== "SUPER_ADMIN" && <ResetPasswordButton userId={employee.id} userEmail={employee.email} />}
       </AdminHead>
       {canManage && (

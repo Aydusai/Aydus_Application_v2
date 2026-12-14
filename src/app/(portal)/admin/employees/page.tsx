@@ -11,14 +11,6 @@ const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
   FREELANCE: "Freelance",
 };
 
-/**
- * Where KYC paperwork lives. The portal only links to it - Google decides who
- * can open it, so the link isn't a secret and can sit in the repo. To point it
- * somewhere else, change it here.
- */
-const KYC_FOLDER_URL =
-  "https://drive.google.com/drive/folders/1qzgtAY_GFlnh1fpTYBsvle9XbV_yLK6G?usp=drive_link";
-
 type Person = {
   id: string; name: string | null; email: string; status: string; userType: string;
   joinDate: Date | null; exitDate: Date | null; personalEmail: string | null;
@@ -97,10 +89,6 @@ export default async function EmployeesPage() {
         userPermissions={user.permissions}
         sub="Everyone on the team. Open someone with ⋯ to edit their details, reset their password or change what they can do."
       >
-        <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="fl-btn ghost" style={{ boxShadow: "none", color: "#D0CDE0" }}>
-          View KYC documents
-          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" /></svg>
-        </a>
         {/* Managers and Public holidays are tabs under the title. Attendance upload/export and leave balances live on the Attendance and Leaves & WFH screens, for admins. */}
         {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
         {canManage && <OnboardingInviteButton />}

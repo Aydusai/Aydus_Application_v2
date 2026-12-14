@@ -136,7 +136,7 @@ export function BoardMembersModal({
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
+  position: "fixed", inset: 0, background: "var(--kb-17150F-a04)", animation: "ui-scrim-in .2s ease", zIndex: 60,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {

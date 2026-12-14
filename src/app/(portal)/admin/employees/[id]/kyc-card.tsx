@@ -1,12 +1,15 @@
 import { prisma } from "@/lib/prisma";
 import { decryptKyc } from "@/lib/secret-box";
-import { kycFileUrl } from "@/lib/storage";
+import { KycDocs } from "./kyc-docs";
 import { formatAadhaar } from "@/lib/kyc";
 import { audit, type SessionUser } from "@/lib/core";
 
 // Admin-only view of what a new hire submitted on the intake link. Documents
-// open through signed links that stop working after five minutes, so a copied
-// link can't be passed around. Each view is written to the audit log.
+// open in a viewer on this page, streamed by the portal (never a shareable
+// link). Opening the card and each document is written to the audit log.
+
+// Paperwork from before the intake link collected KYC lives in this Drive folder.
+const OLD_KYC_FOLDER_URL = "https://drive.google.com/drive/folders/1qzgtAY_GFlnh1fpTYBsvle9XbV_yLK6G?usp=drive_link";
 
 function reveal(v: string | null): string {
   if (!v) return "";
@@ -21,16 +24,16 @@ export async function KycCard({ userId, viewer, personEmail }: { userId: string;
   const kyc = await prisma.employeeKyc.findUnique({ where: { userId } });
   if (!kyc) {
     return (
-      <section aria-labelledby="kyc-h" className="studio-card">
+      <section id="kyc" aria-labelledby="kyc-h" className="studio-card">
         <h2 id="kyc-h" className="fl-h" style={{ margin: 0 }}>KYC</h2>
-        <p className="fl-sub" style={{ margin: "6px 0 0" }}>Not submitted. KYC is collected on the new-hire intake link.</p>
+        <p className="fl-sub" style={{ margin: "6px 0 0" }}>
+          Not submitted on the portal yet. New hires fill it in on the intake link.
+          {" "}Older paperwork is in the <a className="link" href={OLD_KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer">KYC folder on Google Drive</a>.
+        </p>
       </section>
     );
   }
 
-  const [aadhaarUrl, panUrl, photoUrl] = await Promise.all([
-    kycFileUrl(kyc.aadhaarFileKey), kycFileUrl(kyc.panFileKey), kycFileUrl(kyc.photoFileKey),
-  ]);
   await audit({ actorId: viewer.id, actorEmail: viewer.email, action: "user.kyc_view", target: personEmail }).catch(() => {});
 
   const rows: [string, string][] = [
@@ -49,13 +52,14 @@ export async function KycCard({ userId, viewer, personEmail }: { userId: string;
     { n: 2, name: kyc.emergency2Name, rel: kyc.emergency2Relation, phone: kyc.emergency2Phone },
   ];
   const docs = [
-    { label: "Aadhaar card", url: aadhaarUrl, name: kyc.aadhaarFileName },
-    { label: "PAN card", url: panUrl, name: kyc.panFileName },
-    { label: "Photo", url: photoUrl, name: kyc.photoFileName },
+    { kind: "aadhaar" as const, label: "Aadhaar card", fileName: kyc.aadhaarFileName },
+    { kind: "pan" as const, label: "PAN card", fileName: kyc.panFileName },
+    { kind: "photo" as const, label: "Photo", fileName: kyc.photoFileName },
   ];
+  const photoUrl = `/api/kyc/${encodeURIComponent(userId)}/photo?thumb=1`;
 
   return (
-    <section aria-labelledby="kyc-h" className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+    <section id="kyc" aria-labelledby="kyc-h" className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap" }}>
         <div>
           <h2 id="kyc-h" className="fl-h" style={{ margin: 0 }}>KYC</h2>
@@ -87,14 +91,8 @@ export async function KycCard({ userId, viewer, personEmail }: { userId: string;
 
       <div>
         <h3 style={h3}>Documents</h3>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {docs.map((d) => d.url ? (
-            <a key={d.label} className="btn btn-ghost" href={d.url} target="_blank" rel="noopener noreferrer" title={d.name}>View {d.label}</a>
-          ) : (
-            <span key={d.label} className="faint" style={{ fontSize: 13 }}>{d.label}: storage unavailable</span>
-          ))}
-        </div>
-        <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>Links work for 5 minutes. Reload the page for fresh ones.</p>
+        <KycDocs userId={userId} docs={docs} />
+        <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>Click a document to view it here. Each one you open is logged.</p>
       </div>
     </section>
   );

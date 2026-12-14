@@ -255,7 +255,7 @@ export function DatePicker({
           style={{
             position: "fixed", zIndex: 80, top: pos.top, left: pos.left,
             width: PANEL_WIDTH, maxWidth: "90vw",
-            background: "#1C1A2C", borderRadius: 22, padding: 16, boxSizing: "border-box", fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
+            background: "var(--kb-FFFFFF)", borderRadius: 22, padding: 16, boxSizing: "border-box", fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
             boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center",
           }}
         >

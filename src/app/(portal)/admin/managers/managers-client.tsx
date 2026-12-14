@@ -55,7 +55,7 @@ export function ManagersClient() {
                   <td>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {p.managerIds.map((mid) => (
-                        <span key={mid} className="fp-chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", border: "1px solid #E4E1DA", borderRadius: 999, fontSize: 13.5 }}>
+                        <span key={mid} className="fp-chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", border: "1px solid var(--kl-E4E1DA)", borderRadius: 999, fontSize: 13.5 }}>
                           {rows.find((o) => o.id === mid)?.name ?? "Unknown"}
                           <button type="button" aria-label={`Remove ${rows.find((o) => o.id === mid)?.name ?? "manager"}`} style={{ border: 0, background: "none", cursor: "pointer", padding: 0, fontSize: 15, lineHeight: 1 }} onClick={() => setManagers(p.id, p.managerIds.filter((x) => x !== mid))}>×</button>
                         </span>

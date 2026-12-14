@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import "./styles/themes.css";
 import "./globals.css";
 import "./styles/flow-home-spaces.css";
 import "./styles/flow-people.css";
@@ -44,6 +45,8 @@ const geist = localFont({
   display: "swap",
 });
 
+const THEME_SCRIPT = `try{var m=document.cookie.match(/(?:^|; )theme=(dark|default|client)/);if(m)document.documentElement.setAttribute("data-theme",m[1])}catch(e){}`;
+
 export const metadata: Metadata = {
   title: "Team Aydus",
   description: "Aydus internal portal",
@@ -51,7 +54,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable} ${display.variable} ${text.variable} ${geist.variable}`}>
+    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${serif.variable} ${sans.variable} ${display.variable} ${text.variable} ${geist.variable}`}>
+      <head>
+        {/* Apply the saved theme before first paint (no flash). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

@@ -43,9 +43,9 @@ function dueLabel(dueISO: string, todayISO: string): string {
 }
 
 const KIND_DOT: Record<ActionItem["kind"], { color: string; label: string; tint: string; ink: string }> = {
-  WG: { color: "#F09D6B", label: "Weekly goals", tint: "var(--studio-peach)", ink: "#8A3A0E" },
-  T: { color: "#A794F5", label: "Tasks", tint: "var(--studio-blue-tint)", ink: "var(--studio-blue-ink)" },
-  TK: { color: "#E67C75", label: "Tickets", tint: "var(--studio-red-tint)", ink: "#9A2B22" },
+  WG: { color: "var(--kf-E8691C)", label: "Weekly goals", tint: "var(--studio-peach)", ink: "#8A3A0E" },
+  T: { color: "var(--kf-2847E0)", label: "Tasks", tint: "var(--studio-blue-tint)", ink: "var(--studio-blue-ink)" },
+  TK: { color: "var(--kf-D9362B)", label: "Tickets", tint: "var(--studio-red-tint)", ink: "#9A2B22" },
 };
 
 // ── Shared Studio pieces ────────────────────────────────────────────────────
@@ -179,7 +179,7 @@ export function ActionItems({ items, todayISO, boardHref, title }: { items: Acti
                 type="button"
                 onClick={() => setShowLater((v) => !v)}
                 aria-expanded={showLater}
-                style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 8, minHeight: 34, padding: "0 13px", border: 0, borderRadius: 999, background: "var(--studio-ground)", color: "#A794F5", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700 }}
+                style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 8, minHeight: 34, padding: "0 13px", border: 0, borderRadius: 999, background: "var(--studio-ground)", color: "var(--kf-3A3F4F)", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700 }}
               >
                 <Chevron open={showLater} />
                 Later ({later.length})
@@ -240,7 +240,7 @@ export function TeamAlerts({ people, title }: { people: AlertPerson[]; title?: R
         </span>
       </>
     );
-    const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, minHeight: 40, padding: "0 11px", marginTop: 4, borderRadius: 11, background: "#1C1A2C", color: "var(--studio-ink)", textDecoration: "none" };
+    const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10, minHeight: 40, padding: "0 11px", marginTop: 4, borderRadius: 11, background: "var(--kb-FFFFFF)", color: "var(--studio-ink)", textDecoration: "none" };
     return i.href
       ? <Link key={i.id} href={i.href} style={style}>{inner}</Link>
       : <div key={i.id} style={style}>{inner}</div>;
@@ -263,7 +263,7 @@ export function TeamAlerts({ people, title }: { people: AlertPerson[]; title?: R
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 10px" }}>
             <span style={{ fontWeight: 700 }}>{p.name}</span>
             {p.onLeave && (
-              <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 9px", borderRadius: 999, background: "#1C1A2C", fontSize: 11.5, fontWeight: 600, color: "var(--studio-soft)" }}>On leave</span>
+              <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 9px", borderRadius: 999, background: "var(--kb-FFFFFF)", fontSize: 11.5, fontWeight: 600, color: "var(--studio-soft)" }}>On leave</span>
             )}
             <span style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600, color: late ? "var(--studio-red-ink)" : "#3A3F4F" }}>
               {items.length} {late ? "overdue" : "due today"}{late ? ` · oldest ${items[0].daysLate}d` : ""}
@@ -608,7 +608,7 @@ export function AssignTaskButton({ people }: { people: PickerOption[] }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 42, padding: "0 19px", border: 0, borderRadius: 999, background: "#1C1A2C", color: "var(--studio-ink)", fontFamily: "var(--font-studio)", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
+        style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 42, padding: "0 19px", border: 0, borderRadius: 999, background: "var(--kb-FFFFFF)", color: "var(--studio-ink)", fontFamily: "var(--font-studio)", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
       >
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         Add Task / Goal
@@ -739,7 +739,7 @@ function Labeled({ label, children }: { label: string; children: React.ReactNode
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
+  position: "fixed", inset: 0, background: "var(--kb-17150F-a04)", animation: "ui-scrim-in .2s ease", zIndex: 60,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {
