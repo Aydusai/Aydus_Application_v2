@@ -64,9 +64,9 @@ export default async function KnowledgePage() {
             const a = d.orgAccess !== "NONE" ? ACCESS.org : d._count.members === 0 ? ACCESS.private : ACCESS.shared;
             const label = a === ACCESS.shared ? `Shared with ${d._count.members}` : a.label;
             return (
-              <Link key={d.id} href={`/knowledge/${d.id}`} className="project-tile" style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 180, padding: "20px 22px", borderRadius: 22, background: "#fff", color: "var(--ink)", textDecoration: "none", boxSizing: "border-box" }}>
+              <Link key={d.id} href={`/knowledge/${d.id}`} className="project-tile" style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 180, padding: "20px 22px", borderRadius: 22, background: "#1C1A2C", color: "var(--ink)", textDecoration: "none", boxSizing: "border-box" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                  <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 12, background: "var(--studio-peach)", color: "#8A3A0E", display: "grid", placeItems: "center" }}>
+                  <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 12, background: "var(--studio-peach)", color: "#F09A6B", display: "grid", placeItems: "center" }}>
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg>
                   </span>
                   <span style={{ display: "inline-flex", alignItems: "center", height: 26, padding: "0 11px", borderRadius: 999, background: a.bg, color: a.fg, fontSize: 12.5, fontWeight: 700 }}>{label}</span>

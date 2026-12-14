@@ -97,7 +97,7 @@ export default async function EmployeesPage() {
         userPermissions={user.permissions}
         sub="Everyone on the team. Open someone with ⋯ to edit their details, reset their password or change what they can do."
       >
-        <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="fl-btn ghost" style={{ boxShadow: "none", color: "#4A4844" }}>
+        <a href={KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer" className="fl-btn ghost" style={{ boxShadow: "none", color: "#D0CDE0" }}>
           View KYC documents
           <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" /></svg>
         </a>

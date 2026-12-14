@@ -149,7 +149,7 @@ function StatusEditor({ scope, statuses, onClose }: { scope: StatusScope; status
 
   const input: React.CSSProperties = { fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "7px 9px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--paper)", color: "var(--ink)", outline: "none" };
   return createPortal(
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(23,21,15,.35)", animation: "ui-scrim-in .2s ease", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(145,128,240,0.35)", animation: "ui-scrim-in .2s ease", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)", maxHeight: "85vh", overflowY: "auto", background: "var(--sheet)", borderRadius: 14, border: "1px solid var(--line)", boxShadow: "0 24px 60px rgba(23,21,15,.25)", animation: "ui-sheet-in .3s var(--ease-out)", padding: "22px 22px 18px" }}>
         <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>{isPriority ? "Priorities" : scope === "GOAL" ? "Weekly goal statuses" : "Task statuses"}</h2>
         <p className="faint" style={{ margin: "0 0 16px", fontSize: 13 }}>

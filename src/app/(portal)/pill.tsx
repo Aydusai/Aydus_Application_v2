@@ -91,7 +91,7 @@ export function PillSelect({
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: 0, fontSize: 12 }}
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value} style={{ color: "#000", background: "#fff" }}>{o.label}</option>
+          <option key={o.value} value={o.value} style={{ color: "#EAE9F2", background: "#1C1A2C" }}>{o.label}</option>
         ))}
       </select>
     </span>

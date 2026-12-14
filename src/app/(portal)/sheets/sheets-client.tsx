@@ -224,9 +224,9 @@ function LinkModal({ campaignId, link, onClose }: { campaignId: string; link: Sh
   }
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "ui-scrim-in .2s ease" }}>
       <div role="dialog" aria-modal="true" aria-label={link ? "Edit link" : "Add a link"} onClick={(e) => e.stopPropagation()}
-        style={{ width: "min(480px, 100%)", boxSizing: "border-box", background: "#fff", borderRadius: 16, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", fontFamily: "var(--font-studio)" }}>
+        style={{ width: "min(480px, 100%)", boxSizing: "border-box", background: "#1C1A2C", borderRadius: 16, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", fontFamily: "var(--font-studio)" }}>
         <h3 style={{ margin: "0 0 16px", fontSize: 18, fontWeight: 600 }}>{link ? "Edit link" : "Add a link"}</h3>
         <label className="fl-label" style={{ marginBottom: 6 }} htmlFor="lk-name">Name</label>
         <input id="lk-name" autoFocus className="fl-input" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. P&L 2026"
@@ -236,7 +236,7 @@ function LinkModal({ campaignId, link, onClose }: { campaignId: string; link: Sh
           onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
         {err && <div style={{ marginTop: 10, fontSize: 13, color: "var(--err)" }}>{err}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 20 }}>
-          {link && <button type="button" className="fl-btn quiet" style={{ color: "#C2392F" }} onClick={() => setDeleting(true)}>Delete</button>}
+          {link && <button type="button" className="fl-btn quiet" style={{ color: "#DF827C" }} onClick={() => setDeleting(true)}>Delete</button>}
           <span style={{ flex: 1 }} />
           <button type="button" className="fl-btn ghost" onClick={onClose}>Cancel</button>
           <button type="button" className="fl-btn" disabled={pending} onClick={save}>{pending ? "Saving…" : link ? "Save" : "Add"}</button>

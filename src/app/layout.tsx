@@ -36,6 +36,14 @@ const text = localFont({
   display: "swap",
 });
 
+// campaigns.aydus.co look: Geist for everything.
+const geist = localFont({
+  src: "../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
+  weight: "100 900",
+  variable: "--font-geist",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Team Aydus",
   description: "Aydus internal portal",
@@ -43,7 +51,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable} ${display.variable} ${text.variable}`}>
+    <html lang="en" className={`${serif.variable} ${sans.variable} ${display.variable} ${text.variable} ${geist.variable}`}>
       <body>{children}</body>
     </html>
   );

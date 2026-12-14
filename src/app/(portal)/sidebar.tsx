@@ -268,7 +268,7 @@ const TOP_LEVEL_PAGES = new Set([
 const ticketBadge: React.CSSProperties = {
   marginLeft: "auto", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
   minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999,
-  background: "#F1E6FD", color: "#7C3AED", fontSize: 11.5, fontWeight: 600, lineHeight: 1,
+  background: "#20183F", color: "#7C3AED", fontSize: 11.5, fontWeight: 600, lineHeight: 1,
 };
 
 // A section heading that doubles as a collapse toggle (inherits the section-title look).
@@ -801,7 +801,7 @@ export function SidebarNav({
                       title={canDragTeam ? "Drag to reorder" : undefined}
                       style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 11px", cursor: canDragTeam ? "grab" : "pointer" }}
                     >
-                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#EBE9E5", color: "#3B3936", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600 }}>
+                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#2F2B45", color: "#D0CDE0", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600 }}>
                         {initialsOf(bd.name)}
                       </span>
                     </span>
@@ -871,7 +871,7 @@ export function SidebarNav({
               <div className="sidebar-team-list">
                 {campaigns.map((c) => (
                   <Link key={c.id} href={spaceHref(c)} className={`sidebar-link ${!!c.slug && pathname === `/${c.slug}` ? "active" : ""}`} style={{ minHeight: 34, fontSize: 14.5 }}>
-                    <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: "#EBE9E5", color: "#3B3936", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600, flexShrink: 0 }}>{initialsOf(c.name).slice(0, 1)}</span>
+                    <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: "#2F2B45", color: "#D0CDE0", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600, flexShrink: 0 }}>{initialsOf(c.name).slice(0, 1)}</span>
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
                   </Link>
                 ))}
@@ -945,7 +945,7 @@ export function SidebarNav({
       <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
         {canQuickAdd && (
           <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); }} title="Add task/goal" aria-label="Add task or goal" style={{ border: 0, cursor: "pointer" }}>
-            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: "#1C1B1A", color: "#fff", display: "grid", placeItems: "center" }}>
+            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: "#9180F0", color: "#FFFFFF", display: "grid", placeItems: "center" }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             </span>
           </button>
@@ -1074,7 +1074,7 @@ function DesignationEditor({ initial, fallback }: { initial: string | null; fall
           if (e.key === "Enter") { e.preventDefault(); save(); }
           if (e.key === "Escape") setEditing(false);
         }}
-        style={{ ...line, width: "100%", boxSizing: "border-box", fontFamily: "var(--font-studio)", padding: "2px 8px", border: "1px solid #F2C4A8", borderRadius: 8, background: "#fff", color: "var(--studio-ink)", outline: "none" }}
+        style={{ ...line, width: "100%", boxSizing: "border-box", fontFamily: "var(--font-studio)", padding: "2px 8px", border: "1px solid #F2C4A8", borderRadius: 8, background: "#1C1A2C", color: "var(--studio-ink)", outline: "none" }}
       />
     );
   }

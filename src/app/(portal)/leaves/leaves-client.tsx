@@ -127,7 +127,7 @@ export function BalanceCard({ b }: { b: LeaveBalances }) {
       )}
 
       {b.lopYear > 0 && (
-        <p style={{ margin: 0, fontSize: 13, color: "#3B3936" }}>
+        <p style={{ margin: 0, fontSize: 13, color: "#D0CDE0" }}>
           <b style={{ fontWeight: 600 }}>{b.lopYear}</b> unpaid (Loss of Pay) day(s) this leave year, from sick leave beyond your Sick and Earned balance.
         </p>
       )}

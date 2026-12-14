@@ -509,7 +509,7 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
 
   return (
     <>
-      <div onClick={() => { if (!dirty || confirm("Discard your changes to the note?")) onClose(); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)", animation: "ui-scrim-in .2s ease" }} />
+      <div onClick={() => { if (!dirty || confirm("Discard your changes to the note?")) onClose(); }} style={{ position: "fixed", inset: 0, background: "rgba(145,128,240,0.32)", zIndex: 60, backdropFilter: "blur(2px)", animation: "ui-scrim-in .2s ease" }} />
       <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(680px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "26px 28px 22px", boxShadow: "0 28px 64px rgba(23,21,15,.22)", animation: "ui-sheet-in .3s var(--ease-out)" }}>
         <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>Notepad - {note.personName}</h2>
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>{edited}</p>
@@ -683,7 +683,7 @@ function WGDetailModal({
 
   return (
     <>
-      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)", animation: "ui-scrim-in .2s ease" }} />
+      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(145,128,240,0.32)", zIndex: 60, backdropFilter: "blur(2px)", animation: "ui-scrim-in .2s ease" }} />
       <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(540px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "28px 28px 24px", boxShadow: "0 28px 64px rgba(23,21,15,.22)", animation: "ui-sheet-in .3s var(--ease-out)" }}>
         <div style={{ marginBottom: 18 }}>
           {canEdit

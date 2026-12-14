@@ -110,7 +110,7 @@ export function TeamBalances() {
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.id}>
-                    <td><b style={{ fontWeight: 600 }}>{r.name}</b><div className="fp-row-meta">{r.email}</div>{(r.off.el !== 0 || r.off.sl !== 0) && <div className="fp-row-meta" style={{ color: "#C2392F" }}>Doesn&rsquo;t add up</div>}</td>
+                    <td><b style={{ fontWeight: 600 }}>{r.name}</b><div className="fp-row-meta">{r.email}</div>{(r.off.el !== 0 || r.off.sl !== 0) && <div className="fp-row-meta" style={{ color: "#DF827C" }}>Doesn&rsquo;t add up</div>}</td>
                     <td><Cell left={r.summary.el.available} accrued={r.summary.el.accrued} used={r.summary.el.used} /></td>
                     <td><Cell left={r.summary.sl.available} accrued={r.summary.sl.accrued} used={r.summary.sl.used} /></td>
                     <td>{r.summary.mlEligible ? <Cell left={r.summary.ml.available} accrued={r.summary.ml.accrued} used={r.summary.ml.used} /> : <span className="fl-muted">-</span>}</td>

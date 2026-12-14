@@ -26,10 +26,10 @@ export default async function EscalationPage() {
       <header className="fl-head" style={{ alignItems: "flex-start" }}>
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           <h1 className="fl-title">Slack escalation</h1>
-          <p style={{ margin: 0, maxWidth: 640, color: "#6B6862" }}>
+          <p style={{ margin: 0, maxWidth: 640, color: "#B6B2C9" }}>
             When a client message goes unanswered in Slack, these people are emailed, one escalation at a time, until someone replies.
           </p>
-          <p style={{ margin: 0, fontSize: 12.5, color: "#8A867F" }}>
+          <p style={{ margin: 0, fontSize: 12.5, color: "#948FAD" }}>
             Add the bot into the Slack channels you need: <code className="ops-code">/invite @Mention Relay</code>
           </p>
         </div>

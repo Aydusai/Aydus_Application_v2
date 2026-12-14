@@ -1885,7 +1885,7 @@ function GoalRow({
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-            {goal.starred && <span title="Starred" style={{ color: "#c99a17", fontSize: 14 }}>★</span>}
+            {goal.starred && <span title="Starred" style={{ color: "#EECC6D", fontSize: 14 }}>★</span>}
             <span style={{ fontSize: 17, fontWeight: 600, color: "var(--ink)" }}>{goal.title}</span>
             {goal.owner && <span className="faint" style={{ fontSize: 12.5 }}>{goal.owner}</span>}
             {di && (
@@ -2358,7 +2358,7 @@ function menuItem(color: string): React.CSSProperties {
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
+  position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
 };
 const modal: React.CSSProperties = {

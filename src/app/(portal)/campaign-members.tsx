@@ -111,12 +111,12 @@ export function CampaignMembersModal({
 }
 
 const overlay: React.CSSProperties = {
-  position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
+  position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 60,
   display: "flex", alignItems: "center", justifyContent: "center", padding: 20,
 };
 const modal: React.CSSProperties = {
   animation: "ui-sheet-in .3s var(--ease-out)", fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
-  background: "#fff", borderRadius: 22, boxSizing: "border-box",
+  background: "#1C1A2C", borderRadius: 22, boxSizing: "border-box",
   padding: 24, width: "100%", maxWidth: 460,
 };
 const xBtn: React.CSSProperties = { width: 34, height: 34, border: 0, borderRadius: "50%", background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center" };

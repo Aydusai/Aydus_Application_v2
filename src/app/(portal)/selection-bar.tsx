@@ -38,7 +38,7 @@ export function SelectionBar({
   const toggle = (k: "status" | "priority" | "dates") => setOpen((o) => (o === k ? null : k));
   const btn = (active = false): React.CSSProperties => ({
     display: "inline-flex", alignItems: "center", gap: 7, background: active ? "rgba(255,255,255,.12)" : "none",
-    border: 0, borderRadius: 8, cursor: "pointer", color: "#f3f1ea", fontFamily: "var(--font-sans)", fontSize: 13.5,
+    border: 0, borderRadius: 8, cursor: "pointer", color: "#ACA8BE", fontFamily: "var(--font-sans)", fontSize: 13.5,
     padding: "8px 12px", whiteSpace: "nowrap",
   });
   const pop: React.CSSProperties = {
@@ -54,15 +54,15 @@ export function SelectionBar({
     const t = TONE[(tone in TONE ? tone : "blue") as Tone];
     return <span style={{ width: 12, height: 12, borderRadius: "50%", background: t.bg, border: `1.5px solid ${t.fg}`, flexShrink: 0 }} />;
   };
-  const divider = <span style={{ width: 1, alignSelf: "stretch", margin: "6px 4px", background: "rgba(255,255,255,.18)" }} />;
+  const divider = <span style={{ width: 1, alignSelf: "stretch", margin: "6px 4px", background: "rgba(28,26,44,0.18)" }} />;
 
   return createPortal(
     <div data-datepicker-panel style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 78, maxWidth: "calc(100vw - 24px)" }}>
       {open && <div onClick={() => setOpen(null)} style={{ position: "fixed", inset: 0, zIndex: 0 }} />}
-      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", background: "rgba(29,28,25,.86)", backdropFilter: "blur(20px) saturate(180%)", WebkitBackdropFilter: "blur(20px) saturate(180%)", borderTop: "1px solid rgba(255,255,255,.14)", borderRadius: 14, padding: 8, boxShadow: "0 18px 44px rgba(0,0,0,.32)", animation: "ui-rise-in .3s var(--ease-out)" }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, border: "1px solid rgba(255,255,255,.22)", borderRadius: 9, padding: "7px 12px", color: "#f3f1ea", fontFamily: "var(--font-sans)", fontSize: 13.5, marginRight: 6 }}>
+      <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", background: "rgba(145,128,240,0.86)", backdropFilter: "blur(20px) saturate(180%)", WebkitBackdropFilter: "blur(20px) saturate(180%)", borderTop: "1px solid rgba(28,26,44,0.14)", borderRadius: 14, padding: 8, boxShadow: "0 18px 44px rgba(0,0,0,.32)", animation: "ui-rise-in .3s var(--ease-out)" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, border: "1px solid rgba(28,26,44,0.22)", borderRadius: 9, padding: "7px 12px", color: "#ACA8BE", fontFamily: "var(--font-sans)", fontSize: 13.5, marginRight: 6 }}>
           {count} {count === 1 ? noun : `${noun}s`} selected
-          <button type="button" onClick={onClear} title="Clear selection" aria-label="Clear selection" style={{ background: "none", border: 0, cursor: "pointer", color: "#f3f1ea", fontSize: 14, padding: 0, lineHeight: 1 }}>✕</button>
+          <button type="button" onClick={onClear} title="Clear selection" aria-label="Clear selection" style={{ background: "none", border: 0, cursor: "pointer", color: "#ACA8BE", fontSize: 14, padding: 0, lineHeight: 1 }}>✕</button>
         </span>
 
         {onStatus && statuses.length > 0 && (
@@ -116,7 +116,7 @@ export function SelectionBar({
         {(onMove || onDelete) && divider}
         {onMove && moveLabel && <button type="button" onClick={onMove} style={btn()}>⇢ {moveLabel}</button>}
         {onDelete && (
-          <button type="button" onClick={() => setConfirming(true)} title="Delete" aria-label="Delete selected" style={{ ...btn(), color: "#ff8a7a" }}>
+          <button type="button" onClick={() => setConfirming(true)} title="Delete" aria-label="Delete selected" style={{ ...btn(), color: "#F59284" }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
           </button>
         )}

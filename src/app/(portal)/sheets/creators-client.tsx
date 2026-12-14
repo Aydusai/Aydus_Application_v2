@@ -433,7 +433,7 @@ function CredentialsModal({
     <div
       onClick={onClose}
       style={{
-        position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 80,
+        position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 80,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
       }}
     >
@@ -592,7 +592,7 @@ function PayoutModal({
     <div
       onClick={onClose}
       style={{
-        position: "fixed", inset: 0, background: "rgba(23,21,15,.4)", animation: "ui-scrim-in .2s ease", zIndex: 80,
+        position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 80,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
       }}
     >

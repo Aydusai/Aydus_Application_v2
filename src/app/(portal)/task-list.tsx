@@ -348,7 +348,7 @@ function TaskRow({
       className={`data-row board-row${done ? " data-row-done" : ""}${selected ? " is-selected" : ""}`}
       data-reorder-id={task.id}
       data-reorder-group={task.status}
-      style={{ borderBottom: last ? "none" : "1px solid var(--line)", borderTop: topBorder, ...(flash ? { background: "#fff1c2" } : {}), transition: "background 1.2s ease" }}
+      style={{ borderBottom: last ? "none" : "1px solid var(--line)", borderTop: topBorder, ...(flash ? { background: "#3F3618" } : {}), transition: "background 1.2s ease" }}
     >
       {cols.map((k) => (<React.Fragment key={k}>
       {/* Grip handle - only shown when reordering is possible */}
@@ -454,7 +454,7 @@ export function TaskTag({ kind }: { kind: "WG" | "T" }) {
       style={{
         flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
         width: 26, height: 18, borderRadius: 999, fontSize: 9.5, fontWeight: 700,
-        letterSpacing: ".04em", color: "#fff", background: ticket ? "#c2410c" : "var(--accent, #4b3fd6)",
+        letterSpacing: ".04em", color: "#FFFFFF", background: ticket ? "#c2410c" : "var(--accent, #4b3fd6)",
       }}
     >
       {kind}

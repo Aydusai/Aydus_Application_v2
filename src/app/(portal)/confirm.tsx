@@ -38,7 +38,7 @@ export function ConfirmDialog({
     <div
       onClick={(e) => { e.stopPropagation(); onCancel(); }}
       style={{
-        position: "fixed", inset: 0, background: "rgba(28,27,26,.32)", animation: "ui-scrim-in .2s ease", zIndex: 80,
+        position: "fixed", inset: 0, background: "rgba(145,128,240,0.32)", animation: "ui-scrim-in .2s ease", zIndex: 80,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
       }}
     >
@@ -48,7 +48,7 @@ export function ConfirmDialog({
         aria-modal="true"
         style={{
           animation: "ui-sheet-in .3s var(--ease-out)",
-          background: "#fff", border: 0, borderRadius: 14, boxShadow: "0 0 0 1px #ECEAE6, 0 24px 60px rgba(28,27,26,.18)", fontFamily: "var(--font-studio)",
+          background: "#1C1A2C", border: 0, borderRadius: 14, boxShadow: "0 0 0 1px #2E2B4A, 0 24px 60px rgba(28,27,26,.18)", fontFamily: "var(--font-studio)",
           padding: "24px 24px 20px", width: "100%", maxWidth: 400,
           // Explicit rather than inherited - this dialog gets mounted inside
           // all sorts of ancestors (a right-aligned table cell among them),
@@ -59,7 +59,7 @@ export function ConfirmDialog({
       >
         <h3 style={{ fontFamily: "var(--font-studio)", fontSize: 17, fontWeight: 600, margin: "0 0 8px", lineHeight: 1.3 }}>{title}</h3>
         {body && (
-          <div style={{ fontSize: 14.5, lineHeight: 1.5, margin: "0 0 20px", color: "#6B6862" }}>{body}</div>
+          <div style={{ fontSize: 14.5, lineHeight: 1.5, margin: "0 0 20px", color: "#B6B2C9" }}>{body}</div>
         )}
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: body ? 0 : 20 }}>

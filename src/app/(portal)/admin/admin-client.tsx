@@ -409,7 +409,7 @@ export function InvitePersonButton({ canGrantAdmin = false }: { canGrantAdmin?: 
               <h3 id="dlg-invite">Invite a person</h3>
               <button type="button" className="ops-x" onClick={close} aria-label="Close">{X_ICON}</button>
             </div>
-            <p style={{ fontSize: 12.5, color: "#8A867F", margin: "0 0 18px" }}>
+            <p style={{ fontSize: 12.5, color: "#948FAD", margin: "0 0 18px" }}>
               They get a one-time link, valid for 7 days, to fill in their details and choose a password.
             </p>
 
@@ -583,7 +583,7 @@ export function OnboardingInviteButton() {
               <h3 id="dlg-intake">New hire intake link</h3>
               <button type="button" className="ops-x" onClick={close} aria-label="Close">{X_ICON}</button>
             </div>
-            <p style={{ fontSize: 12.5, color: "#8A867F", margin: "0 0 18px" }}>
+            <p style={{ fontSize: 12.5, color: "#948FAD", margin: "0 0 18px" }}>
               Share this before they have a work email. They fill in their name, personal email, date of birth and
               joining date. Their work email and Google account are created later, from Access.
             </p>
@@ -750,7 +750,7 @@ export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; us
   }
 
   return (
-    <div style={{ marginTop: 26, paddingTop: 18, borderTop: "1px solid #ECEAE6" }}>
+    <div style={{ marginTop: 26, paddingTop: 18, borderTop: "1px solid #2E2B4A" }}>
       {err && <p className="fl-error" style={{ margin: "0 0 10px" }}>{err}</p>}
       <button type="button" className="fl-btn danger" onClick={remove} disabled={pending}>
         {pending ? "Deleting…" : "Delete employee"}
@@ -859,7 +859,7 @@ export function PermissionMatrix({
   if (employees.length === 0) {
     return (
       <div className="fl-empty">
-        <p style={{ fontWeight: 600, color: "#1C1B1A", margin: 0 }}>No employees added yet.</p>
+        <p style={{ fontWeight: 600, color: "#F2F0FA", margin: 0 }}>No employees added yet.</p>
         <p style={{ fontSize: 12.5, margin: "6px 0 0" }}>
           Add employees in the Employees tab to customize feature permissions per employee.
         </p>
@@ -893,12 +893,12 @@ export function PermissionMatrix({
                   role="option"
                   aria-selected={on}
                   onClick={() => setSelectedId(emp.id)}
-                  style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 10px", border: 0, borderRadius: 8, cursor: "pointer", textAlign: "left", font: "inherit", background: on ? "#EBE9E5" : "transparent", color: "#1C1B1A" }}
+                  style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 10px", border: 0, borderRadius: 8, cursor: "pointer", textAlign: "left", font: "inherit", background: on ? "#EBE9E5" : "transparent", color: "#F2F0FA" }}
                 >
                   <span aria-hidden="true" className="ops-av" style={{ width: 28, height: 28, fontSize: 11 }}>{initialsOf(emp)}</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: "block", fontSize: 14, fontWeight: on ? 600 : 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(emp)}</span>
-                    <span style={{ display: "block", fontSize: 12.5, color: "#8A867F", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emp.email}</span>
+                    <span style={{ display: "block", fontSize: 12.5, color: "#948FAD", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emp.email}</span>
                   </span>
                   <span className="fl-count">{onCount(emp.id)}</span>
                 </button>
@@ -913,7 +913,7 @@ export function PermissionMatrix({
               <span aria-hidden="true" className="ops-av" style={{ width: 40, height: 40, fontSize: 14 }}>{initialsOf(selected)}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 17, fontWeight: 600, overflowWrap: "anywhere" }}>{nameOf(selected)}</div>
-                <div style={{ fontSize: 12.5, color: "#8A867F", overflowWrap: "anywhere" }}>{selected.email}</div>
+                <div style={{ fontSize: 12.5, color: "#948FAD", overflowWrap: "anywhere" }}>{selected.email}</div>
               </div>
               <span className="fl-chip">{onCount(selected.id)} of {permissions.length} on</span>
             </div>}

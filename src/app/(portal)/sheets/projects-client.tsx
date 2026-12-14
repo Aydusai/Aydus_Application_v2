@@ -75,7 +75,7 @@ export function ProjectsGrid({ projects, canCreate }: { projects: ProjectCard[];
 
       {projects.length === 0 ? (
         <div className="fl-empty">
-          <p style={{ margin: "0 0 4px", fontWeight: 500, color: "#1C1B1A" }}>No spaces yet.</p>
+          <p style={{ margin: "0 0 4px", fontWeight: 500, color: "#F2F0FA" }}>No spaces yet.</p>
           <p style={{ margin: 0 }}>{canCreate ? "Start one with New space." : "Ask someone in a space to add you to it."}</p>
         </div>
       ) : shown.length === 0 ? (
@@ -197,8 +197,8 @@ function RenameModal({ name, onClose, onSave }: { name: string; onClose: () => v
     startT(async () => { const res = await onSave(n); if (!res.ok) setErr(res.message || "Couldn't rename it."); });
   };
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-      <div role="dialog" aria-modal="true" aria-label="Rename space" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: "#fff", borderRadius: 16, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", boxSizing: "border-box" }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div role="dialog" aria-modal="true" aria-label="Rename space" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: "#1C1A2C", borderRadius: 16, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)", boxSizing: "border-box" }}>
         <h2 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 600 }}>Rename space</h2>
         <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <label className="fl-label" style={{ marginBottom: 6 }} htmlFor="rename-space">Name</label>
@@ -231,8 +231,8 @@ function NewProjectModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,22,31,.4)", animation: "ui-scrim-in .2s ease", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="new-space-title" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, background: "#fff", borderRadius: 16, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)" }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(145,128,240,0.4)", animation: "ui-scrim-in .2s ease", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="new-space-title" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, background: "#1C1A2C", borderRadius: 16, padding: 24, animation: "ui-sheet-in .3s var(--ease-out)" }}>
         <h2 id="new-space-title" style={{ margin: "0 0 16px", fontSize: 18, fontWeight: 600 }}>New space</h2>
         <form onSubmit={(e) => { e.preventDefault(); create(); }} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div>
