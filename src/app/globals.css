@@ -2228,3 +2228,10 @@ a.link, .link { color: #A794F5; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #3D3757; border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+/* Logos are black-on-white PNGs: show them white on the dark ground. */
+img[src*="aydus-wordmark"], img[src*="aydus-logo"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen !important; }
+/* Primary buttons: violet with white text, as on campaigns. Ghost buttons: card + hairline. */
+.btn, .studio-page .btn, .btn:disabled { background: #9180F0; color: #FFFFFF; border-color: #9180F0; }
+.btn:hover:not(:disabled), .studio-page .btn:hover:not(:disabled) { background: #A794F5; color: #FFFFFF; }
+.btn.btn-ghost, .studio-page .btn-ghost, .btn-ghost { background: #1C1A2C; color: #F2F0FA; border: 1px solid #2E2941; box-shadow: none; }
+.btn.btn-ghost:hover:not(:disabled), .studio-page .btn-ghost:hover:not(:disabled) { background: #252340; color: #F2F0FA; }
