@@ -2427,3 +2427,8 @@ html { scroll-behavior: smooth; }
 .ops-table tbody tr:last-child > td, .adm-table tbody tr:last-child > td { border-bottom: 0; }
 .ops-table tbody tr:hover > td { background: var(--t-head); }
 .adm-table th { border-top: 0; }
+
+/* The full-width headers stretch past the page padding on both sides. */
+.studio-head, .ops-adm-head, .hm-head { width: calc(100% + 48px); max-width: none; box-sizing: border-box; }
+.portal-main .ops-scroll, .portal-main .adm-scroll { margin: 0; padding: 0; max-width: 100%; }
+@media (max-width: 868px) { .studio-head, .ops-adm-head, .hm-head { width: calc(100% + 32px); } }
