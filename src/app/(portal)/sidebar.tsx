@@ -241,8 +241,8 @@ function AydusLogo({ height, width }: { height?: number; width?: number }) {
 /** A steady colour per space or person, so each one reads the same everywhere. */
 const SPACE_DOTS = ["#2847E0", "#FF7A2F", "#1E9E63", "#7A2F8A", "#D9362B", "#1F8A99", "#8C92A6"];
 const AVATAR_TINTS = [
-  { bg: "#E4E9FF", fg: "#1A33B0" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
-  { bg: "#F3E3F7", fg: "#7A2F8A" }, { bg: "#FDE3E1", fg: "#9A2B22" }, { bg: "#DCF0F0", fg: "#1F6B6B" },
+  { bg: "var(--kb-E4E9FF)", fg: "var(--kf-1A33B0)" }, { bg: "var(--kb-FFE8DB)", fg: "var(--kf-8A3A0E)" }, { bg: "var(--kb-DDF3E8)", fg: "var(--kf-16613F)" },
+  { bg: "var(--kb-F3E3F7)", fg: "var(--kf-7A2F8A)" }, { bg: "var(--kb-FDE3E1)", fg: "var(--kf-9A2B22)" }, { bg: "var(--kb-DCF0F0)", fg: "var(--kf-1F6B6B)" },
 ];
 function hashOf(s: string): number {
   let h = 0;

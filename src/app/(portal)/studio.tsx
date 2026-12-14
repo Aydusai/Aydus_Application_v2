@@ -4,9 +4,9 @@
  * main action). Server-safe - no state - so pages render it directly.
  */
 const TINTS = {
-  blue: { bg: "var(--studio-blue-tint)", deco: "#C9D3FF" },
-  peach: { bg: "var(--studio-peach)", deco: "#FFD2BA" },
-  mint: { bg: "var(--studio-mint)", deco: "#BFE8D3" },
+  blue: { bg: "var(--studio-blue-tint)", deco: "var(--kb-C9D3FF)" },
+  peach: { bg: "var(--studio-peach)", deco: "var(--kb-FFD2BA)" },
+  mint: { bg: "var(--studio-mint)", deco: "var(--kb-BFE8D3)" },
 } as const;
 
 export function StudioHead({

@@ -10,14 +10,14 @@ import { Chevron } from "./chevron";
  * rather than each table inventing its own slightly-different color story.
  */
 export const TONE = {
-  green:  { bg: "#d4edbc", fg: "#2f6b2a" },
-  red:    { bg: "#ffcfc9", fg: "#9a352a" },
-  amber:  { bg: "#ffe8b8", fg: "#8a6414" },
-  orange: { bg: "#ffdcb8", fg: "#8a4a14" },
-  blue:   { bg: "#d6e4f7", fg: "#2f4f8a" },
-  teal:   { bg: "#c9ece4", fg: "#1f6b5c" },
-  purple: { bg: "#e3d9f7", fg: "#5b3f96" },
-  grey:   { bg: "#e8e5de", fg: "#5f5b52" },
+  green:  { bg: "var(--kb-D4EDBC)", fg: "var(--kf-2F6B2A)" },
+  red:    { bg: "var(--kb-FFCFC9)", fg: "var(--kf-9A352A)" },
+  amber:  { bg: "var(--kb-FFE8B8)", fg: "var(--kf-8A6414)" },
+  orange: { bg: "var(--kb-FFDCB8)", fg: "var(--kf-8A4A14)" },
+  blue:   { bg: "var(--kb-D6E4F7)", fg: "var(--kf-2F4F8A)" },
+  teal:   { bg: "var(--kb-C9ECE4)", fg: "var(--kf-1F6B5C)" },
+  purple: { bg: "var(--kb-E3D9F7)", fg: "var(--kf-5B3F96)" },
+  grey:   { bg: "var(--kb-E8E5DE)", fg: "var(--kf-5F5B52)" },
 } as const;
 
 export type Tone = keyof typeof TONE;

@@ -8,13 +8,13 @@ import { createPortal } from "react-dom";
  * stays the same for them everywhere. Hover (or focus) shows their full name.
  */
 const PALETTE: { bg: string; fg: string }[] = [
-  { bg: "#fde6dc", fg: "#8a3b14" }, // peach
-  { bg: "#dff0e6", fg: "#2f6b3a" }, // mint
-  { bg: "#e3e7fd", fg: "#2c3aa8" }, // periwinkle
-  { bg: "#f3e3f7", fg: "#7a2f8a" }, // lilac
-  { bg: "#fdf1d3", fg: "#8a6414" }, // butter
-  { bg: "#dcf0f0", fg: "#1f6b6b" }, // sea
-  { bg: "#fbe2e6", fg: "#9a2b45" }, // rose
+  { bg: "var(--kb-FDE6DC)", fg: "var(--kf-8A3B14)" }, // peach
+  { bg: "var(--kb-DFF0E6)", fg: "var(--kf-2F6B3A)" }, // mint
+  { bg: "var(--kb-E3E7FD)", fg: "var(--kf-2C3AA8)" }, // periwinkle
+  { bg: "var(--kb-F3E3F7)", fg: "var(--kf-7A2F8A)" }, // lilac
+  { bg: "var(--kb-FDF1D3)", fg: "var(--kf-8A6414)" }, // butter
+  { bg: "var(--kb-DCF0F0)", fg: "var(--kf-1F6B6B)" }, // sea
+  { bg: "var(--kb-FBE2E6)", fg: "var(--kf-9A2B45)" }, // rose
 ];
 
 function initials(name: string): string {
@@ -58,7 +58,7 @@ export function PersonAvatar({ name, size = 26 }: { name: string; size?: number 
       {tip && createPortal(
         <span role="tooltip" style={{
           position: "fixed", top: tip.top, left: tip.left, transform: "translate(-50%, -100%)", zIndex: 9999, pointerEvents: "none",
-          background: "var(--ink)", color: "var(--paper)", fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
+          background: "var(--t-fill)", color: "var(--paper)", fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 600,
           padding: "5px 9px", borderRadius: 7, whiteSpace: "nowrap", boxShadow: "0 8px 20px rgba(23,21,15,.18)",
           animation: "ui-fade-in .12s ease",
         }}>

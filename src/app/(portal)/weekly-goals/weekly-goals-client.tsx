@@ -332,7 +332,7 @@ function WeeklyGoalsTable({
         <button
           type="button"
           onClick={() => { setWeekDropOpen((v) => !v); setCreatingWeek(false); }}
-          style={{ display: "inline-flex", alignItems: "center", gap: 8, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 700, padding: "9px 16px", borderRadius: 999, cursor: "pointer", background: "var(--ink)", color: "var(--paper)", border: "1.5px solid var(--ink)" }}
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 700, padding: "9px 16px", borderRadius: 999, cursor: "pointer", background: "var(--t-fill)", color: "var(--paper)", border: "1.5px solid var(--ink)" }}
         >
           {allSelected
             ? "All weeks"
@@ -525,7 +525,7 @@ function NotepadModal({ note, onClose }: { note: PersonNote; onClose: () => void
         {err && <div style={{ color: "var(--err)", fontSize: 12.5, marginTop: 8 }}>{err}</div>}
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16 }}>
           <button onClick={onClose} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--sheet)", cursor: "pointer", color: "var(--soft)" }}>Cancel</button>
-          <button onClick={save} disabled={saving || !dirty} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--ink)", color: "var(--paper)", cursor: saving || !dirty ? "default" : "pointer", opacity: saving || !dirty ? 0.6 : 1 }}>{saving ? "Saving…" : "Save"}</button>
+          <button onClick={save} disabled={saving || !dirty} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--t-fill)", color: "var(--paper)", cursor: saving || !dirty ? "default" : "pointer", opacity: saving || !dirty ? 0.6 : 1 }}>{saving ? "Saving…" : "Save"}</button>
         </div>
       </div>
     </>
@@ -697,7 +697,7 @@ function WGDetailModal({
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 22 }}>
           <button onClick={onClose} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--sheet)", cursor: "pointer", color: "var(--soft)" }}>Cancel</button>
           {canEdit && (
-            <button onClick={() => { onSave(task.id, title.trim() || task.title, desc); onClose(); }} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--ink)", color: "var(--paper)", cursor: "pointer" }}>Save</button>
+            <button onClick={() => { onSave(task.id, title.trim() || task.title, desc); onClose(); }} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--t-fill)", color: "var(--paper)", cursor: "pointer" }}>Save</button>
           )}
         </div>
       </div>

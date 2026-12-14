@@ -203,7 +203,7 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
 }
 
 const ROW_TINTS = [
-  { bg: "var(--studio-peach)", fg: "#8A3A0E" },
+  { bg: "var(--studio-peach)", fg: "var(--kf-8A3A0E)" },
   { bg: "var(--studio-mint)", fg: "var(--studio-mint-ink)" },
   { bg: "var(--studio-blue-tint)", fg: "var(--studio-blue-ink)" },
 ];
@@ -243,7 +243,7 @@ function NotificationRow({
         background: item.read ? "var(--studio-ground)" : "var(--studio-blue-tint)",
       }}
     >
-      <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: "50%", flexShrink: 0, background: item.read ? tint.bg : "#fff", color: tint.fg, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700 }}>
+      <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: "50%", flexShrink: 0, background: item.read ? tint.bg : "var(--kb-FFFFFF)", color: tint.fg, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700 }}>
         {initials}
       </span>
       {item.href ? (
