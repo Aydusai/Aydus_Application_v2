@@ -2378,3 +2378,52 @@ html { scroll-behavior: smooth; }
   .portal-main, .portal-content:has(.studio-page) .portal-main { min-height: 0; padding: 16px 16px 48px; border-radius: 0; }
   .studio-head, .ops-adm-head { margin: -16px -16px 16px; padding: 12px 16px; }
 }
+
+/* Search boxes and filter chips, campaigns style. */
+.sidebar-searchrow .sidebar-input { height: 28px; padding-left: 30px !important; border: 1px solid var(--t-line); background: var(--t-card); font-size: 12px; font-weight: 400; }
+.sidebar-searchrow .sidebar-input:hover { background: var(--t-card); }
+.sidebar-searchrow .sidebar-input:focus { background: var(--t-card); border-color: var(--t-accent); box-shadow: none; }
+.sidebar-searchrow .sidebar-input::placeholder { color: var(--t-soft2); }
+.sidebar-searchrow svg { width: 13px; height: 13px; }
+.adm-search input, .ops-search input { min-height: 32px; height: 32px; padding-left: 32px; border: 1px solid var(--t-line); border-radius: 6px; background: var(--t-card); font-size: 13px; color: var(--t-ink); box-shadow: none; }
+.adm-search svg, .ops-search svg { left: 11px; width: 14px; height: 14px; color: var(--t-soft2); }
+.adm-search input:focus-visible, .ops-search input:focus-visible { border-color: var(--t-accent); box-shadow: 0 0 0 3px var(--t-accent-deep); }
+.adm-chips, .ops-filter { display: inline-flex; width: max-content; max-width: 100%; gap: 2px; padding: 2px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-head); margin-left: 0; }
+.adm-chips button, .ops-filter button { min-height: 26px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--t-soft2); font-size: 12.5px; font-weight: 500; gap: 6px; }
+.adm-chips button:hover, .ops-filter button:hover { background: transparent; color: var(--t-ink); }
+.adm-chips button[aria-pressed="true"], .ops-filter button[aria-pressed="true"] { background: var(--t-card); color: var(--t-ink); font-weight: 500; box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 0 0 1px var(--t-line); }
+.adm-chips em, .ops-filter em, .adm-chips button[aria-pressed="true"] em { padding: 0; background: none; color: var(--t-soft2); font-size: 11.5px; font-weight: 400; }
+.fl-chip { height: 24px; padding: 0 8px; border-radius: 6px; background: var(--t-raised); color: var(--t-soft); font-size: 12px; }
+.fl-chip.on { background: var(--t-accent-deep); color: var(--t-accent-ink); box-shadow: inset 0 0 0 1px var(--t-ring); }
+
+/* Admin tables: one sheet with hairline rows instead of separate grey slabs. */
+.adm-table { border-collapse: collapse; border-spacing: 0; }
+.adm-table th { height: 40px; padding: 0 12px; background: var(--t-head); color: var(--t-soft); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; border-top: 1px solid var(--t-line); border-bottom: 1px solid var(--t-line); }
+.adm-table td { padding: 12px; background: var(--t-card); border-bottom: 1px solid var(--t-raised); border-radius: 0 !important; font-size: 13.5px; color: var(--t-ink2); }
+.adm-table tbody tr:hover > td { background: var(--t-head); }
+
+/* Pages run full width, as on campaigns (pages set narrow widths inline). */
+.portal-main .studio-page.fl-page, .portal-main .fl-page.fp-page, .portal-main .hm { max-width: none !important; }
+
+/* Home: the plain header, then the numbers in one bordered strip of tiles. */
+.hm { gap: 20px; padding-top: 0; }
+.hm-head { margin: -24px -24px 0; padding: 16px 24px 12px; border-bottom: 1px solid var(--t-line); align-items: center; }
+.hm-date { font-size: 12px; color: var(--t-soft2); }
+.hm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; background: var(--t-line); border: 1px solid var(--t-line); border-radius: 12px; overflow: hidden; box-shadow: var(--t-shadow); }
+.hm-stats > a, .hm-stats > a:first-child { padding: 16px 20px; border-left: 0; background: var(--t-card); gap: 4px; color: var(--t-ink); transition: background .15s ease; }
+.hm-stats > a:hover { background: var(--t-head); }
+.hm-stats > a:first-child { box-shadow: inset 0 2px 0 var(--t-accent); background: color-mix(in srgb, var(--t-accent-deep) 40%, var(--t-card)); }
+.hm-stats .fl-h, .portal-main .hm-stats .fl-h { font-size: 12px; font-weight: 500; color: var(--t-accent-ink); }
+.hm-num b { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em; }
+.hm-stats > a:hover .hm-num b { text-decoration: none; }
+.hm-detail { font-size: 12px; color: var(--t-soft2); }
+@media (max-width: 868px) { .hm-head { margin: -16px -16px 0; padding: 12px 16px; } .hm-stats > a { padding: 14px 16px; } }
+
+/* Lists sit in a white card with a slate head row and hairline rows. */
+.ops-scroll, .adm-scroll { margin: 0; padding: 0; max-width: 100%; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: var(--t-shadow); overflow: auto; }
+.ops-table { border-collapse: collapse; border-spacing: 0; color: var(--t-ink); font-size: 13.5px; }
+.ops-table th { height: 40px; padding: 0 12px; background: var(--t-head); color: var(--t-soft); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; border-bottom: 1px solid var(--t-line); }
+.ops-table td { padding: 10px 12px; background: var(--t-card); border-bottom: 1px solid var(--t-raised); border-radius: 0 !important; }
+.ops-table tbody tr:last-child > td, .adm-table tbody tr:last-child > td { border-bottom: 0; }
+.ops-table tbody tr:hover > td { background: var(--t-head); }
+.adm-table th { border-top: 0; }

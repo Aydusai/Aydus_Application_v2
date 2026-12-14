@@ -653,7 +653,7 @@ export function SidebarNav({
       <div className="sidebar-searchrow" style={{ padding: "0 12px 2px", position: "relative" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-          <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
+          <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
             <IconSearch />
           </span>
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
@@ -679,7 +679,7 @@ export function SidebarNav({
             placeholder="Search"
             aria-label="Search the menu"
             className="sidebar-input"
-            style={{ paddingLeft: 34 }}
+            style={{ paddingLeft: 30 }}
           />
         </div>
         </div>
