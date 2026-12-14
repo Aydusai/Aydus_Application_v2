@@ -204,3 +204,17 @@ export async function kycFileUrl(key: string): Promise<string | null> {
 }
 
 export const deleteKycFile = deleteReceipt;
+
+/** The bytes of one KYC document, for the portal to stream to an admin itself. */
+export async function getKycFile(key: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  const s3 = client();
+  if (!s3) return null;
+  try {
+    const res = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+    if (!res.Body) return null;
+    return { bytes: await res.Body.transformToByteArray(), contentType: res.ContentType || "application/octet-stream" };
+  } catch (err) {
+    console.error("[s3] kyc read failed:", err);
+    return null;
+  }
+}

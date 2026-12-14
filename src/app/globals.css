@@ -2197,3 +2197,18 @@ select.fl-input {
 .fp-bal-head .fp-hist-btn { height: 30px; padding: 0 10px; font-size: 13px; }
 .fp-bal-head .fp-info-btn { width: 30px; height: 30px; font-size: 12px; }
 @media (max-width: 640px) { .fp-bal-head { align-items: center; } .fp-bal-meta { line-height: 1.4; } }
+
+/* ── KYC documents: tiles and the in-page viewer (admin person page) ── */
+.kyc-tile { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.kyc-tile:hover { border-color: var(--accent); background: var(--panel); }
+.kyc-thumb { display: grid; place-items: center; height: 110px; border-radius: 6px; overflow: hidden; background: var(--panel); }
+.kyc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.kyc-pdf { font-weight: 700; font-size: 13px; letter-spacing: .08em; color: var(--soft); }
+.kyc-tile-label { font-size: 13.5px; font-weight: 500; }
+.kyc-viewer { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: rgba(23, 21, 15, .82); backdrop-filter: blur(4px); }
+.kyc-viewer-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; background: var(--sheet); border-bottom: 1px solid var(--line); color: var(--ink); }
+.kyc-viewer-bar .btn { min-height: 34px; padding: 0 14px; font-size: 13.5px; }
+.kyc-viewer-name { font-size: 12.5px; color: var(--soft); }
+.kyc-viewer-body { flex: 1; min-height: 0; display: grid; place-items: center; padding: 20px; }
+.kyc-viewer-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.kyc-viewer-body iframe { width: min(1000px, 100%); height: 100%; border: 0; border-radius: 8px; background: #fff; }
