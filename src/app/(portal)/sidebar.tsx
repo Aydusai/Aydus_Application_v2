@@ -10,6 +10,7 @@ import { setSidebarOrderAction, setTeamBoardOrderAction, setMyDesignationAction 
 import { BoardMembersModal } from "./board-members";
 import { Chevron } from "./chevron";
 import { QuickAdd } from "./quick-add";
+import { NotificationBell, AccountMenu, type NotificationItem } from "./notifications";
 
 function can(user: SessionUser | null, key: string): boolean {
   return !!user?.permissions?.includes(key);
@@ -299,6 +300,9 @@ export function SidebarNav({
   openTicketCount = 0,
   assignees = [],
   toolAccess = null,
+  notifications = [],
+  unread = 0,
+  account,
 }: {
   user: SessionUser;
   campaigns?: { id: string; name: string; kind: string; slug?: string | null }[];
@@ -318,6 +322,11 @@ export function SidebarNav({
   assignees?: { id: string; name: string }[];
   /** The Tool access link: null hides it. href is the Access home for access admins, Approvals for managers. */
   toolAccess?: { href: string; pending: number } | null;
+  /** The bell, at the top of the menu. */
+  notifications?: NotificationItem[];
+  unread?: number;
+  /** You, at the foot of the menu: name, access, theme and Log out. */
+  account: { name: string; email: string; initials: string; label: string };
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -618,16 +627,16 @@ export function SidebarNav({
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Brand header: the wordmark on the left, the collapse button on the right. */}
       <div className="sidebar-headbar">
+        <Link href="/" className="sidebar-brand" aria-label="Aydus home">
+          <AydusLogo height={22} />
+        </Link>
+        <span style={{ flex: 1 }} />
+        <NotificationBell items={notifications} unread={unread} />
         {mobileOpen ? (
           <button onClick={() => setMobileOpen(false)} className="sidebar-icon-btn" aria-label="Close menu"><IconClose /></button>
         ) : (
-          <button className="sidebar-collapse-btn sidebar-icon-btn" onClick={() => setCollapsedPersist(true)} title="Collapse menu" aria-label="Collapse menu"><IconPanel /></button>
+          <button className="sidebar-collapse-btn sidebar-icon-btn" onClick={() => setCollapsedPersist(true)} title="Collapse sidebar" aria-label="Collapse sidebar"><IconPanel /></button>
         )}
-      </div>
-      <div className="sidebar-logo">
-        <Link href="/" style={{ display: "inline-flex", alignItems: "center" }} aria-label="Aydus home">
-          <AydusLogo height={26} />
-        </Link>
       </div>
 
       {canQuickAdd && (
@@ -923,14 +932,15 @@ export function SidebarNav({
           </div>
         ))}
       </div>
-      {canAdmin && (
-        <div style={{ padding: "8px 12px 14px", borderTop: "1px solid var(--studio-line)" }}>
+      <div className="sidebar-foot">
+        {canAdmin && (
           <Link href="/admin/employees" className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0 }}>
             <IconAdmin />
             <span>Administration</span>
           </Link>
-        </div>
-      )}
+        )}
+        <AccountMenu me={account} />
+      </div>
 
     </div>
   );
@@ -940,7 +950,10 @@ export function SidebarNav({
     <div className="sidebar-rail" style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "stretch" }}>
       {/* Same order as the open menu: expand, Add task, Search, then the pages. */}
       <div className="sidebar-headbar" style={{ justifyContent: "center", padding: 0 }}>
-        <button className="sidebar-icon-btn" onClick={() => setCollapsedPersist(false)} title="Expand menu" aria-label="Expand menu"><IconPanel /></button>
+        <button className="sidebar-icon-btn" onClick={() => setCollapsedPersist(false)} title="Expand sidebar" aria-label="Expand sidebar"><IconPanel /></button>
+      </div>
+      <div style={{ display: "flex", justifyContent: "center", padding: "2px 0 4px" }}>
+        <NotificationBell items={notifications} unread={unread} />
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
         {canQuickAdd && (
@@ -990,13 +1003,14 @@ export function SidebarNav({
           </Link>
         ))}
       </div>
-      {canAdmin && (
-        <div style={{ padding: "8px 12px 14px", borderTop: "1px solid var(--studio-line)" }}>
+      <div className="sidebar-foot is-rail">
+        {canAdmin && (
           <Link href="/admin/employees" title="Administration" aria-label="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0 }}>
             <IconAdmin />
           </Link>
-        </div>
-      )}
+        )}
+        <AccountMenu me={account} compact />
+      </div>
     </div>
   );
 
@@ -1007,15 +1021,17 @@ export function SidebarNav({
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button
             onClick={() => setMobileOpen(true)}
-            style={{ width: 38, height: 38, border: 0, borderRadius: 10, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-ink)", display: "grid", placeItems: "center" }}
+            className="sidebar-icon-btn"
             aria-label="Open menu"
           >
             <IconMenu />
           </button>
           <Link href="/" style={{ display: "inline-flex", alignItems: "center" }} aria-label="Aydus home">
-            <AydusLogo height={24} />
+            <AydusLogo height={22} />
           </Link>
         </div>
+        <span style={{ flex: 1 }} />
+        <NotificationBell items={notifications} unread={unread} />
       </header>
 
       {/* Mobile Backdrop */}

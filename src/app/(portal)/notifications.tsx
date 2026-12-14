@@ -30,53 +30,82 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-/**
- * The top bar: the bell and your profile, on every page.
- */
-export function PortalTopbar({ items, unread, me }: { items: NotificationItem[]; unread: number; me: { name: string; initials: string; label: string } }) {
-  return (
-    <div className="portal-topbar">
-      <NotificationBell items={items} unread={unread} />
-      <ProfileMenu me={me} />
-    </div>
-  );
-}
+type Me = { name: string; email: string; initials: string; label: string };
 
-/** Your picture, top right: who you're signed in as, and Sign out. */
-function ProfileMenu({ me }: { me: { name: string; initials: string; label: string } }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
+/** Where a floating menu opens: fixed to the viewport, so the sidebar's own clipping can't cut it off. */
+type Spot = { top?: number; bottom?: number; left: number };
+
+/**
+ * You, at the foot of the sidebar (as on campaigns.aydus.co): your name and
+ * access, opening upwards to the theme, Change password and Log out.
+ * `compact` is the collapsed rail: just the avatar.
+ */
+export function AccountMenu({ me, compact = false }: { me: Me; compact?: boolean }) {
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    if (!spot) return;
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !btnRef.current?.contains(t)) setSpot(null);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSpot(null); };
+    const close = () => setSpot(null);
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+    window.addEventListener("resize", close);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", close); };
+  }, [spot]);
+  function toggle() {
+    if (spot) { setSpot(null); return; }
+    const r = btnRef.current!.getBoundingClientRect();
+    setSpot(compact ? { bottom: window.innerHeight - r.bottom, left: r.right + 10 } : { bottom: window.innerHeight - r.top + 6, left: r.left });
+  }
   return (
-    <div ref={wrapRef} style={{ position: "relative" }}>
-      <button type="button" className="topbar-avatar" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={`${me.name}, ${me.label}`} title={`${me.name} · ${me.label}`}>
-        {me.initials}
+    <>
+      <button ref={btnRef} type="button" className={`acct-btn${compact ? " is-compact" : ""}`} onClick={toggle} aria-expanded={!!spot} aria-haspopup="menu" aria-label={`${me.name}, ${me.label}`} title={compact ? `${me.name} · ${me.label}` : undefined}>
+        <span className="acct-avatar" aria-hidden="true">{me.initials}</span>
+        {!compact && (
+          <>
+            <span className="acct-who">
+              <span className="acct-name">{me.name}</span>
+              <span className="acct-role">{me.label}</span>
+            </span>
+            <svg className="acct-chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></svg>
+          </>
+        )}
       </button>
-      {open && (
-        <div className="topbar-menu" role="menu">
-          <div style={{ padding: "8px 10px 10px" }}>
-            <div style={{ fontWeight: 600, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{me.name}</div>
-            <div style={{ fontSize: 12.5, color: "var(--studio-faint)" }}>{me.label}</div>
+      {spot && (
+        <div ref={menuRef} className="pop-menu acct-menu" role="menu" style={{ position: "fixed", top: spot.top, bottom: spot.bottom, left: spot.left }}>
+          <div className="acct-menu-head">
+            <div className="acct-menu-name">{me.name}</div>
+            <div className="acct-menu-email">{me.email}</div>
           </div>
-          <ThemePicker />
-          <Link role="menuitem" href="/change-password" className="topbar-menu-item" onClick={() => setOpen(false)}>Change password</Link>
-          <button role="menuitem" type="button" className="topbar-menu-item" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
+          <div className="pop-menu-body">
+            <ThemePicker />
+          </div>
+          <div className="pop-menu-body pop-menu-sep">
+            <Link role="menuitem" href="/change-password" className="pop-item" onClick={() => setSpot(null)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+              Change password
+            </Link>
+            <button role="menuitem" type="button" className="pop-item" onClick={() => signOut({ callbackUrl: "/login" })}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></svg>
+              Log out
+            </button>
+          </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
 export function NotificationBell({ items, unread, onHero = false }: { items: NotificationItem[]; unread: number; /** White outline, for the Dashboard's blue header. */ onHero?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [spot, setSpot] = useState<Spot>({ top: 0, left: 0 });
+  const btnRef = useRef<HTMLButtonElement>(null);
   const [, startT] = useTransition();
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -91,6 +120,12 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
 
   function toggle() {
     const next = !open;
+    if (next && btnRef.current) {
+      // Opens below the bell, kept on screen: the bell sits in the sidebar now.
+      const r = btnRef.current.getBoundingClientRect();
+      const w = Math.min(370, window.innerWidth - 24);
+      setSpot({ top: r.bottom + 8, left: Math.max(12, Math.min(r.left, window.innerWidth - w - 12)) });
+    }
     setOpen(next);
     // Opening the panel is the acknowledgement - clear the badge, but leave the
     // rows visible so nothing disappears out from under the reader.
@@ -121,27 +156,27 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
   return (
     <div ref={wrapRef} style={{ position: "relative" }}>
       <button
+        ref={btnRef}
         type="button"
+        className={onHero ? undefined : "bell-btn"}
         onClick={toggle}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
         style={onHero ? {
           position: "relative", width: 42, height: 42, border: "2px solid var(--kl-FFFFFF)", borderRadius: "50%",
           background: "transparent", color: "var(--kf-FFFFFF)", cursor: "pointer", display: "grid", placeItems: "center",
         } : {
-          position: "relative", width: 34, height: 34, border: 0, borderRadius: 8, cursor: "pointer",
-          background: open ? "#EBE9E5" : "transparent", color: "var(--studio-ink)",
-          display: "grid", placeItems: "center", transition: "background .15s ease, color .15s ease",
+          position: "relative", background: open ? "var(--t-hover)" : undefined,
         }}
       >
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
           <path d="M13.73 21a2 2 0 0 1-3.46 0" />
         </svg>
         {unread > 0 && (
           <span
             style={{
-              position: "absolute", top: -4, right: -4, minWidth: 19, height: 19, padding: "0 4px", boxSizing: "border-box",
-              borderRadius: 999, background: onHero ? "var(--studio-red)" : "#7C3AED", color: "var(--kf-FFFFFF)", fontSize: 10.5, fontWeight: 700, border: onHero ? 0 : "2px solid var(--studio-ground)",
+              position: "absolute", top: -3, right: -3, minWidth: 16, height: 16, padding: "0 4px", boxSizing: "border-box",
+              borderRadius: 999, background: onHero ? "var(--studio-red)" : "var(--t-accent)", color: "var(--t-on-accent)", fontSize: 9.5, fontWeight: 700, border: onHero ? 0 : "2px solid var(--t-side)",
               display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1,
             }}
           >
@@ -154,22 +189,22 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
         <div
           role="dialog"
           aria-label="Notifications"
+          className="pop-menu"
           style={{
-            position: "absolute", top: "calc(100% + 10px)", right: 0, width: 370, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box",
-            background: "var(--kb-FFFFFF)", borderRadius: 14, padding: 8, fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
-            boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top right", zIndex: 60,
+            position: "fixed", top: spot.top, left: spot.left, width: 370, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box",
+            padding: 6, transformOrigin: "top left",
           }}
         >
-          <div style={{ padding: "10px 10px 12px 12px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div style={{ padding: "8px 8px 10px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}>
-              <span style={{ fontSize: 16, fontWeight: 600 }}>Notifications</span>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>Notifications</span>
               {items.length > 0 && <span className="studio-count">{items.length}</span>}
             </span>
             {items.length > 0 && (
               <button
                 type="button"
                 onClick={clearAll}
-                style={{ minHeight: 32, padding: "0 13px", border: 0, borderRadius: 999, background: "var(--studio-ground)", cursor: "pointer", color: "var(--studio-ink)", fontFamily: "var(--font-studio)", fontSize: 13, fontWeight: 600 }}
+                className="fl-btn ghost sm"
               >
                 Clear all
               </button>
@@ -177,15 +212,15 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           </div>
 
           {items.length === 0 ? (
-            <div style={{ margin: "0 4px 4px", padding: "28px 18px 30px", borderRadius: 16, background: "var(--studio-ground)", textAlign: "center" }}>
-              <span aria-hidden="true" style={{ width: 52, height: 52, margin: "0 auto 12px", borderRadius: "50%", background: "var(--studio-blue-tint)", color: "var(--studio-blue)", display: "grid", placeItems: "center" }}>
+            <div style={{ margin: "0 4px 4px", padding: "24px 18px 26px", borderRadius: 8, background: "var(--t-head)", textAlign: "center" }}>
+              <span aria-hidden="true" style={{ width: 40, height: 40, margin: "0 auto 10px", borderRadius: "50%", background: "var(--t-accent-deep)", color: "var(--t-accent)", display: "grid", placeItems: "center" }}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
               </span>
-              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>You&rsquo;re all caught up</div>
-              <div style={{ fontSize: 13.5, color: "var(--studio-soft)", lineHeight: 1.5 }}>You&rsquo;ll hear here when work is assigned to you.</div>
+              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>You&rsquo;re all caught up</div>
+              <div style={{ fontSize: 12.5, color: "var(--t-soft2)", lineHeight: 1.5 }}>You&rsquo;ll hear here when work is assigned to you.</div>
             </div>
           ) : (
-            <div className="studio-scroll" style={{ maxHeight: 380, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6, padding: "0 4px 4px" }}>
+            <div className="studio-scroll" style={{ maxHeight: 380, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2, padding: "0 2px 2px" }}>
               {items.map((n) => (
                 <NotificationRow
                   key={n.id}
@@ -229,8 +264,8 @@ function NotificationRow({
 
   const text = (
     <>
-      <div style={{ fontSize: 14, color: "var(--studio-ink)", lineHeight: 1.45, fontWeight: item.read ? 500 : 600 }}>{item.message}</div>
-      <div style={{ fontSize: 12.5, marginTop: 4, minHeight: 15, color: "var(--studio-soft)" }}>{when}</div>
+      <div style={{ fontSize: 13, color: "var(--t-ink)", lineHeight: 1.45, fontWeight: item.read ? 400 : 500 }}>{item.message}</div>
+      <div style={{ fontSize: 12, marginTop: 3, minHeight: 15, color: "var(--t-soft2)" }}>{when}</div>
     </>
   );
 
@@ -239,11 +274,11 @@ function NotificationRow({
       className="notif-row"
       style={{
         position: "relative", display: "flex", alignItems: "flex-start", gap: 11,
-        padding: "12px 8px 12px 12px", borderRadius: 16,
-        background: item.read ? "var(--studio-ground)" : "var(--studio-blue-tint)",
+        padding: "10px 6px 10px 10px", borderRadius: 8,
+        background: item.read ? "transparent" : "var(--t-accent-deep)",
       }}
     >
-      <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: "50%", flexShrink: 0, background: item.read ? tint.bg : "var(--kb-FFFFFF)", color: tint.fg, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700 }}>
+      <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: "50%", flexShrink: 0, background: tint.bg, color: tint.fg, display: "grid", placeItems: "center", fontSize: 11, fontWeight: 600 }}>
         {initials}
       </span>
       {item.href ? (
@@ -261,7 +296,7 @@ function NotificationRow({
         onClick={onDismiss}
         title="Dismiss"
         aria-label="Dismiss notification"
-        style={{ width: 28, height: 28, border: 0, borderRadius: "50%", background: "var(--kb-FFFFFF-a07)", cursor: "pointer", color: "var(--studio-soft)", display: "grid", placeItems: "center", flexShrink: 0 }}
+        style={{ width: 26, height: 26, border: 0, borderRadius: 6, background: "transparent", cursor: "pointer", color: "var(--t-soft2)", display: "grid", placeItems: "center", flexShrink: 0 }}
       >
         <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
       </button>
@@ -277,21 +312,21 @@ const THEMES = [
 
 /** Theme, as on campaigns.aydus.co: kept in a cookie for a year, applied at once. */
 function ThemePicker() {
-  const [theme, setTheme] = useState<string>("dark");
-  useEffect(() => { setTheme(document.documentElement.getAttribute("data-theme") || "dark"); }, []);
+  const [theme, setTheme] = useState<string>("default");
+  useEffect(() => { setTheme(document.documentElement.getAttribute("data-theme") || "default"); }, []);
   function pick(key: string) {
     document.documentElement.setAttribute("data-theme", key);
     document.cookie = `theme=${key}; path=/; max-age=31536000; samesite=lax`;
     setTheme(key);
   }
   return (
-    <div role="group" aria-label="Theme" style={{ borderBottom: "1px solid var(--t-line)", paddingBottom: 6, marginBottom: 6 }}>
+    <div role="group" aria-label="Theme">
       <div className="theme-head">Theme</div>
       {THEMES.map((t) => (
-        <button key={t.key} role="menuitemradio" aria-checked={theme === t.key} type="button" className="topbar-menu-item theme-item" onClick={() => pick(t.key)}>
+        <button key={t.key} role="menuitemradio" aria-checked={theme === t.key} type="button" className="pop-item theme-item" onClick={() => pick(t.key)}>
           <span className="theme-dot" style={{ background: t.dot }} />
           {t.label}
-          {theme === t.key && <span className="theme-check" aria-hidden="true">✓</span>}
+          {theme === t.key && <svg className="theme-check" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>}
         </button>
       ))}
     </div>

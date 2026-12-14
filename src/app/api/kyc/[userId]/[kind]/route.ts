@@ -8,6 +8,8 @@ import { getKycFile } from "@/lib/storage";
 // open; nothing is cached by the browser or shared through a link.
 
 const KINDS = { aadhaar: "aadhaarFileKey", pan: "panFileKey", photo: "photoFileKey" } as const;
+// Only these ever open in the browser; anything else is downloaded, never rendered.
+const INLINE = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 export async function GET(req: Request, { params }: { params: Promise<{ userId: string; kind: string }> }) {
   const user = await currentUser();
@@ -26,10 +28,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ userId: 
   if (!new URL(req.url).searchParams.has("thumb")) {
     await audit({ actorId: user.id, actorEmail: user.email, action: "user.kyc_doc_view", target: `${kyc.user.email} · ${kind}` }).catch(() => {});
   }
+  const inline = INLINE.includes(file.contentType);
   return new NextResponse(Buffer.from(file.bytes), {
     headers: {
-      "Content-Type": file.contentType,
-      "Content-Disposition": "inline",
+      "Content-Type": inline ? file.contentType : "application/octet-stream",
+      "Content-Disposition": inline ? "inline" : "attachment",
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },

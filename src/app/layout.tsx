@@ -54,7 +54,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${serif.variable} ${sans.variable} ${display.variable} ${text.variable} ${geist.variable}`}>
+    <html lang="en" data-theme="default" suppressHydrationWarning className={`${serif.variable} ${sans.variable} ${display.variable} ${text.variable} ${geist.variable}`}>
       <head>
         {/* Apply the saved theme before first paint (no flash). */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />

@@ -1,18 +1,13 @@
 /**
- * The tinted header card every Studio page opens with: the page's name, a
- * line on what it's for, and whatever belongs beside them (tabs, the page's
- * main action). Server-safe - no state - so pages render it directly.
+ * The header every Studio page opens with, as on campaigns.aydus.co: the
+ * page's name, a short line under it, and its tabs and main action on the
+ * right, over a hairline. Server-safe - no state - so pages render it directly.
  */
-const TINTS = {
-  blue: { bg: "var(--studio-blue-tint)", deco: "var(--kb-C9D3FF)" },
-  peach: { bg: "var(--studio-peach)", deco: "var(--kb-FFD2BA)" },
-  mint: { bg: "var(--studio-mint)", deco: "var(--kb-BFE8D3)" },
-} as const;
+type Tint = "blue" | "peach" | "mint";
 
 export function StudioHead({
   title,
   subtitle,
-  tint = "blue",
   back,
   children,
 }: {
@@ -20,14 +15,13 @@ export function StudioHead({
   /** A back arrow before the title: where it goes and what it's called. */
   back?: { href: string; label: string };
   subtitle?: React.ReactNode;
-  tint?: keyof typeof TINTS;
+  /** Kept for callers; the header is plain in every theme now. */
+  tint?: Tint;
   /** Tabs and actions, on the right (below on a phone). */
   children?: React.ReactNode;
 }) {
-  const t = TINTS[tint];
   return (
-    <section className="studio-head" style={{ background: t.bg }}>
-      <span aria-hidden="true" className="studio-head-deco" style={{ background: t.deco }} />
+    <section className="studio-head">
       <div style={{ position: "relative", minWidth: 0, display: "flex", alignItems: "center", gap: 14 }}>
         {back && (
           <a href={back.href} aria-label={back.label} title={back.label} className="studio-back">
