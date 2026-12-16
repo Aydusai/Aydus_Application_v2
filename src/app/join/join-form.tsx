@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { submitOnboardingIntakeAction } from "@/app/actions";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { DobInput } from "@/app/(portal)/admin/admin-client";
-import { kycSchema } from "@/lib/kyc";
+import { kycSchema, COUNTRY_CODES } from "@/lib/kyc";
 
 const MAX_MB = 5;
 const DOC_TYPES = "image/jpeg,image/png,image/webp,application/pdf";
 const PHOTO_TYPES = "image/jpeg,image/png,image/webp";
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+const NAME_RE = /^[A-Za-z][A-Za-z .'-]*$/;
 
 type Kyc = {
   aadhaarNumber: string; panNumber: string; uan: string;
@@ -23,6 +25,29 @@ const EMPTY_KYC: Kyc = {
   emergency2Name: "", emergency2Relation: "", emergency2Phone: "",
 };
 type Files = { aadhaar: File | null; pan: File | null; photo: File | null };
+type Key = keyof Kyc | keyof Files | "name" | "personalEmail" | "dateOfBirth" | "gender" | "joinDate";
+
+// What each box lets you type. Anything else is dropped as you type, so letters
+// can't get into a phone number and Aadhaar can't run past 12 digits.
+const onlyDigits = (max: number) => (v: string) => v.replace(/\D/g, "").slice(0, max);
+const onlyCode = (max: number) => (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, max);
+const onlyName = (v: string) => v.replace(/[^A-Za-z .'-]/g, "").replace(/\s{2,}/g, " ").slice(0, 80);
+const onlyPlace = (v: string) => v.replace(/[^A-Za-z0-9 .&'(),-]/g, "").replace(/\s{2,}/g, " ").slice(0, 100);
+const FILTER: Partial<Record<keyof Kyc, (v: string) => string>> = {
+  aadhaarNumber: onlyDigits(12), panNumber: onlyCode(10), uan: onlyDigits(12),
+  accountNumber: onlyDigits(18), accountNumberConfirm: onlyDigits(18), ifsc: onlyCode(11),
+  bankName: onlyPlace, branchName: onlyPlace,
+  emergency1Name: onlyName, emergency1Relation: onlyName, emergency2Name: onlyName, emergency2Relation: onlyName,
+};
+const groupAadhaar = (v: string) => v.replace(/(\d{4})(?=\d)/g, "$1 ");
+
+// Order the fields appear in, so "submit" can jump to the first one that's wrong.
+const ORDER: Key[] = [
+  "name", "personalEmail", "dateOfBirth", "gender", "joinDate",
+  "aadhaarNumber", "aadhaar", "panNumber", "pan", "photo", "uan",
+  "bankName", "accountNumber", "accountNumberConfirm", "ifsc", "branchName",
+  "emergency1Name", "emergency1Relation", "emergency1Phone", "emergency2Name", "emergency2Relation", "emergency2Phone",
+];
 
 export function JoinForm({ token }: { token: string }) {
   const [name, setName] = useState("");
@@ -31,52 +56,98 @@ export function JoinForm({ token }: { token: string }) {
   const [gender, setGender] = useState<"" | "FEMALE" | "MALE">("");
   const [joinDate, setJoinDate] = useState("");
   const [kyc, setKyc] = useState<Kyc>(EMPTY_KYC);
+  const [cc, setCc] = useState<{ 1: string; 2: string }>({ 1: "+91", 2: "+91" });
+  const [phoneNum, setPhoneNum] = useState<{ 1: string; 2: string }>({ 1: "", 2: "" });
   const [files, setFiles] = useState<Files>({ aadhaar: null, pan: null, photo: null });
+  const [fileErr, setFileErr] = useState<Partial<Record<keyof Files, string>>>({});
+  const [touched, setTouched] = useState<Partial<Record<Key, boolean>>>({});
+  const [tried, setTried] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const [pending, startT] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const kycFull: Kyc = { ...kyc, emergency1Phone: phoneNum[1] ? `${cc[1]} ${phoneNum[1]}` : "", emergency2Phone: phoneNum[2] ? `${cc[2]} ${phoneNum[2]}` : "" };
+
+  // Every problem, worked out fresh on each keystroke. Only shown for fields
+  // you've left (or all of them once you've pressed Submit).
+  const errors = useMemo(() => {
+    const e: Partial<Record<Key, string>> = {};
+    const n = name.trim();
+    if (!n) e.name = "Enter your full name.";
+    else if (n.length < 2 || !NAME_RE.test(n)) e.name = "Names can only have letters, spaces, dots and hyphens.";
+    if (!personalEmail.trim()) e.personalEmail = "Enter your personal email.";
+    else if (!EMAIL_RE.test(personalEmail.trim())) e.personalEmail = "That email doesn't look right.";
+    else if (/@aydus\.co$/i.test(personalEmail.trim())) e.personalEmail = "Use a personal email, not an @aydus.co one.";
+    if (!dateOfBirth) e.dateOfBirth = "Choose your date of birth.";
+    if (!gender) e.gender = "Choose one.";
+    if (!joinDate) e.joinDate = "Choose your joining date.";
+    const r = kycSchema.safeParse(kycFull);
+    if (!r.success) for (const i of r.error.issues) { const k = i.path[0] as Key; if (k && !e[k]) e[k] = i.message; }
+    // The match and different-numbers checks only run once every field is valid; run them here too so they show straight away.
+    if (!e.accountNumberConfirm && kyc.accountNumberConfirm && kyc.accountNumber !== kyc.accountNumberConfirm) e.accountNumberConfirm = "The two account numbers don't match.";
+    if (!e.emergency2Phone && phoneNum[2] && `${cc[1]}${phoneNum[1]}` === `${cc[2]}${phoneNum[2]}`) e.emergency2Phone = "Give two different emergency contact numbers.";
+    for (const k of ["aadhaar", "pan", "photo"] as const) {
+      if (fileErr[k]) e[k] = fileErr[k];
+      else if (!files[k]) e[k] = k === "photo" ? "Upload a photo of yourself." : `Upload your ${k === "pan" ? "PAN" : "Aadhaar"} card.`;
+    }
+    return e;
+  }, [name, personalEmail, dateOfBirth, gender, joinDate, kycFull.emergency1Phone, kycFull.emergency2Phone, kyc, files, fileErr]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const show = (k: Key) => (tried || touched[k] ? errors[k] : undefined);
+  const leave = (k: Key) => () => setTouched((t) => ({ ...t, [k]: true }));
 
   const field = (k: keyof Kyc) => ({
-    value: kyc[k],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setKyc({ ...kyc, [k]: e.target.value }),
-    style: inputStyle,
+    id: k,
+    value: k === "aadhaarNumber" ? groupAadhaar(kyc[k]) : kyc[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setKyc({ ...kyc, [k]: (FILTER[k] ?? ((v: string) => v))(e.target.value) }),
+    onBlur: leave(k),
+    "aria-invalid": !!show(k),
+    style: show(k) ? inputErr : inputStyle,
   });
 
   function pickFile(kind: keyof Files, list: FileList | null) {
     const f = list?.[0] ?? null;
-    if (f && f.size > MAX_MB * 1024 * 1024) {
-      setErr(`That file is larger than ${MAX_MB} MB. Please upload a smaller photo or scan.`);
+    setTouched((t) => ({ ...t, [kind]: true }));
+    const okTypes = (kind === "photo" ? PHOTO_TYPES : DOC_TYPES).split(",");
+    if (f && !okTypes.includes(f.type)) {
+      setFileErr({ ...fileErr, [kind]: kind === "photo" ? "Upload a JPG, PNG or WebP photo." : "Upload a JPG, PNG, WebP or PDF." });
       setFiles({ ...files, [kind]: null });
       return;
     }
-    setErr("");
+    if (f && f.size > MAX_MB * 1024 * 1024) {
+      setFileErr({ ...fileErr, [kind]: `That file is larger than ${MAX_MB} MB. Upload a smaller photo or scan.` });
+      setFiles({ ...files, [kind]: null });
+      return;
+    }
+    setFileErr({ ...fileErr, [kind]: undefined });
     setFiles({ ...files, [kind]: f });
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(""); setOk("");
-    if (!name.trim()) return setErr("Enter your full name.");
-    if (!personalEmail.trim()) return setErr("Enter your personal email.");
-    if (!dateOfBirth) return setErr("Enter your date of birth.");
-    if (!gender) return setErr("Choose your gender.");
-    if (!joinDate) return setErr("Choose your joining date.");
-    const checked = kycSchema.safeParse(kyc);
-    if (!checked.success) return setErr(checked.error.issues[0]?.message ?? "Check your details.");
-    if (!files.aadhaar) return setErr("Upload your Aadhaar card.");
-    if (!files.pan) return setErr("Upload your PAN card.");
-    if (!files.photo) return setErr("Upload a photo of yourself.");
+    setErr(""); setOk(""); setTried(true);
+    const first = ORDER.find((k) => errors[k]);
+    if (first) {
+      const count = ORDER.filter((k) => errors[k]).length;
+      setErr(count === 1 ? "One field needs fixing - it's marked in red." : `${count} fields need fixing - they're marked in red.`);
+      const el = formRef.current?.querySelector<HTMLElement>(`[data-f="${first}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.querySelector<HTMLElement>("input,select")?.focus({ preventScroll: true });
+      return;
+    }
 
     const form = new FormData();
-    form.set("name", name); form.set("personalEmail", personalEmail); form.set("dateOfBirth", dateOfBirth);
+    form.set("name", name.trim()); form.set("personalEmail", personalEmail.trim()); form.set("dateOfBirth", dateOfBirth);
     form.set("gender", gender); form.set("joinDate", joinDate);
-    for (const [k, v] of Object.entries(kyc)) form.set(k, v);
-    form.set("aadhaar", files.aadhaar); form.set("pan", files.pan); form.set("photo", files.photo);
+    for (const [k, v] of Object.entries(kycFull)) form.set(k, v);
+    form.set("aadhaar", files.aadhaar!); form.set("pan", files.pan!); form.set("photo", files.photo!);
 
     startT(async () => {
       const res = await submitOnboardingIntakeAction(token, form);
-      if (!res.ok) { setErr(res.message || "Couldn’t submit your details."); return; }
-      setOk(res.message || "Thanks - we’ve got your details.");
+      if (!res.ok) { setErr(res.message || "Couldn't submit your details. Try again."); return; }
+      setOk(res.message || "Thanks - we've got your details.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
 
@@ -85,101 +156,118 @@ export function JoinForm({ token }: { token: string }) {
   }
 
   return (
-    <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <form ref={formRef} onSubmit={submit} noValidate style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Section title="About you" />
-      <div>
-        <label style={labelStyle}>Full name</label>
-        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" style={inputStyle} autoComplete="name" />
-      </div>
-      <div>
-        <label style={labelStyle}>Personal email</label>
-        <input required type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" style={inputStyle} autoComplete="email" />
-        <p className="faint" style={hint}>Your login details go here once your account is ready.</p>
-      </div>
-      <div>
-        <label style={labelStyle}>Date of birth</label>
-        <DobInput value={dateOfBirth} onChange={setDateOfBirth} selectStyle={inputStyle} />
-      </div>
-      <div>
-        <label style={labelStyle}>Gender</label>
-        <select required value={gender} onChange={(e) => setGender(e.target.value as typeof gender)} style={inputStyle}>
-          <option value="">- Select -</option>
-          <option value="FEMALE">Female</option>
-          <option value="MALE">Male</option>
-        </select>
-      </div>
-      <div>
-        <label style={labelStyle}>Joining date</label>
-        <DatePicker value={joinDate} onChange={setJoinDate} />
-      </div>
-
-      <Section title="Identity (KYC)" note="Used only for payroll and statutory records. Only Aydus admins can see these." />
-      <div>
-        <label style={labelStyle}>Aadhaar number</label>
-        <input required inputMode="numeric" maxLength={14} placeholder="1234 5678 9012" autoComplete="off" {...field("aadhaarNumber")} />
-      </div>
-      <FileField label="Aadhaar card" accept={DOC_TYPES} file={files.aadhaar} onPick={(l) => pickFile("aadhaar", l)} hint="Photo or PDF of the front and back, up to 5 MB." />
-      <div>
-        <label style={labelStyle}>PAN number</label>
-        <input required maxLength={10} placeholder="ABCDE1234F" autoComplete="off" {...field("panNumber")} style={{ ...inputStyle, textTransform: "uppercase" }} />
-      </div>
-      <FileField label="PAN card" accept={DOC_TYPES} file={files.pan} onPick={(l) => pickFile("pan", l)} hint="Photo or PDF, up to 5 MB." />
-      <FileField label="Your photo" accept={PHOTO_TYPES} file={files.photo} onPick={(l) => pickFile("photo", l)} hint="A clear, recent passport-style photo (JPG or PNG)." />
-      <div>
-        <label style={labelStyle}>UAN for PF <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>(if you have one)</span></label>
-        <input inputMode="numeric" maxLength={14} placeholder="12-digit UAN" autoComplete="off" {...field("uan")} />
-        <p className="faint" style={hint}>From a previous employer&rsquo;s PF. Leave blank if this is your first job.</p>
+      <Row k="name" label="Full name" error={show("name")}>
+        <input id="name" value={name} onChange={(e) => setName(onlyName(e.target.value))} onBlur={leave("name")} placeholder="As on your PAN card"
+          style={show("name") ? inputErr : inputStyle} autoComplete="name" aria-invalid={!!show("name")} />
+      </Row>
+      <Row k="personalEmail" label="Personal email" error={show("personalEmail")} hint="Your login details will be sent here.">
+        <input id="personalEmail" type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value.replace(/\s/g, ""))} onBlur={leave("personalEmail")}
+          placeholder="you@gmail.com" style={show("personalEmail") ? inputErr : inputStyle} autoComplete="email" aria-invalid={!!show("personalEmail")} />
+      </Row>
+      <Row k="dateOfBirth" label="Date of birth" error={show("dateOfBirth")}>
+        <div onBlur={leave("dateOfBirth")}><DobInput value={dateOfBirth} onChange={setDateOfBirth} selectStyle={inputStyle} /></div>
+      </Row>
+      <div style={twoCol}>
+        <Row k="gender" label="Gender" error={show("gender")}>
+          <select id="gender" value={gender} onChange={(e) => { setGender(e.target.value as typeof gender); setTouched((t) => ({ ...t, gender: true })); }}
+            style={show("gender") ? inputErr : inputStyle} aria-invalid={!!show("gender")}>
+            <option value="">Select</option>
+            <option value="FEMALE">Female</option>
+            <option value="MALE">Male</option>
+          </select>
+        </Row>
+        <Row k="joinDate" label="Joining date" error={show("joinDate")}>
+          <div onBlur={leave("joinDate")}><DatePicker value={joinDate} onChange={setJoinDate} /></div>
+        </Row>
       </div>
 
-      <Section title="Bank details" note="For your salary." />
-      <div>
-        <label style={labelStyle}>Bank name</label>
-        <input required placeholder="HDFC Bank" {...field("bankName")} />
-      </div>
-      <div>
-        <label style={labelStyle}>Account number</label>
-        <input required inputMode="numeric" autoComplete="off" {...field("accountNumber")} />
-      </div>
-      <div>
-        <label style={labelStyle}>Re-enter account number</label>
-        <input required inputMode="numeric" autoComplete="off" onPaste={(e) => e.preventDefault()} {...field("accountNumberConfirm")} />
+      <Section title="Identity" note="Only Aydus admins can see these." />
+      <div style={twoCol}>
+        <Row k="aadhaarNumber" label="Aadhaar number" error={show("aadhaarNumber")}>
+          <input inputMode="numeric" placeholder="1234 5678 9012" autoComplete="off" {...field("aadhaarNumber")} />
+        </Row>
+        <Row k="panNumber" label="PAN" error={show("panNumber")}>
+          <input placeholder="ABCPE1234F" autoComplete="off" autoCapitalize="characters" {...field("panNumber")} />
+        </Row>
       </div>
       <div style={twoCol}>
-        <div>
-          <label style={labelStyle}>IFSC</label>
-          <input required maxLength={11} placeholder="HDFC0001234" {...field("ifsc")} style={{ ...inputStyle, textTransform: "uppercase" }} />
-        </div>
-        <div>
-          <label style={labelStyle}>Branch name</label>
-          <input required placeholder="Indiranagar" {...field("branchName")} />
-        </div>
+        <FileField k="aadhaar" label="Aadhaar card" accept={DOC_TYPES} file={files.aadhaar} onPick={(l) => pickFile("aadhaar", l)} hint="Front and back. JPG, PNG or PDF, up to 5 MB." error={show("aadhaar")} />
+        <FileField k="pan" label="PAN card" accept={DOC_TYPES} file={files.pan} onPick={(l) => pickFile("pan", l)} hint="JPG, PNG or PDF, up to 5 MB." error={show("pan")} />
+      </div>
+      <div style={twoCol}>
+        <FileField k="photo" label="Your photo" accept={PHOTO_TYPES} file={files.photo} onPick={(l) => pickFile("photo", l)} hint="Recent, passport style. JPG or PNG." error={show("photo")} />
+        <Row k="uan" label="UAN (PF number)" error={show("uan")} hint="12 digits, on your PF passbook or old salary slip.">
+          <input inputMode="numeric" placeholder="100123456789" autoComplete="off" {...field("uan")} />
+        </Row>
       </div>
 
-      {([1, 2] as const).map((n) => (
-        <div key={n} style={{ display: "contents" }}>
-          <Section title={`Emergency contact ${n}`} />
-          <div>
-            <label style={labelStyle}>Name</label>
-            <input required {...field(`emergency${n}Name`)} />
-          </div>
-          <div style={twoCol}>
-            <div>
-              <label style={labelStyle}>Relationship</label>
-              <input required placeholder="Mother, spouse…" {...field(`emergency${n}Relation`)} />
-            </div>
-            <div>
-              <label style={labelStyle}>Phone number</label>
-              <input required type="tel" placeholder="+91 98765 43210" autoComplete="off" {...field(`emergency${n}Phone`)} />
-            </div>
-          </div>
-        </div>
-      ))}
+      <Section title="Bank details" note="Where your salary goes." />
+      <div style={twoCol}>
+        <Row k="bankName" label="Bank name" error={show("bankName")}>
+          <input placeholder="HDFC Bank" {...field("bankName")} />
+        </Row>
+        <Row k="branchName" label="Branch" error={show("branchName")}>
+          <input placeholder="Indiranagar" {...field("branchName")} />
+        </Row>
+      </div>
+      <div style={twoCol}>
+        <Row k="accountNumber" label="Account number" error={show("accountNumber")}>
+          <input inputMode="numeric" autoComplete="off" {...field("accountNumber")} />
+        </Row>
+        <Row k="accountNumberConfirm" label="Re-enter account number" error={show("accountNumberConfirm")}>
+          <input inputMode="numeric" autoComplete="off" onPaste={(e) => e.preventDefault()} {...field("accountNumberConfirm")} />
+        </Row>
+      </div>
+      <Row k="ifsc" label="IFSC" error={show("ifsc")} hint="On your cheque book or bank app.">
+        <input placeholder="HDFC0001234" autoCapitalize="characters" {...field("ifsc")} />
+      </Row>
 
-      {err && <div className="badge-err" style={banner}>{err}</div>}
+      {([1, 2] as const).map((n) => {
+        const pk = `emergency${n}Phone` as const;
+        return (
+          <div key={n} style={{ display: "contents" }}>
+            <Section title={`Emergency contact ${n}`} />
+            <div style={twoCol}>
+              <Row k={`emergency${n}Name`} label="Name" error={show(`emergency${n}Name`)}>
+                <input {...field(`emergency${n}Name`)} />
+              </Row>
+              <Row k={`emergency${n}Relation`} label="Relationship" error={show(`emergency${n}Relation`)}>
+                <input placeholder="Mother, spouse…" {...field(`emergency${n}Relation`)} />
+              </Row>
+            </div>
+            <Row k={pk} label="Phone number" error={show(pk)}>
+              <div style={{ display: "grid", gridTemplateColumns: "150px 1fr", gap: 8 }}>
+                <select aria-label="Country code" value={cc[n]} onChange={(e) => { setCc({ ...cc, [n]: e.target.value }); setPhoneNum({ ...phoneNum, [n]: phoneNum[n].slice(0, e.target.value === "+91" ? 10 : 12) }); }}
+                  style={inputStyle}>
+                  {COUNTRY_CODES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+                </select>
+                <input id={pk} type="tel" inputMode="numeric" autoComplete="off" placeholder={cc[n] === "+91" ? "98765 43210" : "Phone number"}
+                  value={phoneNum[n]} onChange={(e) => setPhoneNum({ ...phoneNum, [n]: onlyDigits(cc[n] === "+91" ? 10 : 12)(e.target.value) })}
+                  onBlur={leave(pk)} style={show(pk) ? inputErr : inputStyle} aria-invalid={!!show(pk)} />
+              </div>
+            </Row>
+          </div>
+        );
+      })}
+
+      {err && <div className="badge-err" role="alert" style={banner}>{err}</div>}
       <button type="submit" className="btn" style={{ width: "100%", padding: "14px", marginTop: 6 }} disabled={pending}>
         {pending ? "Uploading and submitting…" : "Submit my details"}
       </button>
+      <p className="faint" style={{ ...hint, textAlign: "center", marginTop: -4 }}>All fields are required.</p>
     </form>
+  );
+}
+
+function Row({ k, label, error, hint: text, children }: { k: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div data-f={k} style={{ minWidth: 0 }}>
+      <label htmlFor={k} style={labelStyle}>{label}</label>
+      {children}
+      {error ? <p role="alert" style={errText}>{error}</p> : text ? <p className="faint" style={hint}>{text}</p> : null}
+    </div>
   );
 }
 
@@ -192,18 +280,18 @@ function Section({ title, note }: { title: string; note?: string }) {
   );
 }
 
-function FileField({ label, accept, file, onPick, hint: text }: { label: string; accept: string; file: File | null; onPick: (l: FileList | null) => void; hint: string }) {
+function FileField({ k, label, accept, file, onPick, hint: text, error }: { k: string; label: string; accept: string; file: File | null; onPick: (l: FileList | null) => void; hint: string; error?: string }) {
   return (
-    <div>
+    <div data-f={k} style={{ minWidth: 0 }}>
       <label style={labelStyle}>{label}</label>
-      <label style={{ ...inputStyle, display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
-        <span className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 13 }}>{file ? "Change" : "Choose file"}</span>
+      <label style={{ ...(error ? inputErr : inputStyle), display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
+        <span className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 13, flexShrink: 0 }}>{file ? "Change" : "Choose file"}</span>
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: file ? "var(--ink)" : "var(--soft)" }}>
           {file ? file.name : "No file chosen"}
         </span>
         <input type="file" accept={accept} onChange={(e) => onPick(e.target.files)} style={{ position: "absolute", width: 1, height: 1, opacity: 0 }} />
       </label>
-      <p className="faint" style={hint}>{text}</p>
+      {error ? <p role="alert" style={errText}>{error}</p> : <p className="faint" style={hint}>{text}</p>}
     </div>
   );
 }
@@ -215,10 +303,12 @@ const labelStyle: React.CSSProperties = {
 const inputStyle: React.CSSProperties = {
   width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
   background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8, padding: "10px 12px", outline: "none",
-  position: "relative",
+  position: "relative", minHeight: 42, boxSizing: "border-box",
 };
+const inputErr: React.CSSProperties = { ...inputStyle, borderColor: "#C2410C", boxShadow: "0 0 0 3px rgba(194,65,12,.12)" };
 const hint: React.CSSProperties = { fontSize: 12, margin: "6px 0 0" };
-const twoCol: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16 };
+const errText: React.CSSProperties = { fontSize: 12, margin: "6px 0 0", color: "#C2410C", fontWeight: 500 };
+const twoCol: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16, alignItems: "start" };
 const banner: React.CSSProperties = {
   display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 12.5,
   textTransform: "none", letterSpacing: 0, fontWeight: 400,

@@ -321,6 +321,8 @@ export function DobInput({ value, onChange, selectStyle: styleOverride }: { valu
  */
 export function AddPersonButton({ roles, canGrantAdmin = false }: { roles: RoleOption[]; canGrantAdmin?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"fill" | "link">("fill");
+  const close = () => { setOpen(false); setMode("fill"); };
 
   return (
     <>
@@ -329,15 +331,29 @@ export function AddPersonButton({ roles, canGrantAdmin = false }: { roles: RoleO
       </button>
 
       {open && (
-        <div onClick={() => setOpen(false)} className="ops-scrim">
+        <div onClick={close} className="ops-scrim">
           <div role="dialog" aria-modal="true" aria-labelledby="dlg-add-person" onClick={(e) => e.stopPropagation()} className="ops-dialog wide">
             <div className="ops-dialog-head">
               <h3 id="dlg-add-person">Add a person</h3>
-              <button type="button" className="ops-x" onClick={() => setOpen(false)} aria-label="Close">{X_ICON}</button>
+              <button type="button" className="ops-x" onClick={close} aria-label="Close">{X_ICON}</button>
+            </div>
+            {/* Two ways in: HR fills the details now, or sends the new hire a
+                link to fill them (with KYC) themselves. */}
+            <div role="tablist" aria-label="How to add them" style={{ display: "inline-flex", gap: 4, padding: 4, borderRadius: 10, background: "rgba(0,0,0,.05)", margin: "2px 0 18px" }}>
+              {([["fill", "I'll fill in their details"], ["link", "Send them a link to fill"]] as const).map(([m, label]) => (
+                <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
+                  style={{ border: 0, cursor: "pointer", padding: "7px 14px", borderRadius: 7, fontSize: 13, fontWeight: 600, fontFamily: "inherit",
+                    background: mode === m ? "#fff" : "transparent", color: mode === m ? "#17150f" : "#8A867F",
+                    boxShadow: mode === m ? "0 1px 2px rgba(0,0,0,.1)" : "none" }}>
+                  {label}
+                </button>
+              ))}
             </div>
             {/* The form keeps its own success banner - it carries the one-time
                 temporary password, so the modal stays open until dismissed. */}
-            <EmployeeForm roles={roles} mode="create" canGrantAdmin={canGrantAdmin} />
+            {mode === "fill"
+              ? <EmployeeForm roles={roles} mode="create" canGrantAdmin={canGrantAdmin} />
+              : <IntakeLinkPanel onCancel={close} />}
           </div>
         </div>
       )}
@@ -535,9 +551,8 @@ const X_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
  * type. The candidate's own submission generates the work email and feeds
  * Access provisioning, which is where Google account creation happens.
  */
-export function OnboardingInviteButton() {
+function IntakeLinkPanel({ onCancel }: { onCancel: () => void }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [employmentType, setEmploymentType] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ url: string; message: string } | null>(null);
@@ -547,7 +562,6 @@ export function OnboardingInviteButton() {
   function reset() {
     setEmploymentType(""); setError(""); setResult(null); setCopied(false);
   }
-  function close() { setOpen(false); reset(); }
 
   function submit() {
     setError("");
@@ -572,20 +586,8 @@ export function OnboardingInviteButton() {
 
   return (
     <>
-      <button type="button" className="fl-btn ghost" onClick={() => setOpen(true)}>
-        New hire intake link
-      </button>
-
-      {open && (
-        <div onClick={close} className="ops-scrim">
-          <div role="dialog" aria-modal="true" aria-labelledby="dlg-intake" onClick={(e) => e.stopPropagation()} className="ops-dialog wide" style={{ maxWidth: 560 }}>
-            <div className="ops-dialog-head" style={{ marginBottom: 4 }}>
-              <h3 id="dlg-intake">New hire intake link</h3>
-              <button type="button" className="ops-x" onClick={close} aria-label="Close">{X_ICON}</button>
-            </div>
             <p style={{ fontSize: 12.5, color: "#8A867F", margin: "0 0 18px" }}>
-              Share this before they have a work email. They fill in their name, personal email, date of birth and
-              joining date. Their work email and Google account are created later, from Access.
+              They fill in their own details, KYC and bank details. HR gets an email at talent@aydus.co when they submit.
             </p>
 
             <div>
@@ -594,7 +596,7 @@ export function OnboardingInviteButton() {
               {result ? (
                 <div>
                   <Banner kind="ok">{result.message}</Banner>
-                  <label className="ops-label" htmlFor="intake-link">Intake link</label>
+                  <label className="ops-label" htmlFor="intake-link">Joining link</label>
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                     <input id="intake-link" readOnly value={result.url} onFocus={(e) => e.target.select()}
                       className="fl-input" style={{ fontSize: 13 }} />
@@ -617,17 +619,14 @@ export function OnboardingInviteButton() {
                     <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
                   </Field>
                   <div className="ops-dialog-foot" style={{ marginTop: 22 }}>
-                    <button type="button" className="fl-btn ghost" onClick={close} disabled={pending}>Cancel</button>
+                    <button type="button" className="fl-btn ghost" onClick={onCancel} disabled={pending}>Cancel</button>
                     <button type="button" className="fl-btn" onClick={submit} disabled={pending}>
-                      {pending ? "Creating…" : "Create intake link"}
+                      {pending ? "Creating…" : "Create link"}
                     </button>
                   </div>
                 </>
               )}
             </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }

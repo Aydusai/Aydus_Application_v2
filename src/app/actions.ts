@@ -45,6 +45,7 @@ import {
   type PermissionKey,
   namesByIds,
   ensureSpaceBoard,
+  sendIntakeSubmittedEmail,
 } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@/lib/invites";
@@ -1032,7 +1033,8 @@ async function generateUniqueWorkEmail(tx: Prisma.TransactionClient, fullName: s
 }
 
 const onboardingIntakeSchema = z.object({
-  name: z.string().trim().min(1, "Enter your full name.").max(120),
+  name: z.string().trim().min(2, "Enter your full name.").max(120)
+    .regex(/^[A-Za-z][A-Za-z .'-]*$/, "Names can only have letters, spaces, dots and hyphens."),
   personalEmail: z.string().trim().email("Enter a valid personal email.").refine(notWorkEmail, WORK_EMAIL_MSG),
   dateOfBirth: z.string().trim().regex(ISO_DATE, "Enter your date of birth."),
   gender: z.enum(["FEMALE", "MALE"], { message: "Choose your gender." }),
@@ -1169,6 +1171,15 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
 
   // Bell notification to whoever manages tool access: time to pick a job role and send it for approval.
   if (created) await notifyIntakeSubmitted({ id: created.id, name: d.name, email: workEmail }).catch((e) => console.error("notifyIntakeSubmitted failed:", e));
+
+  // Email HR (talent@aydus.co) that the form is in. No KYC numbers in the email:
+  // those stay in the portal, behind the admin-only KYC card.
+  if (created) {
+    await sendIntakeSubmittedEmail({
+      userId: created.id, name: d.name, workEmail, personalEmail: d.personalEmail.toLowerCase(),
+      joinDate: d.joinDate, employmentType: invite.employmentType,
+    }).catch((e) => console.error("sendIntakeSubmittedEmail failed:", e));
+  }
 
   await audit({ actorId: null, actorEmail: workEmail, action: "user.onboarding_intake", target: workEmail,
     meta: { personalEmail: d.personalEmail.toLowerCase(), invitedBy: invite.createdByEmail } });
