@@ -2308,7 +2308,7 @@ function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: stri
             </Labeled>
             {format === "NUMBER" && (
               <Labeled label="Target">
-                <input style={fInp} type="number" step="any" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="e.g. 10000000" />
+                <input style={fInp} type="number" step="any" min={0} value={target} onChange={(e) => setTarget(e.target.value)} placeholder="e.g. 10000000" />
               </Labeled>
             )}
           </div>

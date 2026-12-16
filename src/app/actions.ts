@@ -108,8 +108,8 @@ const addLeaveSchema = z.object({
   userId: z.string().min(1, "Choose an employee."),
   startDate: z.string().trim().min(1, "Pick a first day."),
   endDate: z.string().trim().min(1, "Pick a last day."),
-  paidDays: z.coerce.number().min(0, "Paid days can’t be negative."),
-  unpaidDays: z.coerce.number().min(0, "Unpaid days can’t be negative."),
+  paidDays: z.coerce.number().min(0, "Paid days can’t be negative.").max(366).refine((n) => Number.isInteger(n * 2), "Use whole or half days, like 1 or 1.5."),
+  unpaidDays: z.coerce.number().min(0, "Unpaid days can’t be negative.").max(366).refine((n) => Number.isInteger(n * 2), "Use whole or half days, like 1 or 1.5."),
   reason: z.string().trim().max(500).optional(),
 });
 export type AddLeaveInput = z.infer<typeof addLeaveSchema>;
@@ -252,8 +252,8 @@ export async function addLeaveRecordAction(input: AddLeaveInput): Promise<Result
 const leaveRecordSchema = z.object({
   startDate: z.string().trim().min(1, "Pick a first day."),
   endDate: z.string().trim().min(1, "Pick a last day."),
-  paidDays: z.coerce.number().min(0, "Paid days can’t be negative."),
-  unpaidDays: z.coerce.number().min(0, "Unpaid days can’t be negative."),
+  paidDays: z.coerce.number().min(0, "Paid days can’t be negative.").max(366).refine((n) => Number.isInteger(n * 2), "Use whole or half days, like 1 or 1.5."),
+  unpaidDays: z.coerce.number().min(0, "Unpaid days can’t be negative.").max(366).refine((n) => Number.isInteger(n * 2), "Use whole or half days, like 1 or 1.5."),
   reason: z.string().trim().max(500).optional(),
 });
 export type LeaveRecordInput = z.infer<typeof leaveRecordSchema>;
@@ -430,6 +430,8 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
   const d = parsed.data;
   const email = d.email.toLowerCase();
+  if (!/@aydus\.co$/.test(email)) return { ok: false, message: "Work email must be an @aydus.co address." };
+  if (!/^[A-Za-z][A-Za-z .'-]*$/.test(d.name.trim())) return { ok: false, message: "Names can only have letters, spaces, dots and hyphens." };
 
   if (await prisma.user.findUnique({ where: { email } })) {
     return { ok: false, message: "A user with that email already exists." };

@@ -205,6 +205,7 @@ function LinkModal({ campaignId, link, onClose }: { campaignId: string; link: Sh
 
   function save() {
     if (!title.trim() && !url.trim()) { setErr("Give it a name or a link."); return; }
+    if (url.trim() && !/^(https?:\/\/)?[^\s/.]+\.[^\s]{2,}$/i.test(url.trim())) { setErr("That link doesn't look right. Paste the full address, like https://docs.google.com/…"); return; }
     setErr("");
     startT(async () => {
       let id = link?.id;
@@ -232,7 +233,7 @@ function LinkModal({ campaignId, link, onClose }: { campaignId: string; link: Sh
         <input id="lk-name" autoFocus className="fl-input" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. P&L 2026"
           onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
         <label className="fl-label" htmlFor="lk-url" style={{ marginTop: 14, marginBottom: 6 }}>Link</label>
-        <input id="lk-url" className="fl-input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" inputMode="url"
+        <input id="lk-url" className="fl-input" value={url} onChange={(e) => setUrl(e.target.value.replace(/\s/g, ""))} placeholder="https://…" inputMode="url"
           onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
         {err && <div style={{ marginTop: 10, fontSize: 13, color: "var(--err)" }}>{err}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 20 }}>

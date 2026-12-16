@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./styles/themes.css";
 import "./globals.css";
+import { InputGuard } from "./input-guard";
 import "./styles/flow-home-spaces.css";
 import "./styles/flow-people.css";
 import "./styles/flow-ops.css";
@@ -59,7 +60,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Apply the saved theme before first paint (no flash). */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <InputGuard />
+        {children}
+      </body>
     </html>
   );
 }

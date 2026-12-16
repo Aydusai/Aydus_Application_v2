@@ -725,6 +725,7 @@ export async function adjustLeaveBalanceAction(input: {
 
   const days = Math.round(Number(input.days) * 10) / 10;
   if (!Number.isFinite(days) || days === 0) return { ok: false, message: "Enter the number of days to add (or a negative number to remove)." };
+  if (!Number.isInteger(days * 2)) return { ok: false, message: "Use whole or half days, like 1, 1.5 or -0.5." };
   if (Math.abs(days) > 60) return { ok: false, message: "That's more than 60 days at once — check the number." };
   const reason = input.reason.trim();
   if (reason.length < 3) return { ok: false, message: "Give a reason, so the change can be explained later." };

@@ -85,6 +85,8 @@ export function AdminHead({
 
 type RoleOption = { id: string; label: string };
 
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+
 export function EmployeeForm({
   roles,
   mode,
@@ -136,6 +138,10 @@ export function EmployeeForm({
   function submit() {
     setError(""); setOkMsg("");
     if (isEmployee && !employmentType) { setError("Choose an employment type."); return; }
+    if (name.trim().length < 2) { setError("Enter their full name."); return; }
+    if (!EMAIL_OK.test(email.trim())) { setError("Enter a valid work email, like jane@aydus.co."); return; }
+    if (isCreate && isEmployee && !/@aydus\.co$/i.test(email.trim())) { setError("Work email must be an @aydus.co address."); return; }
+    if (personalEmail.trim() && !EMAIL_OK.test(personalEmail.trim())) { setError("That personal email doesn't look right."); return; }
     if (!joinDate) { setError("Choose a join date."); return; }
     if (/@aydus\.co$/i.test(personalEmail.trim())) { setError("Personal email can't be an aydus.co address. Use their own email, like Gmail."); return; }
 
@@ -186,14 +192,14 @@ export function EmployeeForm({
           </Field>
         )}
         <Field label="Full name" required>
-          <input className="fl-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" />
+          <input className="fl-input" value={name} onChange={(e) => setName(e.target.value.replace(/[^A-Za-z .'-]/g, "").replace(/\s{2,}/g, " ").slice(0, 80))} placeholder="Jane Doe" autoComplete="off" />
         </Field>
         <Field label="Work email" required>
-          <input className="fl-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@aydus.co" />
+          <input className="fl-input" type="email" value={email} onChange={(e) => setEmail(e.target.value.replace(/\s/g, "").toLowerCase())} placeholder="jane@aydus.co" autoComplete="off" />
         </Field>
         {isEmployee && (
           <Field label="Personal email">
-            <input className="fl-input" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" />
+            <input className="fl-input" type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value.replace(/\s/g, "").toLowerCase())} placeholder="jane@gmail.com" autoComplete="off" />
           </Field>
         )}
         {isEmployee && (
