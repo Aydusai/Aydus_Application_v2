@@ -472,10 +472,34 @@ function BoardInner({
   // One week's table: its rows, then the hover-only Add row.
   const weekTable = (w: string) => {
     const list = byWeek.get(w) ?? [];
+    // An empty week: a friendly dashed box with one clear next step.
+    if (list.length === 0 && adding !== w) {
+      return (
+        <div className="o3-emptybox">
+          <span className="o3-emptybox-ic" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
+          </span>
+          <p>{filter === "goal" ? "No goals" : filter === "task" ? "No tasks" : "No tasks or goals"} planned yet.</p>
+          {canAdd && (w === NO_DATE ? !!tasks?.canEdit : true) && (
+            <button type="button" className="o3-ghostbtn" onClick={() => setAdding(w)}>+ Add {w === NO_DATE || !goals ? "task" : tasks?.canEdit ? "task or goal" : "goal"}</button>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="board-scroll-x">
         <table className="board-studio-table">
           <BoardCols />
+          {list.length > 0 && (
+            <thead className="o3-thead">
+              <tr>
+                <th scope="col">{filter === "goal" ? "Goal" : filter === "task" ? "Task" : "Task / goal"}</th>
+                {spacePeople && !hide.has("by") && <th scope="col">Assigned</th>}
+                {!hide.has("deadline") && <th scope="col">Due</th>}
+                <th aria-hidden="true" />
+              </tr>
+            </thead>
+          )}
           <tbody>
             {SECTIONS.map((s) => {
               const rows = rowsOf(w, s.key);
@@ -501,7 +525,7 @@ function BoardInner({
               <tr className="board-addrow"><td colSpan={nCols}>
                 <button type="button" onClick={() => setAdding(w)}>
                   <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                  Add {w === NO_DATE || !goals ? "task" : tasks?.canEdit ? "task/goal" : "goal"}
+                  Add {w === NO_DATE || !goals ? "task" : tasks?.canEdit ? "task or goal" : "goal"}
                 </button>
               </td></tr>
             )}
@@ -515,7 +539,8 @@ function BoardInner({
     <HiddenCols.Provider value={NO_HIDDEN}>
     <div className={`studio-page ab o3${detail ? " has-drawer" : ""}`}>
       <div className={embedded ? "o3-headblock" : "o3-headblock o3-sticky"}>
-      <div className="o3-topline">
+      <div className={embedded ? "o3-topline" : "o3-topline o3-pagehead"}>
+        {!embedded && <h1 className="o3-title">{title}</h1>}
         {(searchOpen || query) && (
           <span className="o3-search is-open">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -535,12 +560,13 @@ function BoardInner({
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
           </button>
         )}
+        {!embedded && canAdd && (
+          <button type="button" className="o3-primary" onClick={openAdd}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            Add {goals && tasks?.canEdit ? "task / goal" : goals ? "goal" : "task"}
+          </button>
+        )}
       </div>
-      {!embedded && (
-        <header className="o3-band">
-          <h1>{title}</h1>
-        </header>
-      )}
       {kindChips}
       </div>
 
@@ -602,17 +628,24 @@ function BoardInner({
         const st = weekStats(w);
         const named = weekTitle(w) !== weekName(w);
         const toggle = () => w === lastWeek && !opened.has(w) ? setClosedLast((v) => !v) : toggleWeek(w);
+        const isNow = w === thisWeek;
+        const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
+        const sub = [named ? weekName(w) : null,
+          w === NO_DATE ? `${(byWeek.get(w) ?? []).length} waiting for a date` : st.total ? `${st.done} of ${st.total} done` : null].filter(Boolean).join(" · ");
         return (
-          <section key={w} className="o3-card o3-week">
+          <section key={w} className={`o3-card o3-week${isNow ? " is-now" : ""}`}>
             <div className="o3-week-head is-toggle" onClick={(e) => { if (!(e.target as HTMLElement).closest(".o3-week-right, .o3-fold")) toggle(); }}>
-              <button type="button" className="o3-fold" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${weekTitle(w)}`} onClick={toggle}>{chevron(open)}</button>
-              <h2>{w === NO_DATE ? "No deadline" : weekTitle(w)}</h2>
-              {named && <span className="o3-sub">{weekName(w)}</span>}
+              <button type="button" className="o3-fold o3-chip" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${weekTitle(w)}`} onClick={toggle}>
+                {w === NO_DATE ? ICON_INBOX : isNow ? ICON_CAL : w > thisWeek ? ICON_NEXT : ICON_DONE}
+              </button>
+              <span className="o3-week-titles">
+                <h2>{w === NO_DATE ? "No deadline" : weekTitle(w)}</h2>
+                {sub && <span className="o3-sub">{sub}</span>}
+              </span>
               <span className="o3-week-right">
-                {carryControl(w, byWeek.get(w) ?? [])}
-                {w !== NO_DATE && w !== thisWeek && st.allDone ? <span title="All done" role="img" aria-label="All done">{tick}</span>
-                  : st.total > 0 ? <span className="o3-sub">{st.done}/{st.total} done</span>
-                  : w === NO_DATE ? <span className="o3-sub">{(byWeek.get(w) ?? []).length} waiting for a date</span> : null}
+                {st.total > 0 && w !== NO_DATE && !isNow && <Progress pct={pct} done={st.allDone} />}
+                {isNow ? <span className="o3-pill is-accent">Current</span>
+                  : carryControl(w, byWeek.get(w) ?? []) ?? (w !== NO_DATE && st.allDone ? <span className="o3-pill is-ok">All done</span> : null)}
               </span>
             </div>
             {open && weekTable(w)}
@@ -621,21 +654,36 @@ function BoardInner({
       })}
       {view === "list" && oldWeeks.length > 0 && (
         <section className="o3-card o3-older">
+          {(() => {
+            const all = oldWeeks.map(weekStats);
+            const done = all.reduce((n, s) => n + s.done, 0), total = all.reduce((n, s) => n + s.total, 0);
+            return (
+              <div className="o3-week-head">
+                <span className="o3-chip" aria-hidden="true">{ICON_HISTORY}</span>
+                <span className="o3-week-titles">
+                  <h2>Earlier weeks</h2>
+                  <span className="o3-sub">{oldWeeks.length} week{oldWeeks.length === 1 ? "" : "s"}{total ? ` · ${done} of ${total} done` : ""}</span>
+                </span>
+              </div>
+            );
+          })()}
           {oldWeeks.map((w) => {
             const open = opened.has(w);
             const st = weekStats(w);
+            const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
             return (
               <div key={w} className="o3-older-week">
                 <div className="o3-older-row">
                   <button type="button" className="o3-older-open" aria-expanded={open} onClick={() => toggleWeek(w)}>
                     {chevron(open)}
                     <b>{weekName(w)}</b>
-                    <span className="o3-sub">{st.total ? `${st.done}/${st.total}` : "Nothing yet"}</span>
+                    <span className="o3-sub">{st.total ? `${st.done} of ${st.total} done` : "Nothing planned"}</span>
                   </button>
                   <span className="o3-week-right">
+                    {st.total > 0 && <Progress pct={pct} done={st.allDone} />}
                     {carryControl(w, byWeek.get(w) ?? []) ?? (st.allDone
-                      ? <span title="All done" role="img" aria-label="All done">{tick}</span>
-                      : st.carried ? <span className="o3-sub">{st.carried} carried forward</span> : null)}
+                      ? <span className="o3-pill is-ok">All done</span>
+                      : st.carried ? <span className="o3-pill">{st.carried} carried</span> : null)}
                   </span>
                 </div>
                 {open && weekTable(w)}
@@ -903,6 +951,24 @@ function ColumnsFilter({ hidden, toggle, small = false }: { hidden: Set<ColKey>;
   );
 }
 
+// Week-card icons: this week, a later week, a past week, undated, and the earlier-weeks list.
+const ic = (d: React.ReactNode) => <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
+const ICON_CAL = ic(<><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>);
+const ICON_NEXT = ic(<><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4M10 15h5m-2-2 2 2-2 2" /></>);
+const ICON_DONE = ic(<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8.5 12 2.5 2.5 4.5-5" /></>);
+const ICON_INBOX = ic(<><path d="M4 13h4l2 3h4l2-3h4" /><path d="M5.5 6h13L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5z" /></>);
+const ICON_HISTORY = ic(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>);
+
+/** A week's progress: a slim bar and the percent beside it. Green once everything's done. */
+function Progress({ pct, done }: { pct: number; done: boolean }) {
+  return (
+    <span className="o3-progress" title={`${pct}% done`}>
+      <span className="o3-bar"><i className={done ? "is-done" : undefined} style={{ width: `${pct}%` }} /></span>
+      <b>{pct}%</b>
+    </span>
+  );
+}
+
 /** Column widths, shared by every week's table so they line up. No headings: the cells say what they are. */
 function BoardCols() {
   const hide = useContext(HiddenCols);
@@ -1017,17 +1083,19 @@ type RowActions = {
 
 /** A status as a small circle: empty (to do), half-filled (in progress), three-quarters (partly done), ticked (done). */
 function StatusIcon({ status, size = 14 }: { status: TaskStatus; size?: number }) {
+  // Colours as in the reference: purple while it's moving, green once done.
+  const ACC = "var(--t-accent, #7F56D9)", OK = "#17B26A";
   if (status === "PARTLY_DONE") return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#1C1B1A" strokeWidth="1.3" /><path d="M8 8V1.25a6.75 6.75 0 1 1 -6.75 6.75z" fill="#1C1B1A" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke={ACC} strokeWidth="1.4" /><path d="M8 8V1.25a6.75 6.75 0 1 1 -6.75 6.75z" fill={ACC} /></svg>
   );
   if (status === "COMPLETE") return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7.25" fill="#6B6862" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7.25" fill={OK} /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
   );
   if (status === "IN_PROGRESS") return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#1C1B1A" strokeWidth="1.3" /><path d="M8 1.25a6.75 6.75 0 0 1 0 13.5z" fill="#1C1B1A" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke={ACC} strokeWidth="1.4" /><path d="M8 1.25a6.75 6.75 0 0 1 0 13.5z" fill={ACC} /></svg>
   );
   return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#A6A39C" strokeWidth="1.3" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="var(--t-faint, #A6A39C)" strokeWidth="1.4" /></svg>
   );
 }
 const STATUS_NAME: Record<TaskStatus, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Done" };

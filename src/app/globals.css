@@ -2432,3 +2432,116 @@ html { scroll-behavior: smooth; }
 .studio-head, .ops-adm-head, .hm-head { width: calc(100% + 48px); max-width: none; box-sizing: border-box; }
 .portal-main .ops-scroll, .portal-main .adm-scroll { margin: 0; padding: 0; max-width: 100%; }
 @media (max-width: 868px) { .studio-head, .ops-adm-head, .hm-head { width: calc(100% + 32px); } }
+
+/* ───────── Board, after the approved reference (Sathya's board) ─────────
+   One header row (title left; search, activity and the purple Add on the
+   right) over a full-width hairline; All / Goals / Tasks as a segmented
+   control; each week a bordered card with an icon chip, its dates and a
+   status pill; tasks in a table with a slate head row; earlier weeks as
+   one card of rows with progress bars. Theme tokens only, so light and
+   dark both work. */
+.portal-main .studio-page.o3 { max-width: none; margin: 0; gap: 16px; }
+.o3-sticky { padding: 0 24px 12px !important; }
+.o3 .o3-headblock.o3-sticky { display: block; }
+.o3 .o3-pagehead { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-height: 0; margin: 0 -24px 16px; padding: 12px 24px; border-bottom: 1px solid var(--t-line); }
+.o3 .o3-title { margin: 0 auto 0 0; font-family: var(--font-studio); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--t-ink); line-height: 32px; }
+.o3 .o3-pagehead .o3-btn { width: 32px; height: 32px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-card); color: var(--t-soft); box-shadow: var(--t-shadow); }
+.o3 .o3-pagehead .o3-btn:hover { background: var(--t-hover); color: var(--t-ink); }
+.o3 .o3-pagehead .o3-search.is-open { height: 32px; border: 1px solid var(--t-accent); background: var(--t-card); box-shadow: 0 0 0 3px var(--t-accent-deep); }
+.o3-primary { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--t-accent); color: var(--t-on-accent); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; box-shadow: var(--t-shadow); }
+.o3-primary:hover { background: var(--t-accent-hi); }
+.o3-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--t-ring); }
+
+.o3 .o3-tabs { display: inline-flex; gap: 2px; width: max-content; margin: 0; padding: 3px; border: 1px solid var(--t-line); border-bottom: 1px solid var(--t-line); border-radius: 8px; background: var(--t-raised); }
+.o3 .o3-tabs button { height: 28px; padding: 0 12px; border-radius: 6px; box-shadow: none; color: var(--t-soft); font-size: 13px; font-weight: 500; }
+.o3 .o3-tabs button svg { display: none; }
+.o3 .o3-tabs button:hover { color: var(--t-ink); }
+.o3 .o3-tabs button[aria-selected="true"] { background: var(--t-card); color: var(--t-ink); font-weight: 600; box-shadow: var(--t-shadow); }
+
+.o3 .o3-card { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; padding: 0; box-shadow: var(--t-shadow); overflow: hidden; }
+.o3 .o3-week-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 14px 16px; }
+.o3 .o3-chip, .o3 .o3-fold.o3-chip { flex-shrink: 0; width: 32px; height: 32px; margin: 0; display: grid; place-items: center; border: 1px solid var(--t-ring); border-radius: 8px; background: var(--t-accent-deep); color: var(--t-accent-ink); }
+.o3 .o3-fold.o3-chip:hover { background: var(--t-ring); }
+.o3 .o3-week-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.o3 .o3-week-head h2 { margin: 0; font-family: var(--font-studio); font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--t-ink); line-height: 20px; }
+.o3 .o3-sub { font-size: 12.5px; color: var(--t-soft2); }
+.o3 .o3-week-right { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; flex-shrink: 0; }
+
+.o3-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--t-raised); color: var(--t-soft); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.o3-pill.is-accent { background: var(--t-accent-deep); color: var(--t-accent-ink); box-shadow: inset 0 0 0 1px var(--t-ring); }
+.o3-pill.is-ok { background: color-mix(in srgb, #12B76A 14%, var(--t-card)); color: color-mix(in srgb, #067647 65%, var(--t-ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #12B76A 30%, var(--t-card)); }
+.o3 .board-carry-btn { height: 22px; min-height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: color-mix(in srgb, #F79009 14%, var(--t-card)); color: color-mix(in srgb, #B54708 70%, var(--t-ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #F79009 32%, var(--t-card)); font-size: 12px; font-weight: 500; }
+.o3 .board-carry-btn:hover { background: color-mix(in srgb, #F79009 22%, var(--t-card)); }
+.o3 .board-carried { font-size: 12px; color: var(--t-soft2); }
+
+.o3-progress { display: inline-flex; align-items: center; gap: 10px; }
+.o3-bar { position: relative; width: 96px; height: 6px; border-radius: 3px; background: var(--t-raised); overflow: hidden; }
+.o3-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--t-accent); }
+.o3-bar i.is-done { background: #12B76A; }
+.o3-progress b { min-width: 34px; text-align: right; font-size: 12.5px; font-weight: 600; color: var(--t-ink); font-variant-numeric: tabular-nums; }
+
+/* The tasks table inside a card: slate head, hairline rows, no rounded slabs. */
+.o3 .board-scroll-x { margin: 0; padding: 0; }
+.o3 .board-studio-table { border-collapse: collapse; border-spacing: 0; }
+.o3 .o3-thead th { height: 36px; padding: 0 16px; background: var(--t-head); border-top: 1px solid var(--t-line); border-bottom: 1px solid var(--t-line); color: var(--t-soft); font-size: 12px; font-weight: 500; text-align: left; }
+.o3 .board-studio-table td { background: var(--t-card); border-bottom: 1px solid var(--t-raised); }
+.o3 .board-row td:first-child, .o3 .board-row td:last-child { border-radius: 0 !important; }
+.o3 .board-row td:first-child { padding-left: 16px; }
+.o3 .board-row:hover td { background: var(--t-head); }
+.o3 .board-row.is-selected td { background: var(--t-accent-deep); }
+.o3 .ab-line { min-height: 44px; gap: 10px; }
+.o3 .board-name { font-size: 14px; color: var(--t-ink); }
+.o3 .ab-when .range-cell { color: var(--t-ink2) !important; font-size: 13px; }
+.o3 .ab-when.is-late .range-cell { color: #D92D20 !important; font-weight: 500; }
+.o3 .ab-when.is-late .range-cell::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #D92D20; vertical-align: middle; }
+.o3 .board-addrow td { background: var(--t-card); border-bottom: 0; padding: 4px 8px 8px; }
+.o3 .board-addrow button { height: 32px; padding: 0 8px; border-radius: 6px; background: transparent; color: var(--t-accent-ink); font-size: 13px; font-weight: 500; opacity: 1; }
+.o3 .board-addrow button:hover { background: var(--t-accent-deep); }
+
+/* An empty week: dashed box, one icon, one line, one button. */
+.o3-emptybox { margin: 0 16px 16px; padding: 24px 16px; border: 1.5px dashed var(--t-line2, var(--t-line)); border-radius: 10px; background: color-mix(in srgb, var(--t-head) 60%, var(--t-card)); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.o3-emptybox-ic { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--t-ring); border-radius: 50%; background: var(--t-card); color: var(--t-accent-ink); }
+.o3-emptybox p { margin: 0; font-size: 13.5px; font-weight: 500; color: var(--t-ink); }
+.o3-ghostbtn { height: 28px; padding: 0 12px; border: 1px solid var(--t-line); border-radius: 6px; background: var(--t-card); color: var(--t-accent-ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; box-shadow: var(--t-shadow); }
+.o3-ghostbtn:hover { background: var(--t-accent-deep); }
+
+/* Earlier weeks: one card, a row per week. */
+.o3 .o3-older .o3-week-head { border-bottom: 1px solid var(--t-line); }
+.o3 .o3-older-week + .o3-older-week { border-top: 1px solid var(--t-raised); }
+.o3 .o3-older-row { min-height: 48px; padding: 0 16px 0 8px; gap: 12px; }
+.o3 .o3-older-open { height: 48px; gap: 10px; border-radius: 6px; }
+.o3 .o3-older-open:hover { background: transparent; }
+.o3 .o3-older-open b { min-width: 0; font-size: 14px; font-weight: 600; color: var(--t-ink); }
+.o3 .o3-older-week .board-scroll-x { border-top: 1px solid var(--t-raised); }
+
+@media (max-width: 868px) {
+  .o3-sticky { padding: 0 16px 12px !important; }
+  .o3 .o3-pagehead { margin: 0 -16px 12px; padding: 10px 16px; }
+  .o3 .o3-week-head { flex-wrap: wrap; }
+  .o3-bar { width: 64px; }
+}
+
+/* Menu: "Add task / goal" as a purple line item, Search as a plain item. */
+.sidebar-add { color: var(--t-accent-ink); font-weight: 500; }
+.sidebar-add > span { width: 18px; height: 18px; background: transparent; color: var(--t-accent-ink); box-shadow: inset 0 0 0 1.5px currentColor; }
+.sidebar-searchrow .sidebar-input { border-color: transparent; background: transparent; font-size: 13.5px; }
+.sidebar-searchrow .sidebar-input::placeholder { color: var(--t-ink2, var(--t-ink)); }
+.sidebar-searchrow .sidebar-input:hover { background: var(--t-hover); }
+/* Reference board: fixes after the first look. */
+.o3 .o3-week .board-addrow, .o3 .o3-older .board-addrow { opacity: 1 !important; }
+.o3 .board-addrow td { padding: 4px 8px 8px !important; background: var(--t-card) !important; }
+.o3 .board-addrow button, .o3 .board-addrow button:hover { width: auto; min-height: 32px; height: 32px; padding: 0 8px !important; border: 0; border-radius: 6px !important; color: var(--t-accent-ink) !important; font-size: 13px !important; font-weight: 500 !important; gap: 6px !important; opacity: 1 !important; }
+.o3 .board-addrow button { background: transparent !important; }
+.o3 .board-addrow button:hover { background: var(--t-accent-deep) !important; }
+.o3 .board-addrow button svg { color: currentColor !important; }
+.o3 .ab-when { text-align: left !important; padding-left: 8px; }
+.o3 .o3-progress b { min-width: 40px; }
+.o3 .o3-week-right:has(.o3-progress) { display: grid; grid-template-columns: auto 128px; justify-items: start; column-gap: 12px; }
+.o3 .o3-older-row { padding: 0 16px !important; }
+.o3 .o3-older-open { padding: 0 !important; }
+.o3 .o3-older-open svg { display: block !important; color: var(--t-soft2) !important; }
+.o3 .ab-status:not(.has-label) svg { width: 18px; height: 18px; }
+.o3 .o3-older-open { margin: 0 !important; }
+/* The Goal/Task switch sits at the far end of the Due cell, so dates line up under "Due". */
+.o3 td.ab-when { position: relative; padding-left: 8px !important; }
+.o3 td.ab-when .ab-kind { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }

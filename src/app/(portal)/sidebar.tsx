@@ -479,7 +479,7 @@ export function SidebarNav({
   // a reading-order preference set on one device should still be there on the
   // next one, the same way a Space's own reorder already is.
   type StandaloneKey = "timeoff" | "attendance" | "leaveWfh" | "tickets" | "escalation" | "docs" | "access";
-  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "attendance", "leaveWfh", "tickets", "escalation", "docs", "access"];
+  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "tickets", "escalation", "attendance", "leaveWfh", "docs", "access"];
 
   // Tolerant of a saved order from before a new standalone item existed (or
   // naming one that's since gone): known keys keep the order someone dragged
@@ -643,7 +643,7 @@ export function SidebarNav({
         <div style={{ padding: "0 12px 2px" }}>
           <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
             <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
-            Add task/goal
+            Add task / goal
           </button>
         </div>
       )}
