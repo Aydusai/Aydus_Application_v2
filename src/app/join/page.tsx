@@ -38,8 +38,7 @@ export default async function JoinPage({
           <>
             <h1 style={{ fontSize: 30, marginBottom: 12 }}>Welcome to Aydus</h1>
             <p className="serif muted" style={{ fontSize: 16.5, lineHeight: 1.5, margin: "0 0 8px" }}>
-              Fill in your details and KYC to get started. Keep your Aadhaar card, PAN card, a photo and your bank details handy. We&rsquo;ll set up your work account and email the login details
-              to your personal email below once it&rsquo;s ready.
+              Fill in your details to get started. Keep your Aadhaar, PAN, a photo and bank details handy.
             </p>
             <p className="faint" style={{ fontSize: 13, margin: "0 0 26px" }}>
               {TYPE_LABEL[invite.employmentType] ?? invite.employmentType}

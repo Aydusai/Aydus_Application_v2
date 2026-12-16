@@ -1241,6 +1241,38 @@ export async function decideLeaveRequest(args: {
 
 // -- Email composition
 
+/** Where new-hire joining forms are announced. Override with HR_INTAKE_EMAIL. */
+const HR_INTAKE_EMAIL = process.env.HR_INTAKE_EMAIL || "talent@aydus.co";
+const TYPE_NAMES: Record<string, string> = { FULL_TIME: "Full time", INTERNSHIP: "Internship", FREELANCE: "Freelance" };
+
+/**
+ * Tells HR a new hire has filled in their joining form. Names and dates only:
+ * KYC numbers and documents never go out by email - the button opens the
+ * person in the portal, where the admin-only KYC card shows them.
+ */
+export async function sendIntakeSubmittedEmail(p: {
+  userId: string; name: string; workEmail: string; personalEmail: string; joinDate: string; employmentType: string;
+}) {
+  const [y, m, d] = p.joinDate.split("-").map(Number);
+  const joining = y ? new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : p.joinDate;
+  const url = `${BASE_URL}/admin/employees/${p.userId}`;
+  const rows =
+    detailRow("Name", p.name) +
+    detailRow("Joining", joining) +
+    detailRow("Type", TYPE_NAMES[p.employmentType] ?? p.employmentType) +
+    detailRow("Personal email", p.personalEmail) +
+    detailRow("Work email", p.workEmail, "Created when you onboard them in Tool access");
+  const html = emailShell(
+    `${p.name} filled in their joining form`,
+    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(p.name)} has submitted their details, KYC documents and bank details. Check them in the portal, then onboard them from Tool access.</p>` +
+    detailTable(rows) +
+    `<p style="margin:24px 0 8px;"><a href="${esc(url)}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Open ${esc(p.name.split(" ")[0] || p.name)}'s profile</a></p>` +
+    `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">KYC numbers and documents aren't included in this email. Only admins can see them in the portal.</p>`,
+    "People",
+  );
+  await sendMail({ to: HR_INTAKE_EMAIL, replyTo: p.personalEmail, subject: `New joiner: ${p.name} filled in their joining form`, html });
+}
+
 /** Invite to join the portal, with a one-time, expiring link. */
 export async function sendInviteEmail(to: string, inviteUrl: string, invitedBy: string, days: number) {
   const html = emailShell(

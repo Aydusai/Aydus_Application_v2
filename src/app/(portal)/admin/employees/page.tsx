@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate, accessOf, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { AddPersonButton, InvitePersonButton, PendingInvites, OnboardingInviteButton, PendingOnboardingInvites, AdminHead } from "../admin-client";
+import { AddPersonButton, PendingInvites, PendingOnboardingInvites, AdminHead } from "../admin-client";
 import { PeopleSection, type PersonRow } from "../people-table";
 
 const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
@@ -90,8 +90,6 @@ export default async function EmployeesPage() {
         sub="Everyone on the team. Open someone with ⋯ to edit their details, reset their password or change what they can do."
       >
         {/* Managers and Public holidays are tabs under the title. Attendance upload/export and leave balances live on the Attendance and Leaves & WFH screens, for admins. */}
-        {canManage && <InvitePersonButton canGrantAdmin={canPermissions} />}
-        {canManage && <OnboardingInviteButton />}
         {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
       </AdminHead>
 
