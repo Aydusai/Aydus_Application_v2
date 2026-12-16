@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { InputGuard } from "./input-guard";
 import "./styles/flow-home-spaces.css";
 import "./styles/flow-people.css";
 import "./styles/flow-ops.css";
@@ -44,7 +45,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${serif.variable} ${sans.variable} ${display.variable} ${text.variable}`}>
-      <body>{children}</body>
+      <body>
+        <InputGuard />
+        {children}
+      </body>
     </html>
   );
 }
