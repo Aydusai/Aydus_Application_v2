@@ -34,20 +34,43 @@ async function groupMemberEmails(group: string): Promise<string[]> {
 }
 
 /** Mark everyone already in a google_group app's groups as having that app. */
+async function workspaceAccountEmails(): Promise<string[]> {
+  const domain = (process.env.GOOGLE_DOMAIN ?? "").toLowerCase();
+  if (!domain) throw new Error("GOOGLE_DOMAIN isn't set.");
+  const h = await googleHeaders([SCOPES.user]);
+  const out: string[] = [];
+  let pageToken = "";
+  for (let i = 0; i < 50; i++) {
+    const url = `${DIRECTORY}/users?domain=${encodeURIComponent(domain)}&maxResults=500${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
+    const res = await fetch(url, { headers: h });
+    const json = (await res.json().catch(() => null)) as { users?: { primaryEmail?: string; suspended?: boolean }[]; nextPageToken?: string; error?: { message?: string } } | null;
+    if (!res.ok) throw new Error(json?.error?.message ?? `Google returned ${res.status}`);
+    for (const u of json?.users ?? []) if (u.primaryEmail && !u.suspended) out.push(u.primaryEmail.toLowerCase());
+    if (!json?.nextPageToken) break;
+    pageToken = json.nextPageToken;
+  }
+  return out;
+}
+
 export async function syncGroupMembers(appId: string): Promise<SyncResult> {
   const app = await prisma.accessApp.findUnique({ where: { id: appId }, select: { id: true, connector: true, config: true, levels: true } });
   if (!app) return { ok: false, message: "App not found." };
-  if (app.connector !== "google_group") return { ok: false, message: "Only Google Groups tools can be checked this way." };
-  const groups = groupsFromConfig(app.config);
-  if (groups.length === 0) return { ok: false, message: 'This tool has no groups set in its config.' };
+  if (app.connector !== "google_group" && app.connector !== "google_workspace") return { ok: false, message: "Only Google tools can be checked this way." };
+  const groups = app.connector === "google_group" ? groupsFromConfig(app.config) : [];
+  if (app.connector === "google_group" && groups.length === 0) return { ok: false, message: 'This tool has no groups set in its config.' };
 
   let emails: string[];
   try {
-    const lists = await Promise.all(groups.map(groupMemberEmails));
-    // Someone counts as having the tool when they're in every group it grants.
-    emails = lists[0].filter((e) => lists.every((l) => l.includes(e)));
+    if (app.connector === "google_workspace") {
+      // Everyone with a live (not suspended) account in the company's Google Workspace.
+      emails = await workspaceAccountEmails();
+    } else {
+      const lists = await Promise.all(groups.map(groupMemberEmails));
+      // Someone counts as having the tool when they're in every group it grants.
+      emails = lists[0].filter((e) => lists.every((l) => l.includes(e)));
+    }
   } catch (e) {
-    return { ok: false, message: `Couldn't read the group from Google: ${e instanceof Error ? e.message : String(e)}` };
+    return { ok: false, message: `Couldn't read from Google: ${e instanceof Error ? e.message : String(e)}` };
   }
 
   const people = await prisma.user.findMany({
@@ -62,8 +85,8 @@ export async function syncGroupMembers(appId: string): Promise<SyncResult> {
     if (p.accessGrants[0]?.status === "ACTIVE") { alreadyTracked++; continue; }
     await prisma.accessGrant.upsert({
       where: { userId_appId: { userId: p.id, appId } },
-      create: { userId: p.id, appId, status: "ACTIVE", level, externalId: groups.join(","), grantedAt: new Date() },
-      update: { status: "ACTIVE", externalId: groups.join(","), lastError: null, grantedAt: new Date(), revokedAt: null },
+      create: { userId: p.id, appId, status: "ACTIVE", level, externalId: groups.length ? groups.join(",") : p.email.toLowerCase(), grantedAt: new Date() },
+      update: { status: "ACTIVE", externalId: groups.length ? groups.join(",") : p.email.toLowerCase(), lastError: null, grantedAt: new Date(), revokedAt: null },
     });
     recorded.push(p.email);
   }
