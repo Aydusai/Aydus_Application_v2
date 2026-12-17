@@ -56,6 +56,7 @@ import { putKycFile, deleteKycFile, kycFileProblem, type KycKind } from "@/lib/s
 import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
 import { lookupIfsc, type IfscResult } from "@/lib/ifsc";
+import { googleAddressInUse } from "@/lib/access/connectors/googleAuth";
 import { applyJoiningCredit, computeExitSettlement } from "@/lib/leave-engine";
 import {
   fetchEscalationChannels,
@@ -1024,13 +1025,32 @@ function workEmailBase(fullName: string): string {
 }
 
 /** Picks the first unused `base[@domain]`, trying base2, base3, ... on a clash. */
-async function generateUniqueWorkEmail(tx: Prisma.TransactionClient, fullName: string): Promise<string> {
-  const domain = process.env.ALLOWED_EMAIL_DOMAIN || "aydus.co";
+const workEmailCandidate = (base: string, n: number) => `${n === 1 ? base : `${base}${n}`}@${process.env.ALLOWED_EMAIL_DOMAIN || "aydus.co"}`;
+
+/**
+ * Addresses already held in Google Workspace by someone outside the portal (an
+ * alias, a shared inbox like talent@, a suspended ex-employee). Checked before
+ * the database transaction, which must stay short.
+ */
+async function googleTakenWorkEmails(fullName: string): Promise<Set<string>> {
+  const taken = new Set<string>();
+  const base = workEmailBase(fullName);
+  for (let n = 1; n <= 10; n++) {
+    const email = workEmailCandidate(base, n);
+    const inUse = await googleAddressInUse(email);
+    if (inUse !== true) break; // free, or can't tell: stop asking
+    taken.add(email);
+  }
+  return taken;
+}
+
+async function generateUniqueWorkEmail(tx: Prisma.TransactionClient, fullName: string, googleTaken: Set<string> = new Set()): Promise<string> {
   const base = workEmailBase(fullName);
   for (let n = 1; n <= 50; n++) {
-    const local = n === 1 ? base : `${base}${n}`;
-    const email = `${local}@${domain}`;
-    if (!(await tx.user.findUnique({ where: { email }, select: { id: true } }))) return email;
+    const email = workEmailCandidate(base, n);
+    if (googleTaken.has(email)) continue;
+    if (await tx.user.findUnique({ where: { email }, select: { id: true } })) continue;
+    return email;
   }
   throw new Error("Couldn't generate a unique work email for that name.");
 }
@@ -1108,6 +1128,7 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
     stored[kind] = { key: put.key, fileName: put.fileName };
   }
 
+  const googleTaken = await googleTakenWorkEmails(d.name);
   let workEmail: string;
   try {
     workEmail = await prisma.$transaction(async (tx) => {
@@ -1117,7 +1138,7 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
       });
       if (claim.count !== 1) throw new Error("INVITE_USED");
 
-      const email = await generateUniqueWorkEmail(tx, d.name);
+      const email = await generateUniqueWorkEmail(tx, d.name, googleTaken);
       const user = await tx.user.create({
         data: {
           name: d.name,

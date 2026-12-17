@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
+import { generateKeyPairSync } from "crypto";
 import type { ConnectorContext } from "@/lib/access/types";
 
 // googleHeaders() signs a real JWT with the configured service-account key,
@@ -64,5 +65,40 @@ describe("google group connector", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 403, message: "Not Authorized" } }), { status: 403 })));
     const r = await googleGroupConnector.revoke({ ...ctx("x@aydus.co"), app: { id: "c", key: "claude", name: "Claude", config: { groups: ["claude-users@aydus.co"] }, ownerEmail: null } });
     expect(r.outcome).toBe("failed");
+  });
+});
+
+describe("googleAddressInUse", () => {
+  // It signs its own token inside the module, so give it a real throwaway key
+  // and answer the token request first.
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const sa = Buffer.from(JSON.stringify({ client_email: "sa@test.iam", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) })).toString("base64");
+  const on = () => Object.assign(process.env, { ACCESS_LIVE_CONNECTORS: "1", GOOGLE_SA_JSON_B64: sa, GOOGLE_ADMIN_SUBJECT: "admin@aydus.co", GOOGLE_DOMAIN: "aydus.co" });
+  // Answers by URL (the token is cached across tests, so call order varies).
+  const google = (userStatus: number, groupStatus: number) => vi.fn(async (url: string) =>
+    url.includes("oauth2") ? new Response(JSON.stringify({ access_token: "t", expires_in: 3600 }), { status: 200 })
+      : url.includes("/groups/") ? new Response("{}", { status: groupStatus })
+      : new Response("{}", { status: userStatus }));
+  it("is taken when a person (or alias) has it", async () => {
+    on();
+    const { googleAddressInUse } = await import("@/lib/access/connectors/googleAuth");
+    vi.stubGlobal("fetch", google(200, 404));
+    expect(await googleAddressInUse("sam@aydus.co")).toBe(true);
+  });
+  it("is taken when a group like talent@ has it", async () => {
+    on();
+    const { googleAddressInUse } = await import("@/lib/access/connectors/googleAuth");
+    vi.stubGlobal("fetch", google(404, 200));
+    expect(await googleAddressInUse("talent@aydus.co")).toBe(true);
+  });
+  it("is free when Google has neither", async () => {
+    on();
+    const { googleAddressInUse } = await import("@/lib/access/connectors/googleAuth");
+    vi.stubGlobal("fetch", google(404, 404));
+    expect(await googleAddressInUse("new.person@aydus.co")).toBe(false);
+  });
+  it("can't tell when Google isn't set up", async () => {
+    const { googleAddressInUse } = await import("@/lib/access/connectors/googleAuth");
+    expect(await googleAddressInUse("x@aydus.co")).toBeNull();
   });
 });
