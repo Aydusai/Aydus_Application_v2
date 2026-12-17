@@ -6,6 +6,8 @@ import { InputGuard } from "./input-guard";
 import "./styles/flow-home-spaces.css";
 import "./styles/flow-people.css";
 import "./styles/flow-ops.css";
+// Last: every page after the approved reference board (see the file header).
+import "./styles/reference.css";
 
 // Self-hosted from @fontsource-variable (Google's own font files): Google Fonts
 // serves AWS build hosts a response next/font/google can't parse.

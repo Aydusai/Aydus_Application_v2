@@ -1,0 +1,214 @@
+/* ───────── Every page after the approved reference (Sathya's board) ─────────
+   Loaded last. The board (o3-*) already follows the reference; this file
+   brings every other page onto the same frame:
+   - one header row: title (20px) on the left, actions on the right, over a
+     full-width hairline, exactly as tall as the board's (57px);
+   - content 16px under that line, 16px between blocks, full width;
+   - every section a white bordered card: a head row (title, count, tools)
+     over a hairline, then its rows; tables with a slate head row;
+   - segmented tabs (white pill on slate).
+   Theme tokens only, so light and dark both work. */
+
+/* ── Page frame ── */
+.portal-main > .studio-page,
+.portal-main > .fl-page,
+.portal-main > div > .studio-page,
+.portal-main .fl-page { gap: 16px !important; max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; }
+/* Home and Spaces had 8px above the header; every header now starts at the top. */
+.portal-main .fl-page { padding-top: 0 !important; }
+/* Tabs that sit in a header row are 32px, like the board's buttons. */
+.portal-main .studio-head .studio-tabs { padding: 2px; }
+.portal-main .studio-head .studio-tab { height: 26px; min-height: 26px; }
+
+/* ── Header row ── */
+.portal-main .fl-page > header.fl-head,
+.portal-main header.att-head,
+.portal-main header.hm-head,
+.portal-main .studio-head,
+.portal-main .ops-adm-head > .fl-head {
+  display: flex !important; flex-direction: row !important; flex-wrap: wrap; align-items: center !important; justify-content: flex-start;
+  gap: 8px 12px !important;
+  box-sizing: border-box; width: calc(100% + 48px) !important; max-width: none !important;
+  min-height: 57px; margin: -24px -24px 0 !important; padding: 12px 24px !important;
+  border: 0; border-bottom: 1px solid var(--t-line) !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important;
+}
+.portal-main .ops-adm-head { display: flex; flex-direction: column; gap: 16px; box-sizing: border-box; width: calc(100% + 48px) !important; max-width: none !important; margin: -24px -24px 0 !important; padding: 0 24px !important; border: 0 !important; background: transparent !important; }
+.portal-main .ops-adm-head > .fl-head { width: calc(100% + 48px) !important; margin: 0 -24px !important; }
+.portal-main .ops-adm-head > .ops-adm-tabs { margin: 0; }
+
+/* The title block takes the free space; whatever follows sits at the right. */
+.portal-main :is(.fl-page > header.fl-head, header.att-head, header.hm-head, .studio-head, .ops-adm-head > .fl-head) > div:first-child { flex: 1 1 auto !important; min-width: 0 !important; display: flex; align-items: center; gap: 10px; }
+.portal-main :is(.fl-page > header.fl-head, header.att-head, header.hm-head, .studio-head, .ops-adm-head > .fl-head) > div:first-child > div { min-width: 0; }
+.portal-main :is(.fl-head, .att-head, .hm-head, .studio-head) h1,
+.portal-main :is(.fl-head, .att-head, .hm-head, .studio-head) .fl-title {
+  margin: 0 !important; font-family: var(--font-studio); font-size: 20px !important; line-height: 32px !important; font-weight: 600 !important; letter-spacing: -0.01em !important; color: var(--t-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* The reference header is the title alone: the one-line blurbs under titles go. */
+.portal-main :is(.fl-page > header.fl-head, header.att-head, header.hm-head, .ops-adm-head > .fl-head) .fl-sub,
+.portal-main .studio-head h1 + p { display: none !important; }
+/* Home: the date sits after the greeting, on the same line. */
+.portal-main .hm-hello { display: flex; flex-direction: row; align-items: baseline; gap: 12px; }
+.portal-main .hm-hello .hm-date { order: 2; font-size: 12.5px; color: var(--t-soft2); white-space: nowrap; }
+/* Spaces: the count beside the title, the search box button-height. */
+.portal-main .sp-head .sp-titlewrap { display: flex; align-items: baseline; gap: 10px; }
+.portal-main .sp-head .sp-search .fl-input, .portal-main header .fl-input { height: 32px; min-height: 32px; }
+/* Back links (a person's page): an arrow chip before the title, same row. */
+.portal-main .ops-adm-head .ops-back { margin: 0 !important; height: 32px; padding: 0 10px 0 6px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-card); color: var(--t-soft); display: inline-flex; align-items: center; gap: 4px; font-size: 13px; text-decoration: none; box-shadow: var(--t-shadow); flex-shrink: 0; }
+.portal-main .ops-adm-head .ops-back:hover { background: var(--t-hover); color: var(--t-ink); }
+.portal-main .studio-head .studio-back { width: 32px; height: 32px; border-radius: 8px; }
+/* Header buttons: 32px like the board's. */
+.portal-main :is(.fl-head, .att-head, .hm-head, .studio-head) :is(.fl-btn, .btn, button.o3-primary) { height: 32px; min-height: 32px; }
+
+/* ── Tabs: segmented, like All / Goals / Tasks ── */
+.portal-main .fl-tabs, .portal-main .studio-tabs { padding: 3px; gap: 2px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-raised); }
+.portal-main .fl-tabs > button, .portal-main .fl-tabs > a, .portal-main .studio-tab { height: 28px; min-height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--t-soft); }
+.portal-main .fl-tabs > [aria-selected="true"], .portal-main .fl-tabs > .is-on, .portal-main .fl-tabs > [aria-current="page"], .portal-main .studio-tab.is-active { background: var(--t-card); color: var(--t-ink); font-weight: 600; box-shadow: var(--t-shadow), 0 0 0 1px var(--t-line); }
+.portal-main .fp-page .fl-tabs { margin-top: 0; }
+
+/* ── Sections as cards ── */
+.portal-main section:has(> .ops-sec-head),
+.portal-main section:has(> .ops-bar),
+.portal-main section:has(> .att-month),
+.portal-main .hm-at,
+.portal-main .hm-notices {
+  box-sizing: border-box; min-width: 0; padding: 0 16px 8px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: var(--t-shadow);
+}
+.portal-main section > .ops-sec-head,
+.portal-main section > .ops-bar,
+.portal-main section > .att-month,
+.portal-main .hm-at > .hm-sec-head,
+.portal-main .hm-notices > .hm-sec-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 56px; box-sizing: border-box;
+  margin: 0 -16px 4px; padding: 12px 16px; border-bottom: 1px solid var(--t-line);
+}
+.portal-main :is(.ops-sec-head, .ops-bar, .hm-sec-head) .fl-h { margin: 0; font-family: var(--font-studio); font-size: 15px !important; line-height: 20px; font-weight: 600; letter-spacing: 0 !important; text-transform: none !important; color: var(--t-ink); }
+.portal-main :is(.ops-sec-head, .ops-bar) .n { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; background: var(--t-raised); color: var(--t-soft2); font-size: 11.5px; font-weight: 500; }
+.portal-main .ops-sec-head .n { margin-left: 0; }
+.portal-main section > .fl-empty { padding: 16px 0 !important; color: var(--t-soft2); font-size: 13.5px; }
+/* A table inside a section card runs edge to edge, no second border. */
+.portal-main section:has(> .ops-bar) .adm-scroll,
+.portal-main section:has(> .ops-bar) .ops-scroll { margin: -4px -16px -8px !important; border: 0 !important; border-radius: 0 0 12px 12px !important; box-shadow: none !important; max-width: none !important; }
+.portal-main section:has(> .ops-bar) .adm-table th:first-child, .portal-main section:has(> .ops-bar) .adm-table td:first-child { padding-left: 16px; }
+.portal-main section:has(> .ops-bar) .adm-table th:last-child, .portal-main section:has(> .ops-bar) .adm-table td:last-child { padding-right: 16px; }
+.portal-main section:has(> .ops-bar) .ops-fold { margin: 12px 0 4px; }
+
+/* Rows inside cards: hairlines between them, a soft hover. */
+.portal-main .ops-tk { margin: 0 -16px; padding: 12px 16px; border-radius: 0; border-bottom: 1px solid var(--t-raised); }
+.portal-main .ops-tk:last-child { border-bottom: 0; }
+.portal-main .ops-tk:hover { background: var(--t-head); }
+.portal-main .ops-invite { margin: 0 -16px; padding: 12px 16px; border-bottom: 1px solid var(--t-raised); }
+.portal-main .ops-invite:last-child { border-bottom: 0; }
+
+/* Attendance: month picker as the card head, a slate column row, hairline days. */
+.portal-main section:has(> .att-month) > div:last-child { margin: -4px -16px -8px; }
+.portal-main .att-cols { height: 36px; padding: 0 16px; background: var(--t-head); border-bottom: 1px solid var(--t-line); color: var(--t-soft); font-size: 12px; font-weight: 500; }
+.portal-main .att-row { margin: 0; padding: 8px 16px; border-radius: 0; border-bottom: 1px solid var(--t-raised); }
+.portal-main .att-row:last-child { border-bottom: 0; border-radius: 0 0 12px 12px; }
+.portal-main .att-row:hover, .portal-main .att-row.is-today { background: var(--t-head); }
+
+/* Home: the two columns line up at the top, cards the same distance apart. */
+.portal-main .hm-cols { gap: 16px; }
+.portal-main .hm-main, .portal-main .hm-side { align-self: stretch; }
+.portal-main .hm-at, .portal-main .hm-notices { height: 100%; }
+
+/* ── Cards that hold a table (Tool access: People, Apps, Runs, a person's Tools) ──
+   Head row over a hairline, the table edge to edge, every row shown (no
+   box-in-a-box scroller). */
+.portal-main .studio-card.adm-card { padding: 0 !important; gap: 0 !important; overflow: hidden; }
+.portal-main .adm-card > :first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 56px; box-sizing: border-box; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--t-line); }
+.portal-main .adm-card > :not(:first-child):not(.adm-scroll) { margin: 12px 16px 0; }
+.portal-main .adm-card > .adm-scroll { margin: 12px 0 0 !important; max-height: none; border: 0 !important; border-top: 1px solid var(--t-line) !important; border-radius: 0 !important; box-shadow: none !important; }
+.portal-main .adm-card > .adm-scroll:nth-child(2) { margin-top: 0 !important; border-top: 0 !important; }
+.portal-main .adm-card > :last-child:not(.adm-scroll) { margin-bottom: 12px; }
+.portal-main .adm-card .adm-table th { border-top: 0; }
+.portal-main :is(.adm-card, section:has(> .ops-bar)) .adm-table :is(th, td):first-child { padding-left: 16px; }
+.portal-main :is(.adm-card, section:has(> .ops-bar)) .adm-table :is(th, td):last-child { padding-right: 16px; }
+.portal-main .adm-card .studio-card-title, .portal-main .studio-card-title { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: 0; }
+
+/* ── Plain cards ── */
+.portal-main .studio-card { padding: 16px; border-radius: 12px; }
+
+/* A card built from parts: head row, body, footer (a person's Details). */
+.ref-card { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: var(--t-shadow); min-width: 0; }
+.ref-card-head { display: flex; align-items: center; gap: 8px 12px; min-height: 56px; box-sizing: border-box; padding: 12px 16px; border-bottom: 1px solid var(--t-line); }
+.ref-card-head h2 { margin: 0; font-family: var(--font-studio); font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--t-ink); }
+.ref-card-body { padding: 16px; }
+.ref-card-foot { padding: 12px 16px; border-top: 1px solid var(--t-line); }
+.ref-card-foot > div { margin: 0 !important; padding: 0 !important; border: 0 !important; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.ref-card-foot .ops-note { margin: 0 !important; }
+/* A title for what follows (Permissions, Access), lined up with card heads. */
+.ref-sec-title { padding: 8px 0 0; }
+.ref-sec-title h2 { margin: 0; font-family: var(--font-studio); font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--t-ink); }
+.ref-sec-title p { margin: 2px 0 0; font-size: 12.5px; line-height: 18px; color: var(--t-soft2); }
+
+/* ── Buttons: one size everywhere, 32px like the board's (pages set their
+   own paddings inline; the height wins). ── */
+.btn:not(.btn-round) { height: 32px; min-height: 32px; padding-top: 0 !important; padding-bottom: 0 !important; font-family: var(--font-studio); font-size: 13px !important; font-weight: 500; letter-spacing: 0; border-radius: 8px; }
+.fl-btn { border-radius: 8px; }
+.fl-btn.sm, .btn.btn-sm { height: 28px; min-height: 28px; }
+
+/* ── A space: back chip, name and tools on the header row ── */
+.portal-main .sp-space-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.portal-main .sp-space .sp-back { width: 32px; height: 32px; margin: 0; padding: 0; flex-shrink: 0; display: grid; place-items: center; box-sizing: border-box; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-card); color: var(--t-soft); box-shadow: var(--t-shadow); }
+.portal-main .sp-space .sp-back:hover { background: var(--t-hover); color: var(--t-ink); }
+.portal-main .fl-head .fl-actions { margin-left: auto; gap: 8px; }
+.portal-main .fl-head .fl-icon-btn { width: 32px; height: 32px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-card); color: var(--t-soft); box-shadow: var(--t-shadow); }
+.portal-main .fl-head .fl-icon-btn:hover { background: var(--t-hover); color: var(--t-ink); }
+/* The board inside a space: All / Goals / Tasks keeps its own width. */
+.o3 .o3-headblock:not(.o3-sticky) { display: flex; align-items: center; gap: 8px; }
+.o3 .o3-tabs { flex: none !important; width: max-content !important; }
+.o3 .o3-headblock:not(.o3-sticky) .o3-topline { margin-left: auto; }
+
+/* ── Pop-up backdrops: a neutral shade, not a purple wash ── */
+.ops-scrim, .ui-scrim, [class$="-scrim"] { background: rgba(15, 23, 42, .32) !important; }
+
+/* ── A space's Links: one card, a hairline row per link, Add as the last row ── */
+.portal-main .sp-space .lk2 { gap: 0; padding: 0; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: var(--t-shadow); overflow: hidden; }
+.portal-main .sp-space .lk2-row { margin: 0; min-height: 48px; padding: 0 16px; border-radius: 0; border-bottom: 1px solid var(--t-raised); }
+.portal-main .sp-space .lk2-row:hover { background: var(--t-head); }
+.portal-main .sp-space .lk2-num { background: var(--t-raised); color: var(--t-soft); }
+.portal-main .sp-space .lk2-name { color: var(--t-ink); }
+.portal-main .sp-space .lk2-add { align-self: stretch; height: 44px; min-height: 44px; margin: 0; padding: 0 16px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--t-accent-ink); font-size: 13px; font-weight: 500; text-align: left; }
+.portal-main .sp-space .lk2-add:hover { background: var(--t-accent-deep); color: var(--t-accent-ink); }
+/* Notes and the other space panels sit in a card too. */
+.portal-main .sp-space .sp-panel { padding: 8px 16px 16px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: var(--t-shadow); }
+
+/* ── Spaces list: one card, a slate column row, hairline rows ── */
+.portal-main section:has(> .sp-cols) { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: var(--t-shadow); overflow: hidden; }
+.portal-main .sp-cols { height: 36px; padding: 0 16px; background: var(--t-head); border-bottom: 1px solid var(--t-line); color: var(--t-soft); font-size: 12px; font-weight: 500; }
+.portal-main .sp-cols > span { color: var(--t-soft); font-size: 12px; }
+.portal-main .sp-list { padding: 0; }
+.portal-main .sp-row { margin: 0; padding: 12px 16px; border-radius: 0; border-bottom: 1px solid var(--t-raised); }
+.portal-main .sp-row:last-child { border-bottom: 0; }
+.portal-main .sp-row:hover, .portal-main .sp-row:focus-within, .portal-main .sp-row.is-open { background: var(--t-head); }
+/* Empty pages (no spaces, nothing written): the reference's dashed box. */
+.portal-main .sp > .fl-empty, .portal-main .sp > div.fl-empty { padding: 32px 16px; border: 1.5px dashed var(--t-line2, var(--t-line)); border-radius: 12px; background: color-mix(in srgb, var(--t-head) 60%, var(--t-card)); color: var(--t-soft2); }
+
+/* ── Two- and three-way switches (Attendance › Team) as one segmented control ── */
+.portal-main .fp-seg { display: inline-flex; flex-wrap: nowrap; width: max-content; max-width: 100%; gap: 2px; padding: 3px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-raised); overflow-x: auto; }
+.portal-main .fp-seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--t-soft); font-size: 13px; font-weight: 500; box-shadow: none; white-space: nowrap; }
+.portal-main .fp-seg button:hover { background: transparent; color: var(--t-ink); }
+.portal-main .fp-seg button[aria-pressed="true"] { border: 0; background: var(--t-card); color: var(--t-ink); font-weight: 600; box-shadow: var(--t-shadow), 0 0 0 1px var(--t-line); }
+
+/* ── People/attendance sections (fp-*) as cards: head row, then content ── */
+.portal-main section:has(> .fp-sec-head) { box-sizing: border-box; min-width: 0; padding: 0 16px 16px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: var(--t-shadow); }
+.portal-main section > .fp-sec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 56px; box-sizing: border-box; margin: 0 -16px 16px; padding: 12px 16px; border-bottom: 1px solid var(--t-line); }
+.portal-main .fp-sec-head .fl-h { margin: 0; font-size: 15px !important; line-height: 20px; font-weight: 600; letter-spacing: 0 !important; text-transform: none !important; color: var(--t-ink); }
+.portal-main .fp-sec-head .fl-count { min-width: 20px; height: 20px; border-radius: 6px; background: var(--t-raised); color: var(--t-soft2); font-size: 11.5px; font-weight: 500; }
+.portal-main .fp-sec-head .fp-sec-note { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--t-soft2); }
+/* Inside such a card, inner boxes lose their own frame; a table runs edge to edge. */
+.portal-main section:has(> .fp-sec-head) .fp-card { padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.portal-main section:has(> .fp-sec-head) .fp-card.fp-table-box { margin: 0 -16px -16px; padding: 0; border-top: 1px solid var(--t-line); }
+.portal-main section:has(> .fp-sec-head) .fl-empty { margin: 0 !important; padding: 8px 0 0; text-align: left; color: var(--t-soft2); font-size: 13.5px; }
+.portal-main .fp-table th:first-child, .portal-main .fp-table td:first-child { padding-left: 16px; }
+.portal-main .fp-table th:last-child, .portal-main .fp-table td:last-child { padding-right: 16px; }
+
+/* ── Form cards (Apply, holidays): same frame and type as the board's cards ── */
+.portal-main .fp-card { padding: 16px; border-radius: 12px; background: var(--t-card); box-shadow: var(--t-shadow); border: 1px solid var(--t-line); }
+.portal-main .fp-card-title { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--t-ink); }
+/* Field labels in sentence case, as in the rest of the app. */
+.portal-main .fp-label, .portal-main .studio-label { font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--t-soft); }
+.portal-main .att-hol-add { padding: 16px; border-radius: 12px; background: var(--t-card); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); }
+.portal-main .att-hol-add label, .portal-main .att-hol-add .fp-label { text-transform: none; letter-spacing: 0; }

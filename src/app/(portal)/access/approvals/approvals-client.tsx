@@ -35,9 +35,9 @@ export function ApprovalsList({ rows }: { rows: ApprovalRow[] }) {
           <h2 className="studio-card-title">Waiting for you</h2>
           <span className="studio-count">{rows.length}</span>
         </div>
-        {rows.length === 0 && <p className="faint" style={{ margin: "8px 0 4px" }}>Nothing to approve right now.</p>}
+        {rows.length === 0 && <p className="faint" style={{ margin: "14px 16px" }}>Nothing to approve right now.</p>}
         {rows.map((r) => (
-          <div key={r.runId} style={{ borderTop: "1px solid var(--line)", padding: "14px 0", display: "flex", flexDirection: "column", gap: 8 }}>
+          <div key={r.runId} style={{ borderTop: "1px solid var(--t-line, var(--line))", padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "baseline", justifyContent: "space-between" }}>
               <div>
                 <b>{r.person.name}</b>

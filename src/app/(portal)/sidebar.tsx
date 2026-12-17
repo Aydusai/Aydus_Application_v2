@@ -653,7 +653,7 @@ export function SidebarNav({
       <div className="sidebar-searchrow" style={{ padding: "0 12px 2px", position: "relative" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-          <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
+          <span style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: "var(--t-soft, var(--studio-faint))", pointerEvents: "none", display: "inline-flex" }}>
             <IconSearch />
           </span>
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
@@ -679,7 +679,7 @@ export function SidebarNav({
             placeholder="Search"
             aria-label="Search the menu"
             className="sidebar-input"
-            style={{ paddingLeft: 30 }}
+            style={{ paddingLeft: 32 }}
           />
         </div>
         </div>
@@ -864,7 +864,7 @@ export function SidebarNav({
         {(campaigns.length > 0 || canCreateCampaign) && (
           <>
             <div className={`sidebar-link${onProjects && !spacesOpen ? " active" : ""}`} style={{ padding: 0 }}>
-              <Link href="/spaces" style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", gap: 10, padding: "0 0 0 11px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
+              <Link href="/spaces" style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", gap: 8, padding: "0 0 0 9px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
                 <IconCampaigns />
                 <span>Spaces</span>
               </Link>
@@ -912,7 +912,7 @@ export function SidebarNav({
               onMouseUp={() => setStandaloneDragArmed(null)}
               onClick={() => router.push(item.href)}
               title="Drag to reorder"
-              style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 14px", cursor: "grab" }}
+              style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 8px 0 9px", cursor: "grab" }}
             >
               {item.icon}
             </span>

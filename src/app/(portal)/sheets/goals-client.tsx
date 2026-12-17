@@ -1985,8 +1985,9 @@ export function AddGoalButton({ spaces }: { spaces: SpaceOption[] }) {
 
   return (
     <>
-      <button type="button" className="btn btn-ghost" style={{ padding: "10px 20px", fontSize: 13.5 }} onClick={() => setOpen(true)}>
-        + Add Goal
+      <button type="button" className="o3-primary" onClick={() => setOpen(true)}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+        Add goal
       </button>
       {open && <AddGoalModal spaces={spaces} onClose={() => setOpen(false)} />}
     </>

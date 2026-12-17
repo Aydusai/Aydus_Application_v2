@@ -62,7 +62,7 @@ export function AppsManager({ apps }: { apps: AppRow[] }) {
       {note && <Banner kind="ok">{note}</Banner>}
       <div className="adm-scroll">
         <table className="adm-table">
-          <colgroup><col style={{ width: 220 }} /><col style={{ width: 160 }} /><col style={{ width: 190 }} /><col style={{ width: 150 }} /><col /><col style={{ width: 150 }} /></colgroup>
+          <colgroup><col style={{ width: 220 }} /><col style={{ width: 160 }} /><col style={{ width: 190 }} /><col style={{ width: 150 }} /><col /><col style={{ width: 210 }} /></colgroup>
           <thead><tr><th>App</th><th className="c">Tier</th><th className="c">Connector</th><th className="c">Levels</th><th className="c">Owner</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {apps.length === 0 && <tr><td colSpan={6} className="adm-empty">No apps yet. Add Google Workspace first and mark it as the identity app.</td></tr>}

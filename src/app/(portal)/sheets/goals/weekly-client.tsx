@@ -110,11 +110,11 @@ export function WeeklyGoals({
         {spaces.length > 0 && (
           <button
             type="button"
-            className="btn"
-            style={{ padding: "10px 20px", fontSize: 13.5 }}
+            className="o3-primary"
             onClick={() => { setMode("all"); setAdding(true); }}
           >
-            + Add Goal
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            Add goal
           </button>
         )}
       </div>
@@ -144,7 +144,7 @@ export function WeeklyGoals({
       {nothingAtAll ? (
         <div className="card" style={{ padding: "40px 26px", textAlign: "center" }}>
           <p className="serif muted" style={{ fontSize: 17, margin: 0 }}>
-            No goals yet. Add one with <strong>+ Add Goal</strong>, or from inside a space.
+            No goals yet. Add one with <strong>Add goal</strong>, or from inside a space.
           </p>
         </div>
       ) : shown.length === 0 && !adding ? (

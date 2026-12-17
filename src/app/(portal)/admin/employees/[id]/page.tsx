@@ -44,7 +44,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const canDelete = employee.id !== user.id && employee.role.name !== "SUPER_ADMIN";
 
   return (
-    <div className="studio-page fl-page" style={{ maxWidth: 820, gap: 32 }}>
+    <div className="studio-page fl-page">
       <AdminHead
         userPermissions={user.permissions}
         title={employee.name || "Edit employee"}
@@ -55,8 +55,9 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         {canManage && employee.role.name !== "SUPER_ADMIN" && <ResetPasswordButton userId={employee.id} userEmail={employee.email} />}
       </AdminHead>
       {canManage && (
-      <section aria-labelledby="details-h">
-      <h2 id="details-h" className="fl-h" style={{ marginBottom: 12 }}>Details</h2>
+      <section aria-labelledby="details-h" className="ref-card">
+      <div className="ref-card-head"><h2 id="details-h">Details</h2></div>
+      <div className="ref-card-body">
 
       <EmployeeForm
         roles={roles.map((r) => ({ id: r.id, label: r.label }))}
@@ -84,8 +85,11 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         }}
       />
 
+      </div>
       {canDelete && (
-        <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} />
+        <div className="ref-card-foot">
+          <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} />
+        </div>
       )}
       </section>
       )}
@@ -94,9 +98,9 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
 
       {showPermissions && (
         <>
-          <div style={{ marginBottom: -16 }}>
-            <h2 className="fl-h" style={{ margin: 0 }}>Permissions</h2>
-            <p className="fl-sub" style={{ fontSize: 12.5 }}>Switch on what {employee.name?.split(" ")[0] || "they"} can do. Changes apply within a minute.</p>
+          <div className="ref-sec-title">
+            <h2>Permissions</h2>
+            <p>Switch on what {employee.name?.split(" ")[0] || "they"} can do. Changes apply within a minute.</p>
           </div>
           <PermissionMatrix
             single
@@ -109,9 +113,9 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
 
       {(showAccess || showAccessToggle) && (
         <>
-          <div style={{ padding: "10px 4px 0" }}>
-            <h2 className="studio-card-title">Access</h2>
-            <p style={{ margin: "4px 0 0", fontSize: 14.5, color: "var(--soft)" }}>Job role, checks, tool access, and onboarding or offboarding runs.</p>
+          <div className="ref-sec-title">
+            <h2>Access</h2>
+            <p>Job role, checks, tool access, and onboarding or offboarding runs.</p>
           </div>
           {canPermissions && (
             <section className="studio-card">

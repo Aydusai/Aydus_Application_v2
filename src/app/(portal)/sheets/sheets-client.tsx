@@ -84,13 +84,15 @@ export function CampaignView({
 
   return (
     <div className="studio-page fl-page sp-space">
-      <div className="sp-space-top">
-        <a href="/spaces" className="sp-back">
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-          All spaces
-        </a>
+      <>
+        {/* One header row, as on the board: back to all spaces, the name, then the tools. */}
         <header className="fl-head">
-          <h1 className="fl-title">{campaignName}</h1>
+          <div className="sp-space-title">
+            <a href="/spaces" className="sp-back" aria-label="All spaces" title="All spaces">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+            </a>
+            <h1 className="fl-title">{campaignName}</h1>
+          </div>
           <div className="fl-actions">
             {section === "goals" && (
               <button type="button" className="fl-icon-btn" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
@@ -117,7 +119,7 @@ export function CampaignView({
             </button>
           ))}
         </div>
-      </div>
+      </>
       {logsOpen && <LogsPanel boardId={board.boardId} title={campaignName} onClose={() => setLogsOpen(false)} />}
       {peopleOpen && (
         <CampaignMembersModal campaign={{ id: campaignId, name: campaignName }} onClose={() => setPeopleOpen(false)} />
