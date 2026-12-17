@@ -65,3 +65,24 @@ export async function googleAccessToken(scopes: string[]): Promise<string> {
 export async function googleHeaders(scopes: string[]): Promise<Record<string, string>> {
   return { Authorization: `Bearer ${await googleAccessToken(scopes)}`, "Content-Type": "application/json" };
 }
+
+/**
+ * Is this address already taken in Google Workspace - by a person (including
+ * suspended ones and aliases) or by a group like talent@? Used before giving a
+ * new hire a work email, so they never land on someone else's mailbox.
+ * Null means "couldn't check" (Google not configured or not reachable).
+ */
+export async function googleAddressInUse(email: string): Promise<boolean | null> {
+  if (!liveConnectorsEnabled() || !googleConfigured()) return null;
+  try {
+    const h = await googleHeaders([SCOPES.user, SCOPES.member]);
+    const u = await fetch(`${DIRECTORY}/users/${encodeURIComponent(email)}?fields=primaryEmail`, { headers: h });
+    if (u.status === 200) return true;
+    if (u.status !== 404) return null;
+    const g = await fetch(`${DIRECTORY}/groups/${encodeURIComponent(email)}/members?maxResults=1`, { headers: h });
+    if (g.status === 200) return true;
+    return g.status === 404 ? false : null;
+  } catch {
+    return null;
+  }
+}
