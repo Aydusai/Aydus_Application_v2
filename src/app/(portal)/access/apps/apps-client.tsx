@@ -81,8 +81,8 @@ export function AppsManager({ apps }: { apps: AppRow[] }) {
                 <td className="c">{a.levels.split(",").join(", ")}</td>
                 <td className="c">{a.ownerEmail ?? <span className="faint">-</span>}<span className="faint" style={{ display: "block", fontSize: 12 }}>{a.roleCount} role(s) · {a.grantCount} grant(s)</span></td>
                 <td className="r" style={{ whiteSpace: "nowrap" }}>
-                  {a.connector === "google_group" && (
-                    <><button type="button" className="adm-ghost" disabled={pending} onClick={() => sync(a)} title="Record everyone already in this tool's Google group, so offboarding removes them later. Changes nothing in Google.">Find existing members</button>{" "}</>
+                  {(a.connector === "google_group" || a.connector === "google_workspace") && (
+                    <><button type="button" className="adm-ghost" disabled={pending} onClick={() => sync(a)} title={a.connector === "google_workspace" ? "Record everyone who already has a company Google account, so their stage is right and offboarding removes it later. Changes nothing in Google." : "Record everyone already in this tool's Google group, so offboarding removes them later. Changes nothing in Google."}>Find existing members</button>{" "}</>
                   )}
                   <button type="button" className="adm-ghost" disabled={pending} onClick={() => { setError(""); setDraft(toDraft(a)); }}>Edit</button>{" "}
                   <button type="button" className="adm-ghost" disabled={pending} onClick={() => remove(a)} style={{ color: "var(--err)" }}>Delete</button>

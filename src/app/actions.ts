@@ -1190,7 +1190,9 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
 
   await audit({ actorId: null, actorEmail: workEmail, action: "user.onboarding_intake", target: workEmail,
     meta: { personalEmail: d.personalEmail.toLowerCase(), invitedBy: invite.createdByEmail } });
-  revalidatePath("/admin/employees");
+  // No revalidatePath here: it makes Next re-render the /join page the new hire
+  // is on, and with the link now used that swaps their thank-you message for
+  // "This link doesn't work". The People page is dynamic, so it's fresh anyway.
   return {
     ok: true,
     workEmail,
