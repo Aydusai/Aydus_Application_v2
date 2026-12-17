@@ -43,9 +43,16 @@ export async function managerIdsOf(userId: string): Promise<string[]> {
   return Array.from(new Set(all.map((m) => m.id)));
 }
 
-/** Who may approve onboarding for this person, when requested by `requesterId`. */
+/**
+ * Who may approve onboarding for this person, when requested by `requesterId`.
+ * The new hire's manager(s) decide - and only they - even when the manager is
+ * the one who started it (user rule, 2026-12-17). With no manager set, it falls
+ * back to the access admins, never the requester.
+ */
 export async function approverIdsFor(userId: string, requesterId: string | null): Promise<string[]> {
-  const ids = new Set([...(await managerIdsOf(userId)), ...(await accessManagerIds())]);
+  const managers = (await managerIdsOf(userId)).filter((id) => id !== userId);
+  if (managers.length) return managers;
+  const ids = new Set(await accessManagerIds());
   ids.delete(userId);
   if (requesterId) ids.delete(requesterId);
   return Array.from(ids);
@@ -184,12 +191,9 @@ export async function pendingApprovalsFor(actorId: string): Promise<ApprovalRow[
       steps: { orderBy: [{ phase: "asc" }, { position: "asc" }], select: { action: true, level: true, app: { select: { name: true } } } },
     },
   });
-  const managers = await accessManagerIds();
   const mine: ApprovalRow[] = [];
   for (const r of runs) {
-    if (r.userId === actorId || r.startedById === actorId) continue;
-    const allowed = managers.includes(actorId) || (await managerIdsOf(r.userId)).includes(actorId);
-    if (!allowed) continue;
+    if (!(await approverIdsFor(r.userId, r.startedById)).includes(actorId)) continue;
     mine.push({
       runId: r.id,
       person: { id: r.user.id, name: personLabel(r.user), email: r.user.email, personalEmail: r.user.personalEmail, jobRole: r.user.jobRole?.name ?? null },
