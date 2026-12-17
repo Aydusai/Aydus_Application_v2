@@ -108,6 +108,21 @@ function blocked(ctx: ConnectorContext) {
   return null;
 }
 
+// Bitwarden has no "add one collection" call: a grant reads the member's
+// collections, merges its own in and writes the whole list back. Two tools
+// granted at the same moment would each write their own version and the
+// second would drop the first's collection (seen 2026-12-17: 6 of 17 lost).
+// So changes for one person run one at a time, and each write is checked
+// and retried until every collection it added is really there.
+const queues = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = queues.get(key) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  queues.set(key, next);
+  next.finally(() => { if (queues.get(key) === next) queues.delete(key); }).catch(() => {});
+  return next;
+}
+
 /** Tools without SSO/SCIM: access is a password-manager collection, granted by role. */
 export const bitwardenConnector: Connector = {
   key: "bitwarden",
@@ -119,6 +134,31 @@ export const bitwardenConnector: Connector = {
     const stop = blocked(ctx);
     if (stop) return stop;
     if (cols.length === 0) return { outcome: "failed", message: 'No collections set: add {"collections": [...]} on the job role.' };
+    return oneAtATime(email.toLowerCase(), () => grantNow(ctx, email, cols));
+  },
+  async revoke(ctx) {
+    const email = inviteEmail(ctx);
+    if (ctx.dryRun) return { outcome: "done", message: `Would remove ${email} from the organization.` };
+    const stop = blocked(ctx);
+    if (stop) return stop;
+    return oneAtATime(email.toLowerCase(), () => revokeNow(ctx, email));
+  },
+};
+
+async function grantNow(ctx: ConnectorContext, email: string, cols: { id: string; readOnly: boolean }[]) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const r = await grantOnce(ctx, email, cols);
+    if (r.outcome !== "done" || !r.externalId) return r;
+    // Read back: another process (or a person in the admin console) may have written in between.
+    const h = { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" };
+    const now = new Set(((await getMember(h, r.externalId))?.collections ?? []).map((c) => c.id));
+    if (cols.every((c) => now.has(c.id))) return r;
+  }
+  return { outcome: "failed" as const, message: "Bitwarden kept dropping this collection after saving it. Retry this step." };
+}
+
+async function grantOnce(ctx: ConnectorContext, email: string, cols: { id: string; readOnly: boolean }[]) {
+  {
     const h = { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" };
     const existing = await findMember(h, email);
     // Each tool only grants its own collection(s): merge into whatever they already hold from other
@@ -131,21 +171,20 @@ export const bitwardenConnector: Connector = {
           headers: h,
           body: JSON.stringify({ type: USER_TYPE, email, externalId: ctx.person.id, collections: merged }),
         });
-    if (res.status >= 300) return { outcome: "failed", message: `${existing ? "Update" : "Invite"}: ${apiError(res.json, res.status)}` };
+    if (res.status >= 300) return { outcome: "failed" as const, message: `${existing ? "Update" : "Invite"}: ${apiError(res.json, res.status)}` };
     const id = existing?.id ?? (res.json as { id?: string } | null)?.id ?? null;
-    return { outcome: "done", externalId: id, message: `${existing ? "Updated" : "Invited"}: now in ${merged.length} collection(s) (added ${cols.length} for ${ctx.app.name}). They accept the invite from their email.` };
-  },
-  async revoke(ctx) {
-    const email = inviteEmail(ctx);
-    if (ctx.dryRun) return { outcome: "done", message: `Would remove ${email} from the organization.` };
-    const stop = blocked(ctx);
-    if (stop) return stop;
+    return { outcome: "done" as const, externalId: id, message: `${existing ? "Updated" : "Invited"}: now in ${merged.length} collection(s) (added ${cols.length} for ${ctx.app.name}). They accept the invite from their email.` };
+  }
+}
+
+async function revokeNow(ctx: ConnectorContext, email: string) {
+  {
     const h = { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" };
     const id = ctx.externalId ?? (await findMember(h, email))?.id;
-    if (!id) return { outcome: "done", message: "Not a member - nothing to remove." };
+    if (!id) return { outcome: "done" as const, message: "Not a member - nothing to remove." };
     const res = await callApi(`${api()}/public/members/${id}`, { method: "DELETE", headers: h });
-    if (res.status === 404) return { outcome: "done", externalId: id, message: "Already removed." };
-    if (res.status >= 300) return { outcome: "failed", message: `Remove: ${apiError(res.json, res.status)}` };
-    return { outcome: "done", externalId: id, message: "Removed from the organization." };
-  },
-};
+    if (res.status === 404) return { outcome: "done" as const, externalId: id, message: "Already removed." };
+    if (res.status >= 300) return { outcome: "failed" as const, message: `Remove: ${apiError(res.json, res.status)}` };
+    return { outcome: "done" as const, externalId: id, message: "Removed from the organization." };
+  }
+}

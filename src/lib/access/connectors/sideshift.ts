@@ -4,7 +4,6 @@
 // sent as x-api-key. No OAuth here: that's only for a product that connects
 // OTHER SideShift companies, which this isn't. VERIFY against
 // https://docs.sideshift.app/platform/oauth/team before setting ACCESS_LIVE_CONNECTORS=1.
-import { randomBytes } from "crypto";
 import type { Connector, ConnectorContext } from "../types";
 import { callApi, apiError } from "../http";
 import { liveConnectorsEnabled, LIVE_OFF_MESSAGE } from "../env";
@@ -62,11 +61,13 @@ export const sideshiftConnector: Connector = {
     const res = await callApi(`${api()}/team/invites`, {
       method: "POST",
       headers: h,
-      body: JSON.stringify({ email: ctx.person.email, code: randomBytes(24).toString("hex"), role, permissions: ctx.params.permissions }),
+      // No `code`: SideShift generates the invite code itself (it rejects one we make).
+      body: JSON.stringify({ email: ctx.person.email, role, permissions: ctx.params.permissions }),
     });
     if (res.status >= 300) return { outcome: "failed", message: `Invite: ${apiError(res.json, res.status)}` };
-    const j = res.json as { data?: { inviteId?: string } } | null;
-    return { outcome: "done", externalId: j?.data?.inviteId ?? null, message: `Invited as ${role}. They accept the invite from their email.` };
+    const j = res.json as { data?: { inviteId?: string; invite?: { id?: string; code?: string } }; invite?: { id?: string; code?: string } } | null;
+    const inviteId = j?.data?.inviteId ?? j?.data?.invite?.id ?? j?.invite?.id ?? null;
+    return { outcome: "done", externalId: inviteId, message: `Invited as ${role}. They accept the invite from their email.` };
   },
   async revoke(ctx) {
     if (ctx.dryRun) return { outcome: "done", message: `Would remove ${ctx.person.email} from SideShift.` };
