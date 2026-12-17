@@ -38,6 +38,18 @@ function blocked(ctx: ConnectorContext) {
   return null;
 }
 
+/**
+ * Not a member: they may still hold an unaccepted invite. SideShift's API has no
+ * way to cancel one, so it becomes a task for a person instead of a silent "done".
+ */
+async function pendingInviteCheck(h: Record<string, string>, email: string) {
+  const res = await callApi(`${api()}/team/invites`, { headers: h });
+  const invites = res.status === 200 ? ((res.json as { data?: { email?: string; status?: string }[] } | null)?.data ?? []) : [];
+  const pending = invites.some((i) => i.email?.toLowerCase() === email.toLowerCase() && (i.status ?? "pending") === "pending");
+  if (pending) return { outcome: "manual" as const, message: `${email} never accepted their SideShift invite. Cancel it in SideShift (Settings, Team, pending invites) - SideShift's API can't.` };
+  return { outcome: "done" as const, message: "Not a member - nothing to remove." };
+}
+
 /** The creator/campaign marketing platform (not the sideshift.ai crypto exchange). Real API, no shared password. */
 export const sideshiftConnector: Connector = {
   key: "sideshift",
@@ -75,7 +87,7 @@ export const sideshiftConnector: Connector = {
     if (stop) return stop;
     const h = headers();
     const res = await callApi(`${api()}/team/members`, { method: "DELETE", headers: h, body: JSON.stringify({ memberEmail: ctx.person.email }) });
-    if (res.status === 404) return { outcome: "done", message: "Not a member - nothing to remove." };
+    if (res.status === 404) return pendingInviteCheck(h, ctx.person.email);
     if (res.status >= 300) return { outcome: "failed", message: `Remove: ${apiError(res.json, res.status)}` };
     return { outcome: "done", message: "Removed from the team." };
   },

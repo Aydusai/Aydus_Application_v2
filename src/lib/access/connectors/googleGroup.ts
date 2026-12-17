@@ -41,7 +41,10 @@ export const googleGroupConnector: Connector = {
         method: "DELETE",
         headers: h,
       });
-      if (res.status !== 204 && res.status !== 200 && res.status !== 404) return { outcome: "failed", message: `${g}: ${apiError(res.json, res.status)}` };
+      // 400 "memberKey": the Google account was already deleted earlier in this
+      // offboarding, and Google drops a deleted account from every group itself.
+      const gone = res.status === 404 || (res.status === 400 && /memberKey/i.test(apiError(res.json, res.status)));
+      if (res.status !== 204 && res.status !== 200 && !gone) return { outcome: "failed", message: `${g}: ${apiError(res.json, res.status)}` };
     }
     return { outcome: "done", message: `Removed from ${groups.join(", ")}.` };
   },

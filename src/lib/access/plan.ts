@@ -67,6 +67,7 @@ export function planOnboard(apps: PlanApp[], assignments: PlanAssignment[], gran
 export function planOffboard(apps: PlanApp[], grants: PlanGrant[]): PlannedStep[] {
   const grantBy = new Map(grants.map((g) => [g.appId, g]));
   const steps: PlannedStep[] = [];
+  const shared: { app: PlanApp; i: number; g: PlanGrant }[] = [];
   ordered(apps).forEach((app, i) => {
     const g = grantBy.get(app.id);
     if (!g || !LIVE_GRANT_STATUSES.includes(g.status as GrantStatus)) return;
@@ -74,14 +75,20 @@ export function planOffboard(apps: PlanApp[], grants: PlanGrant[]): PlannedStep[
       appId: app.id, action: "REVOKE", phase: app.identity ? 1 : 2, position: i, level: g.level, params: g.params,
       taskTitle: null, ownerEmail: app.ownerEmail, reason: `currently ${human(g.status)}`, required: true,
     });
-    if (app.connector === "bitwarden") {
-      steps.push({
-        appId: app.id, action: "TASK", phase: 3, position: i, level: g.level, params: g.params,
-        taskTitle: `Rotate the shared passwords in the ${app.name} collections this person could open`,
-        ownerEmail: app.ownerEmail, reason: "shared credentials outlive collection access", required: true,
-      });
-    }
+    if (app.connector === "bitwarden") shared.push({ app, i, g });
   });
+  // One follow-up for all of them, not one per tool: a single "rotate these" checklist.
+  if (shared.length) {
+    const first = shared[0];
+    const names = shared.map((s) => s.app.name);
+    steps.push({
+      appId: first.app.id, action: "TASK", phase: 3, position: first.i, level: first.g.level, params: first.g.params,
+      taskTitle: shared.length === 1
+        ? `Rotate the shared passwords in the ${names[0]} collection this person could open`
+        : `Rotate the shared passwords this person could open in Bitwarden: ${names.join(", ")}`,
+      ownerEmail: first.app.ownerEmail, reason: "shared credentials outlive collection access", required: true,
+    });
+  }
   return steps;
 }
 
