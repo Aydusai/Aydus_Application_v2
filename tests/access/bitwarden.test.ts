@@ -34,7 +34,8 @@ describe("bitwarden connector", () => {
       .fn()
       .mockResolvedValueOnce(token())
       .mockResolvedValueOnce(reply(200, { data: [] })) // findMember: no existing member
-      .mockResolvedValueOnce(reply(201, { id: "M1" })); // create
+      .mockResolvedValueOnce(reply(201, { id: "M1" })) // create
+      .mockResolvedValueOnce(reply(200, { id: "M1", collections: [{ id: "godaddy-shared", readOnly: true }] })); // read back
     vi.stubGlobal("fetch", fetchMock);
     const r = await (await freshConnector()).grant(ctx());
     expect(r).toMatchObject({ outcome: "done", externalId: "M1" });
@@ -48,7 +49,8 @@ describe("bitwarden connector", () => {
       .mockResolvedValueOnce(token())
       .mockResolvedValueOnce(reply(200, { data: [{ id: "M1", email: "a@aydus.co" }] })) // findMember
       .mockResolvedValueOnce(reply(200, { id: "M1", collections: [{ id: "sephora-shared", readOnly: true }] })) // getMember
-      .mockResolvedValueOnce(reply(200, { id: "M1" })); // update
+      .mockResolvedValueOnce(reply(200, { id: "M1" })) // update
+      .mockResolvedValueOnce(reply(200, { id: "M1", collections: [{ id: "sephora-shared", readOnly: true }, { id: "godaddy-shared", readOnly: true }] })); // read back
     vi.stubGlobal("fetch", fetchMock);
     const r = await (await freshConnector()).grant(ctx());
     expect(r.outcome).toBe("done");
@@ -89,12 +91,36 @@ describe("bitwarden connector", () => {
       .fn()
       .mockResolvedValueOnce(token())
       .mockResolvedValueOnce(reply(200, { data: [] }))
-      .mockResolvedValueOnce(reply(201, { id: "M1" }));
+      .mockResolvedValueOnce(reply(201, { id: "M1" }))
+      .mockResolvedValueOnce(reply(200, { id: "M1", collections: [{ id: "godaddy-shared", readOnly: true }] }));
     vi.stubGlobal("fetch", fetchMock);
     const r = await (await freshConnector()).grant(ctx({ person: { id: "u1", email: "a@aydus.co", name: "A B", givenName: "A", familyName: "B", personalEmail: "a@gmail.com", workEmailActive: false } }));
     expect(r.outcome).toBe("done");
     const body = JSON.parse(String((fetchMock.mock.calls[2][1] as RequestInit).body));
     expect(body.email).toBe("a@gmail.com");
+  });
+
+  it("two tools granted at once both keep their collection (no overwrite)", async () => {
+    // A fake Bitwarden that stores the member's collections, with a little delay on each call.
+    let cols: { id: string; readOnly: boolean }[] = [];
+    let created = false;
+    const later = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 5));
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/connect/token")) return later(token());
+      if (url.endsWith("/public/members") && (!init?.method || init.method === "GET")) return later(reply(200, { data: created ? [{ id: "M1", email: "a@aydus.co" }] : [] }));
+      if (url.endsWith("/public/members") && init?.method === "POST") { created = true; cols = JSON.parse(String(init.body)).collections; return later(reply(201, { id: "M1" })); }
+      if (url.endsWith("/public/members/M1") && init?.method === "PUT") { cols = JSON.parse(String(init.body)).collections; return later(reply(200, { id: "M1" })); }
+      if (url.endsWith("/public/members/M1")) return later(reply(200, { id: "M1", collections: cols }));
+      return reply(404, null);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const c = await freshConnector();
+    const a = ctx({ app: { id: "a1", key: "one", name: "One", config: { collections: ["c-one"] }, ownerEmail: null } });
+    const b = ctx({ app: { id: "a2", key: "two", name: "Two", config: { collections: ["c-two"] }, ownerEmail: null } });
+    const [ra, rb] = await Promise.all([c.grant(a), c.grant(b)]);
+    expect(ra.outcome).toBe("done");
+    expect(rb.outcome).toBe("done");
+    expect(cols.map((x) => x.id).sort()).toEqual(["c-one", "c-two"]);
   });
 
   it("turns 429 into a retry", async () => {
