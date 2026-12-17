@@ -55,6 +55,7 @@ import { kycSchema } from "@/lib/kyc";
 import { putKycFile, deleteKycFile, kycFileProblem, type KycKind } from "@/lib/storage";
 import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
+import { lookupIfsc, type IfscResult } from "@/lib/ifsc";
 import { applyJoiningCredit, computeExitSettlement } from "@/lib/leave-engine";
 import {
   fetchEscalationChannels,
@@ -1070,6 +1071,10 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
   ));
   if (!kycParsed.success) return { ok: false, message: kycParsed.error.issues[0]?.message ?? "Check your KYC details." };
   const kyc = kycParsed.data;
+  // The IFSC must be a real branch (checked against the public register; skipped if it can't be reached).
+  if ((await lookupIfsc(kyc.ifsc)).status === "notfound") {
+    return { ok: false, message: "That IFSC doesn't match any bank branch. Check it on your cheque book or bank app." };
+  }
   for (const kind of KYC_FILES) {
     const problem = kycFileProblem(kind, formFile(form, kind));
     if (problem) return { ok: false, message: problem };
@@ -3570,4 +3575,9 @@ export async function saveEscalationChannelsAction(
     });
   }
   return result;
+}
+
+/** Public (the joining form): is this IFSC a real branch? Returns the bank and branch to fill in. */
+export async function checkIfscAction(ifsc: string): Promise<IfscResult> {
+  return lookupIfsc(String(ifsc ?? "").slice(0, 20));
 }

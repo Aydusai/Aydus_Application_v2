@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
-import { submitOnboardingIntakeAction } from "@/app/actions";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { submitOnboardingIntakeAction, checkIfscAction } from "@/app/actions";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { DobInput } from "@/app/(portal)/admin/admin-client";
 import { kycSchema, COUNTRY_CODES } from "@/lib/kyc";
@@ -66,6 +66,27 @@ export function JoinForm({ token }: { token: string }) {
   const [ok, setOk] = useState("");
   const [pending, startT] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
+  // A complete IFSC is looked up in the bank-branch register: real ones fill
+  // in the bank and branch, made-up ones are flagged.
+  const [ifscCheck, setIfscCheck] = useState<{ code: string; status: "checking" | "ok" | "notfound" | "unknown"; bank?: string; branch?: string } | null>(null);
+  useEffect(() => {
+    const code = kyc.ifsc;
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code)) { setIfscCheck(null); return; }
+    let live = true;
+    setIfscCheck({ code, status: "checking" });
+    checkIfscAction(code).then((r) => {
+      if (!live) return;
+      setIfscCheck(r.status === "ok" ? { code, status: "ok", bank: r.bank, branch: r.branch } : { code, status: r.status });
+      if (r.status === "ok") {
+        setKyc((k) => ({
+          ...k,
+          bankName: k.bankName || r.bank.replace(/[^A-Za-z0-9 .&'(),-]/g, "").slice(0, 100),
+          branchName: k.branchName || r.branch.replace(/[^A-Za-z0-9 .&'(),-]/g, "").slice(0, 100),
+        }));
+      }
+    }).catch(() => { if (live) setIfscCheck({ code, status: "unknown" }); });
+    return () => { live = false; };
+  }, [kyc.ifsc]);
 
   const kycFull: Kyc = { ...kyc, emergency1Phone: phoneNum[1] ? `${cc[1]} ${phoneNum[1]}` : "", emergency2Phone: phoneNum[2] ? `${cc[2]} ${phoneNum[2]}` : "" };
 
@@ -87,12 +108,13 @@ export function JoinForm({ token }: { token: string }) {
     // The match and different-numbers checks only run once every field is valid; run them here too so they show straight away.
     if (!e.accountNumberConfirm && kyc.accountNumberConfirm && kyc.accountNumber !== kyc.accountNumberConfirm) e.accountNumberConfirm = "The two account numbers don't match.";
     if (!e.emergency2Phone && phoneNum[2] && `${cc[1]}${phoneNum[1]}` === `${cc[2]}${phoneNum[2]}`) e.emergency2Phone = "Give two different emergency contact numbers.";
+    if (!e.ifsc && ifscCheck?.code === kyc.ifsc && ifscCheck.status === "notfound") e.ifsc = "This IFSC doesn't match any bank branch. Check it on your cheque book or bank app.";
     for (const k of ["aadhaar", "pan", "photo"] as const) {
       if (fileErr[k]) e[k] = fileErr[k];
       else if (!files[k]) e[k] = k === "photo" ? "Upload a photo of yourself." : `Upload your ${k === "pan" ? "PAN" : "Aadhaar"} card.`;
     }
     return e;
-  }, [name, personalEmail, dateOfBirth, gender, joinDate, kycFull.emergency1Phone, kycFull.emergency2Phone, kyc, files, fileErr]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [name, personalEmail, dateOfBirth, gender, joinDate, kycFull.emergency1Phone, kycFull.emergency2Phone, kyc, files, fileErr, ifscCheck]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const show = (k: Key) => (tried || touched[k] ? errors[k] : undefined);
   const leave = (k: Key) => () => setTouched((t) => ({ ...t, [k]: true }));
@@ -220,7 +242,10 @@ export function JoinForm({ token }: { token: string }) {
           <input inputMode="numeric" autoComplete="off" onPaste={(e) => e.preventDefault()} {...field("accountNumberConfirm")} />
         </Row>
       </div>
-      <Row k="ifsc" label="IFSC" error={show("ifsc")} hint="On your cheque book or bank app.">
+      <Row k="ifsc" label="IFSC" error={show("ifsc") ?? (ifscCheck?.status === "notfound" && ifscCheck.code === kyc.ifsc ? errors.ifsc : undefined)}
+        hint={ifscCheck?.code === kyc.ifsc && ifscCheck.status === "checking" ? "Checking…"
+          : ifscCheck?.code === kyc.ifsc && ifscCheck.status === "ok" ? `✓ ${ifscCheck.bank}, ${ifscCheck.branch}`
+          : "On your cheque book or bank app."}>
         <input placeholder="HDFC0001234" autoCapitalize="characters" {...field("ifsc")} />
       </Row>
 
