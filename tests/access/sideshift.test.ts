@@ -31,7 +31,8 @@ describe("sideshift connector", () => {
     expect((fetchMock.mock.calls[0][1] as RequestInit & { headers: Record<string, string> }).headers["x-api-key"]).toBe("sspk_live_test");
     const body = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
     expect(body).toMatchObject({ email: "a@aydus.co", role: "Employee" });
-    expect(body.code).toMatch(/^[A-Za-z0-9_-]{10,128}$/);
+    // SideShift makes the invite code itself; sending one gets a 400.
+    expect(body.code).toBeUndefined();
   });
 
   it("maps an unrecognized level to Employee, the least access", async () => {
