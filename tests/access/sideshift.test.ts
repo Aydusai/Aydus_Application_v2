@@ -66,10 +66,17 @@ describe("sideshift connector", () => {
     expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ memberEmail: "a@aydus.co" });
   });
 
-  it("treats a 404 on revoke as already removed", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(reply(404, null)));
+  it("treats a 404 on revoke as already removed when there's no pending invite", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(reply(404, null)).mockResolvedValueOnce(reply(200, { data: [] })));
     const r = await sideshiftConnector.revoke(ctx());
     expect(r.outcome).toBe("done");
+  });
+
+  it("turns an unaccepted invite into a task on revoke (SideShift can't cancel invites by API)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(reply(404, null)).mockResolvedValueOnce(reply(200, { data: [{ email: "A@aydus.co", status: "pending" }] })));
+    const r = await sideshiftConnector.revoke(ctx());
+    expect(r.outcome).toBe("manual");
+    expect("message" in r ? r.message : "").toMatch(/never accepted/);
   });
 
   it("dry-run never calls the API", async () => {

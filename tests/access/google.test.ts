@@ -9,6 +9,7 @@ vi.mock("@/lib/access/connectors/googleAuth", async (importOriginal) => {
   return { ...actual, googleHeaders: vi.fn(async () => ({ Authorization: "Bearer fake", "Content-Type": "application/json" })) };
 });
 const { googleWorkspaceConnector } = await import("@/lib/access/connectors/googleWorkspace");
+const { googleGroupConnector } = await import("@/lib/access/connectors/googleGroup");
 
 const ctx = (email: string): ConnectorContext => ({
   person: { id: "u1", email, name: "A B", givenName: "A", familyName: "B", personalEmail: null },
@@ -47,5 +48,21 @@ describe("google workspace connector guards", () => {
     const r = await googleWorkspaceConnector.revoke(ctx("a@aydus.co"));
     expect(r.outcome).toBe("done");
     expect(f).toHaveBeenCalledTimes(1); // just the suspend PATCH; nothing after a 404
+  });
+});
+
+describe("google group connector", () => {
+  it("counts a deleted account (400 memberKey) as already out of the group", async () => {
+    Object.assign(process.env, { ACCESS_LIVE_CONNECTORS: "1", GOOGLE_SA_JSON_B64: "e30=", GOOGLE_ADMIN_SUBJECT: "admin@aydus.co", GOOGLE_DOMAIN: "aydus.co" });
+    const f = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 400, message: "Missing required field: memberKey" } }), { status: 400 }));
+    vi.stubGlobal("fetch", f);
+    const r = await googleGroupConnector.revoke({ ...ctx("gone@aydus.co"), app: { id: "c", key: "claude", name: "Claude", config: { groups: ["claude-users@aydus.co"] }, ownerEmail: null } });
+    expect(r.outcome).toBe("done");
+  });
+  it("still fails on a real error", async () => {
+    Object.assign(process.env, { ACCESS_LIVE_CONNECTORS: "1", GOOGLE_SA_JSON_B64: "e30=", GOOGLE_ADMIN_SUBJECT: "admin@aydus.co", GOOGLE_DOMAIN: "aydus.co" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 403, message: "Not Authorized" } }), { status: 403 })));
+    const r = await googleGroupConnector.revoke({ ...ctx("x@aydus.co"), app: { id: "c", key: "claude", name: "Claude", config: { groups: ["claude-users@aydus.co"] }, ownerEmail: null } });
+    expect(r.outcome).toBe("failed");
   });
 });

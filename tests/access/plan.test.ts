@@ -41,7 +41,7 @@ describe("planOffboard", () => {
       { appId: "slack", status: "REVOKED", level: "member", params: "{}" },
       { appId: "off", status: "ACTIVE", level: "member", params: "{}" },
     ]);
-    expect(steps.map((s) => [s.appId, s.action, s.phase])).toEqual([["google", "REVOKE", 1], ["bw", "REVOKE", 2], ["bw", "TASK", 3], ["off", "REVOKE", 2]]);
+    expect(steps.map((s) => [s.appId, s.action, s.phase])).toEqual([["google", "REVOKE", 1], ["bw", "REVOKE", 2], ["off", "REVOKE", 2], ["bw", "TASK", 3]]);
     expect(steps[1].params).toBe('{"collections":["x"]}');
   });
 });
