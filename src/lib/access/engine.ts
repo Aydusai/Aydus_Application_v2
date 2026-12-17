@@ -418,6 +418,18 @@ export async function resolveManualStep(stepId: string, outcome: "DONE" | "WAIVE
   if (!step.run.dryRun && outcome === "DONE") {
     await applyToGrant(step.run.userId, step.appId, step.action, { outcome: "done", message: "Marked done by hand" }, now);
   }
+  // A waived step mustn't leave the tool looking "in progress" forever (which
+  // made the next offboarding ask to remove access that was never given).
+  if (!step.run.dryRun && outcome === "WAIVED" && step.action === "GRANT") {
+    // Never given: back to "Not granted", so it can be offered again later.
+    await prisma.accessGrant.deleteMany({ where: { userId: step.run.userId, appId: step.appId, status: { in: ["PENDING", "PROVISIONING", "MANUAL_PENDING", "FAILED"] } } });
+  }
+  if (!step.run.dryRun && outcome === "WAIVED" && step.action === "REVOKE") {
+    await prisma.accessGrant.updateMany({
+      where: { userId: step.run.userId, appId: step.appId },
+      data: { status: "REVOKED", revokedAt: now, lastError: `Removal waived by ${actor.email ?? "an admin"}.` },
+    });
+  }
   await audit({
     actorId: actor.id, actorEmail: actor.email, action: `access.step_${outcome.toLowerCase()}`, target: step.run.user.email,
     meta: { runId: step.run.id, app: step.app.key, action: step.action },
