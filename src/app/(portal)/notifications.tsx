@@ -42,6 +42,47 @@ export function PortalTopbar({ items, unread, me }: { items: NotificationItem[];
   );
 }
 
+/**
+ * You, at the foot of the menu (desktop): picture, name and access, opening
+ * Change password and Sign out above it. `compact` is the collapsed rail: the
+ * picture alone.
+ */
+export function SidebarProfile({ me, compact = false }: { me: { name: string; initials: string; label: string }; compact?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div ref={wrapRef} className="sb-profile">
+      <button type="button" className={`sb-profile-btn${compact ? " is-compact" : ""}`} onClick={() => setOpen((v) => !v)}
+        aria-expanded={open} aria-haspopup="menu" aria-label={`${me.name}, ${me.label}`} title={compact ? `${me.name} · ${me.label}` : undefined}>
+        <span className="sb-profile-av" aria-hidden="true">{me.initials}</span>
+        {!compact && (
+          <>
+            <span className="sb-profile-text">
+              <span className="sb-profile-name">{me.name}</span>
+              <span className="sb-profile-role">{me.label}</span>
+            </span>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5" /></svg>
+          </>
+        )}
+      </button>
+      {open && (
+        <div className="topbar-menu sb-profile-menu" role="menu">
+          <Link role="menuitem" href="/change-password" className="topbar-menu-item" onClick={() => setOpen(false)}>Change password</Link>
+          <button role="menuitem" type="button" className="topbar-menu-item" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Your picture, top right: who you're signed in as, and Sign out. */
 function ProfileMenu({ me }: { me: { name: string; initials: string; label: string } }) {
   const [open, setOpen] = useState(false);
@@ -73,9 +114,11 @@ function ProfileMenu({ me }: { me: { name: string; initials: string; label: stri
   );
 }
 
-export function NotificationBell({ items, unread, onHero = false }: { items: NotificationItem[]; unread: number; /** White outline, for the Dashboard's blue header. */ onHero?: boolean }) {
+export function NotificationBell({ items, unread, onHero = false, inMenu = false }: { items: NotificationItem[]; unread: number; /** White outline, for the Dashboard's blue header. */ onHero?: boolean; /** In the side menu: the panel opens to the right of the bell, over the page. */ inMenu?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const [, startT] = useTransition();
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -90,6 +133,11 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
 
   function toggle() {
     const next = !open;
+    if (next && inMenu && btnRef.current) {
+      // The menu clips what overflows it, so the panel is placed on the page instead.
+      const r = btnRef.current.getBoundingClientRect();
+      setAt({ top: r.bottom + 8, left: Math.max(8, Math.min(r.left, window.innerWidth - 378)) });
+    }
     setOpen(next);
     // Opening the panel is the acknowledgement - clear the badge, but leave the
     // rows visible so nothing disappears out from under the reader.
@@ -120,6 +168,7 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
   return (
     <div ref={wrapRef} style={{ position: "relative" }}>
       <button
+        ref={btnRef}
         type="button"
         onClick={toggle}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
@@ -128,7 +177,7 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           background: "transparent", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center",
         } : {
           position: "relative", width: 34, height: 34, border: 0, borderRadius: 8, cursor: "pointer",
-          background: open ? "#EBE9E5" : "transparent", color: "var(--studio-ink)",
+          background: open ? "#F1F5F9" : "transparent", color: "var(--studio-ink)",
           display: "grid", placeItems: "center", transition: "background .15s ease, color .15s ease",
         }}
       >
@@ -140,7 +189,7 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           <span
             style={{
               position: "absolute", top: -4, right: -4, minWidth: 19, height: 19, padding: "0 4px", boxSizing: "border-box",
-              borderRadius: 999, background: onHero ? "var(--studio-red)" : "#7C3AED", color: "#fff", fontSize: 10.5, fontWeight: 700, border: onHero ? 0 : "2px solid var(--studio-ground)",
+              borderRadius: 999, background: onHero ? "var(--studio-red)" : "#7F56D9", color: "#fff", fontSize: 10.5, fontWeight: 700, border: onHero ? 0 : "2px solid var(--studio-ground)",
               display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1,
             }}
           >
@@ -154,9 +203,9 @@ export function NotificationBell({ items, unread, onHero = false }: { items: Not
           role="dialog"
           aria-label="Notifications"
           style={{
-            position: "absolute", top: "calc(100% + 10px)", right: 0, width: 370, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box",
+            ...(inMenu && at ? { position: "fixed", top: at.top, left: at.left, transformOrigin: "top left", zIndex: 90 } : { position: "absolute", top: "calc(100% + 10px)", right: 0 }), width: 370, maxWidth: "calc(100vw - 24px)", boxSizing: "border-box",
             background: "#fff", borderRadius: 14, padding: 8, fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
-            boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top right", zIndex: 60,
+            boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", ...(inMenu && at ? {} : { transformOrigin: "top right", zIndex: 60 }),
           }}
         >
           <div style={{ padding: "10px 10px 12px 12px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>

@@ -93,7 +93,7 @@ export function CampaignMembersModal({
             filtered.map((p) => (
               <Fragment key={p.id}>
               <button type="button" role="checkbox" aria-checked={p.isMember} onClick={() => toggle(p)} disabled={pending} style={row}>
-                <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 7, flexShrink: 0, display: "grid", placeItems: "center", background: p.isMember ? "var(--studio-blue)" : "var(--studio-ground)", boxShadow: p.isMember ? "none" : "inset 0 0 0 1.5px #C9CDD8" }}>
+                <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 7, flexShrink: 0, display: "grid", placeItems: "center", background: p.isMember ? "var(--studio-blue)" : "var(--studio-ground)", boxShadow: p.isMember ? "none" : "inset 0 0 0 1.5px #CBD5E1" }}>
                   {p.isMember && <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round"><path d="M2 6l3 3 5-5" /></svg>}
                 </span>
                 <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>

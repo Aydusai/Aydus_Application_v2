@@ -286,8 +286,8 @@ export function DatePicker({
                   style={{
                     fontFamily: "var(--font-studio)", fontSize: 14, fontWeight: isSel || isToday ? 700 : 500, height: 36, border: 0, borderRadius: 999,
                     cursor: disabled ? "default" : "pointer",
-                    background: isSel ? (flow ? "#1C1B1A" : "var(--studio-blue)") : isToday ? (flow ? "#EFEDE9" : "var(--studio-blue-tint)") : "transparent",
-                    color: disabled ? "#C9CDD8" : isSel ? "#fff" : isToday ? (flow ? "#1C1B1A" : "var(--studio-blue-ink)") : isWknd ? "var(--studio-faint)" : "var(--studio-ink)",
+                    background: isSel ? (flow ? "#0F172A" : "var(--studio-blue)") : isToday ? (flow ? "#F1F5F9" : "var(--studio-blue-tint)") : "transparent",
+                    color: disabled ? "#CBD5E1" : isSel ? "#fff" : isToday ? (flow ? "#0F172A" : "var(--studio-blue-ink)") : isWknd ? "var(--studio-faint)" : "var(--studio-ink)",
                   }}
                 >
                   {d}

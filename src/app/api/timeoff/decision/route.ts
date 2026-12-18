@@ -60,20 +60,20 @@ function esc(s: string) {
 }
 
 function page(title: string, message: string, positive: boolean, extra = "") {
-  const accent = positive ? "#4b3fd6" : "#8a8578";
+  const accent = positive ? "#7F56D9" : "#8a8578";
   return (
     "<!doctype html><html><head><meta charset='utf-8'>" +
     "<meta name='viewport' content='width=device-width, initial-scale=1'>" +
     `<title>${esc(title)}</title>` +
     "<link href='https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@500;600&display=swap' rel='stylesheet'>" +
     "<style>" +
-    "body{margin:0;font-family:'Inter',-apple-system,Helvetica,Arial,sans-serif;background:#f4f1ea;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;}" +
-    ".card{background:#faf8f3;max-width:460px;width:100%;padding:48px 44px;border-radius:18px;border:1px solid #e2ddd1;}" +
+    "body{margin:0;font-family:'Inter',-apple-system,Helvetica,Arial,sans-serif;background:#FAFAFA;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;}" +
+    ".card{background:#FFFFFF;max-width:460px;width:100%;padding:48px 44px;border-radius:18px;border:1px solid #e2ddd1;}" +
     ".eyebrow{font-size:11px;letter-spacing:2.6px;text-transform:uppercase;color:#8a8578;font-weight:600;}" +
     ".rule{height:1px;background:#e2ddd1;margin:18px 0 26px;}" +
     `h1{font-family:'Newsreader',Georgia,serif;font-weight:500;font-size:34px;line-height:1.08;margin:0 0 14px;color:${accent};}` +
-    "p{color:#6b675d;font-family:'Newsreader',Georgia,serif;font-size:18px;line-height:1.55;margin:0;}" +
-    `button{font-family:'Inter',Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;padding:13px 32px;border-radius:999px;cursor:pointer;border:1.5px solid #17150f;background:${positive ? "#17150f" : "#faf8f3"};color:${positive ? "#faf8f3" : "#17150f"};}` +
+    "p{color:#737373;font-family:'Newsreader',Georgia,serif;font-size:18px;line-height:1.55;margin:0;}" +
+    `button{font-family:'Inter',Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;padding:13px 32px;border-radius:999px;cursor:pointer;border:1.5px solid #171717;background:${positive ? "#171717" : "#FFFFFF"};color:${positive ? "#FFFFFF" : "#171717"};}` +
     "</style></head><body>" +
     `<div class='card'><div class='eyebrow'>aydus &nbsp;·&nbsp; Time Off</div><div class='rule'></div><h1>${esc(title)}</h1><p>${esc(message)}</p>${extra}</div>` +
     "</body></html>"

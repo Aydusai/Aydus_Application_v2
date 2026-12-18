@@ -403,7 +403,7 @@ function TypeChecklist({ value, onChange }: { value: LeaveType[]; onChange: (v: 
     <div ref={ref} className="tl-check">
       <button type="button" className="fl-input tl-check-btn" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span>{label}</span>
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A867F" strokeWidth="2.2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2.2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
       </button>
       {open && (
         <div className="tl-check-menu" role="group" aria-label="Types">

@@ -44,7 +44,7 @@ function dueLabel(dueISO: string, todayISO: string): string {
 
 const KIND_DOT: Record<ActionItem["kind"], { color: string; label: string; tint: string; ink: string }> = {
   WG: { color: "#E8691C", label: "Weekly goals", tint: "var(--studio-peach)", ink: "#8A3A0E" },
-  T: { color: "#2847E0", label: "Tasks", tint: "var(--studio-blue-tint)", ink: "var(--studio-blue-ink)" },
+  T: { color: "#7F56D9", label: "Tasks", tint: "var(--studio-blue-tint)", ink: "var(--studio-blue-ink)" },
   TK: { color: "#D9362B", label: "Tickets", tint: "var(--studio-red-tint)", ink: "#9A2B22" },
 };
 
@@ -71,7 +71,7 @@ function Initials({ name, size = 38, bg = "#fff", fg = "var(--studio-ink)" }: { 
 }
 
 const AVATAR_TINTS = [
-  { bg: "#E4E9FF", fg: "#1A33B0" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
+  { bg: "#F4EBFF", fg: "#6941C6" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
   { bg: "#F3E3F7", fg: "#7A2F8A" }, { bg: "#FDE3E1", fg: "#9A2B22" }, { bg: "#DCF0F0", fg: "#1F6B6B" },
 ];
 function tintFor(name: string) {
@@ -130,7 +130,7 @@ export function ActionItems({ items, todayISO, boardHref, title }: { items: Acti
           <span style={{
             flexShrink: 0, display: "inline-flex", alignItems: "center", height: 25, padding: "0 10px", borderRadius: 999, fontSize: 12.5, fontWeight: 700,
             background: late ? "var(--studio-red-tint)" : today ? "var(--studio-ink)" : "var(--studio-ground)",
-            color: late ? "#9A2B22" : today ? "#fff" : "#3A3F4F",
+            color: late ? "#9A2B22" : today ? "#fff" : "#475569",
           }}>
             {dueLabel(i.dueISO, todayISO)}
           </span>
@@ -145,7 +145,7 @@ export function ActionItems({ items, todayISO, boardHref, title }: { items: Acti
     count("week") ? `${count("week")} this week` : null,
   ].filter(Boolean).join(" · ");
 
-  const GROUP_COLOR: Record<ActionItem["group"], string> = { overdue: "var(--studio-red-ink)", today: "var(--studio-ink)", week: "#3A3F4F", later: "#3A3F4F" };
+  const GROUP_COLOR: Record<ActionItem["group"], string> = { overdue: "var(--studio-red-ink)", today: "var(--studio-ink)", week: "#475569", later: "#475569" };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -179,7 +179,7 @@ export function ActionItems({ items, todayISO, boardHref, title }: { items: Acti
                 type="button"
                 onClick={() => setShowLater((v) => !v)}
                 aria-expanded={showLater}
-                style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 8, minHeight: 34, padding: "0 13px", border: 0, borderRadius: 999, background: "var(--studio-ground)", color: "#3A3F4F", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700 }}
+                style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 8, minHeight: 34, padding: "0 13px", border: 0, borderRadius: 999, background: "var(--studio-ground)", color: "#475569", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13.5, fontWeight: 700 }}
               >
                 <Chevron open={showLater} />
                 Later ({later.length})
@@ -265,7 +265,7 @@ export function TeamAlerts({ people, title }: { people: AlertPerson[]; title?: R
             {p.onLeave && (
               <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 9px", borderRadius: 999, background: "#fff", fontSize: 11.5, fontWeight: 600, color: "var(--studio-soft)" }}>On leave</span>
             )}
-            <span style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600, color: late ? "var(--studio-red-ink)" : "#3A3F4F" }}>
+            <span style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600, color: late ? "var(--studio-red-ink)" : "#475569" }}>
               {items.length} {late ? "overdue" : "due today"}{late ? ` · oldest ${items[0].daysLate}d` : ""}
             </span>
           </span>
@@ -313,13 +313,13 @@ export function TeamAlerts({ people, title }: { people: AlertPerson[]; title?: R
           )}
           {todayPeople.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={groupLabel("#3A3F4F")}>Due today, not started <span style={countNote}>{todayCount}</span></div>
+              <div style={groupLabel("#475569")}>Due today, not started <span style={countNote}>{todayCount}</span></div>
               {todayPeople.map((p) => personGroup("today", p, p.today, false))}
             </div>
           )}
           {missed.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={groupLabel("#3A3F4F")}>Missed last week <span style={countNote}>under half done · {missed.length}</span></div>
+              <div style={groupLabel("#475569")}>Missed last week <span style={countNote}>under half done · {missed.length}</span></div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {missed.map((p) => nameChip(p, `${p.lastWeek.done} of ${p.lastWeek.total} done`))}
               </div>

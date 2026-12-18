@@ -54,7 +54,7 @@ const DOT: Record<string, string> = {
 /** A small flag; `faint` draws it as a light outline (Normal, so the rest stand out). */
 function Flag({ color, faint = false, size = 16, tight = false }: { color: string; faint?: boolean; size?: number; tight?: boolean }) {
   // `tight` keeps the same drawing a touch smaller, for the row badge.
-  const ink = faint ? "#A6A39C" : color;
+  const ink = faint ? "#94A3B8" : color;
   return (
     <svg width={tight ? 15 : size} height={tight ? 15 : size} viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0, display: "block" }}>
       <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" fill={faint ? "none" : ink} stroke={ink} strokeWidth="2" strokeLinejoin="round" />
@@ -89,7 +89,7 @@ export function PriorityPill({ value, disabled, onChange, badge = false }: { val
           ? { cursor: disabled ? "default" : "pointer" }
           : { background: "none", border: 0, padding: "3px 4px", margin: "-3px -4px", borderRadius: 6, cursor: disabled ? "default" : "pointer", display: "inline-flex" }}
       >
-        <Flag tight={badge} faint={!current || isNormal(current.id)} color={!current || isNormal(current.id) ? "#A6A39C" : colorOf(current.tone)} />
+        <Flag tight={badge} faint={!current || isNormal(current.id)} color={!current || isNormal(current.id) ? "#94A3B8" : colorOf(current.tone)} />
       </button>
       {pos && createPortal(
         <div data-new-row-menu data-datepicker-panel onClick={(e) => e.stopPropagation()}>
@@ -104,7 +104,7 @@ export function PriorityPill({ value, disabled, onChange, badge = false }: { val
                 onClick={() => { setPos(null); if (p.id !== value) onChange(p.id); }}
                 style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: p.id === value ? "var(--panel)" : "none", border: "none", cursor: "pointer", padding: "8px 14px", fontFamily: "var(--font-sans)", fontSize: 13.5, color: "var(--ink)" }}
               >
-                <Flag faint={isNormal(p.id)} color={isNormal(p.id) ? "#A6A39C" : colorOf(p.tone)} />
+                <Flag faint={isNormal(p.id)} color={isNormal(p.id) ? "#94A3B8" : colorOf(p.tone)} />
                 {p.label}
               </button>
             ))}

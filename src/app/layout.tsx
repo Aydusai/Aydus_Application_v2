@@ -5,35 +5,16 @@ import { InputGuard } from "./input-guard";
 import "./styles/flow-home-spaces.css";
 import "./styles/flow-people.css";
 import "./styles/flow-ops.css";
+import "./styles/campaigns.css";
 
 // Self-hosted from @fontsource-variable (Google's own font files): Google Fonts
 // serves AWS build hosts a response next/font/google can't parse.
-const serif = localFont({
-  src: "../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2",
-  weight: "200 800",
-  variable: "--font-serif",
-  display: "swap",
-  adjustFontFallback: "Times New Roman",
-});
-const sans = localFont({
-  src: "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+// One typeface everywhere, as on campaigns.aydus.co: Geist. The four
+// variables the stylesheets use (serif, sans, display, text) all point at it.
+const geist = localFont({
+  src: "../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
   weight: "100 900",
-  variable: "--font-sans",
-  display: "swap",
-});
-
-// The "Studio" redesign: Bricolage Grotesque for display, Figtree for text.
-// Rolled out page by page; screens not yet redesigned keep Newsreader/Inter.
-const display = localFont({
-  src: "../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2",
-  weight: "200 800",
-  variable: "--font-display",
-  display: "swap",
-});
-const text = localFont({
-  src: "../../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2",
-  weight: "300 900",
-  variable: "--font-text",
+  variable: "--font-geist",
   display: "swap",
 });
 
@@ -44,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable} ${display.variable} ${text.variable}`}>
+    <html lang="en" className={geist.variable}>
       <body>
         <InputGuard />
         {children}

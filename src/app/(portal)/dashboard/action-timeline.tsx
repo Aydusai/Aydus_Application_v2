@@ -184,7 +184,7 @@ function Row({ it, late, date, onSet }: { it: TimelineItem; late: number; date: 
       <span className="fl-grow">
         {it.href ? <Link href={it.href} className="hm-link">{title}</Link> : title}
         <span className="fl-meta hm-meta">
-          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#A8A49C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{KIND_ICON[it.kind]}</svg>
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{KIND_ICON[it.kind]}</svg>
           {k.label}
           {(it.status === "IN_PROGRESS" || it.status === "PARTLY_DONE") && <span>· {STATUS_LABEL[it.status]}</span>}
           {late > 0 && <span className="fl-late">· {late}d late</span>}

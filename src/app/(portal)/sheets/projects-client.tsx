@@ -50,7 +50,7 @@ export function ProjectsGrid({ projects, canCreate }: { projects: ProjectCard[];
         {projects.length > 0 && (
           <label className="sp-search">
             <span className="sp-sr">Search spaces</span>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#A8A49C" strokeWidth="2" strokeLinecap="round"><path d="M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3" /></svg>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round"><path d="M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3" /></svg>
             <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
               type="search"
               className="fl-input"
@@ -75,7 +75,7 @@ export function ProjectsGrid({ projects, canCreate }: { projects: ProjectCard[];
 
       {projects.length === 0 ? (
         <div className="fl-empty">
-          <p style={{ margin: "0 0 4px", fontWeight: 500, color: "#1C1B1A" }}>No spaces yet.</p>
+          <p style={{ margin: "0 0 4px", fontWeight: 500, color: "#0F172A" }}>No spaces yet.</p>
           <p style={{ margin: 0 }}>{canCreate ? "Start one with New space." : "Ask someone in a space to add you to it."}</p>
         </div>
       ) : shown.length === 0 ? (

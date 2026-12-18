@@ -73,13 +73,13 @@ function page(title: string, message: string, extra = "") {
     `<title>${esc(title)}</title>` +
     "<link href='https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap' rel='stylesheet'>" +
     "<style>" +
-    "body{margin:0;font-family:Figtree,system-ui,sans-serif;background:#F6F5F3;color:#1C1B1A;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}" +
-    ".card{background:#FCFCFB;max-width:440px;width:100%;padding:28px 26px;border-radius:16px;box-shadow:0 0 0 1px #ECEAE6;box-sizing:border-box}" +
+    "body{margin:0;font-family:Figtree,system-ui,sans-serif;background:#FAFAFA;color:#171717;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}" +
+    ".card{background:#FFFFFF;max-width:440px;width:100%;padding:28px 26px;border-radius:16px;box-shadow:0 0 0 1px #E5E5E5;box-sizing:border-box}" +
     ".brand{font-size:20px;font-weight:600;letter-spacing:-.02em;margin-bottom:18px}" +
-    "h1{font-size:22px;font-weight:600;margin:0 0 6px}p{margin:0;color:#6B6862;font-size:14.5px;line-height:1.5}" +
-    "dl{margin:18px 0 0;padding:12px 14px;border-radius:12px;background:#F3F2EF}dl div{display:flex;gap:12px;padding:4px 0;font-size:14px}dt{width:84px;color:#8A867F;flex:none}dd{margin:0}" +
+    "h1{font-size:22px;font-weight:600;margin:0 0 6px}p{margin:0;color:#737373;font-size:14.5px;line-height:1.5}" +
+    "dl{margin:18px 0 0;padding:12px 14px;border-radius:12px;background:#F5F5F5}dl div{display:flex;gap:12px;padding:4px 0;font-size:14px}dt{width:84px;color:#737373;flex:none}dd{margin:0}" +
     "form{margin-top:20px}button{font:inherit;font-size:14px;font-weight:500;height:40px;padding:0 20px;border-radius:10px;cursor:pointer}" +
-    ".primary{background:#1C1B1A;color:#fff;border:0}.ghost{background:#fff;color:#1C1B1A;border:1px solid #E6E3DE}" +
+    ".primary{background:#171717;color:#fff;border:0}.ghost{background:#fff;color:#171717;border:1px solid #E5E5E5}" +
     "</style></head><body>" +
     `<div class='card'><div class='brand'>aydus</div><h1>${esc(title)}</h1><p>${esc(message)}</p>${extra}</div>` +
     "</body></html>"

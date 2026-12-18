@@ -21,7 +21,7 @@ export const TASK_COLUMNS: {
   filled: boolean;
 }[] = [
   { id: "NOT_STARTED", label: "Not started", dot: "var(--soft)", filled: false },
-  { id: "IN_PROGRESS", label: "In Progress", dot: "var(--accent, #4b3fd6)", filled: false },
+  { id: "IN_PROGRESS", label: "In Progress", dot: "var(--accent, #7F56D9)", filled: false },
   { id: "PARTLY_DONE", label: "Partly done", dot: "#8a6414", filled: false },
   { id: "COMPLETE", label: "Complete", dot: "var(--ok, #2f9e6b)", filled: true },
 ];
@@ -454,7 +454,7 @@ export function TaskTag({ kind }: { kind: "WG" | "T" }) {
       style={{
         flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
         width: 26, height: 18, borderRadius: 999, fontSize: 9.5, fontWeight: 700,
-        letterSpacing: ".04em", color: "#fff", background: ticket ? "#c2410c" : "var(--accent, #4b3fd6)",
+        letterSpacing: ".04em", color: "#fff", background: ticket ? "#c2410c" : "var(--accent, #7F56D9)",
       }}
     >
       {kind}

@@ -239,9 +239,9 @@ function AydusLogo({ height, width }: { height?: number; width?: number }) {
 }
 
 /** A steady colour per space or person, so each one reads the same everywhere. */
-const SPACE_DOTS = ["#2847E0", "#FF7A2F", "#1E9E63", "#7A2F8A", "#D9362B", "#1F8A99", "#8C92A6"];
+const SPACE_DOTS = ["#7F56D9", "#FF7A2F", "#1E9E63", "#7A2F8A", "#D9362B", "#1F8A99", "#8C92A6"];
 const AVATAR_TINTS = [
-  { bg: "#E4E9FF", fg: "#1A33B0" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
+  { bg: "#F4EBFF", fg: "#6941C6" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
   { bg: "#F3E3F7", fg: "#7A2F8A" }, { bg: "#FDE3E1", fg: "#9A2B22" }, { bg: "#DCF0F0", fg: "#1F6B6B" },
 ];
 function hashOf(s: string): number {
@@ -268,7 +268,7 @@ const TOP_LEVEL_PAGES = new Set([
 const ticketBadge: React.CSSProperties = {
   marginLeft: "auto", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
   minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999,
-  background: "#F1E6FD", color: "#7C3AED", fontSize: 11.5, fontWeight: 600, lineHeight: 1,
+  background: "#F4EBFF", color: "#7F56D9", fontSize: 11.5, fontWeight: 600, lineHeight: 1,
 };
 
 // A section heading that doubles as a collapse toggle (inherits the section-title look).
@@ -299,6 +299,9 @@ export function SidebarNav({
   openTicketCount = 0,
   assignees = [],
   toolAccess = null,
+  bell = null,
+  profile = null,
+  profileCompact = null,
 }: {
   user: SessionUser;
   campaigns?: { id: string; name: string; kind: string; slug?: string | null }[];
@@ -318,6 +321,11 @@ export function SidebarNav({
   assignees?: { id: string; name: string }[];
   /** The Tool access link: null hides it. href is the Access home for access admins, Approvals for managers. */
   toolAccess?: { href: string; pending: number } | null;
+  /** The bell, at the top of the menu on desktop (phones keep it in the top bar). */
+  bell?: React.ReactNode;
+  /** You, at the foot of the menu on desktop; the collapsed rail shows the picture alone. */
+  profile?: React.ReactNode;
+  profileCompact?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -618,16 +626,15 @@ export function SidebarNav({
     <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Brand header: the wordmark on the left, the collapse button on the right. */}
       <div className="sidebar-headbar">
+        <Link href="/" className="sidebar-brand" aria-label="Aydus home">
+          <AydusLogo height={22} />
+        </Link>
+        {bell && <span className="sb-desktop">{bell}</span>}
         {mobileOpen ? (
           <button onClick={() => setMobileOpen(false)} className="sidebar-icon-btn" aria-label="Close menu"><IconClose /></button>
         ) : (
           <button className="sidebar-collapse-btn sidebar-icon-btn" onClick={() => setCollapsedPersist(true)} title="Collapse menu" aria-label="Collapse menu"><IconPanel /></button>
         )}
-      </div>
-      <div className="sidebar-logo">
-        <Link href="/" style={{ display: "inline-flex", alignItems: "center" }} aria-label="Aydus home">
-          <AydusLogo height={26} />
-        </Link>
       </div>
 
       {canQuickAdd && (
@@ -801,7 +808,7 @@ export function SidebarNav({
                       title={canDragTeam ? "Drag to reorder" : undefined}
                       style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 11px", cursor: canDragTeam ? "grab" : "pointer" }}
                     >
-                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#EBE9E5", color: "#3B3936", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600 }}>
+                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#F1F5F9", color: "#475569", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600 }}>
                         {initialsOf(bd.name)}
                       </span>
                     </span>
@@ -871,7 +878,7 @@ export function SidebarNav({
               <div className="sidebar-team-list">
                 {campaigns.map((c) => (
                   <Link key={c.id} href={spaceHref(c)} className={`sidebar-link ${!!c.slug && pathname === `/${c.slug}` ? "active" : ""}`} style={{ minHeight: 34, fontSize: 14.5 }}>
-                    <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: "#EBE9E5", color: "#3B3936", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600, flexShrink: 0 }}>{initialsOf(c.name).slice(0, 1)}</span>
+                    <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, background: "#F1F5F9", color: "#475569", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600, flexShrink: 0 }}>{initialsOf(c.name).slice(0, 1)}</span>
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
                   </Link>
                 ))}
@@ -931,6 +938,7 @@ export function SidebarNav({
           </Link>
         </div>
       )}
+      {profile && <div className="sb-foot sb-desktop">{profile}</div>}
 
     </div>
   );
@@ -942,10 +950,11 @@ export function SidebarNav({
       <div className="sidebar-headbar" style={{ justifyContent: "center", padding: 0 }}>
         <button className="sidebar-icon-btn" onClick={() => setCollapsedPersist(false)} title="Expand menu" aria-label="Expand menu"><IconPanel /></button>
       </div>
+      {bell && <div className="sb-desktop sb-rail-bell">{bell}</div>}
       <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
         {canQuickAdd && (
           <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); }} title="Add task/goal" aria-label="Add task or goal" style={{ border: 0, cursor: "pointer" }}>
-            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: "#1C1B1A", color: "#fff", display: "grid", placeItems: "center" }}>
+            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: "#0F172A", color: "#fff", display: "grid", placeItems: "center" }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             </span>
           </button>
@@ -997,6 +1006,7 @@ export function SidebarNav({
           </Link>
         </div>
       )}
+      {profileCompact && <div className="sb-foot is-rail sb-desktop">{profileCompact}</div>}
     </div>
   );
 

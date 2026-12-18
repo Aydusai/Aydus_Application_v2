@@ -145,7 +145,7 @@ export function ColumnHeads<K extends string>({ layout, extra }: {
                 textTransform: "uppercase", color: "var(--soft)", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden",
                 textOverflow: "ellipsis", borderBottom: "1.5px solid var(--line)", cursor: c.fixed ? "default" : "grab",
                 opacity: dragging === c.key ? 0.4 : 1,
-                boxShadow: over === c.key && dragging !== c.key ? "inset 2px 0 0 var(--accent, #4b3fd6)" : undefined,
+                boxShadow: over === c.key && dragging !== c.key ? "inset 2px 0 0 var(--accent, #7F56D9)" : undefined,
               }}
             >
               {extra?.[c.key] ?? c.header ?? c.label}

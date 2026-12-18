@@ -77,7 +77,7 @@ export function LadderInfoButton() {
   }, []);
   return (
     <button type="button" className="fl-icon-btn" title="How the ladder works" aria-label="How the ladder works"
-      aria-expanded={open} aria-controls="ladder" style={open ? { background: "#EBE9E5", color: "#1C1B1A" } : undefined}
+      aria-expanded={open} aria-controls="ladder" style={open ? { background: "#F1F5F9", color: "#0F172A" } : undefined}
       onClick={() => window.dispatchEvent(new Event("aydus:ladder-info"))}>
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></svg>
     </button>
@@ -237,7 +237,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <h2 id="ladder-title" className="fl-h" style={{ margin: 0 }}>How the ladder works</h2>
             <span style={{ flex: 1 }} />
-            <button type="button" className="ops-dots" aria-label="Close how the ladder works" onClick={() => setLadderOpen(false)} style={{ color: "#8A867F" }}>
+            <button type="button" className="ops-dots" aria-label="Close how the ladder works" onClick={() => setLadderOpen(false)} style={{ color: "#64748B" }}>
               <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -299,7 +299,7 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
 
       {channels.length === 0 ? (
         <div className="fl-empty">
-          <p style={{ fontWeight: 600, color: "#1C1B1A", margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
+          <p style={{ fontWeight: 600, color: "#0F172A", margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
           <p style={{ fontSize: 12.5, margin: 0 }}>
             Invite it with <code className="ops-code">/invite @Mention Relay</code> in Slack, then check back in a minute -
             it picks up new channels on its next poll.
@@ -346,8 +346,8 @@ function ChannelCard({
     <div className="ops-ch">
       <div className="ops-ch-head">
         <span className="ops-ch-name"><span>#</span>{channel.channel_name}</span>
-        {dirty && <span style={{ fontSize: 12.5, color: "#8A867F" }}>· Unsaved</span>}
-        <span style={{ fontSize: 12.5, color: "#8A867F", marginLeft: "auto" }}>
+        {dirty && <span style={{ fontSize: 12.5, color: "#64748B" }}>· Unsaved</span>}
+        <span style={{ fontSize: 12.5, color: "#64748B", marginLeft: "auto" }}>
           {mounted && channel.updated_at ? `Last changed ${ago(channel.updated_at)}` : ""}
         </span>
       </div>

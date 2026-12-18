@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, accessOf } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
-import { PortalTopbar, type NotificationItem } from "./notifications";
+import { PortalTopbar, NotificationBell, SidebarProfile, type NotificationItem } from "./notifications";
 import { EnvBanner } from "./env-banner";
 import { canManageAccess } from "@/lib/access/guard";
 import { isPeopleManager, pendingApprovalsFor } from "@/lib/access/approvals";
@@ -127,6 +127,12 @@ export default async function PortalLayout({ children }: { children: React.React
     read: n.readAt !== null,
   }));
 
+  const me = {
+    name: user.name?.trim() || user.email || "You",
+    initials: (user.name?.trim() || user.email || "U").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
+    label: user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee",
+  };
+
   return (
     <div className="portal-wrapper">
       <SidebarNav
@@ -141,15 +147,14 @@ export default async function PortalLayout({ children }: { children: React.React
         openTicketCount={openTickets}
         assignees={assignees.map((a) => ({ id: a.id, name: a.name?.trim() || a.email }))}
         toolAccess={toolAccess}
+        bell={<NotificationBell items={notifications} unread={unread} inMenu />}
+        profile={<SidebarProfile me={me} />}
+        profileCompact={<SidebarProfile me={me} compact />}
       />
       <div className="portal-content">
         {/* Top-right on every page. On mobile this bar goes fixed and overlays
             the sidebar's own header rather than stacking a second bar. */}
-        <PortalTopbar items={notifications} unread={unread} me={{
-          name: user.name?.trim() || user.email || "You",
-          initials: (user.name?.trim() || user.email || "U").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
-          label: user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee",
-        }} />
+        <PortalTopbar items={notifications} unread={unread} me={me} />
         <main className="portal-main">{children}</main>
       </div>
       <EnvBanner />

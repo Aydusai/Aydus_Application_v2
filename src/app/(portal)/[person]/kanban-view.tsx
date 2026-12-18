@@ -42,7 +42,7 @@ export function pValue(v: number): number {
 export type KanbanLane = { key: string; label: string; isThisWeek: boolean; items: KanbanItem[]; /** Shown beside a named week ("This week"): its dates. */ dates?: string; /** Open when the page loads (otherwise: open unless all done). */ startsOpen?: boolean };
 
 const COLS: { key: TaskStatus; label: string; dot: string }[] = [
-  { key: "NOT_STARTED", label: "To do", dot: "#C3C8D6" },
+  { key: "NOT_STARTED", label: "To do", dot: "#CBD5E1" },
   { key: "IN_PROGRESS", label: "In progress", dot: "#F5B700" },
   { key: "PARTLY_DONE", label: "Partly done", dot: "#8A6414" },
   { key: "COMPLETE", label: "Completed", dot: "var(--studio-mint-ink)" },
