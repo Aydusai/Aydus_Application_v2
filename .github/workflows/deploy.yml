@@ -24,7 +24,7 @@ permissions:
 
 env:
   AWS_REGION: ap-south-1
-  AWS_ACCOUNT_ID: ""   # 12-digit account id; deploys are skipped while this is empty
+  AWS_ACCOUNT_ID: "077463314843"   # deploys are skipped while this is empty
   STACK: aydus-v2
 
 jobs:
