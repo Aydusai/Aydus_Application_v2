@@ -30,6 +30,9 @@ describe("kycSchema", () => {
     expect(firstError({ ifsc: "HDFC1001234" })).toMatch(/IFSC/);
     expect(firstError({ uan: "12345" })).toMatch(/UAN/);
     expect(firstError({ uan: "1001 2345 6789" })).toBeNull();
+    // No UAN yet: N/A is accepted in any common spelling and stored as N/A.
+    for (const na of ["N/A", "n/a", "NA", "na"]) expect(kycSchema.parse({ ...good, uan: na }).uan).toBe("N/A");
+    expect(firstError({ uan: "N/B" })).toMatch(/UAN/);
   });
   it("explains exactly what's wrong with an Aadhaar number", () => {
     expect(firstError({ aadhaarNumber: "" })).toMatch(/Enter your Aadhaar/);
