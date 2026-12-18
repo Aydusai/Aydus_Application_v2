@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, fmtDate } from "@/lib/core";
+import Link from "next/link";
+import { requireUser, can, fmtDate, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { Notices, AddTaskButton } from "./dashboard-client";
+import { Notices, AddTaskButton, type NoticeItem } from "./dashboard-client";
+import { canManageAccess } from "@/lib/access/guard";
+import { pendingApprovalsFor } from "@/lib/access/approvals";
 import { ActionTimeline, type TimelineItem } from "./action-timeline";
 
 /**
@@ -74,6 +77,67 @@ export default async function DashboardPage() {
     }),
   ]);
 
+  // Public holidays from today to the end of the month, for Notices.
+  const monthHolidays = await prisma.publicHoliday.findMany({
+    where: { date: { gte: todayDate, lte: monthEnd } },
+    orderBy: { date: "asc" },
+    select: { id: true, date: true, label: true },
+  });
+
+  const needs = await loadNeeds();
+  // What waits on you: tool access to approve, joining forms, and tool runs that got stuck.
+  async function loadNeeds(): Promise<Need[]> {
+    const out: Need[] = [];
+    const nameOf = (u: { name: string | null; email: string }) => u.name?.trim() || u.email;
+    for (const a of await pendingApprovalsFor(user.id)) {
+      const by = a.requestedBy ? a.requestedBy.split("@")[0] : null;
+      out.push({
+        key: `appr-${a.runId}`, icon: "key", tone: "violet", title: `Tool access for ${a.person.name}`,
+        sub: `${a.tools.length} ${a.tools.length === 1 ? "tool" : "tools"}${by ? ` · asked by ${by}` : ""}`,
+        href: "/access/approvals", action: "Review", primary: true,
+      });
+    }
+    if (can(user, "users.manage") && isAdminAccess(user)) {
+      const forms = await prisma.user.findMany({
+        where: { status: "REQUESTED", userType: "EMPLOYEE" },
+        orderBy: { createdAt: "desc" },
+        select: { name: true, email: true },
+        take: 20,
+      });
+      if (forms.length) {
+        out.push({
+          key: "forms", icon: "inbox", tone: "grey", title: forms.length === 1 ? "1 joining form" : `${forms.length} joining forms`,
+          sub: forms.slice(0, 3).map(nameOf).join(", ") + (forms.length > 3 ? ` and ${forms.length - 3} more` : ""),
+          href: "/admin/requests", action: "Review",
+        });
+      }
+    }
+    if (canManageAccess(user)) {
+      const since = new Date(Date.now() - 30 * 86400000);
+      const runs = await prisma.accessRun.findMany({
+        where: {
+          dryRun: false, startedAt: { gte: since },
+          OR: [{ kind: "ONBOARD", status: { in: ["FAILED", "PARTIAL"] } }, { kind: "OFFBOARD", status: { in: ["WAITING", "FAILED", "PARTIAL"] } }],
+        },
+        orderBy: { startedAt: "desc" },
+        take: 10,
+        select: { id: true, kind: true, status: true, user: { select: { name: true, email: true } }, steps: { select: { status: true } } },
+      });
+      for (const r of runs) {
+        const failed = r.steps.filter((x) => x.status === "FAILED").length;
+        const open = r.steps.filter((x) => x.status === "MANUAL" || x.status === "PENDING").length;
+        const who = nameOf(r.user);
+        const sub = failed ? `${failed} ${failed === 1 ? "step" : "steps"} failed` : open ? `${open} ${open === 1 ? "task" : "tasks"} still open` : "Needs a look";
+        out.push({
+          key: `run-${r.id}`, icon: failed ? "alert" : "clock", tone: failed ? "red" : "amber",
+          title: `${who}'s ${r.kind === "ONBOARD" ? "onboarding" : "offboarding"}`, sub, subTone: failed ? "red" : undefined,
+          href: `/access/runs/${r.id}`, action: "Open", link: true,
+        });
+      }
+    }
+    return out;
+  }
+
   // Group them by urgency, in India time: overdue, today, this week (to Sunday), later.
   const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
   const todayISO = istNow.toISOString().slice(0, 10);
@@ -136,7 +200,8 @@ export default async function DashboardPage() {
   // The quiet summary line under each number: to do, in progress, done.
   const statOf = (weekly: boolean) => {
     const todo = countOf(weekly, "NOT_STARTED"), doing = countOf(weekly, "IN_PROGRESS"), partly = countOf(weekly, "PARTLY_DONE"), done = countOf(weekly, "COMPLETE");
-    return { open: todo + doing + partly, detail: `${todo} to do · ${doing} in progress${partly ? ` · ${partly} partly done` : ""} · ${done} done` };
+    const open = todo + doing + partly;
+    return { open, pct: open + done ? Math.round((done / (open + done)) * 100) : 0, detail: `${todo} to do · ${doing} in progress${partly ? ` · ${partly} partly done` : ""} · ${done} done` };
   };
   // ── Alerts: everyone else's Boards, for leads ──
   // ── The Team view: everyone else's open work, on the same timeline ──
@@ -202,63 +267,140 @@ export default async function DashboardPage() {
   const taskStat = statOf(false);
   const goalStat = statOf(true);
   const stats = [
-    { label: "Tasks", num: taskStat.open, unit: "open", detail: taskStat.detail, href: boardHref },
-    { label: "Weekly goals", num: goalStat.open, unit: "open", detail: goalStat.detail, href: myBoard?.slug ? `${boardHref}?view=goals` : boardHref },
-    { label: "Tickets", num: ticketCount("UNRESOLVED"), unit: "unresolved", detail: `${ticketCount("RESOLVED")} resolved`, href: "/tickets" },
+    { label: "Tasks", icon: "tasks" as const, num: taskStat.open, unit: "open", pct: taskStat.pct, detail: taskStat.detail, href: boardHref },
+    { label: "Weekly goals", icon: "goals" as const, num: goalStat.open, unit: "open", pct: goalStat.pct, detail: goalStat.detail, href: myBoard?.slug ? `${boardHref}?view=goals` : boardHref },
+    { label: "Tickets", icon: "tickets" as const, num: ticketCount("UNRESOLVED"), unit: "unresolved",
+      pct: ticketCount("UNRESOLVED") + ticketCount("RESOLVED") ? Math.round((ticketCount("RESOLVED") / (ticketCount("UNRESOLVED") + ticketCount("RESOLVED"))) * 100) : 0,
+      detail: `${ticketCount("RESOLVED")} resolved`, href: "/tickets" },
   ];
 
+  const nOver = nOf("overdue"), nToday = nOf("today");
+  const dueLine = [nOver ? `${nOver} overdue` : null, nToday ? `${nToday} due today` : null].filter(Boolean).join(" and ");
+  const needLine = needs.length ? `${needs.length} ${needs.length === 1 ? "item needs" : "items need"} you${isAdminAccess(user) ? " as admin" : ""}.` : "";
+  const summaryLine = [dueLine ? `${dueLine}.` : "Nothing overdue or due today.", needLine].filter(Boolean).join(" ");
+
+  const notices: NoticeItem[] = [
+    ...monthLeave.map((l) => {
+      const startISO = l.startDate.toISOString().slice(0, 10);
+      const endISO = l.endDate.toISOString().slice(0, 10);
+      const one = startISO === endISO;
+      return {
+        kind: "leave" as const, id: l.id, name: l.user.name?.trim() || l.user.email,
+        when: one ? `On leave ${shortDay(l.startDate)}` : `On leave ${shortDay(l.startDate)} - ${shortDay(l.endDate)}`,
+        sortKey: startISO,
+        now: startISO <= todayISO && endISO >= todayISO,
+        past: endISO < todayISO,
+      };
+    }),
+    // Birthdays: only the day before and the day itself.
+    ...birthdays
+      .filter((bd) => bd.days <= 1)
+      .map((bd) => ({
+        kind: "birthday" as const, id: bd.id, name: bd.name,
+        when: bd.days === 0 ? `Birthday today, ${bd.label}` : `Birthday tomorrow, ${bd.label}`,
+        sortKey: bd.nextISO, now: bd.days === 0, past: false,
+      })),
+    ...monthHolidays.map((h) => {
+      const iso = h.date.toISOString().slice(0, 10);
+      return {
+        kind: "holiday" as const, id: h.id, name: h.label,
+        when: `Holiday, ${DOW_SHORT[h.date.getUTCDay()]} ${shortDay(h.date)}`,
+        sortKey: iso, now: iso === todayISO, past: false,
+      };
+    }),
+  ].sort((x, y) => x.sortKey.localeCompare(y.sortKey));
+
   return (
-    <div className="studio-page fl-page hm">
-      <header className="hm-head">
-        <div className="hm-hello">
-          <span className="hm-date">{dateLine}</span>
-          <h1 className="fl-title">{greeting}</h1>
+    <div className="pg hm2">
+      <header className="pg-head">
+        <div className="hm2-hello">
+          <span className="hm2-date">{dateLine}</span>
+          <h1 className="pg-title">{greeting}</h1>
+          <p className="hm2-sum">{summaryLine}</p>
         </div>
         <AddTaskButton />
       </header>
 
-      <section aria-label="Summary" className="hm-stats">
-        {stats.map((s) => (
-          <a key={s.label} href={s.href}>
-            <span className="fl-h">{s.label}</span>
-            <span className="hm-num"><b>{s.num}</b><span>{s.unit}</span></span>
-            <span className="hm-detail">{s.detail}</span>
-          </a>
-        ))}
-      </section>
+      <div className="pg-body">
+        <section aria-label="Summary" className="hm2-stats">
+          {stats.map((s) => (
+            <a key={s.label} href={s.href} className="pg-card hm2-stat">
+              <span className="hm2-stat-label">
+                <span className="hm2-stat-ico" aria-hidden="true">{STAT_ICONS[s.icon]}</span>
+                {s.label}
+              </span>
+              <span className="hm2-num"><b>{s.num}</b><span>{s.unit}</span></span>
+              <span className="hm2-bar" aria-hidden="true"><span style={{ width: `${s.pct}%` }} /></span>
+              <span className="hm2-detail">{s.detail}</span>
+            </a>
+          ))}
+        </section>
 
-      <div className="hm-cols">
-        <section aria-label="Action items" className="hm-main">
-          <ActionTimeline items={actionItems} todayISO={todayISO} team={team} />
-        </section>
-        <section aria-label="Notices" className="hm-side">
-          <Notices
-            monthLabel={MONTHS_FULL[istNow.getUTCMonth()]}
-            items={[
-              ...monthLeave.map((l) => {
-                const startISO = l.startDate.toISOString().slice(0, 10);
-                const endISO = l.endDate.toISOString().slice(0, 10);
-                const one = startISO === endISO;
-                return {
-                  kind: "leave" as const, id: l.id, name: l.user.name?.trim() || l.user.email,
-                  when: one ? `On leave ${fmtDate(l.startDate)}` : `On leave ${fmtDate(l.startDate)} - ${fmtDate(l.endDate)}`,
-                  sortKey: startISO,
-                  now: startISO <= todayISO && endISO >= todayISO,
-                  past: endISO < todayISO,
-                };
-              }),
-              // Birthdays: only the day before and the day itself.
-              ...birthdays
-                .filter((bd) => bd.days <= 1)
-                .map((bd) => ({
-                  kind: "birthday" as const, id: bd.id, name: bd.name,
-                  when: bd.days === 0 ? `Birthday today, ${bd.label}` : `Birthday tomorrow, ${bd.label}`,
-                  sortKey: bd.nextISO, now: bd.days === 0, past: false,
-                })),
-            ].sort((x, y) => x.sortKey.localeCompare(y.sortKey))}
-          />
-        </section>
+        <div className="hm2-cols">
+          <section aria-label="Action items" className="hm2-main">
+            <ActionTimeline items={actionItems} todayISO={todayISO} team={team} />
+          </section>
+          <div className="hm2-side">
+            {needs.length > 0 && <NeedsYou items={needs} admin={isAdminAccess(user)} />}
+            <section aria-label="Notices">
+              <Notices monthLabel={MONTHS_FULL[istNow.getUTCMonth()]} items={notices} />
+            </section>
+          </div>
+        </div>
       </div>
     </div>
+  );
+}
+
+const DOW_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MON_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "25 Dec" */
+const shortDay = (d: Date) => `${d.getUTCDate()} ${MON_SHORT[d.getUTCMonth()]}`;
+
+const STAT_ICONS = {
+  tasks: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>,
+  goals: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>,
+  tickets: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z" /></svg>,
+};
+
+type Need = {
+  key: string; icon: "key" | "inbox" | "alert" | "clock"; tone: "violet" | "grey" | "red" | "amber";
+  title: string; sub: string; subTone?: "red"; href: string; action: string; primary?: boolean; link?: boolean;
+};
+
+const NEED_ICONS: Record<Need["icon"], React.ReactNode> = {
+  key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 6l2 2M15 8l2 2" /></>,
+  inbox: <path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z" />,
+  alert: <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.5" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+};
+
+function NeedsYou({ items, admin }: { items: Need[]; admin: boolean }) {
+  return (
+    <section aria-labelledby="needs-h" className="pg-card">
+      <div className="pg-card-head">
+        <span className="pg-ico" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" /></svg>
+        </span>
+        <div className="pg-card-titles">
+          <h2 id="needs-h" className="pg-card-title">Needs you</h2>
+          <div className="pg-card-sub">{items.length} {items.length === 1 ? "item" : "items"}{admin ? " · Admin" : ""}</div>
+        </div>
+      </div>
+      {items.map((n) => (
+        <div key={n.key} className="hm-need">
+          <span className={`hm-need-ico t-${n.tone}`} aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{NEED_ICONS[n.icon]}</svg>
+          </span>
+          <span className="hm-ntext">
+            <span className="hm-nname">{n.title}</span>
+            <span className={`hm-nwhen${n.subTone === "red" ? " is-red" : ""}`}>{n.sub}</span>
+          </span>
+          {n.link
+            ? <Link href={n.href} className="hm-need-link">{n.action}</Link>
+            : <Link href={n.href} className={`pg-btn${n.primary ? " primary" : ""}`}>{n.action}</Link>}
+        </div>
+      ))}
+    </section>
   );
 }

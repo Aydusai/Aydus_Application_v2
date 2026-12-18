@@ -83,10 +83,6 @@ export function ActionTimeline({ items, todayISO, team }: { items: TimelineItem[
   const nLater = laterItems.length;
   const lateBy = (iso: string | null) => (iso ? Math.round((Date.parse(todayISO) - Date.parse(iso)) / DAY) : 0);
   const count = (g: TimelineItem["group"]) => merged.filter((i) => i.group === g && i.status !== "COMPLETE").length;
-  const rest = [
-    count("today") ? `${count("today")} due today` : null,
-    count("week") ? `${count("week")} this week` : null,
-  ].filter(Boolean).join(" · ");
 
   // The date at the right of a row: "Today", a weekday within the week ahead, else "12 Oct".
   const dateLabel = (iso: string | null) => {
@@ -99,10 +95,22 @@ export function ActionTimeline({ items, todayISO, team }: { items: TimelineItem[
     return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
   };
 
+  const summary = [
+    count("overdue") ? `${count("overdue")} overdue` : null,
+    count("today") ? `${count("today")} due today` : null,
+    count("week") ? `${count("week")} this week` : null,
+  ].filter(Boolean).join(" · ");
+
   return (
-    <div className="hm-at">
-      <div className="hm-sec-head">
-        <h2 className="fl-h">Action items</h2>
+    <div className="pg-card hm-at">
+      <div className="pg-card-head">
+        <span className="pg-ico" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z" /></svg>
+        </span>
+        <div className="pg-card-titles">
+          <h2 className="pg-card-title">Action items</h2>
+          <div className="pg-card-sub">{summary || "Nothing due this week"}</div>
+        </div>
         {team && (
           <div role="group" aria-label="Whose action items" className="hm-seg">
             {([["you", "You"], ["team", "Team"]] as const).map(([k, label]) => (
@@ -110,19 +118,12 @@ export function ActionTimeline({ items, todayISO, team }: { items: TimelineItem[
             ))}
           </div>
         )}
-        {(count("overdue") > 0 || rest) && (
-          <span className="hm-note">
-            {count("overdue") > 0 && <span className="fl-late">{count("overdue")} overdue</span>}
-            {count("overdue") > 0 && rest && " · "}
-            {rest}
-          </span>
-        )}
       </div>
 
       {merged.length === 0 ? (
-        <p className="fl-empty">{view === "team" ? "All clear across the team." : "Nothing open. You’re all caught up."}</p>
+        <p className="pg-empty">{view === "team" ? "All clear across the team." : "Nothing open. You’re all caught up."}</p>
       ) : groups.length === 0 ? (
-        <p className="fl-empty">Nothing due this week.</p>
+        <p className="pg-empty">Nothing due this week.</p>
       ) : (
         groups.map((g) => (
           <div key={g.key} className="hm-group">
@@ -138,7 +139,6 @@ export function ActionTimeline({ items, todayISO, team }: { items: TimelineItem[
       )}
       {nLater > 0 && (
         <button type="button" className="hm-later" onClick={() => setLater((v) => !v)} aria-expanded={later}>
-          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" style={{ transform: later ? "rotate(180deg)" : undefined }}><path d="M6 9l6 6 6-6" /></svg>
           {later ? "Hide later" : `Show later (${nLater})`}
         </button>
       )}

@@ -1,5 +1,7 @@
 "use client";
 
+import { PersonAvatar } from "../avatar";
+
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -782,9 +784,9 @@ export function ActionHub({ items, todayISO, boardHref, team }: { items: ActionI
 /** Add task: opens the menu's Add task box. */
 export function AddTaskButton() {
   return (
-    <button type="button" className="fl-btn" onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: {} }))}>
-      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-      Add task
+    <button type="button" className="pg-btn primary" onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: {} }))}>
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      New task
     </button>
   );
 }
@@ -793,38 +795,38 @@ export function AddTaskButton() {
  * The notice board: time off and birthdays from today to the end of the
  * month, in date order. Today's are marked.
  */
-export function Notices({ monthLabel, items }: {
-  monthLabel: string;
-  items: { kind: "leave" | "birthday"; id: string; name: string; when: string; sortKey: string; now: boolean; past: boolean }[];
-}) {
-  const icon = (kind: "leave" | "birthday") => (
-    <span aria-hidden="true" className="hm-ico">
-      {kind === "leave"
-        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 10h18M8 2v4M16 2v4" /></svg>
-        : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" /></svg>}
-    </span>
-  );
+export type NoticeItem = { kind: "leave" | "birthday" | "holiday"; id: string; name: string; when: string; sortKey: string; now: boolean; past: boolean };
+
+export function Notices({ monthLabel, items }: { monthLabel: string; items: NoticeItem[] }) {
   return (
-    <div className="hm-notices">
-      <div className="hm-sec-head">
-        <h2 className="fl-h">Notices</h2>
-        <span className="hm-note">{monthLabel}</span>
+    <div className="pg-card hm-notices">
+      <div className="pg-card-head">
+        <span className="pg-ico" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0" /></svg>
+        </span>
+        <div className="pg-card-titles">
+          <h2 className="pg-card-title">Notices</h2>
+          <div className="pg-card-sub">{monthLabel}</div>
+        </div>
       </div>
       {items.length === 0 ? (
-        <p className="fl-empty">Quiet month. No cake :(</p>
+        <p className="pg-empty">Quiet month. No cake :(</p>
       ) : (
-        <div className="fl-list hm-nlist">
-          {items.map((it) => (
-            <div key={`${it.kind}-${it.id}`} className="fl-row" style={{ opacity: it.past ? 0.5 : 1 }}>
-              {icon(it.kind)}
-              <span className="fl-grow">
-                <span className="fl-name">{it.name}</span>
-                <span className="fl-meta">{it.when}</span>
+        items.map((it) => (
+          <div key={`${it.kind}-${it.id}`} className={`hm-nrow${it.past ? " is-past" : ""}`}>
+            {it.kind === "holiday" ? (
+              <span aria-hidden="true" className="hm-nico">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
               </span>
-              {it.now && <span className="fl-chip on hm-today">Today</span>}
-            </div>
-          ))}
-        </div>
+            ) : <PersonAvatar name={it.name} size={30} />}
+            <span className="hm-ntext">
+              <span className="hm-nname">{it.name}</span>
+              <span className="hm-nwhen">{it.when}</span>
+            </span>
+            {it.now && <span className="hm-pill violet">Today</span>}
+            {it.kind === "holiday" && !it.now && <span className="hm-pill">Holiday</span>}
+          </div>
+        ))
       )}
     </div>
   );
