@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS } from "@/lib/core";
+import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS, accessOf } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
 import { canManageAccess } from "@/lib/access/guard";
@@ -115,7 +115,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           </div>
           {canPermissions && (
             <section className="studio-card">
-              <AccessPermissionToggle userId={employee.id} initialOn={grants[employee.id].includes("access.manage")} />
+              <AccessPermissionToggle userId={employee.id} initialOn={grants[employee.id].includes("access.manage")} viaAdmin={accessOf(grants[employee.id]) === "ADMIN"} />
             </section>
           )}
           {showAccess && accessData && <PersonAccess data={accessData} />}
