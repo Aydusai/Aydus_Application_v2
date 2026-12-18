@@ -252,3 +252,57 @@ h1, h2, h3 { font-family: var(--font-text); font-weight: 600; letter-spacing: -0
 }
 .o3 .board-addrow button:hover { background: #FCFAFF; color: var(--c-violet-text); }
 .o3 .o3-th th:nth-last-child(2) { text-align: right; padding-right: 24px !important; }
+
+/* ── Board, closer to the canvas ── */
+/* Content column: 20px 24px padding, 20px between blocks, up to 1240px. */
+.o3-sticky .o3-tabs { margin: 20px 24px; }
+.o3 > .o3-card, .o3-week { max-width: 1240px; box-sizing: border-box; }
+/* No fold arrow on week cards: the head itself opens and closes (the button stays for keyboards). */
+.o3-week .o3-fold { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.o3-week-head { position: relative; }
+.o3-week-head.is-toggle { cursor: pointer; }
+/* An empty week: a dashed violet box with a way to add. */
+.o3-empty {
+  margin: 0 20px 20px; padding: 20px 22px; border: 1px dashed #DDD6FE; border-radius: 10px; background: #FCFAFF;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+}
+.o3-empty-ico { width: 36px; height: 36px; border-radius: 50%; background: #fff; border: 1px solid #E9D7FE; color: #7F56D9; display: grid; place-items: center; box-sizing: border-box; }
+.o3-empty-text { font-size: 14px; font-weight: 500; color: var(--c-ink); }
+.o3-empty-add { height: 32px; padding: 0 12px; border: 1px solid #E9D7FE; border-radius: 6px; background: #fff; color: #6941C6; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.o3-empty-add:hover { background: #F9F5FF; }
+/* Rows: 12px 20px cells, Due on the left of its column, late dates red with a dot. */
+.o3 .board-studio-table td { padding-top: 0 !important; padding-bottom: 0 !important; }
+.o3 .board-row .ab-line { min-height: 46px; }
+.o3 .o3-th th:nth-last-child(2) { text-align: left; padding-right: 20px !important; }
+.o3 .ab-when { text-align: left !important; }
+.o3 .ab-when .range-cell { justify-content: flex-start; padding-left: 0; }
+.o3 .ab-when.is-late .range-cell::before { content: ""; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #F04438; flex-shrink: 0; display: inline-block; }
+.o3 .board-row.is-done .board-name { color: var(--c-body); }
+/* "+ Add task or goal" always shows, as a violet link under the rows. */
+.o3 .board-week .board-addrow button, .o3 .board-addrow button, .o3 .board-addrow button:focus {
+  opacity: 1 !important; min-height: 0; height: auto; padding: 10px 20px; color: #6941C6; font-size: 13px; font-weight: 500; gap: 6px;
+}
+.o3 .board-addrow td { border-top: 1px solid #F1F5F9; }
+.o3 .board-addrow button svg { width: 11px; height: 11px; }
+/* Earlier weeks rows: arrow, dates and count, bar, %, then a fixed pill column so bars line up. */
+.o3-older-row { gap: 14px; padding: 0 20px; min-height: 52px; }
+.o3-older-open { gap: 10px; min-height: 52px; align-items: center; }
+.o3-older-open > svg { transform: rotate(-90deg); }
+.o3-older-open[aria-expanded="true"] > svg { transform: none !important; }
+.o3-older-open b { font-size: 14px; font-weight: 600; }
+.o3-older-row .o3-week-right { gap: 14px; flex-wrap: nowrap; }
+.o3-progress.is-bar-first { flex-direction: row-reverse; gap: 14px; }
+.o3-progress.is-bar-first .o3-pct { width: 40px; min-width: 40px; text-align: right; }
+.o3-pillcol { width: 124px; display: inline-flex; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .o3-older-row .o3-week-right { width: 100%; margin-left: 26px; flex-wrap: wrap; }
+  .o3-pillcol { width: auto; }
+  .o3-empty { margin: 0 16px 16px; }
+}
+.o3-week .board-addrow, .o3-older .board-addrow { opacity: 1 !important; }
+.o3-older-open { margin-left: 0; padding-left: 0; }
+.o3 .ab-when .range-cell { padding: 0; }
+@media (max-width: 640px) {
+  .o3-older-row { gap: 4px 14px; padding: 10px 16px 12px; }
+  .o3-older-open { min-height: 28px; flex-basis: 100%; }
+}
