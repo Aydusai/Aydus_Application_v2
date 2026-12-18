@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createTicketAction, setTicketStatusAction, deleteTicketAction, addTicketCommentAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
+import { PersonAvatar } from "../avatar";
 
 export type TicketStatus = "UNRESOLVED" | "RESOLVED";
 
@@ -12,12 +13,16 @@ export type TicketItem = {
   title: string;
   description: string | null;
   deadline: string | null; // pre-formatted, e.g. "1 Nov 2025"
+  /** The same date, shorter: "22 Dec" this year. */
+  deadlineShort: string | null;
   /** Still open and past its deadline. */
   overdue: boolean;
   status: TicketStatus;
   /** What was done, once it's closed. */
   resolution: string | null;
   raisedBy: string;
+  /** Full name, for the avatar. */
+  raisedByName: string;
   raisedOn: string;
   /** Raiser or assignee: may resolve / reopen. */
   canChange: boolean;
@@ -31,8 +36,8 @@ export function RaiseTicketButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="fl-btn" onClick={() => setOpen(true)}>
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      <button type="button" className="pg-btn primary" onClick={() => setOpen(true)}>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         Open ticket
       </button>
       {open && <TicketModal onClose={() => setOpen(false)} />}
@@ -179,10 +184,8 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
       <span className="ops-tk-body">
         <span className="ops-tk-title">{ticket.title}</span>
         {!resolved && ticket.description && <span className="ops-tk-desc">{ticket.description}</span>}
-        {resolved && ticket.resolution && (
-          <span className="ops-res"><b>Resolution</b> · {ticket.resolution}</span>
-        )}
         <span className="ops-tk-meta">
+          <PersonAvatar name={ticket.raisedByName} size={20} />
           Raised by {ticket.raisedBy} · {ticket.raisedOn}
           {n > 0 && <span className="c" aria-label={`${n} comment${n === 1 ? "" : "s"}`}>{COMMENT_ICON}{n}</span>}
         </span>
@@ -216,12 +219,15 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
             )}
           </span>
         )}
-        {ticket.deadline && (
-          <span className="ops-tk-due" aria-label={`Due ${ticket.deadline}${ticket.overdue ? ", overdue" : ""}`} style={ticket.overdue ? { color: "#C2392F" } : undefined}>
-            {ticket.deadline}
+        {!resolved && ticket.deadline && (
+          <span className={`tk-due${ticket.overdue ? " is-late" : ""}`} aria-label={`Due ${ticket.deadline}${ticket.overdue ? ", overdue" : ""}`}>
+            {ticket.overdue ? `Overdue · ${ticket.deadlineShort}` : `Due ${ticket.deadlineShort}`}
           </span>
         )}
       </span>
+      {resolved && ticket.resolution && (
+        <span className="tk-res">Resolution · {ticket.resolution}</span>
+      )}
 
       {expanded && (
         <div onClick={(e) => { e.stopPropagation(); setExpanded(false); }} className="ops-scrim">
