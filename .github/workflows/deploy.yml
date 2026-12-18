@@ -47,6 +47,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Shows which identity GitHub presents to AWS (the claims only, never the token),
+      # so a refused sign-in can be matched against the role's trust policy.
+      - name: Show the sign-in identity
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "$TOKEN" | python3 -c 'import sys,json,base64; p=sys.stdin.read().strip().split(".")[1]; c=json.loads(base64.urlsafe_b64decode(p+"="*(-len(p)%4))); print("::notice title=Sign-in identity::sub="+str(c.get("sub"))+" aud="+str(c.get("aud")))'
+
       - uses: aws-actions/configure-aws-credentials@v4
         if: steps.setup.outputs.ready == 'true'
         with:
