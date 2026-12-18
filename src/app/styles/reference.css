@@ -108,6 +108,15 @@
 .portal-main .att-row:last-child { border-bottom: 0; border-radius: 0 0 12px 12px; }
 .portal-main .att-row:hover, .portal-main .att-row.is-today { background: var(--t-head); }
 
+/* Home: the summary strip is one card split in three; every cell has the same
+   inner padding (the older stylesheet zeroed the first cell's left padding,
+   so "Tasks" touched the border) and the text starts at the same height. */
+.portal-main .hm-stats { gap: 1px; border-radius: 12px; }
+.portal-main .hm-stats > a,
+.portal-main .hm-stats > a:first-child { display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 16px 20px !important; border-left: 0 !important; box-sizing: border-box; min-width: 0; }
+.portal-main .hm-stats > a:first-child { box-shadow: inset 0 2px 0 var(--t-accent); }
+.portal-main .hm-stats .hm-num, .portal-main .hm-stats .hm-detail { overflow-wrap: anywhere; }
+
 /* Home: the two columns line up at the top, cards the same distance apart. */
 .portal-main .hm-cols { gap: 16px; }
 .portal-main .hm-main, .portal-main .hm-side { align-self: stretch; }
@@ -118,7 +127,10 @@
    box-in-a-box scroller). */
 .portal-main .studio-card.adm-card { padding: 0 !important; gap: 0 !important; overflow: hidden; }
 .portal-main .adm-card > :first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 56px; box-sizing: border-box; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--t-line); }
-.portal-main .adm-card > :not(:first-child):not(.adm-scroll) { margin: 12px 16px 0; }
+/* Anything else in the card (notes, empty text, lists) keeps 16px off the
+   edges, even where the page set margin: 0 inline. */
+.portal-main .adm-card > :not(:first-child):not(.adm-scroll) { margin: 12px 16px 0 !important; }
+.portal-main .adm-card > :not(:first-child):not(.adm-scroll):last-child { margin-bottom: 14px !important; }
 .portal-main .adm-card > .adm-scroll { margin: 12px 0 0 !important; max-height: none; border: 0 !important; border-top: 1px solid var(--t-line) !important; border-radius: 0 !important; box-shadow: none !important; }
 .portal-main .adm-card > .adm-scroll:nth-child(2) { margin-top: 0 !important; border-top: 0 !important; }
 .portal-main .adm-card > :last-child:not(.adm-scroll) { margin-bottom: 12px; }
