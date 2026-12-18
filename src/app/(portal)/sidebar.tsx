@@ -287,6 +287,10 @@ type KanbanData = {
   teamBoards: BoardLink[];   // everyone else's Board - with "View team boards" or "Team Weekly Goals access"
 };
 
+// Spaces is hidden from the menu for now. The pages, data and links still work;
+// set this back to true to show it again.
+const SHOW_SPACES = false;
+
 export function SidebarNav({
   user,
   campaigns = [],
@@ -609,8 +613,8 @@ export function SidebarNav({
     ...(user.userType !== "EXTERNAL" ? [{ key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <IconDashboard /> }] : []),
 
 
-    ...campaigns.map((c) => ({ key: `space-${c.id}`, label: c.name, sub: "Space", href: spaceHref(c), icon: <IconSheets /> })),
-    ...(campaigns.length > 0 || canCreateCampaign ? [{ key: "spaces", label: "Spaces", href: "/spaces", icon: <IconCampaigns /> }] : []),
+    ...(SHOW_SPACES ? campaigns : []).map((c) => ({ key: `space-${c.id}`, label: c.name, sub: "Space", href: spaceHref(c), icon: <IconSheets /> })),
+    ...(SHOW_SPACES && (campaigns.length > 0 || canCreateCampaign) ? [{ key: "spaces", label: "Spaces", href: "/spaces", icon: <IconCampaigns /> }] : []),
     ...(kanban.myBoard ? [{ key: "my-board", label: "Board", sub: "Weekly goals & tasks", href: myBoardHref, icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
@@ -859,7 +863,7 @@ export function SidebarNav({
 
         {/* Spaces: every space you're in, as cards on one page. Creating one
             and managing its people live there. */}
-        {(campaigns.length > 0 || canCreateCampaign) && (
+        {SHOW_SPACES && (campaigns.length > 0 || canCreateCampaign) && (
           <>
             <div className={`sidebar-link${onProjects && !spacesOpen ? " active" : ""}`} style={{ padding: 0 }}>
               <Link href="/spaces" style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", gap: 10, padding: "0 0 0 11px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
@@ -977,7 +981,7 @@ export function SidebarNav({
             <IconTeam />
           </button>
         )}
-        {(campaigns.length > 0 || canCreateCampaign) && (
+        {SHOW_SPACES && (campaigns.length > 0 || canCreateCampaign) && (
           <Link href="/spaces" title="Spaces" aria-label="Spaces" className={`sidebar-link icon-only ${onProjects ? "active" : ""}`}>
             <IconCampaigns />
           </Link>
