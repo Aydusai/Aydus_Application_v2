@@ -168,7 +168,19 @@ export function JoinForm({ token }: { token: string }) {
     form.set("aadhaar", files.aadhaar!); form.set("pan", files.pan!); form.set("photo", files.photo!);
 
     startT(async () => {
-      const res = await submitOnboardingIntakeAction(token, form);
+      // A page opened before an app update can't reach the updated server (and a
+      // dropped connection throws too). Say what happened instead of crashing;
+      // nothing was sent, so the link still works.
+      let res: Awaited<ReturnType<typeof submitOnboardingIntakeAction>>;
+      try {
+        res = await submitOnboardingIntakeAction(token, form);
+      } catch (e) {
+        const offline = /failed to fetch|networkerror|load failed|network request failed/i.test(String(e));
+        setErr(!offline
+          ? "This page was updated while you were filling it in, so nothing was sent. Please reload the page and submit again (you'll need to attach the files again)."
+          : "Couldn't reach the server, so nothing was sent. Check your connection and press Submit again.");
+        return;
+      }
       if (!res.ok) { setErr(res.message || "Couldn't submit your details. Try again."); return; }
       setOk(res.message || "Thanks - we've got your details.");
       window.scrollTo({ top: 0, behavior: "smooth" });
