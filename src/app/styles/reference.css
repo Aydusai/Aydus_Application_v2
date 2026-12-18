@@ -166,6 +166,11 @@
 .portal-main .sp-space .sp-back { width: 32px; height: 32px; margin: 0; padding: 0; flex-shrink: 0; display: grid; place-items: center; box-sizing: border-box; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-card); color: var(--t-soft); box-shadow: var(--t-shadow); }
 .portal-main .sp-space .sp-back:hover { background: var(--t-hover); color: var(--t-ink); }
 .portal-main .fl-head .fl-actions { margin-left: auto; gap: 8px; }
+/* Narrow windows: an older rule stretched the tools to a full-width second
+   line; they stay on the header row at the right while they fit. */
+.portal-main .fl-head > .fl-actions { width: auto !important; margin-left: auto !important; flex: 0 0 auto; justify-content: flex-end; }
+.portal-main .fl-head > .sp-space-title { width: auto !important; flex: 1 1 0 !important; min-width: 0; }
+.portal-main .sp-space-title h1 { min-width: 0; }
 .portal-main .fl-head .fl-icon-btn { width: 32px; height: 32px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-card); color: var(--t-soft); box-shadow: var(--t-shadow); }
 .portal-main .fl-head .fl-icon-btn:hover { background: var(--t-hover); color: var(--t-ink); }
 /* The board inside a space: All / Goals / Tasks keeps its own width. */
@@ -224,3 +229,18 @@
 .portal-main .fp-label, .portal-main .studio-label { font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--t-soft); }
 .portal-main .att-hol-add { padding: 16px; border-radius: 12px; background: var(--t-card); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); }
 .portal-main .att-hol-add label, .portal-main .att-hol-add .fp-label { text-transform: none; letter-spacing: 0; }
+
+/* ── Narrow windows (868px and below): the page padding drops to 16px, so the
+   header row bleeds 16px, not 24px, and never pokes past the window. ── */
+@media (max-width: 868px) {
+  .portal-main .fl-page > header.fl-head,
+  .portal-main header.att-head,
+  .portal-main header.hm-head,
+  .portal-main .studio-head { width: calc(100% + 32px) !important; margin: -16px -16px 0 !important; padding: 12px 16px !important; }
+  .portal-main .ops-adm-head { width: calc(100% + 32px) !important; margin: -16px -16px 0 !important; padding: 0 16px !important; }
+  .portal-main .ops-adm-head > .fl-head { width: calc(100% + 32px) !important; margin: 0 -16px !important; padding: 12px 16px !important; }
+}
+
+/* Tables that scroll sideways keep everything inside them (hidden labels
+   positioned off to the right made the whole page scroll on small screens). */
+.portal-main :is(.ops-scroll, .adm-scroll, .fp-table-box) { position: relative; }
