@@ -37,9 +37,9 @@ export function PersonAccess({ data }: { data: PersonAccessData }) {
     <>
       {error && <Banner kind="err">{error}</Banner>}
 
-      <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <h2 className="studio-card-title">Before onboarding</h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 18 }}>
+      <section className="studio-card adm-card">
+        <div className="adm-bar"><h2 className="studio-card-title">Before onboarding</h2></div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 18, marginTop: 16 }}>
           <CheckRow label="Background check complete" at={p.backgroundCheckAt} disabled={pending} onToggle={(on) => save(() => setCheckAction(p.id, "background", on))} />
           <CheckRow label="Employment agreement signed" at={p.agreementSignedAt} disabled={pending} onToggle={(on) => save(() => setCheckAction(p.id, "agreement", on))} />
         </div>
@@ -115,7 +115,7 @@ function CheckRow({ label, at, disabled, onToggle }: { label: string; at: string
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, padding: "6px 0" }}>
       <div>
-        <div style={{ fontSize: 15, fontWeight: 600 }}>{label}</div>
+        <div style={{ fontSize: 14, fontWeight: 500 }}>{label}</div>
         <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>{at ? `Marked ${fmtWhen(at)}` : "Not yet"}</div>
       </div>
       <Switch on={!!at} disabled={disabled} label={label} onClick={() => onToggle(!at)} />

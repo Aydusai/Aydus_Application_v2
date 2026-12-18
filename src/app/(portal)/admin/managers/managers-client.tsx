@@ -31,7 +31,7 @@ export function ManagersClient() {
   return (
     <section aria-labelledby="mgr-h">
       <div className="ops-bar">
-        <h2 id="mgr-h" className="fl-h">Employees</h2>
+        <h2 id="mgr-h" className="fl-h">Who reports to whom</h2>
         <span className="n">{rows?.length ?? 0}</span>
       </div>
       {error && <div className="ops-alert" role="alert">{error}</div>}

@@ -169,7 +169,11 @@
 /* Narrow windows: an older rule stretched the tools to a full-width second
    line; they stay on the header row at the right while they fit. */
 .portal-main .fl-head > .fl-actions { width: auto !important; margin-left: auto !important; flex: 0 0 auto; justify-content: flex-end; }
-.portal-main .fl-head > .sp-space-title { width: auto !important; flex: 1 1 0 !important; min-width: 0; }
+.portal-main .fl-head > .sp-space-title { width: auto !important; flex: 0 1 auto !important; min-width: 0; }
+/* A space's Board · Links · Notes sit on the header row, after the name, at button height. */
+.portal-main .fl-head > .sp-sections { padding: 2px; margin: 0 0 0 8px; flex: none; }
+.portal-main .fl-head > .sp-sections > button { height: 26px; min-height: 26px; }
+.portal-main .fl-head > .sp-sections .fl-count { margin-left: 6px; font-style: normal; font-size: 11px; color: var(--t-soft2); }
 .portal-main .sp-space-title h1 { min-width: 0; }
 .portal-main .fl-head .fl-icon-btn { width: 32px; height: 32px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-card); color: var(--t-soft); box-shadow: var(--t-shadow); }
 .portal-main .fl-head .fl-icon-btn:hover { background: var(--t-hover); color: var(--t-ink); }
@@ -244,3 +248,28 @@
 /* Tables that scroll sideways keep everything inside them (hidden labels
    positioned off to the right made the whole page scroll on small screens). */
 .portal-main :is(.ops-scroll, .adm-scroll, .fp-table-box) { position: relative; }
+
+/* ── Attendance › Holidays: one card - head, the add row, then the days ── */
+.portal-main .att-hol { display: block; gap: 0; overflow: hidden; }
+.portal-main .att-hol .ref-card-head { flex-wrap: wrap; }
+.portal-main .att-hol .fl-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; background: var(--t-raised); color: var(--t-soft2); font-size: 11.5px; font-weight: 500; }
+.portal-main .att-hol-note { margin-left: auto; font-size: 12.5px; color: var(--t-soft2); }
+.portal-main .att-hol .att-hol-add { max-width: none; margin: 0; padding: 16px; border: 0; border-bottom: 1px solid var(--t-line); border-radius: 0; box-shadow: none; background: transparent; }
+.portal-main .att-hol-empty { margin: 0; padding: 20px 16px; font-size: 13.5px; color: var(--t-soft2); }
+.portal-main .att-hol-year .att-cols { display: flex; align-items: center; }
+.portal-main .att-hol-year:last-child .att-row:last-child { border-bottom: 0; }
+
+/* Pop-ups stand clear of the page: a deeper shade in dark mode, and the
+   dialog box gets the card's border so it doesn't blend into what's behind. */
+html[data-theme="dark"] :is(.ops-scrim, .ui-scrim, [class$="-scrim"]) { background: rgba(0, 0, 0, .55) !important; }
+.qa-box { background: var(--t-card) !important; border: 1px solid var(--t-line); border-radius: 16px !important; }
+/* Every pop-up backdrop (many are set inline) uses one of these shades; all
+   become one neutral shade instead of a purple/green wash. */
+html[data-theme] {
+  --kb-000000-a032: rgba(15, 23, 42, .32); --kb-14161F-a032: rgba(15, 23, 42, .32); --kb-14161F-a04: rgba(15, 23, 42, .32);
+  --kb-17150F-a035: rgba(15, 23, 42, .32); --kb-17150F-a04: rgba(15, 23, 42, .32); --kb-1C1B1A-a028: rgba(15, 23, 42, .32); --kb-1C1B1A-a032: rgba(15, 23, 42, .32);
+}
+html[data-theme="dark"] {
+  --kb-000000-a032: rgba(0, 0, 0, .55); --kb-14161F-a032: rgba(0, 0, 0, .55); --kb-14161F-a04: rgba(0, 0, 0, .55);
+  --kb-17150F-a035: rgba(0, 0, 0, .55); --kb-17150F-a04: rgba(0, 0, 0, .55); --kb-1C1B1A-a028: rgba(0, 0, 0, .55); --kb-1C1B1A-a032: rgba(0, 0, 0, .55);
+}

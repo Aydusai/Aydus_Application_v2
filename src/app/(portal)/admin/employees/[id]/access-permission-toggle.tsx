@@ -28,7 +28,7 @@ export function AccessPermissionToggle({ userId, initialOn }: { userId: string; 
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, padding: "6px 0" }}>
       <div>
         <div style={{ fontSize: 15, fontWeight: 600 }}>Access provisioning</div>
-        <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>Let them set job roles and tool access, and onboard or offboard other people&apos;s tools.</div>
+        <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>Let them manage tool access, and onboard or offboard other people&apos;s tools.</div>
         {error && <div style={{ color: "var(--err)", fontSize: 12.5, marginTop: 4 }}>{error}</div>}
       </div>
       <Switch on={on} disabled={pending} label="Access provisioning" onClick={toggle} />

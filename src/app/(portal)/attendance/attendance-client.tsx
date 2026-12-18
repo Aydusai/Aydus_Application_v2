@@ -89,12 +89,21 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initi
     startTransition(async () => { const r = await decideLeaveWfhAction(id, action); if (!r.ok) setApproveError(r.message); else loadApprovals(); });
   }
 
-  const tabs: { key: AttendanceTab; label: string }[] = [
-    { key: "me", label: "Attendance" },
-    { key: "apply", label: "Apply" },
-    // Admin-only. Not rendered for anyone else, and every action behind it refuses non-admins on the server too.
-    ...(isAdmin ? [{ key: "team" as const, label: "Team" }] : []),
+  // One row of tabs for the whole page (no second switch under "Team", no
+  // separate Holidays button). Team views are admin-only: not rendered for
+  // anyone else, and every action behind them refuses non-admins on the server too.
+  type TabItem = { id: string; label: string; tab: AttendanceTab; view?: TeamView };
+  const tabs: TabItem[] = [
+    { id: "me", label: "My attendance", tab: "me" },
+    { id: "apply", label: "Apply", tab: "apply" },
+    ...(isAdmin ? [
+      { id: "team", label: "Team attendance", tab: "team" as const, view: "attendance" as const },
+      { id: "balances", label: "Leave balances", tab: "team" as const, view: "balances" as const },
+      { id: "records", label: "Leave records", tab: "team" as const, view: "records" as const },
+    ] : []),
+    { id: "holidays", label: "Holidays", tab: "holidays" },
   ];
+  const isOn = (t: TabItem) => t.tab === tab && (t.tab !== "team" || t.view === teamView);
 
   return (
     <>
@@ -103,11 +112,6 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initi
           <h1 className="fl-title">Attendance</h1>
           <p className="fl-sub">Clock in, see your days, and ask for leave or work from home.</p>
         </div>
-        <button type="button" className={`fl-btn ghost att-hol-btn${tab === "holidays" ? " is-on" : ""}`} aria-pressed={tab === "holidays"}
-          onClick={() => setTab(tab === "holidays" ? "me" : "holidays")}>
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" /></svg>
-          Holidays
-        </button>
       </header>
 
       {/* Requests waiting on this manager, right at the top - only when there are some. */}
@@ -117,7 +121,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initi
 
       <div className="fl-tabs" role="tablist" aria-label="Attendance">
         {tabs.map((t) => (
-          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</button>
+          <button key={t.id} type="button" role="tab" aria-selected={isOn(t)} onClick={() => { setTab(t.tab); if (t.view) setTeamView(t.view); }}>{t.label}</button>
         ))}
       </div>
 
@@ -139,11 +143,6 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initi
 
       {tab === "team" && isAdmin && (
         <>
-          <div className="fp-seg" role="group" aria-label="Team view" style={{ alignSelf: "flex-start" }}>
-            <button type="button" aria-pressed={teamView === "attendance"} onClick={() => setTeamView("attendance")}>Attendance</button>
-            <button type="button" aria-pressed={teamView === "balances"} onClick={() => setTeamView("balances")}>Leave balances</button>
-            <button type="button" aria-pressed={teamView === "records"} onClick={() => setTeamView("records")}>Leave records</button>
-          </div>
           {teamView === "attendance" ? <TeamAttendance /> : teamView === "balances" ? <TeamBalances /> : <TeamRecords />}
         </>
       )}
@@ -313,8 +312,13 @@ function Holidays({ rows, isAdmin, onChange }: { rows: HolidayRow[] | null; isAd
   const yearList = [...years.entries()].sort((a, b) => b[0].localeCompare(a[0]));
 
   return (
-    <section aria-label="Holidays" className="att-hol">
-      {error && <div className="fp-error" role="alert">{error}</div>}
+    <section aria-label="Holidays" className="ref-card att-hol">
+      <div className="ref-card-head">
+        <h2>Holidays</h2>
+        <span className="fl-count">{rows?.length ?? 0}</span>
+        <span className="att-hol-note">Sundays are always off. These days are off too and don&rsquo;t count against leave.</span>
+      </div>
+      {error && <div className="fp-error" role="alert" style={{ margin: "12px 16px 0" }}>{error}</div>}
       {isAdmin && (
         <div className="att-hol-add">
           <div style={{ flex: "0 1 200px", minWidth: 160 }}>
@@ -330,15 +334,12 @@ function Holidays({ rows, isAdmin, onChange }: { rows: HolidayRow[] | null; isAd
         </div>
       )}
       {!rows ? (
-        <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
+        <p className="att-hol-empty">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="fl-empty" style={{ margin: 0 }}>No holidays added yet.</p>
+        <p className="att-hol-empty">No holidays added yet.</p>
       ) : yearList.map(([year, list]) => (
-        <div key={year}>
-          <div className="fp-sec-head">
-            <h2 className="fl-h">{year}</h2>
-            <span className="fp-sec-note">Sundays are always off. These days are off too and don&rsquo;t count against leave.</span>
-          </div>
+        <div key={year} className="att-hol-year">
+          <div className="att-cols"><span>{year}</span></div>
           {list.map((r) => {
             const past = r.date < today;
             return (

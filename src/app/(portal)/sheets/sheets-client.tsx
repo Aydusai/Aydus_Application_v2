@@ -73,7 +73,7 @@ export function CampaignView({
   const isCampaign = SHOW_CAMPAIGN_TABS && kind === "CAMPAIGN";
 
   const tabs: { id: Section; label: string; count?: number }[] = [
-    { id: "goals", label: "Goals", count: board.open || undefined },
+    { id: "goals", label: "Board", count: board.open || undefined },
     ...(isCampaign ? [{ id: "creators" as Section, label: "Creators", count: creators.length || undefined }] : []),
     // No count here - the tab now covers two separate lists (Applications
     // and Interviews), each with its own count on its own toggle below.
@@ -93,6 +93,15 @@ export function CampaignView({
             </a>
             <h1 className="fl-title">{campaignName}</h1>
           </div>
+          {/* Section switcher on the header row: Board · Links · Notes */}
+          <div className="fl-tabs sp-sections" role="tablist" aria-label="Space sections">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={section === t.id} onClick={() => setSection(t.id)}>
+                {t.label}
+                {t.count != null && <em className="fl-count">{t.count}</em>}
+              </button>
+            ))}
+          </div>
           <div className="fl-actions">
             {section === "goals" && (
               <button type="button" className="fl-icon-btn" title="Logs" aria-label="Logs" onClick={() => setLogsOpen(true)}>
@@ -110,15 +119,6 @@ export function CampaignView({
             )}
           </div>
         </header>
-        {/* Section switcher: Goals · Links · Notes */}
-        <div className="fl-tabs" role="tablist" aria-label="Space sections">
-          {tabs.map((t) => (
-            <button key={t.id} type="button" role="tab" aria-selected={section === t.id} onClick={() => setSection(t.id)}>
-              {t.label}
-              {t.count != null && <em className="fl-count">{t.count}</em>}
-            </button>
-          ))}
-        </div>
       </>
       {logsOpen && <LogsPanel boardId={board.boardId} title={campaignName} onClose={() => setLogsOpen(false)} />}
       {peopleOpen && (
