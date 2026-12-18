@@ -10,7 +10,6 @@ export function AccessNav() {
     { href: "/access", label: "People", active: p === "/access" || p.startsWith("/access/people") },
     { href: "/access/apps", label: "Apps", active: p.startsWith("/access/apps") },
     { href: "/access/runs", label: "Runs", active: p.startsWith("/access/runs") },
-    { href: "/access/approvals", label: "Approvals", active: p.startsWith("/access/approvals") },
   ];
   return <SlidingTabs label="Tool access" items={items} />;
 }

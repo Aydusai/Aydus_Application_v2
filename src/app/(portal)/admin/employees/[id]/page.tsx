@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS, accessOf } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
+import { OnboardRequestButton } from "../../requests/requests-client";
 import { canManageAccess } from "@/lib/access/guard";
 import { getPersonAccess } from "@/lib/access/queries";
 import { PersonAccess } from "@/app/(portal)/access/people/[id]/person-client";
@@ -27,10 +28,12 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
     getPersonAccess(id),
   ]);
   if (!employee) notFound();
-  const showAccess = canManageAccess(user) && employee.role.name !== "SUPER_ADMIN" && !!accessData;
+  // A joining request isn't on the team yet: its tools wait until someone presses Onboard.
+  const isRequest = employee.status === "REQUESTED";
+  const showAccess = canManageAccess(user) && employee.role.name !== "SUPER_ADMIN" && !!accessData && !isRequest;
   // Whoever can toggle permissions can also hand out Tool access, even before they have it themselves
   // (otherwise only the Super Admin could ever switch it on for the first person).
-  const showAccessToggle = canPermissions && employee.role.name !== "SUPER_ADMIN";
+  const showAccessToggle = canPermissions && employee.role.name !== "SUPER_ADMIN" && !isRequest;
   // External logins' permissions are the Super Admin's to set, as on the old Permissions page.
   const showPermissions = canPermissions && employee.role.name !== "SUPER_ADMIN" && (user.role === "SUPER_ADMIN" || employee.userType !== "EXTERNAL");
   const grants = {
@@ -54,6 +57,15 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         {canManage && employee.userType === "EMPLOYEE" && <a href="#kyc" className="btn btn-ghost">KYC documents</a>}
         {canManage && employee.role.name !== "SUPER_ADMIN" && <ResetPasswordButton userId={employee.id} userEmail={employee.email} />}
       </AdminHead>
+      {isRequest && (
+        <div role="status" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px", border: "1px solid var(--line, #E4E1DA)", borderRadius: 12, background: "var(--card, #fff)" }}>
+          <div>
+            <div style={{ fontWeight: 600 }}>Joining request</div>
+            <div className="soft" style={{ fontSize: 13.5, marginTop: 2 }}>They sent their joining form. Check the details and KYC below, then press Onboard to add them to the team and pick their tools.</div>
+          </div>
+          {canManage && <OnboardRequestButton userId={employee.id} />}
+        </div>
+      )}
       {canManage && (
       <section aria-labelledby="details-h" className="ref-card">
       <div className="ref-card-head"><h2 id="details-h">Details</h2></div>
@@ -113,7 +125,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
 
       {(showAccess || showAccessToggle) && (
         <>
-          <div className="ref-sec-title">
+          <div id="access" className="ref-sec-title" style={{ scrollMarginTop: 16 }}>
             <h2>Access</h2>
             <p>Job role, checks, tool access, and onboarding or offboarding runs.</p>
           </div>

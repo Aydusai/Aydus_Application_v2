@@ -3,7 +3,7 @@
 // until nothing is left. Steps are claimed atomically, so two open tabs can't
 // run the same step twice.
 import { prisma } from "@/lib/prisma";
-import { audit, notify, sendOnboardingCredentialsEmail, sendToolAccessEmail, sendBitwardenInviteEmail, sendWelcomeToolsEmail } from "@/lib/core";
+import { audit, notify, sendOnboardingCredentialsEmail, sendToolAccessEmail, sendBitwardenInviteEmail, sendOnboardingToolsEmail, type ToolHowTo } from "@/lib/core";
 import type { Prisma } from "@prisma/client";
 import { encryptField, decryptField } from "@/lib/secret-box";
 import { connectorFor } from "./connectors";
@@ -369,7 +369,7 @@ export async function settleRun(runId: string): Promise<string> {
     select: {
       kind: true, status: true, dryRun: true, userId: true, startedById: true,
       user: { select: { email: true, name: true, personalEmail: true } },
-      steps: { select: { id: true, phase: true, position: true, status: true, action: true, app: { select: { name: true } } } },
+      steps: { select: { id: true, phase: true, position: true, status: true, action: true, app: { select: { name: true, key: true, connector: true, identity: true, config: true } } } },
     },
   });
   if (run.status === "CANCELLED" || run.status === "AWAITING_APPROVAL" || run.status === "REJECTED") return run.status;
@@ -390,15 +390,36 @@ export async function settleRun(runId: string): Promise<string> {
     await notify([run.startedById], `Tool access for ${name} ${how}.`, { href: `/access/runs/${runId}` });
   }
 
-  if (justFinished && !run.dryRun && run.kind === "ONBOARD" && run.user.personalEmail && welcomeEmailsOn()) {
-    const tools = run.steps.filter((s) => s.action === "GRANT" && s.status === "DONE").map((s) => s.app.name);
-    if (tools.length > 0) {
+  // Their "your tools" email: every tool from this run and how to get into it,
+  // Bitwarden steps included (client, 2026-12-18 - always sent, not held).
+  if (justFinished && !run.dryRun && run.kind === "ONBOARD" && run.user.personalEmail) {
+    const granted = run.steps.filter((s) => s.action === "GRANT" && s.status === "DONE");
+    if (granted.length > 0) {
       const workspaceActive = await prisma.accessGrant.findFirst({
         where: { userId: run.userId, status: "ACTIVE", app: { identity: true } }, select: { id: true },
       });
-      if (!workspaceActive) {
-        await sendWelcomeToolsEmail(run.user.personalEmail, run.user.name || run.user.email, tools);
-        await audit({ actorEmail: null, action: "access.welcome_emailed", target: run.user.email, meta: { runId, tools } });
+      const tools: ToolHowTo[] = granted.map((s) => {
+        const cfg = parseJsonObject(s.app.config);
+        const url = typeof cfg.signInUrl === "string" ? cfg.signInUrl : s.app.key === "claude" ? "https://claude.ai" : null;
+        const kind: ToolHowTo["kind"] = s.app.identity || s.app.connector === "google_workspace" ? "workspace"
+          : s.app.connector === "bitwarden" ? "vault"
+          : s.app.connector === "google_group" ? "group"
+          : s.app.connector === "google_login" ? "google"
+          : s.app.connector === "manual" ? "manual"
+          : "invite";
+        return { name: s.app.name, kind, url };
+      });
+      try {
+        await sendOnboardingToolsEmail(
+          run.user.personalEmail, run.user.name || run.user.email,
+          workspaceActive ? run.user.email : null,
+          // Invites (Bitwarden and the tools' own) go to the work inbox once it exists.
+          workspaceActive ? run.user.email : run.user.personalEmail,
+          tools,
+        );
+        await audit({ actorEmail: null, action: "access.tools_email_sent", target: run.user.email, meta: { runId, tools: tools.map((t) => t.name), to: run.user.personalEmail } });
+      } catch (e) {
+        console.error("[access] tools email failed:", e);
       }
     }
   }

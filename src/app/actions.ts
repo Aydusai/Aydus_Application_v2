@@ -744,7 +744,8 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
       exitDate,
       annualEntitlement: d.annualEntitlement,
       roleId: d.roleId,
-      status: d.status,
+      // A joining request stays one until Onboard on the Requests tab (that also sets up leave).
+      status: current.status === "REQUESTED" ? "REQUESTED" : d.status,
       workMode: d.workMode,
       gender: d.gender || null,
       ...(justExited ? { slBalance: 0, mlBalance: 0 } : {}),
@@ -1091,10 +1092,6 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
   ));
   if (!kycParsed.success) return { ok: false, message: kycParsed.error.issues[0]?.message ?? "Check your KYC details." };
   const kyc = kycParsed.data;
-  // The IFSC must be a real branch (checked against the public register; skipped if it can't be reached).
-  if ((await lookupIfsc(kyc.ifsc)).status === "notfound") {
-    return { ok: false, message: "That IFSC doesn't match any bank branch. Check it on your cheque book or bank app." };
-  }
   for (const kind of KYC_FILES) {
     const problem = kycFileProblem(kind, formFile(form, kind));
     if (problem) return { ok: false, message: problem };
@@ -1103,32 +1100,41 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
   const joinDate = parseISODate(d.joinDate);
   if (!joinDate) return { ok: false, message: "Enter your joining date." };
 
-  const invite = await findUsableOnboardingInvite(rawToken);
+  // Everything that only reads runs at once (the IFSC register and Google are
+  // the slow ones), instead of one after another.
+  const [ifsc, invite, role, defaultPerms, googleTaken] = await Promise.all([
+    // The IFSC must be a real branch (checked against the public register; skipped if it can't be reached).
+    lookupIfsc(kyc.ifsc),
+    findUsableOnboardingInvite(rawToken),
+    prisma.role.findUnique({ where: { name: "EMPLOYEE" } }),
+    prisma.permission.findMany({
+      where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
+      select: { id: true },
+    }),
+    googleTakenWorkEmails(d.name),
+  ]);
+  if (ifsc.status === "notfound") {
+    return { ok: false, message: "That IFSC doesn't match any bank branch. Check it on your cheque book or bank app." };
+  }
   if (!invite) return { ok: false, message: "This link is invalid, expired or already used. Ask for a new one." };
-
-  const role = await prisma.role.findUnique({ where: { name: "EMPLOYEE" } });
   if (!role) return { ok: false, message: "The portal isn't set up to add employees yet. Contact the admin." };
-
-  const defaultPerms = await prisma.permission.findMany({
-    where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } },
-    select: { id: true },
-  });
 
   // Documents go to S3 first, under a folder of their own; if saving the person
   // then fails, they're deleted again so nothing is left orphaned.
   const folder = randomBytes(12).toString("base64url");
   const stored: Partial<Record<KycKind, { key: string; fileName: string }>> = {};
   const discardUploads = () => Promise.all(Object.values(stored).map((f) => deleteKycFile(f!.key)));
-  for (const kind of KYC_FILES) {
+  // The three documents upload side by side.
+  const puts = await Promise.all(KYC_FILES.map(async (kind) => {
     const file = formFile(form, kind)!;
     const put = await putKycFile({
       folder, kind, bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type, originalName: file.name, personName: d.name,
     });
-    if (!put.ok) { await discardUploads(); return { ok: false, message: put.message }; }
-    stored[kind] = { key: put.key, fileName: put.fileName };
-  }
-
-  const googleTaken = await googleTakenWorkEmails(d.name);
+    if (put.ok) stored[kind] = { key: put.key, fileName: put.fileName };
+    return put;
+  }));
+  const failedPut = puts.find((x) => !x.ok);
+  if (failedPut && !failedPut.ok) { await discardUploads(); return { ok: false, message: failedPut.message }; }
   let workEmail: string;
   try {
     workEmail = await prisma.$transaction(async (tx) => {
@@ -1144,7 +1150,9 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
           name: d.name,
           email,
           userType: "EMPLOYEE",
-          status: "ACTIVE",
+          // A request, not an employee yet: it waits under Administration ›
+          // Requests until an admin presses Onboard (acceptJoiningRequestAction).
+          status: "REQUESTED",
           joinDate,
           dateOfBirth: parseISODate(d.dateOfBirth),
           annualEntitlement: 18,
@@ -1193,24 +1201,24 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
     return { ok: false, message: "Couldn't submit your details. Try again, or ask for a new link." };
   }
 
-  // Same as adding someone by hand: set up their leave account (full-time only).
-  const created = await prisma.user.findUnique({ where: { email: workEmail }, select: { id: true } });
-  if (created) await applyJoiningCredit(created.id).catch((e) => console.error("applyJoiningCredit failed:", e));
-
-  // Bell notification to whoever manages tool access: time to pick a job role and send it for approval.
-  if (created) await notifyIntakeSubmitted({ id: created.id, name: d.name, email: workEmail }).catch((e) => console.error("notifyIntakeSubmitted failed:", e));
-
-  // Email HR (talent@aydus.co) that the form is in. No KYC numbers in the email:
-  // those stay in the portal, behind the admin-only KYC card.
-  if (created) {
+  // The rest (bell, HR email, audit) happens after the answer goes back, so the
+  // new hire isn't kept waiting on email. Their leave account is set up when an
+  // admin accepts the request (acceptJoiningRequestAction).
+  const employmentType = invite.employmentType, invitedBy = invite.createdByEmail;
+  after(async () => {
+    const created = await prisma.user.findUnique({ where: { email: workEmail }, select: { id: true } });
+    if (!created) return;
+    // Bell notification to the admins: a new joining request is waiting.
+    await notifyIntakeSubmitted({ id: created.id, name: d.name, email: workEmail }).catch((e) => console.error("notifyIntakeSubmitted failed:", e));
+    // Email HR (talent@aydus.co) that the form is in. No KYC numbers in the email:
+    // those stay in the portal, behind the admin-only KYC card.
     await sendIntakeSubmittedEmail({
       userId: created.id, name: d.name, workEmail, personalEmail: d.personalEmail.toLowerCase(),
-      joinDate: d.joinDate, employmentType: invite.employmentType,
+      joinDate: d.joinDate, employmentType,
     }).catch((e) => console.error("sendIntakeSubmittedEmail failed:", e));
-  }
-
-  await audit({ actorId: null, actorEmail: workEmail, action: "user.onboarding_intake", target: workEmail,
-    meta: { personalEmail: d.personalEmail.toLowerCase(), invitedBy: invite.createdByEmail } });
+    await audit({ actorId: null, actorEmail: workEmail, action: "user.onboarding_intake", target: workEmail,
+      meta: { personalEmail: d.personalEmail.toLowerCase(), invitedBy } }).catch((e) => console.error("intake audit failed:", e));
+  });
   // No revalidatePath here: it makes Next re-render the /join page the new hire
   // is on, and with the link now used that swaps their thank-you message for
   // "This link doesn't work". The People page is dynamic, so it's fresh anyway.
@@ -1219,6 +1227,24 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
     workEmail,
     message: `Thanks - we've got your details. Your work email will be ${workEmail}. We'll share your login details once your account is ready.`,
   };
+}
+
+/**
+ * Administration › Requests › Onboard: a joining request becomes an employee.
+ * Their leave account starts now (full-time only), and the admin goes on to
+ * pick their tools on the person's page.
+ */
+export async function acceptJoiningRequestAction(userId: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage")) return { ok: false, message: "You can’t manage employees." };
+  const claim = await prisma.user.updateMany({ where: { id: userId, status: "REQUESTED" }, data: { status: "ACTIVE" } });
+  if (claim.count !== 1) return { ok: false, message: "This request was already handled." };
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
+  await applyJoiningCredit(userId).catch((e) => console.error("applyJoiningCredit failed:", e));
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.joining_request_accepted", target: u?.email ?? userId });
+  revalidatePath("/admin", "layout");
+  revalidatePath("/access", "layout");
+  return { ok: true };
 }
 
 // ==========================================

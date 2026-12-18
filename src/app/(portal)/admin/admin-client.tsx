@@ -25,12 +25,16 @@ export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
     // New: who approves whose Leave/WFH requests (see /admin/managers). Same
     // access as the Employees tab - it's a per-person setting, same spirit.
     { key: "managers", href: "/admin/managers", label: "Managers", show: canManageUsers },
+    // Joining forms people sent in, waiting for someone to press Onboard.
+    { key: "requests", href: "/admin/requests", label: "Requests", show: userPermissions.includes("users.manage") },
     // Public holidays moved to the Attendance page (Holidays, top right).
   ].filter((i) => i.show);
 
   let active = "employees";
   if (pathname.startsWith("/admin/managers")) {
     active = "managers";
+  } else if (pathname.startsWith("/admin/requests")) {
+    active = "requests";
   }
 
   if (items.length < 2) return null;

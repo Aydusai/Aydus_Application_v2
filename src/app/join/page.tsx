@@ -1,6 +1,14 @@
-import Link from "next/link";
-import { findUsableOnboardingInvite } from "@/lib/invites";
+import { findUsableOnboardingInvite, onboardingInviteProblem } from "@/lib/invites";
 import { JoinForm } from "./join-form";
+
+// What to tell someone whose link can't be used. New hires have no portal
+// login yet, so there is no sign-in link to send them to.
+const PROBLEM: Record<"used" | "expired" | "revoked" | "invalid", { title: string; body: string }> = {
+  used: { title: "You’ve already sent your details", body: "Thanks, we have everything we need. We’ll be in touch at your personal email soon. There’s nothing more to do here." },
+  expired: { title: "This link has expired", body: "Joining links last two weeks. Ask the person who sent it to you for a new one." },
+  revoked: { title: "This link is no longer active", body: "It was cancelled by the team. If you still need to send your details, ask the person who shared it for a new link." },
+  invalid: { title: "We couldn’t open this link", body: "Make sure you copied the whole link from the message you got. If it still doesn’t open, ask for a new one." },
+};
 
 const TYPE_LABEL: Record<string, string> = {
   FULL_TIME: "Full time",
@@ -20,6 +28,7 @@ export default async function JoinPage({
 }) {
   const { token } = await searchParams;
   const invite = token ? await findUsableOnboardingInvite(token) : null;
+  const problem = !invite ? PROBLEM[await onboardingInviteProblem(token ?? "")] : null;
 
   return (
     <main className="studio-page studio-auth" style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
@@ -28,22 +37,12 @@ export default async function JoinPage({
 
         {!invite || !token ? (
           <>
-            <h1 style={{ fontSize: 28, marginBottom: 12 }}>This link doesn&rsquo;t work</h1>
-            <p className="serif muted" style={{ fontSize: 16, lineHeight: 1.5, margin: "0 0 24px" }}>
-              Intake links work once and expire after a couple of weeks. Ask whoever sent it to you for a new one.
-            </p>
-            <Link href="/login" className="link" style={{ fontSize: 14 }}>Go to sign in</Link>
+            <h1 style={{ fontSize: 28, marginBottom: 12 }}>{problem?.title}</h1>
+            <p className="serif muted" style={{ fontSize: 16, lineHeight: 1.5, margin: 0 }}>{problem?.body}</p>
           </>
         ) : (
           <>
-            <h1 style={{ fontSize: 30, marginBottom: 12 }}>Welcome to Aydus</h1>
-            <p className="serif muted" style={{ fontSize: 16.5, lineHeight: 1.5, margin: "0 0 8px" }}>
-              Fill in your details to get started. Keep your Aadhaar, PAN, a photo and bank details handy.
-            </p>
-            <p className="faint" style={{ fontSize: 13, margin: "0 0 26px" }}>
-              {TYPE_LABEL[invite.employmentType] ?? invite.employmentType}
-            </p>
-            <JoinForm token={token} />
+            <JoinForm token={token} typeLabel={TYPE_LABEL[invite.employmentType] ?? invite.employmentType} />
           </>
         )}
       </div>

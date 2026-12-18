@@ -221,8 +221,8 @@ export async function isPeopleManager(userId: string): Promise<boolean> {
 export async function notifyIntakeSubmitted(user: { id: string; name: string | null; email: string }): Promise<void> {
   await notify(
     await accessManagerIds(),
-    `${personLabel(user)} filled in their joining form. Pick their tools and send them for approval.`,
-    { href: `/access/people/${user.id}` },
+    `${personLabel(user)} sent their joining form. Review it under Administration › Requests, then press Onboard.`,
+    { href: "/admin/requests" },
   );
 }
 
