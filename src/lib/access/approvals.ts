@@ -1,7 +1,7 @@
 // Approval for onboarding runs. Nothing is granted until someone other than the
 // person who asked says yes:
 //   - the new hire's manager(s) (User.managerId and UserManager), and
-//   - anyone who manages access (Super Admin or the access.manage permission),
+//   - anyone who manages access (Super Admin, any Admin, or the access.manage permission),
 // never the requester and never the new hire themselves. If that leaves nobody,
 // the run is approved automatically and the audit log says why, so a one-admin
 // setup is never stuck.
@@ -9,24 +9,28 @@
 // Everyone involved is told through the bell (Notification), not email.
 import { prisma } from "@/lib/prisma";
 import { audit, notify } from "@/lib/core";
+import { canManageAccess } from "./guard";
 import { advanceRun, applyStartGrants, type Actor } from "./engine";
 
 export const APPROVALS_HREF = "/access/approvals";
 
-/** Active people who manage access: the Super Admin and anyone holding access.manage. */
+/** Active people who manage access: the Super Admin, every Admin, and anyone
+ *  holding access.manage - the same rule as canManageAccess. */
 export async function accessManagerIds(): Promise<string[]> {
   const rows = await prisma.user.findMany({
-    where: {
-      status: "ACTIVE",
-      OR: [
-        { role: { name: "SUPER_ADMIN" } },
-        { role: { permissions: { some: { permission: { key: "access.manage" } } } } },
-        { userPermissions: { some: { permission: { key: "access.manage" } } } },
-      ],
+    where: { status: "ACTIVE" },
+    select: {
+      id: true,
+      role: { select: { name: true, permissions: { select: { permission: { select: { key: true } } } } } },
+      userPermissions: { select: { permission: { select: { key: true } } } },
     },
-    select: { id: true },
   });
-  return rows.map((r) => r.id);
+  return rows
+    .filter((u) => canManageAccess({
+      role: u.role?.name ?? "EMPLOYEE",
+      permissions: [...(u.role?.permissions ?? []).map((p) => p.permission.key), ...u.userPermissions.map((p) => p.permission.key)],
+    }))
+    .map((u) => u.id);
 }
 
 /** The person's managers, primary and additional, who are still active. */
