@@ -17,6 +17,10 @@ Parameters:
   Repo:
     Type: String
     Default: Aydusai/Aydus_Application_v2
+  RepoWithIds:
+    Type: String
+    Default: Aydusai@290634149/Aydus_Application_v2@1465898165
+    Description: The same repository as GitHub names it with owner and repo numbers.
   AppStack:
     Type: String
     Default: aydus-v2
@@ -49,7 +53,10 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 # Only workflows running on the main branch of this one repository.
-                token.actions.githubusercontent.com:sub: !Sub "repo:${Repo}:ref:refs/heads/main"
+                # GitHub names it either way: plain, or with the owner and repo numbers.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${Repo}:ref:refs/heads/main"
+                  - !Sub "repo:${RepoWithIds}:ref:refs/heads/main"
       Policies:
         - PolicyName: deploy
           PolicyDocument:
