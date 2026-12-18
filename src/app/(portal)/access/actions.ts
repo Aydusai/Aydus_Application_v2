@@ -10,7 +10,7 @@ import { requireUser, audit, parseISODate, toSlug, type SessionUser } from "@/li
 import { canManageAccess } from "@/lib/access/guard";
 import { startRun, advanceRun, previewRun, resolveManualStep, retryStep, cancelRun, revealSecret } from "@/lib/access/engine";
 import { getRunSnapshot, type RunSnapshot } from "@/lib/access/queries";
-import { requestApproval, approveRun, rejectRun } from "@/lib/access/approvals";
+import { approveRun, rejectRun } from "@/lib/access/approvals";
 import { syncGroupMembers } from "@/lib/access/sync";
 import { CONNECTOR_KEYS, TIERS, isJsonObject, secretLookingKey, levelList, type PreviewStep, type RunKind } from "@/lib/access/types";
 
@@ -100,7 +100,9 @@ export async function startRunAction(input: z.input<typeof startSchema>): Promis
   });
   if (!res.ok) return { ok: false, message: res.message };
   let awaitingApproval = res.awaitingApproval;
-  if (awaitingApproval) awaitingApproval = !(await requestApproval(res.runId, actor)).autoApproved;
+  // No approval step (client, 2026-12-18): only admins can start a run, and an
+  // admin pressing Onboard is the go-ahead, so it starts straight away.
+  if (awaitingApproval) awaitingApproval = !(await approveRun(res.runId, actor, { auto: true })).ok;
   revalidatePath("/access", "layout");
   return { ok: true, runId: res.runId, awaitingApproval };
 }

@@ -17,6 +17,20 @@ export async function findUsableInvite(rawToken: string) {
   return invite;
 }
 
+/**
+ * Why an intake link can't be used, so the page can say the right thing:
+ * "used" (they already sent their details), "expired", "revoked" or "invalid".
+ */
+export async function onboardingInviteProblem(rawToken: string): Promise<"used" | "expired" | "revoked" | "invalid"> {
+  const token = (rawToken || "").trim();
+  if (!token) return "invalid";
+  const invite = await prisma.onboardingInvite.findUnique({ where: { tokenHash: hashInviteToken(token) } });
+  if (!invite) return "invalid";
+  if (invite.usedAt) return "used";
+  if (invite.revokedAt) return "revoked";
+  return "expired";
+}
+
 /** Same shape of check as findUsableInvite, for the new-hire intake link (OnboardingInvite). */
 export async function findUsableOnboardingInvite(rawToken: string) {
   const token = (rawToken || "").trim();

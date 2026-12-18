@@ -51,7 +51,7 @@ const ORDER: Key[] = [
   "emergency1Name", "emergency1Relation", "emergency1Phone", "emergency2Name", "emergency2Relation", "emergency2Phone",
 ];
 
-export function JoinForm({ token }: { token: string }) {
+export function JoinForm({ token, typeLabel }: { token: string; typeLabel: string }) {
   const [name, setName] = useState("");
   const [personalEmail, setPersonalEmail] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
@@ -168,18 +168,44 @@ export function JoinForm({ token }: { token: string }) {
     form.set("aadhaar", files.aadhaar!); form.set("pan", files.pan!); form.set("photo", files.photo!);
 
     startT(async () => {
-      const res = await submitOnboardingIntakeAction(token, form);
+      // A page opened before an app update can't reach the updated server (and a
+      // dropped connection throws too). Say what happened instead of crashing;
+      // nothing was sent, so the link still works.
+      let res: Awaited<ReturnType<typeof submitOnboardingIntakeAction>>;
+      try {
+        res = await submitOnboardingIntakeAction(token, form);
+      } catch (e) {
+        const offline = /failed to fetch|networkerror|load failed|network request failed/i.test(String(e));
+        setErr(!offline
+          ? "This page was updated while you were filling it in, so nothing was sent. Please reload the page and submit again (you'll need to attach the files again)."
+          : "Couldn't reach the server, so nothing was sent. Check your connection and press Submit again.");
+        return;
+      }
       if (!res.ok) { setErr(res.message || "Couldn't submit your details. Try again."); return; }
-      setOk(res.message || "Thanks - we've got your details.");
+      setOk(personalEmail.trim().toLowerCase());
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
 
+  // Done: just the thank-you under the logo, nothing else on the page.
   if (ok) {
-    return <div className="badge-ok" style={{ ...banner, padding: "14px 16px", fontSize: 14, lineHeight: 1.6 }}>{ok}</div>;
+    return (
+      <div style={{ textAlign: "center", padding: "8px 0 4px" }}>
+        <h1 style={{ fontSize: 26, marginBottom: 12 }}>Thanks, we&rsquo;ve got your details.</h1>
+        <p className="serif muted" style={{ fontSize: 16, lineHeight: 1.5, margin: 0 }}>
+          You&rsquo;ll be notified soon at <b style={{ color: "var(--ink, inherit)" }}>{ok}</b>.
+        </p>
+      </div>
+    );
   }
 
   return (
+    <>
+    <h1 style={{ fontSize: 30, marginBottom: 12 }}>Welcome to Aydus</h1>
+    <p className="serif muted" style={{ fontSize: 16.5, lineHeight: 1.5, margin: "0 0 8px" }}>
+      Fill in your details to get started. Keep your Aadhaar, PAN, a photo and bank details handy.
+    </p>
+    <p className="faint" style={{ fontSize: 13, margin: "0 0 26px" }}>{typeLabel}</p>
     <form ref={formRef} onSubmit={submit} noValidate style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Section title="About you" />
       <Row k="name" label="Full name" error={show("name")}>
@@ -285,6 +311,7 @@ export function JoinForm({ token }: { token: string }) {
       </button>
       <p className="faint" style={{ ...hint, textAlign: "center", marginTop: -4 }}>All fields are required.</p>
     </form>
+    </>
   );
 }
 

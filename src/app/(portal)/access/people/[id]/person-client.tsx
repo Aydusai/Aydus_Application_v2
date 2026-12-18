@@ -16,6 +16,7 @@ export function PersonAccess({ data }: { data: PersonAccessData }) {
   const [pending, startT] = useTransition();
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [notice, setNotice] = useState<{ runId: string; text: string } | null>(null);
   const p = data.person;
 
   const save = (fn: () => Promise<Res>) =>
@@ -36,12 +37,15 @@ export function PersonAccess({ data }: { data: PersonAccessData }) {
   return (
     <>
       {error && <Banner kind="err">{error}</Banner>}
+      {notice && (
+        <Banner kind="ok">{notice.text} <Link href={`/access/runs/${notice.runId}`} style={{ fontWeight: 600 }}>See details</Link></Banner>
+      )}
 
       <section className="studio-card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <h2 className="studio-card-title">Before onboarding</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 18 }}>
-          <CheckRow label="Background check complete" at={p.backgroundCheckAt} disabled={pending} onToggle={(on) => save(() => setCheckAction(p.id, "background", on))} />
-          <CheckRow label="Employment agreement signed" at={p.agreementSignedAt} disabled={pending} onToggle={(on) => save(() => setCheckAction(p.id, "agreement", on))} />
+          <CheckRow label="Background check complete" at={p.backgroundCheckAt} onSave={(on) => setCheckAction(p.id, "background", on)} onSaved={() => router.refresh()} onError={setError} />
+          <CheckRow label="Employment agreement signed" at={p.agreementSignedAt} onSave={(on) => setCheckAction(p.id, "agreement", on)} onSaved={() => router.refresh()} onError={setError} />
         </div>
         {p.status === "ACTIVE" && data.blockers.length > 0 && (
           <p className="faint" style={{ margin: 0, fontSize: 13.5 }}>Onboarding unlocks once you: {data.blockers.join(" ")}</p>
@@ -104,31 +108,50 @@ export function PersonAccess({ data }: { data: PersonAccessData }) {
           person={p}
           dialog={dialog}
           onClose={() => setDialog(null)}
-          onStarted={(runId) => router.push(`/access/runs/${runId}`)}
+          onStarted={(runId, count, kind) => {
+            setDialog(null);
+            setNotice({ runId, text: kind === "OFFBOARD" ? `Offboarding started: removing ${count} ${count === 1 ? "tool" : "tools"}.` : `Onboarding started: setting up ${count} ${count === 1 ? "tool" : "tools"}. The list below updates as each one is done.` });
+            // Keep the Tools list fresh while the run works through them.
+            [2000, 5000, 10000, 20000, 40000].forEach((ms) => setTimeout(() => router.refresh(), ms));
+          }}
         />
       )}
     </>
   );
 }
 
-function CheckRow({ label, at, disabled, onToggle }: { label: string; at: string | null; disabled: boolean; onToggle: (on: boolean) => void }) {
+// Flips the moment it's clicked and saves in the background, instead of
+// spinning until the whole page has reloaded. Flips back if the save fails.
+function CheckRow({ label, at, onSave, onSaved, onError }: {
+  label: string; at: string | null; onSave: (on: boolean) => Promise<Res>; onSaved: () => void; onError: (m: string) => void;
+}) {
+  const [on, setOn] = useState(!!at);
+  const [markedAt, setMarkedAt] = useState(at);
+  const flip = () => {
+    const next = !on;
+    setOn(next); setMarkedAt(next ? new Date().toISOString() : null); onError("");
+    onSave(next)
+      .then((res) => { if (!res.ok) { setOn(!next); setMarkedAt(at); onError(res.message ?? "Couldn't save that."); } else onSaved(); })
+      .catch(() => { setOn(!next); setMarkedAt(at); onError("Couldn't save that. The app may have just been updated: reload the page and try again."); });
+  };
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, padding: "6px 0" }}>
       <div>
         <div style={{ fontSize: 15, fontWeight: 600 }}>{label}</div>
-        <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>{at ? `Marked ${fmtWhen(at)}` : "Not yet"}</div>
+        <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>{on && markedAt ? `Marked ${fmtWhen(markedAt)}` : "Not yet"}</div>
       </div>
-      <Switch on={!!at} disabled={disabled} label={label} onClick={() => onToggle(!at)} />
+      <Switch on={on} label={label} onClick={flip} />
     </div>
   );
 }
 
 function RunDialog({ person, dialog, onClose, onStarted }: {
-  person: PersonAccessData["person"]; dialog: Dialog; onClose: () => void; onStarted: (runId: string) => void;
+  person: PersonAccessData["person"]; dialog: Dialog; onClose: () => void; onStarted: (runId: string, count: number, kind: Dialog["kind"]) => void;
 }) {
   const off = dialog.kind === "OFFBOARD";
   const [picked, setPicked] = useState<Set<string>>(() => new Set(dialog.steps.filter((s) => s.required).map((s) => s.appId)));
-  const [dryRun, setDryRun] = useState(false);
+  // Dry runs aren't offered any more (client, 2026-12-18): every run is real.
+  const dryRun = false;
   const [confirmName, setConfirmName] = useState("");
   const [endDate, setEndDate] = useState("");
   const [error, setError] = useState("");
@@ -143,9 +166,15 @@ function RunDialog({ person, dialog, onClose, onStarted }: {
 
   const start = () =>
     startT(async () => {
-      const res = await startRunAction({ userId: person.id, kind: dialog.kind, dryRun, appIds: Array.from(picked), endDate: endDate || null, confirmName });
+      let res: Awaited<ReturnType<typeof startRunAction>>;
+      try {
+        res = await startRunAction({ userId: person.id, kind: dialog.kind, dryRun, appIds: Array.from(picked), endDate: endDate || null, confirmName });
+      } catch {
+        setError("Couldn't start it. The app may have just been updated: reload the page and try again.");
+        return;
+      }
       if (!res.ok || !res.runId) { setError(res.message ?? "Couldn't start the run."); return; }
-      onStarted(res.runId);
+      onStarted(res.runId, chosen.length, dialog.kind);
     });
 
   return (
@@ -180,13 +209,9 @@ function RunDialog({ person, dialog, onClose, onStarted }: {
             </Field>
           </div>
         )}
-        <label style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14 }}>
-          <input type="checkbox" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} />
-          Dry run: show what each tool would do, change nothing
-        </label>
         {!off && !dryRun && (
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>
-            Nothing is created yet: their manager (or another access admin) gets a notification to approve, and the tools are set up the moment they do.
+            The tools are set up as soon as you press Onboard, and they get an email listing each tool and how to get into it.
           </p>
         )}
         {error && <Banner kind="err">{error}</Banner>}
@@ -199,7 +224,7 @@ function RunDialog({ person, dialog, onClose, onStarted }: {
             disabled={pending || blocked || chosen.length === 0 || !nameOk}
             onClick={start}
           >
-            {pending ? "Starting…" : dryRun ? `Dry-run ${chosen.length} step${chosen.length === 1 ? "" : "s"}` : off ? `Offboard: ${chosen.length} step${chosen.length === 1 ? "" : "s"}` : `Send for approval: ${chosen.length} tool${chosen.length === 1 ? "" : "s"}`}
+            {pending ? "Starting…" : dryRun ? `Dry-run ${chosen.length} step${chosen.length === 1 ? "" : "s"}` : off ? `Offboard: ${chosen.length} step${chosen.length === 1 ? "" : "s"}` : `Onboard: ${chosen.length} tool${chosen.length === 1 ? "" : "s"}`}
           </button>
         </div>
       </div>
