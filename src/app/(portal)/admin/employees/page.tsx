@@ -33,7 +33,8 @@ export default async function EmployeesPage() {
     // has no real join date, no exit date and no meaningful Active/Exited
     // status, so listing it among people just invited confusion.
     prisma.user.findMany({
-      where: { role: { name: { not: "SUPER_ADMIN" } } },
+      // Joining requests wait on the Requests tab until someone presses Onboard.
+      where: { role: { name: { not: "SUPER_ADMIN" } }, status: { not: "REQUESTED" } },
       orderBy: [{ status: "asc" }, { name: "asc" }],
       include: { userPermissions: { select: { permission: { select: { key: true } } } } },
     }),

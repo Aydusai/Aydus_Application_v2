@@ -11,7 +11,8 @@ export type AccessPersonRow = {
 
 export async function listPeople(): Promise<AccessPersonRow[]> {
   const users = await prisma.user.findMany({
-    where: { role: { name: { not: "SUPER_ADMIN" } }, userType: "EMPLOYEE" },
+    // Joining requests aren't people to give tools to until they're accepted.
+    where: { role: { name: { not: "SUPER_ADMIN" } }, userType: "EMPLOYEE", status: { not: "REQUESTED" } },
     orderBy: [{ status: "asc" }, { name: "asc" }],
     select: {
       id: true, name: true, email: true, status: true, jobRoleId: true, backgroundCheckAt: true, agreementSignedAt: true,

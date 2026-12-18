@@ -1345,6 +1345,73 @@ export async function sendBitwardenInviteEmail(to: string, name: string, toolNam
  * through Bitwarden invites landing straight in this same inbox. This ties
  * it together with one summary so it doesn't look like nothing happened.
  */
+/** One tool in the "your tools" email: how the person gets into it. */
+export type ToolHowTo = {
+  name: string;
+  /** workspace: their Aydus Google account; group: sign in with Google/SSO; vault: shared login in Bitwarden;
+   *  google: "Continue with Google" on the tool's site; invite: the tool emails them an invite; manual: set up by hand. */
+  kind: "workspace" | "group" | "vault" | "google" | "invite" | "manual";
+  url?: string | null;
+};
+
+/**
+ * Sent once an onboarding run finishes: every tool they now have and exactly
+ * what to do to get into each one (Bitwarden steps included). The Google
+ * password itself goes in its own email (sendOnboardingCredentialsEmail).
+ */
+export async function sendOnboardingToolsEmail(to: string, name: string, workEmail: string | null, inviteInbox: string, tools: ToolHowTo[]) {
+  const P = (html: string, last = false) => `<p style="margin:0 0 ${last ? 0 : 16}px;color:#6b675d;font-family:Georgia,serif;font-size:16px;line-height:1.5;">${html}</p>`;
+  const H = (t: string) => `<p style="margin:26px 0 10px;font-family:Helvetica,Arial,sans-serif;font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#17150f;">${esc(t)}</p>`;
+  const LI = (html: string) => `<li style="margin:0 0 10px;">${html}</li>`;
+  const UL = (items: string[]) => `<ul style="margin:0;padding-left:20px;font-family:Georgia,serif;font-size:16px;line-height:1.5;color:#17150f;">${items.join("")}</ul>`;
+  const OL = (items: string[]) => `<ol style="margin:0;padding-left:20px;font-family:Georgia,serif;font-size:16px;line-height:1.5;color:#17150f;">${items.join("")}</ol>`;
+  const link = (url: string) => `<a href="${esc(url)}" style="color:#5b45c8;">${esc(url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>`;
+  const b = (t: string) => `<b>${esc(t)}</b>`;
+  const acct = workEmail ? b(workEmail) : "your work email";
+
+  const of = (k: ToolHowTo["kind"]) => tools.filter((t) => t.kind === k);
+  let body =
+    P(`Hi ${esc(name.split(" ")[0] || name)},`) +
+    P(`Welcome to ${COMPANY}! Here are the tools you now have, and what to do to get into each one.`) +
+    UL(tools.map((t) => LI(b(t.name))));
+
+  const ws = of("workspace");
+  if (ws.length) {
+    body += H("1. Your Aydus Google account") +
+      P(`Sign in at ${link("https://mail.google.com")} with ${acct} and the temporary password from our other email ("Your ${COMPANY} account is ready"). You'll choose your own password straight away. Do this first: most other tools use this account.`, true);
+  }
+  const vault = of("vault");
+  if (vault.length) {
+    body += H("Shared logins in Bitwarden") +
+      P(`${vault.map((t) => b(t.name)).join(", ")} ${vault.length === 1 ? "is a shared login" : "are shared logins"}, kept in our password manager, Bitwarden. To use ${vault.length === 1 ? "it" : "them"}:`) +
+      OL([
+        LI(`Open the email from Bitwarden sent to ${b(inviteInbox)} and click <b>Join organization</b>.`),
+        LI(`Create your Bitwarden account with a strong master password. Write it down somewhere safe: Bitwarden can't reset it for you.`),
+        LI(`Install the Bitwarden browser extension from ${link("https://bitwarden.com/download/")} and log in to it.`),
+        LI(`Once we confirm you (usually the same day), the login${vault.length === 1 ? "" : "s"} appear in your vault. Open the tool's site and let Bitwarden fill in the username and password.`),
+      ]);
+  }
+  const sso = [...of("group"), ...of("google")];
+  if (sso.length) {
+    body += H("Sign in with your Aydus Google account") +
+      UL(sso.map((t) => LI(`${b(t.name)}: ${t.url ? `go to ${link(t.url)} and ` : ""}choose <b>Continue with Google</b> (or <b>Continue with SSO</b>), using ${acct}.`)));
+  }
+  const inv = of("invite");
+  if (inv.length) {
+    body += H("Invites from the tool itself") +
+      UL(inv.map((t) => LI(`${b(t.name)}: you'll get an invite email from ${esc(t.name)} at ${b(inviteInbox)}. Accept it to get in.`)));
+  }
+  const man = of("manual");
+  if (man.length) {
+    body += H("Being set up by the team") +
+      UL(man.map((t) => LI(`${b(t.name)}: we're adding you by hand. An invite will reach ${b(inviteInbox)} shortly.`)));
+  }
+  body += `<p style="margin:26px 0 0;color:#6b675d;font-family:Georgia,serif;font-size:16px;line-height:1.5;">Stuck on any of these? Just reply to this email.</p>`;
+
+  const html = emailShell(`Your ${COMPANY} tools`, body);
+  await sendMail({ to, replyTo: HR_INTAKE_EMAIL, subject: `Your ${COMPANY} tools: how to get in`, html });
+}
+
 export async function sendWelcomeToolsEmail(to: string, name: string, toolNames: string[]) {
   const list = toolNames.map((t) => `<li style="margin:0 0 6px;">${esc(t)}</li>`).join("");
   const html = emailShell(
