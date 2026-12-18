@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Lets GitHub Actions deploy team.aydus.co (and run reviewed database tasks)
+  from the main branch of Aydusai/Aydus_Application_v2. No stored AWS keys:
+  GitHub proves who it is with a short-lived OIDC token. Deploy it once:
+    aws cloudformation deploy --region ap-south-1 --stack-name aydus-v2-github-deploy \
+      --template-file infra/github-deploy.yml --capabilities CAPABILITY_NAMED_IAM
+  If the account already has the GitHub OIDC provider, add
+    --parameter-overrides CreateOidcProvider=false
+
+Parameters:
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set to false if token.actions.githubusercontent.com is already an identity provider in this account.
+  Repo:
+    Type: String
+    Default: Aydusai/Aydus_Application_v2
+  AppStack:
+    Type: String
+    Default: aydus-v2
+    Description: The CloudFormation stack that runs the portal.
+
+Conditions:
+  MakeOidc: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GithubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeOidc
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: aydus-v2-github-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # Only workflows running on the main branch of this one repository.
+                token.actions.githubusercontent.com:sub: !Sub "repo:${Repo}:ref:refs/heads/main"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadStack
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppStack}/*"
+              - Sid: UploadSource
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "arn:aws:s3:::${AppStack}-artifacts-${AWS::AccountId}/source/*"
+              - Sid: Build
+                Effect: Allow
+                Action: [codebuild:StartBuild, codebuild:BatchGetBuilds]
+                Resource: !Sub "arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/${AppStack}-build"
+              - Sid: Services
+                Effect: Allow
+                Action: [ecs:UpdateService, ecs:DescribeServices]
+                Resource:
+                  - !Sub "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/${AppStack}/portal"
+                  - !Sub "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/${AppStack}/relay"
+              - Sid: DbTasks
+                Effect: Allow
+                Action: ecs:RunTask
+                Resource: !Sub "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${AppStack}-portal:*"
+              - Sid: WatchTasks
+                Effect: Allow
+                Action: [ecs:DescribeTasks, ecs:DescribeTaskDefinition]
+                Resource: "*"
+              - Sid: PassTaskRoles
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/${AppStack}-*"
+                Condition:
+                  StringEquals: { iam:PassedToService: ecs-tasks.amazonaws.com }
+              - Sid: ReadLogs
+                Effect: Allow
+                Action: [logs:GetLogEvents]
+                Resource:
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/${AppStack}/build:*"
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/${AppStack}/portal:*"
+              - Sid: SnapshotBeforeDbTask
+                Effect: Allow
+                Action: [rds:DescribeDBInstances, rds:CreateDBSnapshot, rds:DescribeDBSnapshots, rds:AddTagsToResource]
+                Resource: "*"
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt DeployRole.Arn

@@ -1,0 +1,115 @@
+# Every push to main goes live on team.aydus.co.
+#   1. Upload the code to S3 and build the images (CodeBuild aydus-v2-build).
+#   2. Roll the portal service onto the new image (and the relay, if its code changed).
+#      On start the container runs `npm run release`: schema sync WITHOUT
+#      --accept-data-loss, so a change that would drop data fails the deploy
+#      and the old version keeps serving.
+#   3. If this push added files under db-tasks/, snapshot the database, then
+#      run each one once inside AWS (see db-tasks/README.md).
+# AWS access comes from the aydus-v2-github-deploy role (infra/github-deploy.yml),
+# through GitHub's OIDC token. No AWS keys are stored in GitHub.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  AWS_ACCOUNT_ID: ""   # 12-digit account id; deploys are skipped while this is empty
+  STACK: aydus-v2
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$AWS_ACCOUNT_ID" ]; then
+            echo "::warning title=Deploy skipped::AWS_ACCOUNT_ID is not set in .github/workflows/deploy.yml yet."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          fetch-depth: 0
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/aydus-v2-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: What changed
+        id: changed
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then BEFORE="${{ github.sha }}~1"; fi
+          echo "before=$BEFORE" >> "$GITHUB_OUTPUT"
+          if git diff --name-only "$BEFORE" "${{ github.sha }}" | grep -q '^slack-mention-relay/'; then
+            echo "relay=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relay=false" >> "$GITHUB_OUTPUT"
+          fi
+          TASKS=$(git diff --name-only --diff-filter=A "$BEFORE" "${{ github.sha }}" -- 'db-tasks/*.ts' 'db-tasks/*.mjs' 'db-tasks/*.sql' | sort | tr '\n' ' ')
+          echo "tasks=$TASKS" >> "$GITHUB_OUTPUT"
+          echo "DB tasks in this push: ${TASKS:-none}"
+
+      - name: Build images
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          BUCKET="$STACK-artifacts-$AWS_ACCOUNT_ID"
+          git archive --format=zip -o /tmp/v2.zip HEAD
+          aws s3 cp /tmp/v2.zip "s3://$BUCKET/source/v2.zip" --only-show-errors
+          BUILD=$(aws codebuild start-build --project-name "$STACK-build" --query build.id --output text)
+          echo "Build $BUILD"
+          while :; do
+            sleep 20
+            read -r STATUS STREAM <<< "$(aws codebuild batch-get-builds --ids "$BUILD" --query 'builds[0].[buildStatus,logs.streamName]' --output text)"
+            [ "$STATUS" = "IN_PROGRESS" ] || break
+          done
+          echo "Build finished: $STATUS"
+          if [ "$STATUS" != "SUCCEEDED" ]; then
+            TAIL=$(aws logs get-log-events --log-group-name "/$STACK/build" --log-stream-name "$STREAM" --limit 40 --query 'events[].message' --output text 2>/dev/null | tail -c 3000)
+            TAIL="${TAIL//'%'/'%25'}"; TAIL="${TAIL//$'\n'/'%0A'}"; TAIL="${TAIL//$'\r'/}"
+            echo "::error title=Build $STATUS::$TAIL"
+            exit 1
+          fi
+
+      - name: Roll out
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          SERVICES="portal"
+          [ "${{ steps.changed.outputs.relay }}" = "true" ] && SERVICES="portal relay"
+          for S in $SERVICES; do
+            aws ecs update-service --cluster "$STACK" --service "$S" --force-new-deployment --query service.serviceName --output text
+          done
+          # Waits until the new tasks pass health checks (the release step runs first).
+          # If they never do, ECS rolls back by itself and this step fails.
+          aws ecs wait services-stable --cluster "$STACK" --services $SERVICES
+          STATE=$(aws ecs describe-services --cluster "$STACK" --services portal --query 'services[0].deployments[?status==`PRIMARY`].rolloutState' --output text)
+          if [ "$STATE" != "COMPLETED" ]; then
+            echo "::error title=Rollout $STATE::The new version did not come up; the previous version is still serving. Check the /$STACK/portal logs."
+            exit 1
+          fi
+          echo "::notice title=Live::${{ github.sha }} is live on team.aydus.co (${SERVICES})."
+
+      - name: Run database tasks
+        if: steps.setup.outputs.ready == 'true' && steps.changed.outputs.tasks != ''
+        env:
+          TASKS: ${{ steps.changed.outputs.tasks }}
+        run: bash scripts/run-db-tasks.sh $TASKS
