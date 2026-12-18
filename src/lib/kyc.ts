@@ -111,9 +111,10 @@ export const kycSchema = z.object({
   panNumber: z.string()
     .superRefine((v, ctx) => { const p = panProblem(v); if (p) ctx.addIssue({ code: "custom", message: p }); })
     .transform(upper),
-  uan: z.string().transform(digits)
-    .refine((v) => v !== "", "Enter your UAN (on your PF passbook or salary slip).")
-    .refine((v) => v === "" || /^\d{12}$/.test(v), "UAN is 12 digits."),
+  // N/A (n/a, NA, N A) for someone who has never had a PF account.
+  uan: z.string().transform((v) => (/^\s*n\s*\/?\s*a\s*$/i.test(v) ? "N/A" : digits(v)))
+    .refine((v) => v !== "", "Enter your UAN (on your PF passbook or salary slip), or N/A if you don't have one.")
+    .refine((v) => v === "" || v === "N/A" || /^\d{12}$/.test(v), "UAN is 12 digits, or N/A if you don't have one."),
   bankName: placeName("your bank's name"),
   accountNumber: z.string().transform(digits)
     .refine((v) => v !== "", "Enter your account number.")

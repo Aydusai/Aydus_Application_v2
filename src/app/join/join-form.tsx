@@ -33,8 +33,10 @@ const onlyDigits = (max: number) => (v: string) => v.replace(/\D/g, "").slice(0,
 const onlyCode = (max: number) => (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, max);
 const onlyName = (v: string) => v.replace(/[^A-Za-z .'-]/g, "").replace(/\s{2,}/g, " ").slice(0, 80);
 const onlyPlace = (v: string) => v.replace(/[^A-Za-z0-9 .&'(),-]/g, "").replace(/\s{2,}/g, " ").slice(0, 100);
+// UAN: 12 digits, or N/A for someone who has never had a PF account.
+const onlyUan = (v: string) => /[a-z/]/i.test(v) ? v.toUpperCase().replace(/[^NA/]/g, "").slice(0, 3) : onlyDigits(12)(v);
 const FILTER: Partial<Record<keyof Kyc, (v: string) => string>> = {
-  aadhaarNumber: onlyDigits(12), panNumber: onlyCode(10), uan: onlyDigits(12),
+  aadhaarNumber: onlyDigits(12), panNumber: onlyCode(10), uan: onlyUan,
   accountNumber: onlyDigits(18), accountNumberConfirm: onlyDigits(18), ifsc: onlyCode(11),
   bankName: onlyPlace, branchName: onlyPlace,
   emergency1Name: onlyName, emergency1Relation: onlyName, emergency2Name: onlyName, emergency2Relation: onlyName,
@@ -220,8 +222,8 @@ export function JoinForm({ token }: { token: string }) {
       </div>
       <div style={twoCol}>
         <FileField k="photo" label="Your photo" accept={PHOTO_TYPES} file={files.photo} onPick={(l) => pickFile("photo", l)} hint="Recent, passport style. JPG or PNG." error={show("photo")} />
-        <Row k="uan" label="UAN (PF number)" error={show("uan")} hint="12 digits, on your PF passbook or old salary slip.">
-          <input inputMode="numeric" placeholder="100123456789" autoComplete="off" {...field("uan")} />
+        <Row k="uan" label="UAN (PF number)" error={show("uan")} hint="12 digits, on your PF passbook or old salary slip. No UAN yet? Write N/A.">
+          <input placeholder="100123456789 or N/A" autoComplete="off" {...field("uan")} />
         </Row>
       </div>
 
