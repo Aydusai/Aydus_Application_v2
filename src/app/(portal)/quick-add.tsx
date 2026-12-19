@@ -10,8 +10,8 @@ export type QuickSpace = { id: string; name: string };
 
 /**
  * Add task, from anywhere: a name, dates, and who it's for. A person (or a
- * few) get it on their Board as a task or weekly goal; a space gets it as a
- * goal. Enter adds it.
+ * few) get it on their Board as a task; a space gets it as a task too.
+ * Enter adds it.
  */
 export function QuickAdd({ me, people, spaces, initialOwnerId, initialSpaceId, onClose: close }: {
   me: QuickPerson; people: QuickPerson[]; spaces: QuickSpace[];
@@ -35,7 +35,8 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, initialSpaceId, o
   const [end, setEnd] = useState("");
   const [ownerIds, setOwnerIds] = useState<string[]>(initialSpaceId ? [] : [initialOwnerId || me.id]);
   const [spaceId, setSpaceId] = useState<string | null>(initialSpaceId ?? null);
-  const [kind, setKind] = useState<"TASK" | "GOAL">("TASK");
+  // Everything is a task now; the actions still take a kind.
+  const kind = "TASK" as const;
   const [dates, setDates] = useState(false);
   const [assign, setAssign] = useState(false);
   const [err, setErr] = useState("");
@@ -78,7 +79,7 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, initialSpaceId, o
 
   return (
     <div onClick={onClose} className={`qa-scrim${closing ? " is-closing" : ""}`}>
-      <div role="dialog" aria-modal="true" aria-label="Add task or goal" onClick={(e) => e.stopPropagation()} className="qa-box">
+      <div role="dialog" aria-modal="true" aria-label="Add task" onClick={(e) => e.stopPropagation()} className="qa-box">
         <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div className="qa-line">
             <span aria-hidden="true" className="qa-plus">+</span>
@@ -111,13 +112,6 @@ export function QuickAdd({ me, people, spaces, initialOwnerId, initialSpaceId, o
                 />
               )}
             </span>
-            {(
-              <span className="qa-kind" role="radiogroup" aria-label="Type">
-                {(["TASK", "GOAL"] as const).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{k === "TASK" ? "Task" : "Weekly goal"}</button>
-                ))}
-              </span>
-            )}
             <span className="qa-hint">Enter to add · Esc to close</span>
           </div>
           {(err || done) && <div className={err ? "qa-msg is-err" : "qa-msg"}>{err || done}</div>}
@@ -164,7 +158,7 @@ function AssignMenu({ me, people, spaces, ownerIds, spaceId, onPeople, onSpace, 
             const on = r.kind === "space" ? spaceId === r.id : ownerIds.includes(r.id);
             return (
               <div key={`${r.kind}-${r.id}`}>
-                {first && <div className="qa-menu-head">{r.kind === "person" ? "People - goes on their Board" : "Spaces - added as a goal"}</div>}
+                {first && <div className="qa-menu-head">{r.kind === "person" ? "People - goes on their Board" : "Spaces - added as a task"}</div>}
                 <button type="button" role="option" aria-selected={on} onMouseEnter={() => setHi(i)} onClick={() => pick(r)} className={`qa-menu-row${i === hi ? " is-hi" : ""}`}>
                   <span aria-hidden="true" className={`qa-check${on ? " is-on" : ""}${r.kind === "space" ? " is-round" : ""}`}>{on ? "✓" : ""}</span>
                   {r.name}

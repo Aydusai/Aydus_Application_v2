@@ -246,7 +246,7 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
                               <span className="kb-meta">
                                 {renderKind && !t.carriedToWeek
                                   ? <span className="kb-kind" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{renderKind(t)}</span>
-                                  : <span className={`board-kind ${t.kind}`}>{t.kind === "goal" ? "Goal" : "Task"}</span>}
+                                  : null}
                                 {t.description && (
                                   <button type="button" className="kb-desc" title={t.description} aria-label="Description" onClick={(e) => { e.stopPropagation(); onOpen(t.id); }}>
                                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
@@ -287,7 +287,7 @@ export function KanbanView({ lanes, today, onOpen, onPriority, onDrop, laneExtra
 
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-/** Name it, pick Goal or Task, Enter adds it here and keeps the box open for the next one. */
+/** Name it, Enter adds it here and keeps the box open for the next one. */
 function Composer({ kinds, hint, onAdd, onClose }: {
   kinds: ("goal" | "task")[]; hint: string;
   onAdd: (title: string, kind: "goal" | "task") => Promise<string | null>; onClose: () => void;
@@ -309,7 +309,7 @@ function Composer({ kinds, hint, onAdd, onClose }: {
   };
   return (
     <div className="kb-composer">
-      <input ref={input} autoFocus value={title} disabled={busy} maxLength={300} placeholder={kind === "goal" ? "New weekly goal" : "New task"} aria-label="Name"
+      <input ref={input} autoFocus value={title} disabled={busy} maxLength={300} placeholder="New task" aria-label="Name"
         onChange={(e) => setTitle(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") onClose(); }}
         onBlur={() => { if (!title.trim() && !busy) onClose(); }} />
@@ -449,7 +449,7 @@ function CardMenu({ item, onOpen, onDelete, onUndoCarry }: { item: KanbanItem; o
         document.body
       )}
       {confirming && createPortal(
-        <ConfirmDialog title={`Delete this ${item.kind === "goal" ? "goal" : "task"}?`} body={<>&ldquo;{item.title}&rdquo; will be removed. This can&apos;t be undone.</>}
+        <ConfirmDialog title="Delete this task?" body={<>&ldquo;{item.title}&rdquo; will be removed. This can&apos;t be undone.</>}
           confirmLabel="Delete" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); onDelete(); }} />,
         document.body
       )}

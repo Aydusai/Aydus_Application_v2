@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   addTaskAction, addWeeklyGoalAction, deleteTaskAction, moveTaskAction, renameTaskAction,
-  setTaskDeadlineAction, setTaskDescriptionAction, setTaskIsGoalAction, setTaskPriorityAction,
+  setTaskDeadlineAction, setTaskDescriptionAction, setTaskPriorityAction,
   setTaskProbabilityAction, setTaskStartDateAction, setTaskAssigneesAction, toggleTaskStarAction, saveWeeklyGoalNoteAction,
   listBoardLogsAction, carryForwardAction, undoCarryForwardAction, reorderTasksAction,
 } from "@/app/actions";
@@ -123,9 +123,7 @@ function BoardInner({
   const [items, setItems] = useState<Item[]>(incoming);
   useEffect(() => { setItems(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const both = !!goals && !!tasks;
-  const [filter, setFilter] = useState<"all" | Kind>("all");
-  // Lets the menu's "Add task/goal" pick this Board's person while it's open.
+  // Lets the menu's "Add task" pick this Board's person while it's open.
   useEffect(() => {
     if (embedded) return;
     document.documentElement.dataset.boardOwner = ownerId;
@@ -206,10 +204,6 @@ function BoardInner({
     star: (id) => {
       setItems((prev) => prev.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
       run(() => toggleTaskStarAction(id));
-    },
-    switchKind: (id, toGoal) => {
-      patch(id, { kind: toGoal ? "goal" : "task", isWeeklyGoal: toGoal });
-      run(() => setTaskIsGoalAction(id, toGoal));
     },
     remove: (id) => { setItems((prev) => prev.filter((t) => t.id !== id)); run(() => deleteTaskAction(id)); },
     open: (id) => setDetailId(id),
@@ -331,7 +325,7 @@ function BoardInner({
     const patchDates: { start?: string; end?: string } = {};
     if (week !== from) {
       if (week === NO_DATE) {
-        if (t.kind === "goal") { alert("A weekly goal needs a week. Drop it into one of the weeks."); return; }
+        if (t.kind === "goal") { alert("This task needs a week. Drop it into one of the weeks."); return; }
         patchDates.start = ""; patchDates.end = "";
       } else {
         const delta = from === NO_DATE ? 0 : Math.round((Date.parse(week) - Date.parse(from)) / 86400000);
@@ -390,7 +384,7 @@ function BoardInner({
 
   // ── group: week, then section ──
   const q = query.trim().toLowerCase();
-  const shown = items.filter((t) => (filter === "all" || t.kind === filter) && (!q || t.title.toLowerCase().includes(q)));
+  const shown = items.filter((t) => !q || t.title.toLowerCase().includes(q));
   const byWeek = new Map<string, Item[]>();
   for (const t of shown) {
     const w = weekOfItem(t);
@@ -426,15 +420,10 @@ function BoardInner({
   const canAdd = !!goals || !!tasks?.canEdit;
   const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
 
-  const kindChips = both && (
-    <div role="tablist" aria-label="Show" className="o3-tabs">
-      {([["all", "All"], ["goal", "Goals"], ["task", "Tasks"]] as const).map(([k, label]) => (
-        <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}>
-          <KindIcon kind={k} />{label}
-        </button>
-      ))}
-    </div>
-  );
+  // Everything on a Board is a task now. Older weekly goals still show (and
+  // save to their own records); new rows go in as tasks, or through the
+  // weekly-goals path only for someone whose access covers just that half.
+  const addKind: Kind = tasks?.canEdit ? "task" : "goal";
   // In a space, the space's header holds Add: it asks for the row here.
   useEffect(() => {
     if (!embedded) return;
@@ -494,16 +483,15 @@ function BoardInner({
               return (
                 <Fragment key={s.key}>
                   <tr className={`board-grp${rows.length ? "" : " is-empty"}`} data-status={s.key} aria-hidden="true"><td colSpan={nCols} /></tr>
-                  {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} selected={t.id === detailId} a={actions} canGoals={!!goals} canTasks={!!tasks} onGrip={startDrag} />)}
+                  {rows.map((t) => <Row key={t.id} t={t} today={today} focus={t.id === focusId} selected={t.id === detailId} a={actions} onGrip={startDrag} />)}
                 </Fragment>
               );
             })}
             {list.length === 0 && adding !== w && (
-              <tr className="o3-empty-week"><td colSpan={nCols}>{filter === "goal" ? "No goals" : filter === "task" ? "No tasks" : "No tasks or goals"}</td></tr>
+              <tr className="o3-empty-week"><td colSpan={nCols}>No tasks</td></tr>
             )}
             {adding === w ? (
-              <AddRow week={w} canGoal={!!goals && w !== NO_DATE} canTask={!!tasks?.canEdit}
-                defaultKind={filter === "task" || !goals || w === NO_DATE ? "task" : "goal"}
+              <AddRow week={w} kind={addKind}
                 goalsBoardId={goals?.boardId ?? boardId} tasksBoardId={tasks?.boardId ?? boardId}
                 onClose={() => setAdding(null)}
                 onAdd={addNow} onAdded={opened2} />
@@ -511,7 +499,7 @@ function BoardInner({
               <tr className="board-addrow"><td colSpan={nCols}>
                 <button type="button" onClick={() => setAdding(w)}>
                   <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                  Add {w === NO_DATE || !goals ? "task" : tasks?.canEdit ? "task/goal" : "goal"}
+                  Add task
                 </button>
               </td></tr>
             )}
@@ -549,21 +537,20 @@ function BoardInner({
         {!embedded && canAdd && (
           <button type="button" className="o3-add" onClick={openAdd}>
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-            Add {goals && tasks?.canEdit ? "task / goal" : goals ? "goal" : "task"}
+            Add task
           </button>
         )}
       </div>
-      {kindChips}
       </div>
 
       {adding === "top" && (
         <section className="o3-card">
-          <div className="o3-week-head"><h2>New {goals && tasks?.canEdit ? "goal or task" : goals ? "weekly goal" : "task"}</h2><span className="o3-sub">Pick a start date, an end date, or both. It goes into the week of its end date.</span></div>
+          <div className="o3-week-head"><h2>New task</h2><span className="o3-sub">Pick a start date, an end date, or both. It goes into the week of its end date.</span></div>
           <div className="board-scroll-x">
             <table className="board-studio-table">
               <BoardCols />
               <tbody>
-                <AddRow week={null} canGoal={!!goals} canTask={!!tasks?.canEdit} defaultKind={filter === "task" || !goals ? "task" : "goal"}
+                <AddRow week={null} kind={addKind}
                   goalsBoardId={goals?.boardId ?? boardId} tasksBoardId={tasks?.boardId ?? boardId} onClose={() => setAdding(null)}
                   onAdd={addNow} onAdded={opened2} />
               </tbody>
@@ -596,8 +583,7 @@ function BoardInner({
           onDates={(id, st, en) => actions.dates(id, st, en)}
           onDelete={(id) => actions.remove(id)}
           onUndoCarry={(id) => actions.undoCarry(id)}
-          renderKind={(t) => <KindChip kind={t.kind} canSwitch={t.canEdit && !!goals && !!tasks} onSwitch={(k) => actions.switchKind(t.id, k === "goal")} />}
-          addKinds={[...(goals ? ["goal" as const] : []), ...(tasks?.canEdit ? ["task" as const] : [])]}
+          addKinds={canAdd ? [addKind] : []}
           onAdd={async (week, status, name, kind) => {
             const due = addDays(week, 5);
             const res = kind === "goal" && goals
@@ -636,8 +622,8 @@ function BoardInner({
             {open && ((byWeek.get(w) ?? []).length === 0 && adding !== w && w !== NO_DATE ? (
               <div className="o3-empty">
                 <span className="o3-empty-ico" aria-hidden="true">{ico("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.5l2.5 2.5 4.5-5")}</span>
-                <span className="o3-empty-text">{filter === "goal" ? "No goals" : filter === "task" ? "No tasks" : "No tasks or goals"} planned yet.</span>
-                {canAdd && <button type="button" className="o3-empty-add" onClick={() => setAdding(w)}>+ Add {!goals ? "task" : tasks?.canEdit ? "task" : "goal"}</button>}
+                <span className="o3-empty-text">No tasks planned yet.</span>
+                {canAdd && <button type="button" className="o3-empty-add" onClick={() => setAdding(w)}>+ Add task</button>}
               </div>
             ) : weekTable(w))}
           </section>
@@ -693,7 +679,6 @@ function BoardInner({
           weekName={weekName(weekOfItem(detail))}
           people={spacePeople}
           a={actions}
-          canSwitch={detail.canEdit && !!goals && !!tasks}
           logsBoardId={detail.kind === "goal" ? goals?.boardId ?? boardId : tasks?.boardId ?? boardId}
           onClose={() => setDetailId(null)}
           onNav={(dir) => {
@@ -711,64 +696,7 @@ function BoardInner({
   );
 }
 
-/**
- * "Goal" / "Task" under a title. Click it and a small "Change to" menu
- * offers the other kind, so a goal becomes a task (or back) in place.
- */
-/** Goal: a target. Task: a ticked box. */
-function KindIcon({ kind, size = 15 }: { kind: Kind | "all"; size?: number }) {
-  const d = kind === "goal" ? "M12 22a10 10 0 100-20 10 10 0 000 20zM12 18a6 6 0 100-12 6 6 0 000 12zM12 14a2 2 0 100-4 2 2 0 000 4z"
-    : kind === "task" ? "M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM9 12l2 2 4-4"
-    : "M12.83 2.18a2 2 0 00-1.66 0L2.6 6.08a1 1 0 000 1.83l8.58 3.91a2 2 0 001.66 0l8.58-3.9a1 1 0 000-1.83zM2 12a1 1 0 00.58.91l8.6 3.91a2 2 0 001.65 0l8.58-3.9A1 1 0 0022 12M2 17a1 1 0 00.58.91l8.6 3.91a2 2 0 001.65 0l8.58-3.9A1 1 0 0022 17";
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d={d} /></svg>;
-}
-
-function KindChip({ kind, canSwitch, onSwitch, iconOnly = false }: { kind: Kind; canSwitch: boolean; onSwitch: (k: Kind) => void; iconOnly?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [at, setAt] = useState({ top: 0, left: 0 });
-  const ref = useRef<HTMLSpanElement>(null);
-  const pop = useRef<HTMLSpanElement>(null);
-  const other: Kind = kind === "goal" ? "task" : "goal";
-  const name = (k: Kind) => (k === "goal" ? "Goal" : "Task");
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { const n = e.target as Node; if (!ref.current?.contains(n) && !pop.current?.contains(n)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    const off = () => setOpen(false);
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    window.addEventListener("scroll", off, true);
-    window.addEventListener("resize", off);
-    return () => {
-      document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc);
-      window.removeEventListener("scroll", off, true); window.removeEventListener("resize", off);
-    };
-  }, [open]);
-  if (!canSwitch) return <span className={`board-kind ${kind}${iconOnly ? " is-icon" : ""}`} title={name(kind)}>{iconOnly ? <KindIcon kind={kind} /> : name(kind)}</span>;
-  return (
-    <span ref={ref} className="board-kind-pick">
-      <button type="button" className={`board-kind ${kind}${iconOnly ? " is-icon" : ""}`} aria-haspopup="menu" aria-expanded={open} title={iconOnly ? `${name(kind)} · change type` : "Change type"} aria-label={iconOnly ? `${name(kind)}, change type` : undefined}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setAt({ top: r.bottom + 112 > window.innerHeight ? r.top - 104 : r.bottom + 6, left: Math.min(r.left, window.innerWidth - 168) });
-          setOpen((v) => !v);
-        }}>
-        {iconOnly ? <KindIcon kind={kind} /> : name(kind)}
-      </button>
-      {open && createPortal(
-        <span ref={pop} className="board-kind-pop" role="menu" style={{ top: at.top, left: at.left }}>
-          <span className="board-kind-pop-label">Change to</span>
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onSwitch(other); }}>
-            <i className={other} aria-hidden="true" />{other === "goal" ? "Weekly goal" : "Task"}
-          </button>
-        </span>,
-        document.body
-      )}
-    </span>
-  );
-}
-
-/** Who a space's goal or task is assigned to: faces, and a member list to tick. */
+/** Who a space's task is assigned to: faces, and a member list to tick. */
 function AssigneeCell({ value, people, disabled, onChange, size = 26 }: {
   value: { id: string; name: string }[]; people: { id: string; name: string }[]; disabled?: boolean;
   onChange: (v: { id: string; name: string }[]) => void; size?: number;
@@ -1074,7 +1002,6 @@ type RowActions = {
   probability: (id: string, p: number) => void;
   assign: (id: string, people: { id: string; name: string }[]) => void;
   star: (id: string) => void;
-  switchKind: (id: string, toGoal: boolean) => void;
   remove: (id: string) => void;
   open: (id: string) => void;
   undoCarry: (id: string) => void;
@@ -1136,7 +1063,7 @@ function StatusButton({ status, disabled, onChange, label = false }: { status: T
   );
 }
 
-function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: Item; today: string; focus: boolean; selected: boolean; a: RowActions; canGoals: boolean; canTasks: boolean; onGrip: (e: React.PointerEvent<HTMLElement>, t: Item) => void }) {
+function Row({ t, today, focus, selected, a, onGrip }: { t: Item; today: string; focus: boolean; selected: boolean; a: RowActions; onGrip: (e: React.PointerEvent<HTMLElement>, t: Item) => void }) {
   const hide = useContext(HiddenCols);
   const people = useContext(SpacePeople);
   const ref = useRef<HTMLTableRowElement>(null);
@@ -1200,7 +1127,6 @@ function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: 
       {people && !hide.has("by") && <td className="c"><AssigneeCell value={t.assignees ?? []} people={people} disabled={!t.canEdit} onChange={(v) => a.assign(t.id, v)} /></td>}
       {!hide.has("deadline") && (
         <td className={`ab-when${late ? " is-late" : ""}`} title={late ? `${daysLate} day${daysLate === 1 ? "" : "s"} past the deadline` : dueToday ? "Due today" : undefined}>
-          <span className="ab-kind"><KindChip iconOnly kind={t.kind} canSwitch={t.canEdit && canGoals && canTasks} onSwitch={(k) => a.switchKind(t.id, k === "goal")} /></span>
           <DateRangeCell short which="range" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!t.canEdit} placeholder="No date" onChange={(st, en) => a.dates(t.id, st, en)} />
         </td>
       )}
@@ -1225,7 +1151,7 @@ function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: 
           document.body
         )}
         {confirming && (
-          <ConfirmDialog title={`Delete this ${t.kind === "goal" ? "goal" : "task"}?`} body={<>&ldquo;{t.title}&rdquo; will be removed. This can&apos;t be undone.</>}
+          <ConfirmDialog title="Delete this task?" body={<>&ldquo;{t.title}&rdquo; will be removed. This can&apos;t be undone.</>}
             confirmLabel="Delete" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); a.remove(t.id); }} />
         )}
       </td>
@@ -1235,16 +1161,15 @@ function Row({ t, today, focus, selected, a, canGoals, canTasks, onGrip }: { t: 
 
 type NewItem = { kind: Kind; title: string; start: string; deadline: string; priorityId: string; week: string; description?: string };
 
-function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardId, onClose, onAdd, onAdded }: {
+function AddRow({ week, kind, goalsBoardId, tasksBoardId, onClose, onAdd, onAdded }: {
   /** The week it's added from, or null for the page's Add (the dates decide). */
-  week: string | null; canGoal: boolean; canTask: boolean; defaultKind: Kind;
+  week: string | null; kind: Kind;
   goalsBoardId: string; tasksBoardId: string; onClose: () => void; onAdded: (week: string | null) => void;
   /** Shows the new row at once and saves it in the background. */
   onAdd: (d: NewItem, save: () => Promise<{ ok: boolean; message?: string }>) => void;
 }) {
   const hide = useContext(HiddenCols);
   const people = useContext(SpacePeople);
-  const [kind, setKind] = useState<Kind>(canGoal && defaultKind === "goal" ? "goal" : canTask ? "task" : "goal");
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
   // Added from a week: due that week's Saturday until changed.
@@ -1282,23 +1207,16 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
     <>
       <tr className="board-new">
         <td colSpan={nCols}>
-          <form className="ab-addcard" aria-label="New goal or task" onSubmit={(e) => { e.preventDefault(); save(false); }}
+          <form className="ab-addcard" aria-label="New task" onSubmit={(e) => { e.preventDefault(); save(false); }}
             onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
             <div className="ab-addcard-main">
               <input ref={inputRef} autoFocus value={title} onChange={(e) => setTitle(e.target.value)}
-                placeholder={kind === "goal" ? "Goal name" : "Task name"} aria-label="Name" className="ab-addcard-name" />
+                placeholder="Task name" aria-label="Name" className="ab-addcard-name" />
               <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description" aria-label="Description" className="ab-addcard-desc" />
             </div>
             <div className="ab-addcard-tools">
               <span className="ab-addcard-date">{dates}</span>
               {defaultPriority ? <span className="ab-addcard-prio"><PriorityPill badge value={priority} onChange={setPriority} /></span> : null}
-              {canGoal && canTask && (
-                <span className="board-kind-switch" role="radiogroup" aria-label="Type">
-                  {(["goal", "task"] as const).map((k) => (
-                    <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{k === "goal" ? "Goal" : "Task"}</button>
-                  ))}
-                </span>
-              )}
               <button type="button" className="ab-addcard-close" aria-label="Cancel" title="Cancel (Esc)" onClick={onClose}>
                 <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
               </button>
@@ -1321,8 +1239,8 @@ function AddRow({ week, canGoal, canTask, defaultKind, goalsBoardId, tasksBoardI
  * still in view. Everything in it saves as it changes; up and down move to
  * the next one without closing.
  */
-function DetailPanel({ item, weekName, people, a, canSwitch, logsBoardId, onClose, onNav, onSaveDesc }: {
-  item: Item; weekName: string; people: { id: string; name: string }[] | null; a: RowActions; canSwitch: boolean;
+function DetailPanel({ item, weekName, people, a, logsBoardId, onClose, onNav, onSaveDesc }: {
+  item: Item; weekName: string; people: { id: string; name: string }[] | null; a: RowActions;
   logsBoardId: string; onClose: () => void; onNav: (dir: -1 | 1) => void; onSaveDesc: (id: string, d: string) => void;
 }) {
   const { statuses: priorities } = usePriorities();
@@ -1364,9 +1282,9 @@ function DetailPanel({ item, weekName, people, a, canSwitch, logsBoardId, onClos
   const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
   return (
-    <aside className="ab-drawer" aria-label={`${item.kind === "goal" ? "Goal" : "Task"} details`}>
+    <aside className="ab-drawer" aria-label="Task details">
       <div className="ab-drawer-top">
-        <KindChip kind={item.kind} canSwitch={canSwitch} onSwitch={(k) => a.switchKind(item.id, k === "goal")} />
+        <span className="board-kind task">Task</span>
         <span>{weekName}</span>
         <span className="ab-drawer-btns">
           <button type="button" aria-label="Previous" title="Previous" onClick={() => onNav(-1)}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg></button>
@@ -1438,7 +1356,7 @@ function DetailPanel({ item, weekName, people, a, canSwitch, logsBoardId, onClos
         document.body
       )}
       {confirming && (
-        <ConfirmDialog title={`Delete this ${item.kind === "goal" ? "goal" : "task"}?`} body={<>&ldquo;{item.title}&rdquo; will be removed. This can&apos;t be undone.</>}
+        <ConfirmDialog title="Delete this task?" body={<>&ldquo;{item.title}&rdquo; will be removed. This can&apos;t be undone.</>}
           confirmLabel="Delete" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); a.remove(item.id); onClose(); }} />
       )}
     </aside>
@@ -1469,7 +1387,7 @@ function Notepad({ note, onClose }: { note: PersonNote; onClose: () => void }) {
         <p style={{ fontSize: 13, color: "var(--soft)", margin: "0 0 14px" }}>{edited}</p>
         <textarea className="studio-input" autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={14}
           onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") save(); }}
-          placeholder={`Notes about ${note.personName}'s weekly goals…`} style={{ resize: "vertical", lineHeight: 1.6 }} />
+          placeholder={`Notes about ${note.personName}'s tasks…`} style={{ resize: "vertical", lineHeight: 1.6 }} />
         {err && <div style={{ color: "var(--err)", fontSize: 13, marginTop: 8 }}>{err}</div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
