@@ -108,7 +108,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
             Back to Attendance
           </button>
           <div className="att-pg-top">
-            <h1 className="pg-title">{tab === "team" ? "Team" : "Holidays"}</h1>
+            <h1 className="pg-title">{tab === "team" ? "Team Records" : "Holidays"}</h1>
           </div>
         </header>
       ) : (
@@ -120,7 +120,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
               {isAdmin && (
                 <button type="button" className="pg-btn" onClick={() => setTab("team")}>
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5" /></svg>
-                  Team
+                  Team Records
                 </button>
               )}
               <button type="button" className="pg-btn" onClick={() => setTab("holidays")}>
