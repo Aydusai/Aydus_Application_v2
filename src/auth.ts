@@ -4,11 +4,39 @@ import Google from "next-auth/providers/google";
 import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPasswordAsync, burnPasswordCheck, needsRehash } from "@/lib/password";
-import { ROLES, PERMISSIONS, DEFAULT_GRANTS } from "@/lib/core";
+import { ROLES, PERMISSIONS, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS } from "@/lib/core";
 
 /** Wrong passwords allowed per email in the window before sign-in pauses for it. */
 const MAX_FAILED_LOGINS = 8;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * First "Continue with Google" from a verified @aydus.co account that isn't in
+ * the portal yet: create them as an Employee (user rule, 2026-12-19 - everyone
+ * on the team can sign in with their Google account). Admins can change their
+ * access, type and dates afterwards. Never used for people who already exist:
+ * an Exited person stays locked out.
+ */
+async function createUserFromGoogle(email: string, name: string | null | undefined) {
+  const role = await prisma.role.findUnique({ where: { name: "EMPLOYEE" } });
+  if (!role) return null;
+  const perms = await prisma.permission.findMany({ where: { key: { in: EMPLOYEE_DEFAULT_PERMISSIONS as unknown as string[] } }, select: { id: true } });
+  try {
+    const user = await prisma.user.create({
+      data: {
+        email, name: name?.trim() || email.split("@")[0], userType: "EMPLOYEE", status: "ACTIVE", roleId: role.id,
+        // Google is how they sign in; no portal password to set.
+        passwordHash: null, mustChangePassword: false,
+        ...(perms.length ? { userPermissions: { create: perms.map((x) => ({ permissionId: x.id })) } } : {}),
+      },
+    });
+    await prisma.auditLog.create({ data: { actorId: user.id, actorEmail: email, action: "user.created_via_google", target: email } }).catch(() => {});
+    return user;
+  } catch {
+    // Two sign-ins at once: the other one created them.
+    return prisma.user.findUnique({ where: { email } });
+  }
+}
 
 async function recordFailedLogin(email: string) {
   await prisma.auditLog.create({ data: { action: "auth.login_failed", target: email } }).catch(() => {});
@@ -203,7 +231,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         await recordFailedLogin(email || "google:unknown");
         return "/login?error=GoogleNotAllowed";
       }
-      const dbUser = await prisma.user.findUnique({ where: { email } });
+      // Anyone at aydus.co may come in: a first Google sign-in creates their account.
+      const dbUser = (await prisma.user.findUnique({ where: { email } })) ?? (await createUserFromGoogle(email, profile?.name as string | undefined));
       if (!dbUser || dbUser.status !== "ACTIVE") {
         await recordFailedLogin(email);
         return "/login?error=GoogleNoAccount";
