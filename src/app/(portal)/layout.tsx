@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, accessOf } from "@/lib/core";
+import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, accessOf, ticketVisibleWhere } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
 import { PortalTopbar, NotificationBell, SidebarProfile, type NotificationItem } from "./notifications";
@@ -69,10 +69,10 @@ export default async function PortalLayout({ children }: { children: React.React
       select: { id: true, message: true, href: true, readAt: true, createdAt: true },
     }),
     prisma.notification.count({ where: { userId: user.id, readAt: null } }),
-    // Open tickets waiting on "See all tickets" people, for the count beside "Raise ticket".
-    isSuper || user.permissions.includes("tickets.view_all")
-      ? prisma.ticket.count({ where: { status: "UNRESOLVED" } })
-      : Promise.resolve(0),
+    // Open tickets you can see (raised by you or assigned to you), for the count beside "Tickets".
+    isExternal
+      ? Promise.resolve(0)
+      : prisma.ticket.count({ where: { status: "UNRESOLVED", ...ticketVisibleWhere(user.id) } }),
     // Who "Add task" can give work to: active staff, as on the Dashboard.
     isExternal
       ? Promise.resolve([] as { id: string; name: string | null; email: string }[])

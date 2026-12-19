@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { createTicketAction, setTicketStatusAction, deleteTicketAction, addTicketCommentAction } from "@/app/actions";
+import { createTicketAction, setTicketStatusAction, deleteTicketAction, addTicketCommentAction, addTicketAssigneesAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { PersonAvatar } from "../avatar";
 
 export type TicketStatus = "UNRESOLVED" | "RESOLVED";
+
+/** Someone a ticket can be given to. */
+export type TicketPerson = { id: string; name: string };
 
 export type TicketItem = {
   id: string;
@@ -28,11 +32,14 @@ export type TicketItem = {
   canChange: boolean;
   /** Only the raiser may delete. */
   canDelete: boolean;
-  comments: { id: string; author: string; body: string; when: string }[];
+  /** Who it's assigned to. */
+  assignees: TicketPerson[];
+  /** Comments, plus "who was added when" lines (system), oldest first. */
+  comments: { id: string; author: string; body: string; when: string; system?: boolean }[];
 };
 
 
-export function RaiseTicketButton() {
+export function RaiseTicketButton({ people }: { people: TicketPerson[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -40,7 +47,7 @@ export function RaiseTicketButton() {
         <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         Open ticket
       </button>
-      {open && <TicketModal onClose={() => setOpen(false)} />}
+      {open && <TicketModal people={people} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -59,18 +66,19 @@ function DialogHead({ id, title, onClose, gap = 18 }: { id: string; title: strin
   );
 }
 
-function TicketModal({ onClose }: { onClose: () => void }) {
+function TicketModal({ people, onClose }: { people: TicketPerson[]; onClose: () => void }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
 
   function submit() {
     setErr("");
     startT(async () => {
-      const res = await createTicketAction({ title, description, deadline, assigneeIds: [] });
+      const res = await createTicketAction({ title, description, deadline, assigneeIds });
       if (!res.ok) { setErr(res.message || "Couldn't raise the ticket."); return; }
       onClose();
       router.refresh();
@@ -97,6 +105,10 @@ function TicketModal({ onClose }: { onClose: () => void }) {
             <span className="ops-label">Deadline <span className="opt">(optional)</span></span>
             <DatePicker clearable value={deadline} onChange={setDeadline} />
           </div>
+          <div>
+            <span className="ops-label" id="tk-assign-l">Assign to <span className="opt">(optional)</span></span>
+            <PeoplePicker people={people} value={assigneeIds} onChange={setAssigneeIds} labelledBy="tk-assign-l" />
+          </div>
         </div>
 
         <div className="ops-dialog-foot">
@@ -109,7 +121,7 @@ function TicketModal({ onClose }: { onClose: () => void }) {
 }
 
 /** Resolve/reopen inline - a ticket nobody can close isn't much use. */
-export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem; highlighted?: boolean }) {
+export function TicketRow({ ticket, people, highlighted = false }: { ticket: TicketItem; people: TicketPerson[]; highlighted?: boolean }) {
   const router = useRouter();
   // Opened from the dashboard's Action items: scroll to it and flash it.
   const rowRef = useRef<HTMLDivElement>(null);
@@ -125,16 +137,20 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
   const [pending, startT] = useTransition();
   const resolved = ticket.status === "RESOLVED";
 
-  // Closing asks what was done first; reopening is immediate.
+  // Closing asks what was done first; reopening asks to confirm.
   const [closing, setClosing] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  // The "..." menu floats over the page (the card clips anything inside it).
+  const [menuAt, setMenuAt] = useState<DOMRect | null>(null);
+  const menuOpen = !!menuAt;
   const [expanded, setExpanded] = useState(false);
 
   function reopen() {
     startT(async () => {
       const res = await setTicketStatusAction(ticket.id, "UNRESOLVED");
-      if (!res.ok) alert(res.message || "Couldn't update the ticket.");
-      else router.refresh();
+      if (!res.ok) { alert(res.message || "Couldn't update the ticket."); return; }
+      setReopening(false);
+      router.refresh();
     });
   }
 
@@ -157,8 +173,8 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
   }
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  const toggleStatus = () => (resolved ? reopen() : setClosing(true));
-  const n = ticket.comments.length;
+  const toggleStatus = () => (resolved ? setReopening(true) : setClosing(true));
+  const n = ticket.comments.filter((c) => !c.system).length;
 
   return (
     <div
@@ -166,21 +182,6 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
       onClick={() => setExpanded((v) => !v)}
       className={`ops-tk${resolved ? " closed" : ""}${flash ? " is-flash" : ""}`}
     >
-      {ticket.canChange ? (
-        <button
-          type="button"
-          onClick={(e) => { stop(e); toggleStatus(); }}
-          disabled={pending}
-          className={`ops-tk-check${resolved ? " done" : ""}`}
-          aria-label={`${resolved ? "Reopen" : "Resolve"} ${ticket.title}`}
-          title={resolved ? "Reopen" : "Resolve"}
-        >
-          {resolved && CHECK_ICON}
-        </button>
-      ) : (
-        <span className={`ops-tk-check${resolved ? " done" : ""}`} aria-hidden="true" style={{ cursor: "inherit" }}>{resolved && CHECK_ICON}</span>
-      )}
-
       <span className="ops-tk-body">
         <span className="ops-tk-title">{ticket.title}</span>
         {!resolved && ticket.description && <span className="ops-tk-desc">{ticket.description}</span>}
@@ -200,22 +201,22 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
               </button>
             )}
             {ticket.canDelete && (
-              <span style={{ position: "relative" }}>
-                <button type="button" className="ops-dots" onClick={() => setMenuOpen((v) => !v)} disabled={pending}
+              <>
+                <button type="button" className="ops-dots" disabled={pending}
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuAt((v) => (v ? null : r)); }}
                   title="More" aria-label="More options" aria-haspopup="menu" aria-expanded={menuOpen}>
                   {DOTS_ICON}
                 </button>
-                {menuOpen && (
-                  <>
-                    <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
-                    <div role="menu" className="ops-pop">
-                      <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); remove(); }}>
+                {menuAt && (
+                  <Floating at={menuAt} align="right" width={180} estHeight={50} onClose={() => setMenuAt(null)}>
+                    <div role="menu" className="ops-pop tkx-menu">
+                      <button type="button" role="menuitem" className="danger" onClick={() => { setMenuAt(null); remove(); }}>
                         Delete ticket
                       </button>
                     </div>
-                  </>
+                  </Floating>
                 )}
-              </span>
+              </>
             )}
           </span>
         )}
@@ -255,6 +256,7 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
                     )}
                 </div>
                 {ticket.description && <p className="tk-dlg-desc">{ticket.description}</p>}
+                <TicketAssigned ticketId={ticket.id} assignees={ticket.assignees} people={people} canAdd={ticket.canChange} />
                 {resolved && ticket.resolution && <div className="tk-res tk-dlg-res">Resolution · {ticket.resolution}</div>}
               </div>
               <button type="button" className="tk-dlg-x" onClick={() => setExpanded(false)} aria-label="Close">{X_ICON}</button>
@@ -268,7 +270,7 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
                   {resolved ? "Reopen" : (
                     <>
                       <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
-                      Resolve…
+                      Resolve
                     </>
                   )}
                 </button>
@@ -278,6 +280,9 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
         </div>
       )}
 
+      {reopening && (
+        <ReopenConfirm pending={pending} onCancel={() => setReopening(false)} onConfirm={reopen} />
+      )}
       {closing && <ResolveModal title={ticket.title} pending={pending} onCancel={() => setClosing(false)} onConfirm={close} />}
     </div>
   );
@@ -312,7 +317,14 @@ function TicketComments({
     <div onClick={(e) => e.stopPropagation()} className="tk-dlg-body">
       <h4 className="tk-dlg-h">Comments</h4>
       {comments.length === 0 && <p className="tk-dlg-none">No comments yet.</p>}
-      {comments.map((c) => (
+      {comments.map((c) => c.system ? (
+        <div key={c.id} className="tkx-sys">
+          <span className="tkx-sys-ico" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6" /></svg>
+          </span>
+          <span><b>{c.body}</b> <span className="tkx-sys-when">· {c.when}</span></span>
+        </div>
+      ) : (
         <div key={c.id} className="tk-cmt">
           <PersonAvatar name={c.author} size={26} />
           <span style={{ flex: 1, minWidth: 0 }}>
@@ -401,5 +413,236 @@ function ResolveModal({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A layer that floats above everything, pinned to an on-screen rect. Cards and
+ * dialogs clip their insides, so menus and lists are portalled to <body> and
+ * placed with position: fixed - below the anchor, or above it when there's no
+ * room below. Closes on a click outside, Escape, scroll or resize.
+ */
+function Floating({
+  at, align, width, estHeight, onClose, children, keepOnScroll = false, ignore,
+}: {
+  at: DOMRect;
+  align: "left" | "right";
+  /** Pixel width, or "anchor" to match the anchor. */
+  width: number | "anchor";
+  /** Roughly how tall the layer gets, to decide whether it fits below. */
+  estHeight: number;
+  onClose: () => void;
+  children: React.ReactNode;
+  keepOnScroll?: boolean;
+  /** Clicks inside this element don't count as outside (e.g. the picker's own field). */
+  ignore?: React.RefObject<HTMLElement | null>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: MouseEvent | TouchEvent) => {
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || ignore?.current?.contains(t)) return;
+      onClose();
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    const scroll = (e: Event) => { if (!keepOnScroll && !ref.current?.contains(e.target as Node)) onClose(); };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("touchstart", down);
+    document.addEventListener("keydown", key, true);
+    window.addEventListener("scroll", scroll, true);
+    window.addEventListener("resize", onClose);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("touchstart", down);
+      document.removeEventListener("keydown", key, true);
+      window.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [onClose, keepOnScroll, ignore]);
+
+  if (typeof document === "undefined") return null;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const w = Math.min(width === "anchor" ? at.width : width, vw - 16);
+  const below = vh - at.bottom >= estHeight + 12 || at.top < estHeight + 12;
+  let left = align === "right" ? at.right - w : at.left;
+  left = Math.max(8, Math.min(left, vw - w - 8));
+  const style: React.CSSProperties = {
+    position: "fixed", zIndex: 95, left, width: w,
+    ...(below ? { top: at.bottom + 4 } : { bottom: vh - at.top + 4 }),
+  };
+  return createPortal(
+    <div ref={ref} style={style} onClick={(e) => e.stopPropagation()} className="tkx-float">{children}</div>,
+    document.body,
+  );
+}
+
+/**
+ * Pick one or more people: chosen ones as chips (avatar, name, remove), and a
+ * search field whose matches float in a list below it.
+ */
+function PeoplePicker({
+  people, value, onChange, labelledBy, exclude = [], autoFocus = false,
+}: {
+  people: TicketPerson[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  labelledBy?: string;
+  /** Already on the ticket: not offered. */
+  exclude?: string[];
+  autoFocus?: boolean;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<DOMRect | null>(null);
+  const [hi, setHi] = useState(0);
+
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const chosen = value.map((id) => byId.get(id)).filter(Boolean) as TicketPerson[];
+  const needle = q.trim().toLowerCase();
+  const matches = people.filter((p) => !value.includes(p.id) && !exclude.includes(p.id) && (!needle || p.name.toLowerCase().includes(needle)));
+
+  // Follow the field as chips wrap onto new lines.
+  useLayoutEffect(() => {
+    if (open && boxRef.current) setAt(boxRef.current.getBoundingClientRect());
+  }, [open, value.length, q]);
+  useEffect(() => { setHi(0); }, [q, open]);
+
+  const close = useCallback(() => setOpen(false), []);
+  // Picked: the list folds away so the dialog's buttons are reachable; typing or clicking the field opens it again.
+  const pick = (id: string) => { onChange([...value, id]); setQ(""); setOpen(false); inputRef.current?.focus(); };
+  const drop = (id: string) => onChange(value.filter((v) => v !== id));
+
+  return (
+    <>
+      <div ref={boxRef} className="tkx-pick" onClick={() => { inputRef.current?.focus(); setOpen(true); }}>
+        {chosen.map((p) => (
+          <span key={p.id} className="tkx-chip">
+            <PersonAvatar name={p.name} size={20} />
+            <span className="tkx-chip-name">{p.name}</span>
+            <button type="button" className="tkx-chip-x" aria-label={`Remove ${p.name}`} onClick={(e) => { e.stopPropagation(); drop(p.id); }}>
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            </button>
+          </span>
+        ))}
+        <input
+          ref={inputRef}
+          className="tkx-pick-input"
+          value={q}
+          autoFocus={autoFocus}
+          aria-labelledby={labelledBy}
+          role="combobox"
+          aria-expanded={open}
+          aria-autocomplete="list"
+          placeholder={chosen.length ? "Add someone else" : "Search people"}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, matches.length - 1)); }
+            else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+            else if (e.key === "Enter") { e.preventDefault(); if (open && matches[hi]) pick(matches[hi].id); }
+            else if (e.key === "Backspace" && !q && value.length) drop(value[value.length - 1]);
+          }}
+        />
+      </div>
+      {open && at && (
+        <Floating at={at} align="left" width="anchor" estHeight={Math.min(240, Math.max(1, matches.length) * 40 + 8)} onClose={close} keepOnScroll ignore={boxRef}>
+          <div role="listbox" className="tkx-list">
+            {matches.length === 0 ? (
+              <div className="tkx-list-none">{needle ? "No one matches." : "Everyone is already added."}</div>
+            ) : matches.map((p, i) => (
+              <button key={p.id} type="button" role="option" aria-selected={i === hi}
+                className={`tkx-opt${i === hi ? " is-hi" : ""}`}
+                onMouseEnter={() => setHi(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(p.id)}>
+                <PersonAvatar name={p.name} size={24} />
+                <span>{p.name}</span>
+              </button>
+            ))}
+          </div>
+        </Floating>
+      )}
+    </>
+  );
+}
+
+/** The ticket popup's "Assigned" row: who's on it, and adding more people. */
+function TicketAssigned({ ticketId, assignees, people, canAdd }: { ticketId: string; assignees: TicketPerson[]; people: TicketPerson[]; canAdd: boolean }) {
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
+  const [ids, setIds] = useState<string[]>([]);
+  const [err, setErr] = useState("");
+  const [pending, startT] = useTransition();
+
+  function save() {
+    if (ids.length === 0) { setErr("Pick at least one person."); return; }
+    setErr("");
+    startT(async () => {
+      const res = await addTicketAssigneesAction(ticketId, ids);
+      if (!res.ok) { setErr(res.message || "Couldn't add them."); return; }
+      setIds([]);
+      setAdding(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="tkx-assigned">
+      <div className="tkx-assigned-row">
+        <span className="tkx-assigned-l">Assigned</span>
+        {assignees.length === 0 ? (
+          <span className="tkx-assigned-none">Nobody yet</span>
+        ) : (
+          <span className="tkx-avs">
+            {assignees.map((a) => (
+              <span key={a.id} className="tkx-av"><PersonAvatar name={a.name} size={24} /><span className="tkx-av-name">{a.name.split(/\s+/)[0]}</span></span>
+            ))}
+          </span>
+        )}
+        {canAdd && !adding && (
+          <button type="button" className="tkx-add" onClick={() => setAdding(true)}>
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            Add people
+          </button>
+        )}
+      </div>
+      {adding && (
+        <div className="tkx-adding">
+          <PeoplePicker people={people} value={ids} onChange={(v) => { setIds(v); setErr(""); }} exclude={assignees.map((a) => a.id)} autoFocus labelledBy={`tkx-add-${ticketId}`} />
+          <span id={`tkx-add-${ticketId}`} className="tkx-sr">Add people to this ticket</span>
+          {err && <div className="fl-error">{err}</div>}
+          <div className="tkx-adding-foot">
+            <button type="button" className="pg-btn" onClick={() => { setAdding(false); setIds([]); setErr(""); }} disabled={pending}>Cancel</button>
+            <button type="button" className="pg-btn primary" onClick={save} disabled={pending || ids.length === 0}>{pending ? "Adding…" : "Add"}</button>
+          </div>
+          <p className="tkx-adding-note">They will see the whole ticket, including earlier comments.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Reopening undoes a resolution, so it asks first. */
+function ReopenConfirm({ pending, onCancel, onConfirm }: { pending: boolean; onCancel: () => void; onConfirm: () => void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onCancel(); } };
+    document.addEventListener("keydown", key, true);
+    return () => document.removeEventListener("keydown", key, true);
+  }, [onCancel]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div onClick={(e) => { e.stopPropagation(); onCancel(); }} className="ops-scrim tkx-confirm-scrim">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="dlg-reopen" onClick={(e) => e.stopPropagation()} className="ops-dialog tkx-confirm">
+        <h3 id="dlg-reopen" className="tkx-confirm-title">Reopen this ticket?</h3>
+        <div className="ops-dialog-foot">
+          <button type="button" className="fl-btn ghost" onClick={onCancel} disabled={pending} autoFocus>Cancel</button>
+          <button type="button" className="fl-btn" onClick={onConfirm} disabled={pending}>{pending ? "Reopening…" : "Reopen"}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

@@ -319,7 +319,7 @@ export function SidebarNav({
   designation?: string | null;
   /** Admin, Employee or External: shown under the name. */
   accessLabel?: string;
-  /** Open tickets assigned to this person, shown in red beside "Raise ticket". */
+  /** Open tickets this person can see (raised by them or assigned to them), shown in red beside "Tickets". */
   openTicketCount?: number;
   /** Who "Add task" can give work to. */
   assignees?: { id: string; name: string }[];

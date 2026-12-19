@@ -1,14 +1,13 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, fmtDate } from "@/lib/core";
+import { requireUser, fmtDate, ticketVisibleWhere } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus } from "./tickets-client";
+import { RaiseTicketButton, TicketRow, type TicketItem, type TicketStatus, type TicketPerson } from "./tickets-client";
 
 /**
  * The tickets you raised and the ones you were given, in one list.
  *
- * One permission covers both: if you can raise a ticket you can see your own,
- * and being assigned one you couldn't read would be pointless. Nobody sees
- * anyone else's.
+ * A ticket is seen only by whoever raised it and the people assigned to it -
+ * nobody else, Super Admins included. The actions check the same rule.
  */
 const firstName = (u: { name: string | null; email: string }) => (u.name?.trim() || u.email).split(/\s+/)[0];
 /** "3:45pm", in India time - the team's clock, not the server's. */
@@ -25,21 +24,48 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   const { focus } = await searchParams;
   const user = await requireUser();
   if (user.userType === "EXTERNAL") redirect("/");
-  const seesAll = user.role === "SUPER_ADMIN" || can(user, "tickets.view_all");
 
-  const [tickets] = await Promise.all([
+  const [tickets, team] = await Promise.all([
     prisma.ticket.findMany({
-      // Your own tickets - or everyone's, with "See all tickets".
-      where: seesAll ? {} : { raisedById: user.id },
+      where: ticketVisibleWhere(user.id),
       include: {
         raisedBy: { select: { name: true, email: true } },
+        assignedTo: { select: { id: true, name: true, email: true } },
+        assignees: { orderBy: { createdAt: "asc" }, select: { userId: true, createdAt: true, user: { select: { name: true, email: true } } } },
         comments: { orderBy: { createdAt: "asc" }, select: { id: true, authorName: true, body: true, createdAt: true } },
       },
       // Open ones first, then newest - what still needs attention leads.
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       take: 300,
     }),
+    // Who a ticket can be given to: active internal staff, as "Add task" offers.
+    prisma.user.findMany({
+      where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
+      select: { id: true, name: true, email: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
+  const people: TicketPerson[] = team.map((u) => ({ id: u.id, name: u.name?.trim() || u.email }));
+
+  // "Sathya added Kabir": who put whom on each ticket, from the audit trail.
+  const assignLogs = tickets.length
+    ? await prisma.auditLog.findMany({
+        where: { action: "ticket.assign", target: { in: tickets.map((t) => t.id) } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, target: true, meta: true, createdAt: true },
+      })
+    : [];
+  const logsByTicket = new Map<string, { id: string; by: string; userIds: string[]; names: string[]; at: Date }[]>();
+  for (const l of assignLogs) {
+    let m: { by?: string; userIds?: string[]; names?: string[] } = {};
+    try { m = JSON.parse(l.meta || "{}"); } catch { /* unreadable entry: skip */ }
+    if (!l.target || !Array.isArray(m.userIds)) continue;
+    const list = logsByTicket.get(l.target) ?? [];
+    list.push({ id: l.id, by: m.by || "Someone", userIds: m.userIds, names: Array.isArray(m.names) ? m.names : [], at: l.createdAt });
+    logsByTicket.set(l.target, list);
+  }
+  const first = (n: string) => n.trim().split(/\s+/)[0];
+  const joinNames = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);
 
   // Today in India time, to mark open tickets past their deadline.
   const todayIST = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -55,11 +81,38 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     raisedBy: firstName(t.raisedBy),
     raisedByName: t.raisedBy.name?.trim() || t.raisedBy.email,
     raisedOn: `${fmtDate(t.createdAt)} · ${timeIST(t.createdAt)}`,
-    comments: t.comments.map((c) => ({ id: c.id, author: c.authorName, body: c.body, when: `${fmtDate(c.createdAt)} · ${timeIST(c.createdAt)}` })),
-    // The raiser and "See all tickets" can resolve and comment; only the raiser deletes.
-    canChange: t.raisedById === user.id || seesAll,
+    assignees: assigneesOf(t),
+    comments: historyOf(t),
+    // Everyone who can see it (raiser and assignees) can resolve and comment; only the raiser deletes.
+    canChange: true,
     canDelete: t.raisedById === user.id,
   }));
+
+  function assigneesOf(t: (typeof tickets)[number]): TicketPerson[] {
+    const out = t.assignees.map((a) => ({ id: a.userId, name: a.user.name?.trim() || a.user.email }));
+    if (t.assignedTo && !out.some((a) => a.id === t.assignedTo!.id)) out.unshift({ id: t.assignedTo.id, name: t.assignedTo.name?.trim() || t.assignedTo.email });
+    return out;
+  }
+
+  /** Comments and "who was added when", oldest first. */
+  function historyOf(t: (typeof tickets)[number]): TicketItem["comments"] {
+    const when = (d: Date) => `${fmtDate(d)} · ${timeIST(d)}`;
+    const rows: (TicketItem["comments"][number] & { at: number })[] = t.comments.map((c) => ({
+      id: c.id, author: c.authorName, body: c.body, when: when(c.createdAt), at: c.createdAt.getTime(),
+    }));
+    const logs = logsByTicket.get(t.id) ?? [];
+    const logged = new Set(logs.flatMap((l) => l.userIds));
+    for (const l of logs) {
+      rows.push({ id: `add-${l.id}`, author: l.by, body: `${first(l.by)} added ${joinNames(l.names.map(first))}`, when: when(l.at), at: l.at.getTime(), system: true });
+    }
+    // Added before this was recorded: the date they were put on it is still known.
+    for (const a of t.assignees) {
+      if (logged.has(a.userId)) continue;
+      const name = a.user.name?.trim() || a.user.email;
+      rows.push({ id: `add-${a.userId}`, author: name, body: `${first(name)} was added`, when: when(a.createdAt), at: a.createdAt.getTime(), system: true });
+    }
+    return rows.sort((a, b) => a.at - b.at).map(({ at: _at, ...r }) => r);
+  }
 
   const open = items.filter((t) => t.status !== "RESOLVED");
   const closed = items.filter((t) => t.status === "RESOLVED");
@@ -68,14 +121,14 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     <div className="pg">
       <header className="pg-head">
         <h1 className="pg-title">Tickets</h1>
-        <RaiseTicketButton />
+        <RaiseTicketButton people={people} />
       </header>
       <div className="pg-body">
         <TicketSection id="open-h" icon="open" title="Open" count={open.length} empty="Nothing open right now.">
-          {open.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
+          {open.map((t) => <TicketRow key={t.id} ticket={t} people={people} highlighted={t.id === focus} />)}
         </TicketSection>
         <TicketSection id="closed-h" icon="closed" title="Closed" count={closed.length} empty="No closed tickets yet.">
-          {closed.map((t) => <TicketRow key={t.id} ticket={t} highlighted={t.id === focus} />)}
+          {closed.map((t) => <TicketRow key={t.id} ticket={t} people={people} highlighted={t.id === focus} />)}
         </TicketSection>
       </div>
     </div>

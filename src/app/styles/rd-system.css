@@ -77,3 +77,50 @@ a.rds-notif-text:hover .rds-notif-msg { color: #53389E; }
 .rds-cal-clear { border: 0; background: none; padding: 0; font: 500 13px var(--font-sans, Geist), sans-serif; color: #64748B; cursor: pointer; }
 .rds-cal-clear:hover { color: #0F172A; }
 .rds-cal-done { height: 32px; }
+
+/* ---------- Tickets (assign people, floating menu, reopen confirm) ---------- */
+/* No circle before the title in the list any more, so nothing to indent under. */
+@media (max-width: 868px) {
+  .pg-card .ops-tk-end { margin-left: 0; }
+  .pg-card .tk-res { margin-left: 0; }
+}
+.tkx-float { font-family: var(--font-studio); }
+.tkx-float .ops-pop.tkx-menu { position: static; margin: 0; width: 100%; }
+
+.tkx-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 5px 8px; box-sizing: border-box; border: 1px solid #E2E8F0; border-radius: 8px; background: #fff; cursor: text; }
+.tkx-pick:focus-within { border-color: #7F56D9; box-shadow: 0 0 0 3px rgba(127,86,217,.14); }
+.tkx-pick-input { flex: 1 1 120px; min-width: 100px; height: 28px; padding: 0 4px; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: #0F172A; }
+.tkx-pick-input::placeholder { color: #94A3B8; }
+.tkx-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 4px 0 4px; box-sizing: border-box; border-radius: 999px; background: #F4EBFF; color: #42307D; font-size: 13px; font-weight: 500; }
+.tkx-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tkx-chip-x { width: 20px; height: 20px; padding: 0; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #6941C6; cursor: pointer; }
+.tkx-chip-x:hover { background: #E9D7FE; }
+
+.tkx-list { max-height: 240px; overflow-y: auto; padding: 4px; box-sizing: border-box; border-radius: 10px; background: #fff; box-shadow: 0 12px 30px -8px rgba(28,27,26,.18), 0 0 0 1px #E5E5E5; animation: ui-pop-in .16s var(--ease-out); }
+.tkx-opt { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 8px; border: 0; border-radius: 7px; background: none; font: inherit; font-size: 14px; color: #0F172A; text-align: left; cursor: pointer; }
+.tkx-opt span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tkx-opt.is-hi { background: #F1F5F9; }
+.tkx-list-none { padding: 10px; font-size: 13px; color: #64748B; }
+
+.tkx-assigned { margin-top: 12px; }
+.tkx-assigned-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 12.5px; }
+.tkx-assigned-l { color: var(--c-soft, #64748B); font-weight: 500; }
+.tkx-assigned-none { color: #94A3B8; }
+.tkx-avs { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; }
+.tkx-av { display: inline-flex; align-items: center; gap: 6px; color: #0F172A; font-size: 13px; }
+.tkx-add { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px dashed #CBD5E1; border-radius: 999px; background: #fff; color: #475569; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.tkx-add:hover { border-color: #7F56D9; color: #6941C6; background: #FCFAFF; }
+.tkx-adding { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.tkx-adding-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.tkx-adding-note { margin: 0; font-size: 12px; color: #94A3B8; }
+.tkx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.tkx-sys { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #64748B; }
+.tkx-sys b { font-weight: 500; color: #475569; }
+.tkx-sys-ico { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #F1F5F9; color: #64748B; }
+.tkx-sys-when { color: #94A3B8; }
+
+.ops-scrim.tkx-confirm-scrim { z-index: 90; }
+.ops-dialog.tkx-confirm { max-width: 380px; }
+.tkx-confirm-title { margin: 0; font-family: var(--font-studio); font-size: 17px; font-weight: 600; line-height: 1.35; }
+.tkx-confirm .ops-dialog-foot { margin-top: 20px; }

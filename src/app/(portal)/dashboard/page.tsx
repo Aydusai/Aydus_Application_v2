@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { requireUser, can, fmtDate, isAdminAccess } from "@/lib/core";
+import { requireUser, can, fmtDate, isAdminAccess, ticketVisibleWhere } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { Notices, AddTaskButton, type NoticeItem } from "./dashboard-client";
 import { canManageAccess } from "@/lib/access/guard";
@@ -21,7 +21,6 @@ export default async function DashboardPage() {
   const myBoard = await prisma.board.findFirst({ where: { type: "DEFAULT", ownerId: user.id }, select: { id: true, slug: true } });
 
   const isSuper = user.role === "SUPER_ADMIN";
-  const seesAllTickets = isSuper || can(user, "tickets.view_all");
   // Alerts: granted per person, never by default.
   // The Team view of Action items: Team alerts, or anyone who can open team boards.
   const seesAlerts = isSuper || can(user, "dashboard.alerts") || can(user, "kanban.view_team");
@@ -48,8 +47,8 @@ export default async function DashboardPage() {
     myBoard
       ? prisma.task.groupBy({ by: ["isWeeklyGoal", "status"], where: { boardId: myBoard.id, ticketId: null, carriedToId: null }, _count: { _all: true } })
       : Promise.resolve([] as { isWeeklyGoal: boolean; status: string; _count: { _all: number } }[]),
-    // Tickets you raised.
-    prisma.ticket.groupBy({ by: ["status"], where: { raisedById: user.id }, _count: { _all: true } }),
+    // Tickets you can see: raised by you or assigned to you.
+    prisma.ticket.groupBy({ by: ["status"], where: ticketVisibleWhere(user.id), _count: { _all: true } }),
     // Dates of birth from Administration → Employees.
     prisma.user.findMany({
       where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } }, dateOfBirth: { not: null } },
@@ -69,9 +68,9 @@ export default async function DashboardPage() {
           take: 300,
         })
       : Promise.resolve([] as { id: string; title: string; status: string; isWeeklyGoal: boolean; deadline: Date | null; weekOf: string | null }[]),
-    // ...and the open tickets you can see: your own, or everyone's with "See all tickets".
+    // ...and the open tickets you can see: raised by you or assigned to you.
     prisma.ticket.findMany({
-      where: { status: "UNRESOLVED", ...(seesAllTickets ? {} : { raisedById: user.id }) },
+      where: { status: "UNRESOLVED", ...ticketVisibleWhere(user.id) },
       select: { id: true, title: true, deadline: true },
       take: 300,
     }),

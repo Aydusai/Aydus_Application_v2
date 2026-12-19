@@ -367,6 +367,22 @@ export async function boardSwitcherOptions(
   ];
 }
 
+/**
+ * The tickets one person can see: the ones they raised and the ones they're
+ * assigned to (TicketAssignee, or the older single assignedToId). Nobody
+ * else's - not even a Super Admin's or "See all tickets" holder's view.
+ * Every ticket read and write goes through this.
+ */
+export function ticketVisibleWhere(userId: string) {
+  return {
+    OR: [
+      { raisedById: userId },
+      { assignees: { some: { userId } } },
+      { assignedToId: userId },
+    ],
+  };
+}
+
 export async function ensureDefaultBoard(
   u: { id: string; name?: string | null; email: string }
 ): Promise<{ id: string; slug: string | null }> {
