@@ -105,3 +105,27 @@
   .rda-tools { padding: 0 16px 14px; }
 }
 .rda-card .sb-scroll { position: relative; }
+
+/* ── Holidays ── */
+.rda-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 0; border: 0; background: none; cursor: pointer; font: 500 13px var(--font-text); color: #64748B; }
+.rda-back:hover { color: var(--c-ink); }
+.pg.fp-page > header.att-pg-head:has(.rda-back) { padding-bottom: 16px; }
+.rda-hol-add { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 0 20px 20px; }
+.rda-h36 { height: 36px; }
+.rda-first { border-top: 0; }
+.rda-hol-row { gap: 14px; }
+.rda-hol-date { width: 92px; flex: none; }
+.rda-hol-d { font-weight: 500; font-size: 13.5px; }
+.rda-hol-wk { font-size: 12.5px; color: #64748B; }
+.rda-hol-name { flex: 1; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.rda-hol-row.is-past .rda-hol-d, .rda-hol-row.is-past .rda-hol-name { color: #64748B; }
+.rda-more-wrap { position: relative; flex: none; display: inline-flex; }
+.rda-more { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: none; color: #64748B; cursor: pointer; padding: 0; }
+.rda-more:hover, .rda-more[aria-expanded="true"] { background: #F1F5F9; color: #0F172A; }
+.rda-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 140px; padding: 4px; border: 1px solid #E2E8F0; border-radius: 8px; background: #fff; box-shadow: 0 12px 32px -12px rgba(15,23,42,.18); display: flex; flex-direction: column; }
+.rda-menu button { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; text-align: left; font: 500 13px var(--font-text); color: #0F172A; cursor: pointer; }
+.rda-menu button:hover { background: #F8FAFC; }
+.rda-menu button.is-danger { color: #B42318; }
+.rda-menu button.is-danger:hover { background: #FEF3F2; }
+.pg-card.rda-ovf { overflow: visible; }
+.pg-card.rda-ovf > .rda-row-item:last-child { border-radius: 0 0 10px 10px; }
