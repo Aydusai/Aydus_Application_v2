@@ -12,6 +12,7 @@ import {
 import { DatePicker } from "../timeoff/timeoff-client";
 import { CreditHistoryTable } from "./credit-history";
 import { Floating, CenteredPopup } from "../floating";
+import { PersonPhoto } from "../avatar";
 import { TYPE_LABEL, STATUS_LABEL, fmtDay, typeLabelOf, type LeaveType } from "./leave-format";
 
 function todayISO(): string {
@@ -354,7 +355,7 @@ export function Approvals({ rows, error, onDecide }: { rows: LeaveWfhRow[] | nul
             const who = r.requesterName || r.requesterEmail || "";
             return (
               <div key={r.id} className="fp-row wrap">
-                <span aria-hidden="true" className="fp-avatar">{(who.trim().charAt(0) || "?").toUpperCase()}</span>
+                <span aria-hidden="true" className="fp-avatar" style={{ position: "relative", overflow: "hidden" }}>{(who.trim().charAt(0) || "?").toUpperCase()}<PersonPhoto userId={r.requesterId} /></span>
                 <div className="fp-row-main">
                   <span className="fp-row-title">
                     <b>{who}</b><span className="fl-muted"> · </span>{r.startDate === r.endDate ? fmtDay(r.startDate) : `${fmtDay(r.startDate)} - ${fmtDay(r.endDate)}`}

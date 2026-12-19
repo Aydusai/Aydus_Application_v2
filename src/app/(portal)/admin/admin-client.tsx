@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
+import { PersonPhoto } from "@/app/(portal)/avatar";
 import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
 import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
 
@@ -909,7 +910,7 @@ export function PermissionMatrix({
                   onClick={() => setSelectedId(emp.id)}
                   style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 10px", border: 0, borderRadius: 8, cursor: "pointer", textAlign: "left", font: "inherit", background: on ? "#F1F5F9" : "transparent", color: "#0F172A" }}
                 >
-                  <span aria-hidden="true" className="ops-av" style={{ width: 28, height: 28, fontSize: 11 }}>{initialsOf(emp)}</span>
+                  <span aria-hidden="true" className="ops-av" style={{ width: 28, height: 28, fontSize: 11, position: "relative", overflow: "hidden" }}>{initialsOf(emp)}<PersonPhoto userId={emp.id} /></span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: "block", fontSize: 14, fontWeight: on ? 600 : 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(emp)}</span>
                     <span style={{ display: "block", fontSize: 12.5, color: "#64748B", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{emp.email}</span>
@@ -924,7 +925,7 @@ export function PermissionMatrix({
         {selected && (
           <div style={{ display: "flex", flexDirection: "column", gap: 24, minWidth: 0 }}>
             {!single && <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <span aria-hidden="true" className="ops-av" style={{ width: 40, height: 40, fontSize: 14 }}>{initialsOf(selected)}</span>
+              <span aria-hidden="true" className="ops-av" style={{ width: 40, height: 40, fontSize: 14, position: "relative", overflow: "hidden" }}>{initialsOf(selected)}<PersonPhoto userId={selected.id} /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 17, fontWeight: 600, overflowWrap: "anywhere" }}>{nameOf(selected)}</div>
                 <div style={{ fontSize: 12.5, color: "#64748B", overflowWrap: "anywhere" }}>{selected.email}</div>

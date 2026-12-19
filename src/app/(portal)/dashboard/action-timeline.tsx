@@ -22,6 +22,8 @@ export type TimelineItem = {
   canSet: boolean;
   /** Whose it is, on the Team view. */
   who?: string;
+  /** Their user id, for their photo. */
+  whoId?: string;
 };
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -191,7 +193,7 @@ function Row({ it, late, date, onSet }: { it: TimelineItem; late: number; date: 
         </span>
       </span>
       <span className="fl-end">
-        {it.who && <PersonAvatar name={it.who} size={24} />}
+        {it.who && <PersonAvatar name={it.who} userId={it.whoId} size={24} />}
         <span className={late > 0 ? "fl-late" : date === "No date" ? "fl-muted" : undefined}>{date}</span>
       </span>
       {menu && createPortal(

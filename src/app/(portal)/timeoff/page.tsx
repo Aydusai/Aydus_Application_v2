@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, getBalance, fmtDate, isAdminAccess, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { LeaveForm, StatusBadge, DecisionButtons, TimeOffNav } from "./timeoff-client";
+import { PersonPhoto } from "../avatar";
 
 /**
  * Everything time-off in one screen, ordered by what needs attention:
@@ -94,7 +95,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
                 const who = r.user.name || r.user.email;
                 return (
                   <div key={r.id} className="fp-row wrap">
-                    <span aria-hidden="true" className="fp-avatar">{(who || "?").trim().charAt(0).toUpperCase()}</span>
+                    <span aria-hidden="true" className="fp-avatar" style={{ position: "relative", overflow: "hidden" }}>{(who || "?").trim().charAt(0).toUpperCase()}<PersonPhoto userId={r.userId} /></span>
                     <div className="fp-row-main">
                       <span className="fp-row-title">
                         <b>{who}</b>

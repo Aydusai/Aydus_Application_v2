@@ -116,9 +116,9 @@ function BoardInner({
 
   const incoming: Item[] = useMemo(() => [
     // A carried-forward original is a record now: shown, greyed, not edited.
-    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), kind: "goal" as const, canEdit: !t.carriedToWeek })),
-    ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket && !t.carriedToWeek })),
-  ], [goals, tasks, ownerName, embedded]);
+    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), createdById: t.createdByName ? t.createdById ?? null : (embedded ? null : ownerId), kind: "goal" as const, canEdit: !t.carriedToWeek })),
+    ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), createdById: t.createdByName ? t.createdById ?? null : (embedded ? null : ownerId), kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket && !t.carriedToWeek })),
+  ], [goals, tasks, ownerName, ownerId, embedded]);
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}:${t.carriedToWeek}:${(t.assignees ?? []).map((x) => x.id).join(",")}`).join("|");
   const [items, setItems] = useState<Item[]>(incoming);
   useEffect(() => { setItems(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1331,7 +1331,7 @@ function DetailPanel({ item, weekName, people, a, canSwitch, logsBoardId, onClos
   const [desc, setDesc] = useState(item.description ?? "");
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [logs, setLogs] = useState<{ id: string; text: string; actorName: string | null; at: string }[] | null>(null);
+  const [logs, setLogs] = useState<{ id: string; text: string; actorName: string | null; actorId?: string | null; at: string }[] | null>(null);
   // The description saves when it rests for a moment, and on the way out.
   const saved = useRef(item.description ?? "");
   const latest = useRef(desc);
@@ -1403,7 +1403,7 @@ function DetailPanel({ item, weekName, people, a, canSwitch, logsBoardId, onClos
           ) : (item.createdByName ?? item.assignedBy) ? (
             <>
               <dt>Added by</dt>
-              <dd><span className="ab-prop-btn"><PersonAvatar name={(item.createdByName ?? item.assignedBy)!} size={20} />{item.createdByName ?? item.assignedBy}</span></dd>
+              <dd><span className="ab-prop-btn"><PersonAvatar name={(item.createdByName ?? item.assignedBy)!} userId={item.createdById} size={20} />{item.createdByName ?? item.assignedBy}</span></dd>
             </>
           ) : null}
           <dt>Dates</dt>
@@ -1482,7 +1482,7 @@ function Notepad({ note, onClose }: { note: PersonNote; onClose: () => void }) {
 
 /** Everything that changed on this Board, newest first. */
 export function LogsPanel({ boardId, title, onClose }: { boardId: string; title: string; onClose: () => void }) {
-  const [logs, setLogs] = useState<{ id: string; text: string; actorName: string | null; at: string }[] | null>(null);
+  const [logs, setLogs] = useState<{ id: string; text: string; actorName: string | null; actorId?: string | null; at: string }[] | null>(null);
   const [err, setErr] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -1537,7 +1537,7 @@ export function LogsPanel({ boardId, title, onClose }: { boardId: string; title:
               <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
                 {list!.map((l) => (
                   <div key={l.id} className="board-log-row">
-                    <PersonAvatar name={l.actorName || "Someone"} size={28} />
+                    <PersonAvatar name={l.actorName || "Someone"} userId={l.actorId} size={28} />
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontSize: 14, lineHeight: 1.45, color: "#0F172A" }}><strong style={{ fontWeight: 600 }}>{l.actorName || "Someone"}</strong> {l.text}</div>
                       <div style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>{new Date(l.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</div>

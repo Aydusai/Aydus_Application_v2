@@ -61,9 +61,9 @@ export default async function PortalLayout({ children }: { children: React.React
               ...(isSuper ? {} : { userType: "EMPLOYEE" }),
             },
           },
-          select: { id: true, slug: true, owner: { select: { name: true, email: true } } },
+          select: { id: true, slug: true, owner: { select: { id: true, name: true, email: true } } },
         })
-      : Promise.resolve([] as { id: string; slug: string | null; owner: { name: string | null; email: string } | null }[]),
+      : Promise.resolve([] as { id: string; slug: string | null; owner: { id: string; name: string | null; email: string } | null }[]),
     // The bell: recent items, newest first, plus the unread count for the badge.
     prisma.notification.findMany({
       where: { userId: user.id },
@@ -85,7 +85,7 @@ export default async function PortalLayout({ children }: { children: React.React
           select: { id: true, name: true, email: true },
         }),
     // Profile photos, for every avatar in the portal (only people who have one).
-    prisma.user.findMany({ where: { image: { not: null } }, select: { id: true, image: true } }),
+    prisma.user.findMany({ where: { image: { not: null } }, select: { id: true, image: true, name: true, email: true } }),
   ]);
 
   // Gate: anyone still on a temporary password must set their own before using
@@ -103,7 +103,7 @@ export default async function PortalLayout({ children }: { children: React.React
 
   const teamBoards = teamRows
     .filter((r) => r.owner)
-    .map((r) => ({ id: r.id, slug: r.slug ?? null, name: defaultBoardName(r.owner!) }))
+    .map((r) => ({ id: r.id, slug: r.slug ?? null, name: defaultBoardName(r.owner!), ownerId: r.owner!.id }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const kanban = { myBoard, sharedBoards, teamBoards };
@@ -124,8 +124,20 @@ export default async function PortalLayout({ children }: { children: React.React
     }
   }
 
+  // A notification opens with who did it ("Akshara Sharma assigned..." or
+  // their email); when that's someone with a photo, the row shows it.
+  const photoPeople = photoRows.flatMap((r) => [r.name?.trim(), r.email].filter((k): k is string => !!k && k.length > 2).map((k) => ({ key: k, id: r.id })))
+    .sort((a, b) => b.key.length - a.key.length);
+  const actorOf = (message: string): string | undefined => {
+    const hits = photoPeople.filter((p) => message.startsWith(p.key) && !/[\w@.]/.test(message.charAt(p.key.length)));
+    if (!hits.length) return undefined;
+    const best = hits.filter((h) => h.key.length === hits[0].key.length);
+    // Two people with the same name: no guess.
+    return new Set(best.map((h) => h.id)).size === 1 ? best[0].id : undefined;
+  };
   const notifications: NotificationItem[] = notifRows.map((n) => ({
     id: n.id,
+    actorId: actorOf(n.message),
     message: n.message,
     href: n.href,
     at: n.createdAt.toISOString(),

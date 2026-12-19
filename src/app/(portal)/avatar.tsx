@@ -53,7 +53,7 @@ export function usePersonPhoto(userId: string | null | undefined): string | null
  * can't load (storage down, file gone) the initials underneath simply stay.
  */
 /** Give it key={src} so a new photo starts fresh. */
-export function AvatarPhoto({ src }: { src: string | null }) {
+export function AvatarPhoto({ src, radius = "50%" }: { src: string | null; radius?: string }) {
   const [state, setState] = useState<"loading" | "ok" | "failed">("loading");
   if (!src || state === "failed") return null;
   return (
@@ -61,8 +61,17 @@ export function AvatarPhoto({ src }: { src: string | null }) {
     <img src={src} alt="" aria-hidden="true" draggable={false} decoding="async" loading="lazy"
       ref={(el) => { if (el?.complete && el.naturalWidth > 0 && state === "loading") setState("ok"); }}
       onLoad={() => setState("ok")} onError={() => setState("failed")}
-      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", opacity: state === "ok" ? 1 : 0, transition: "opacity .15s ease" }} />
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", borderRadius: radius, opacity: state === "ok" ? 1 : 0, transition: "opacity .15s ease" }} />
   );
+}
+
+/**
+ * For a hand-made initials badge: the person's photo laid over it, in the
+ * badge's own shape. The badge needs position:relative and overflow:hidden.
+ */
+export function PersonPhoto({ userId }: { userId: string | null | undefined }) {
+  const src = usePersonPhoto(userId);
+  return <AvatarPhoto key={src ?? ""} src={src} radius="inherit" />;
 }
 
 export function PersonAvatar({ name, size = 26, userId, src }: { name: string; size?: number; userId?: string | null; src?: string | null }) {

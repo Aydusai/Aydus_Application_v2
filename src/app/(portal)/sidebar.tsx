@@ -9,6 +9,7 @@ import { spaceHref } from "@/lib/space-url";
 import { setSidebarOrderAction, setTeamBoardOrderAction, setMyDesignationAction } from "@/app/actions";
 import { BoardMembersModal } from "./board-members";
 import { Chevron } from "./chevron";
+import { PersonPhoto } from "./avatar";
 import { QuickAdd } from "./quick-add";
 
 function can(user: SessionUser | null, key: string): boolean {
@@ -279,7 +280,7 @@ const sectionTitleBtn: React.CSSProperties = {
 };
 
 
-type BoardLink = { id: string; slug: string | null; name: string };
+type BoardLink = { id: string; slug: string | null; name: string; ownerId?: string };
 type SharedBoardLink = { id: string; slug: string | null; name: string; canManage: boolean };
 type KanbanData = {
   myBoard: BoardLink | null; // null for external logins (no personal board)
@@ -814,8 +815,9 @@ export function SidebarNav({
                       title={canDragTeam ? "Drag to reorder" : undefined}
                       style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 11px", cursor: canDragTeam ? "grab" : "pointer" }}
                     >
-                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#F1F5F9", color: "#475569", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600 }}>
+                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#F1F5F9", color: "#475569", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600, position: "relative", overflow: "hidden" }}>
                         {initialsOf(bd.name)}
+                        <PersonPhoto userId={bd.ownerId} />
                       </span>
                     </span>
                     <Link href={teamBoardHref(bd)} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 11px 0 10px", textDecoration: "none", color: "inherit", minWidth: 0 }}>

@@ -35,7 +35,7 @@ export function ApprovalsList({ rows }: { rows: ApprovalRow[] }) {
         {rows.length === 0 && <div className="ax-empty">Nothing to approve right now.</div>}
         {rows.map((r) => (
           <div key={r.runId} className="ax-wk is-top">
-            <PersonAvatar name={r.person.name} size={32} />
+            <PersonAvatar name={r.person.name} userId={r.person.id} size={32} />
             <span className="ax-req-main">
               <span className="ax-req-name">{r.person.name} <span>· {r.person.email}{r.person.jobRole ? ` · ${r.person.jobRole}` : ""}</span></span>
               <span className="ax-soft">

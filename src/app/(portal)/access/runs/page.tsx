@@ -34,7 +34,7 @@ export default async function RunsPage() {
                   <tr key={r.id}>
                     <td>
                       <span className="ax-who">
-                        <PersonAvatar name={r.person.name} size={28} />
+                        <PersonAvatar name={r.person.name} userId={r.person.id} size={28} />
                         <span className="ax-name">{r.person.name}</span>
                         {r.dryRun && <Pill tone="amber">Dry run</Pill>}
                       </span>

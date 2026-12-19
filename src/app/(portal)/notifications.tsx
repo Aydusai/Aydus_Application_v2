@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { markNotificationsReadAction, deleteNotificationAction, clearNotificationsAction } from "@/app/actions";
 import { removeMyPhotoAction } from "@/app/profile-actions";
-import { AvatarPhoto } from "./avatar";
+import { AvatarPhoto, PersonPhoto } from "./avatar";
 import { PhotoDialog } from "./photo-dialog";
 
 /** You, as the menu shows you. `photo` is the link to your own picture, or null for initials. */
@@ -37,6 +37,8 @@ function ProfileItems({ me, onUpload, onDone }: { me: MeInfo; onUpload: () => vo
 
 export type NotificationItem = {
   id: string;
+  /** Who did it, when they could be told from the message and have a photo. */
+  actorId?: string;
   message: string;
   href: string | null;
   at: string; // ISO
@@ -294,7 +296,7 @@ function NotificationRow({
   return (
     <div className={`rds-notif-row${item.read ? "" : " is-unread"}`}>
       {!item.read && <span className="rds-notif-dot" aria-hidden="true" />}
-      <span className="rds-notif-av" aria-hidden="true" style={{ background: tint.bg, color: tint.fg }}>{initials}</span>
+      <span className="rds-notif-av" aria-hidden="true" style={{ background: tint.bg, color: tint.fg, position: "relative", overflow: "hidden" }}>{initials}<PersonPhoto userId={item.actorId} /></span>
       {item.href ? (
         <Link href={item.href} onClick={onNavigate} className="rds-notif-text">{text}</Link>
       ) : (

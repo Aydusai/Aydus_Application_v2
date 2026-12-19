@@ -30,6 +30,8 @@ export interface BoardTask {
   assignedBy: string | null;
   /** Who put it on the Board (the owner included). */
   createdByName?: string | null;
+  /** Who put it on the Board (user id), for their photo. */
+  createdById?: string | null;
   starred: boolean;
   isAssigned: boolean;
   isSelfAssigned: boolean;
@@ -242,7 +244,7 @@ export function BoardView({
             id: t.id, title: t.title, status: t.status,
             deadline: t.deadline, deadlineISO: t.deadlineISO, startDateISO: t.startDateISO,
             goalStatusId: t.goalStatusId, priorityId: t.priorityId, probability: t.probability,
-            assignedBy: t.assignedBy, starred: t.starred,
+            assignedBy: t.assignedBy, assignedById: t.assignedBy ? t.createdById ?? null : null, starred: t.starred,
             isWeeklyGoal: t.isWeeklyGoal,
             isTicket: t.isTicket,
             editable: t.editable,

@@ -192,7 +192,7 @@ function WaitingCard({ rows, error, onDecide }: { rows: LeaveWfhRow[] | null; er
         const when = r.startDate === r.endDate ? dayMonth(r.startDate) : `${dayMonth(r.startDate)} - ${dayMonth(r.endDate)}`;
         return (
           <div key={r.id} className="att-wait">
-            <PersonAvatar name={who} size={28} />
+            <PersonAvatar name={who} userId={r.requesterId} size={28} />
             <span className="att-wait-main">
               <span className="att-wait-title">{who} · {when}</span>
               <span className="att-wait-sub">{typeLabelOf(r)}{r.reason ? <> · &ldquo;{r.reason}&rdquo;</> : null}</span>

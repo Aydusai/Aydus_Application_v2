@@ -161,7 +161,7 @@ export function TeamBalances() {
           <p className="pg-empty">No adjustments yet.</p>
         ) : recent.map((h) => (
           <div key={h.id} className="rda-row-item">
-            <PersonAvatar name={h.person} size={26} />
+            <PersonAvatar name={h.person} userId={h.userId} size={26} />
             <span className="rda-adj-text">
               <b>{h.person}</b> <span className="rda-soft">· {h.days > 0 ? "+" : "-"}{Math.abs(h.days)} {ADJUST_LABEL[h.type]} · &ldquo;{h.reason}&rdquo;</span>
             </span>
@@ -384,7 +384,7 @@ export function TeamRecords() {
                     <tr key={r.id}>
                       <td>
                         <span className="rda-person">
-                          <PersonAvatar name={r.person} size={28} />
+                          <PersonAvatar name={r.person} userId={r.userId} size={28} />
                           <span className="rda-person-name">{r.person}</span>
                         </span>
                       </td>

@@ -38,7 +38,7 @@ export default async function DashboardPage() {
     prisma.leaveRequest.findMany({
       // From today to the end of this month: ongoing leave counts, finished leave doesn't.
       where: { status: "APPROVED", startDate: { lte: monthEnd }, endDate: { gte: todayDate } },
-      select: { id: true, startDate: true, endDate: true, user: { select: { name: true, email: true } } },
+      select: { id: true, startDate: true, endDate: true, user: { select: { id: true, name: true, email: true } } },
       orderBy: { startDate: "asc" },
       take: 100,
     }),
@@ -228,6 +228,7 @@ export default async function DashboardPage() {
     for (const b of boards) {
       if (!b.owner) continue;
       const who = b.owner.name?.trim() || b.owner.email;
+      const whoId = b.owner.id;
       for (const t of b.tasks) {
         // A goal without a deadline is due at the end of its week.
         const dueISO = t.deadline
@@ -236,7 +237,7 @@ export default async function DashboardPage() {
         const opens = t.isWeeklyGoal ? opensGoals : opensTasks;
         out.push({
           id: t.id, title: t.title, kind: t.isWeeklyGoal ? "WG" : "T", dueISO, group: groupOf(dueISO, t.isWeeklyGoal, t.weekOf),
-          status: t.status as TimelineItem["status"], href: b.slug && opens ? `/${b.slug}?focus=${t.id}` : null, canSet: opens, who,
+          status: t.status as TimelineItem["status"], href: b.slug && opens ? `/${b.slug}?focus=${t.id}` : null, canSet: opens, who, whoId,
         });
       }
     }
@@ -284,7 +285,7 @@ export default async function DashboardPage() {
       const endISO = l.endDate.toISOString().slice(0, 10);
       const one = startISO === endISO;
       return {
-        kind: "leave" as const, id: l.id, name: l.user.name?.trim() || l.user.email,
+        kind: "leave" as const, id: l.id, userId: l.user.id, name: l.user.name?.trim() || l.user.email,
         when: one ? `On leave ${shortDay(l.startDate)}` : `On leave ${shortDay(l.startDate)} - ${shortDay(l.endDate)}`,
         sortKey: startISO,
         now: startISO <= todayISO && endISO >= todayISO,
@@ -295,7 +296,7 @@ export default async function DashboardPage() {
     ...birthdays
       .filter((bd) => bd.days <= 1)
       .map((bd) => ({
-        kind: "birthday" as const, id: bd.id, name: bd.name,
+        kind: "birthday" as const, id: bd.id, userId: bd.id, name: bd.name,
         when: bd.days === 0 ? `Birthday today, ${bd.label}` : `Birthday tomorrow, ${bd.label}`,
         sortKey: bd.nextISO, now: bd.days === 0, past: false,
       })),

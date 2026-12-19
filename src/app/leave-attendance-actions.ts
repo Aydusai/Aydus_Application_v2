@@ -153,6 +153,8 @@ export type LeaveWfhRow = {
   // Only populated on rows returned to an approver.
   requesterName?: string;
   requesterEmail?: string;
+  /** The requester's user id (approver rows only), for their photo. */
+  requesterId?: string;
 };
 type RequestStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 
@@ -165,6 +167,7 @@ function toRow(r: {
   id: string; type: string; startDate: Date; endDate: Date; reason: string | null;
   status: string; decisionNote: string | null; decidedAt: Date | null; createdAt: Date;
   workingDays: number; elDays: number; slDays: number; mlDays: number; lopDays: number; creditDays: number;
+  userId?: string;
   user?: { name: string | null; email: string };
 }): LeaveWfhRow {
   return {
@@ -178,7 +181,7 @@ function toRow(r: {
     decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
     workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays, creditDays: r.creditDays,
-    ...(r.user ? { requesterName: r.user.name?.trim() || r.user.email, requesterEmail: r.user.email } : {}),
+    ...(r.user ? { requesterName: r.user.name?.trim() || r.user.email, requesterEmail: r.user.email, ...(r.userId ? { requesterId: r.userId } : {}) } : {}),
   };
 }
 
@@ -768,7 +771,7 @@ export async function adjustLeaveBalanceAction(input: {
   return { ok: true, message: `${days > 0 ? "Added" : "Removed"} ${Math.abs(days)} day(s) ${days > 0 ? "to" : "from"} ${target.name?.trim() || target.email}.` };
 }
 
-export type LeaveAdjustmentRow = { id: string; person: string; type: "EL" | "SL"; days: number; reason: string; by: string; at: string };
+export type LeaveAdjustmentRow = { id: string; userId: string; person: string; type: "EL" | "SL"; days: number; reason: string; by: string; at: string };
 
 /** The latest admin adjustments, newest first, so there's a visible trail. */
 export async function listLeaveAdjustmentsAction(): Promise<{ ok: true; rows: LeaveAdjustmentRow[] } | { ok: false; message: string }> {
@@ -783,6 +786,7 @@ export async function listLeaveAdjustmentsAction(): Promise<{ ok: true; rows: Le
     ok: true,
     rows: rows.map((r) => ({
       id: r.id,
+      userId: r.userId,
       person: r.user.name?.trim() || r.user.email,
       type: r.type as "EL" | "SL",
       days: r.days,

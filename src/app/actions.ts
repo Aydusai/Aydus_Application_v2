@@ -1971,7 +1971,7 @@ const q = (t: string) => `“${t}”`;
 const LOG_STATE: Record<string, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Completed" };
 
 /** A Board's Logs, newest first. Anyone who can open the Board can read them. */
-export async function listBoardLogsAction(boardId: string): Promise<{ ok: true; logs: { id: string; text: string; actorName: string | null; at: string }[] } | { ok: false; message: string }> {
+export async function listBoardLogsAction(boardId: string): Promise<{ ok: true; logs: { id: string; text: string; actorName: string | null; actorId: string | null; at: string }[] } | { ok: false; message: string }> {
   const actor = await requireUser();
   const access = await getBoardAccess(actor, boardId);
   // Knowing a board's id isn't enough: the board itself has to be open to you.
@@ -1979,7 +1979,7 @@ export async function listBoardLogsAction(boardId: string): Promise<{ ok: true; 
     return { ok: false, message: "You can’t see this board." };
   }
   const rows = await prisma.boardLog.findMany({ where: { boardId }, orderBy: { createdAt: "desc" }, take: 300 });
-  return { ok: true, logs: rows.map((r) => ({ id: r.id, text: r.text, actorName: r.actorName, at: r.createdAt.toISOString() })) };
+  return { ok: true, logs: rows.map((r) => ({ id: r.id, text: r.text, actorName: r.actorName, actorId: r.actorId, at: r.createdAt.toISOString() })) };
 }
 
 async function taskEditAccess(actor: { id: string; role: string; permissions: string[] }, taskId: string) {

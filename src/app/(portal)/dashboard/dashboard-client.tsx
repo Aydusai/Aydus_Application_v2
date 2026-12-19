@@ -1,6 +1,6 @@
 "use client";
 
-import { PersonAvatar } from "../avatar";
+import { PersonAvatar, PersonPhoto } from "../avatar";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -62,12 +62,13 @@ const groupLabel = (color: string): React.CSSProperties => ({
 const countNote: React.CSSProperties = { fontWeight: 600, color: "var(--studio-faint)", letterSpacing: 0 };
 
 /** Initials in a circle - white on the tinted cards, tinted on white ones. */
-function Initials({ name, size = 38, bg = "#fff", fg = "var(--studio-ink)" }: { name: string; size?: number; bg?: string; fg?: string }) {
+function Initials({ name, size = 38, bg = "#fff", fg = "var(--studio-ink)", userId }: { name: string; size?: number; bg?: string; fg?: string; userId?: string }) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const text = parts.length === 0 ? "?" : ((parts[0][0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] ?? "" : parts[0][1] ?? "")).toUpperCase();
   return (
-    <span aria-hidden="true" style={{ width: size, height: size, flexShrink: 0, borderRadius: "50%", background: bg, color: fg, display: "grid", placeItems: "center", fontWeight: 700, fontSize: Math.round(size * 0.32) }}>
+    <span aria-hidden="true" style={{ width: size, height: size, flexShrink: 0, borderRadius: "50%", background: bg, color: fg, display: "grid", placeItems: "center", fontWeight: 700, fontSize: Math.round(size * 0.32), position: "relative", overflow: "hidden" }}>
       {text}
+      <PersonPhoto userId={userId} />
     </span>
   );
 }
@@ -260,7 +261,7 @@ export function TeamAlerts({ people, title }: { people: AlertPerson[]; title?: R
           aria-expanded={isOpen}
           style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, minHeight: 46, padding: "6px 13px", border: 0, background: "none", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 14.5, color: "var(--studio-ink)", textAlign: "left" }}
         >
-          <Initials name={p.name} size={30} bg={tint.bg} fg={tint.fg} />
+          <Initials name={p.name} userId={p.id} size={30} bg={tint.bg} fg={tint.fg} />
           {/* Name and count wrap onto two lines on a narrow card rather than cutting the name off. */}
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 10px" }}>
             <span style={{ fontWeight: 700 }}>{p.name}</span>
@@ -795,7 +796,7 @@ export function AddTaskButton() {
  * The notice board: time off and birthdays from today to the end of the
  * month, in date order. Today's are marked.
  */
-export type NoticeItem = { kind: "leave" | "birthday" | "holiday"; id: string; name: string; when: string; sortKey: string; now: boolean; past: boolean };
+export type NoticeItem = { kind: "leave" | "birthday" | "holiday"; id: string; userId?: string; name: string; when: string; sortKey: string; now: boolean; past: boolean };
 
 export function Notices({ monthLabel, items }: { monthLabel: string; items: NoticeItem[] }) {
   return (
@@ -818,7 +819,7 @@ export function Notices({ monthLabel, items }: { monthLabel: string; items: Noti
               <span aria-hidden="true" className="hm-nico">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
               </span>
-            ) : <PersonAvatar name={it.name} size={30} />}
+            ) : <PersonAvatar name={it.name} userId={it.userId} size={30} />}
             <span className="hm-ntext">
               <span className="hm-nname">{it.name}</span>
               <span className="hm-nwhen">{it.when}</span>

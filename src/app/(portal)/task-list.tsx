@@ -48,6 +48,8 @@ export type ListTask = {
   /** 0 or 1, as on weekly goals. */
   probability?: number;
   assignedBy: string | null;
+  /** The assigner's user id, for their photo. */
+  assignedById?: string | null;
   assignedTo?: string | null;
   starred: boolean;
   isWeeklyGoal?: boolean;
@@ -382,7 +384,7 @@ function TaskRow({
       {k === "assigned" && (
       <td style={{ ...td, overflow: "hidden" }}>
         {task.assignedBy
-          ? <span style={{ display: "flex", justifyContent: "center" }}><PersonAvatar name={task.assignedBy} /></span>
+          ? <span style={{ display: "flex", justifyContent: "center" }}><PersonAvatar name={task.assignedBy} userId={task.assignedById} /></span>
           : <span className="faint" style={{ fontSize: 13 }}>-</span>}
       </td>
       )}
