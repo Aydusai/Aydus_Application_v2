@@ -29,7 +29,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const initialTeamView: TeamView = view === "balances" ? "balances" : view === "records" ? "records" : "attendance";
 
   return (
-    <div className="studio-page fl-page fp-page" style={{ gap: 26 }}>
+    <div className="pg fl-page fp-page">
       <AttendanceClient isAdmin={isAdmin} isApprover={isApprover} initialTab={initialTab} initialTeamView={initialTeamView} />
     </div>
   );
