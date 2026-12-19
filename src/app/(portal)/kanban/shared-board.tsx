@@ -21,8 +21,8 @@ import { TaskDetailModal, BoardSwitcher, type BoardTask, type TaskStatus } from 
  */
 type Member = { id: string; name: string };
 
-const NEXT: Record<TaskStatus, TaskStatus> = { NOT_STARTED: "IN_PROGRESS", IN_PROGRESS: "COMPLETE", PARTLY_DONE: "COMPLETE", COMPLETE: "NOT_STARTED" };
-const STATE_LABEL: Record<TaskStatus, string> = { NOT_STARTED: "Not started", IN_PROGRESS: "In progress", PARTLY_DONE: "In progress", COMPLETE: "Complete" };
+const STATE_LABEL: Record<TaskStatus, string> = { NOT_STARTED: "Not started", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Complete" };
+const STATUS_ORDER: TaskStatus[] = ["NOT_STARTED", "IN_PROGRESS", "PARTLY_DONE", "COMPLETE"];
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (iso: string | null | undefined) => {
@@ -39,7 +39,10 @@ function StateIcon({ status }: { status: TaskStatus }) {
   if (status === "COMPLETE") return (
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#16A34A" /><path d="m7.5 12.5 3 3 6-6" fill="none" stroke="#fff" strokeWidth="2" /></svg>
   );
-  if (status === "IN_PROGRESS" || status === "PARTLY_DONE") return (
+  if (status === "PARTLY_DONE") return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#7F56D9" strokeWidth="2" /><path d="M12 3a9 9 0 1 1-9 9h9z" fill="#7F56D9" /></svg>
+  );
+  if (status === "IN_PROGRESS") return (
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#7F56D9" strokeWidth="2" /><path d="M12 3a9 9 0 0 1 0 18z" fill="#7F56D9" /></svg>
   );
   return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#94A3B8" strokeWidth="2" /></svg>;
@@ -96,7 +99,7 @@ export function SharedBoard({
       return next;
     });
   }
-  const [menu, setMenu] = useState<{ kind: "priority" | "assignee"; id: string; at: DOMRect } | null>(null);
+  const [menu, setMenu] = useState<{ kind: "priority" | "assignee" | "status"; id: string; at: DOMRect } | null>(null);
 
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${(t.assignees ?? []).map((a) => a.id).join(",")}:${t.description}`).join("|");
   useEffect(() => { setTasks(incoming); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,8 +125,8 @@ export function SharedBoard({
   const whoName = who ? (members.find((m) => m.id === who)?.name ?? tasks.flatMap((t) => t.assignees ?? []).find((a) => a.id === who)?.name) : null;
   const today = todayISO();
 
-  function cycle(t: BoardTask) {
-    const next = NEXT[t.status];
+  function setStatus(t: BoardTask, next: TaskStatus) {
+    if (next === t.status) return;
     patch(t.id, { status: next, goalStatusId: undefined });
     save(() => moveTaskAction(t.id, next));
   }
@@ -162,10 +165,23 @@ export function SharedBoard({
                               </Menu>
                             )}
                           </span>
-                          <button type="button" className="sb-icon" disabled={!edit} aria-label={`Status: ${STATE_LABEL[t.status]}`}
-                            title={edit ? `${STATE_LABEL[t.status]}. Click to move it on.` : STATE_LABEL[t.status]} onClick={() => cycle(t)}>
-                            <StateIcon status={t.status} />
-                          </button>
+                          <span className="sb-anchor">
+                            <button type="button" className="sb-icon" disabled={!edit} aria-label={`Status: ${STATE_LABEL[t.status]}`} aria-haspopup="menu"
+                              aria-expanded={menu?.kind === "status" && menu.id === t.id} title={edit ? `${STATE_LABEL[t.status]}. Click to change.` : STATE_LABEL[t.status]}
+                              onClick={(e) => setMenu(menu?.id === t.id && menu.kind === "status" ? null : { kind: "status", id: t.id, at: e.currentTarget.getBoundingClientRect() })}>
+                              <StateIcon status={t.status} />
+                            </button>
+                            {menu?.kind === "status" && menu.id === t.id && (
+                              <Menu at={menu.at} onClose={() => setMenu(null)}>
+                                {STATUS_ORDER.map((st) => (
+                                  <button key={st} type="button" role="menuitemradio" aria-checked={st === t.status} className={`sb-menu-item${st === t.status ? " is-on" : ""}`}
+                                    onClick={() => { setMenu(null); setStatus(t, st); }}>
+                                    <StateIcon status={st} />{STATE_LABEL[st]}
+                                  </button>
+                                ))}
+                              </Menu>
+                            )}
+                          </span>
                           <button type="button" className="sb-title" onClick={() => setDetail(t)}>{t.title}</button>
                         </span>
                       </td>
