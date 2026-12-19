@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser, can } from "@/lib/core";
 import { fetchEscalationChannels } from "@/lib/slack-relay";
-import { EscalationClient, LadderInfoButton, CopyInvite } from "./escalation-client";
+import { EscalationClient, CopyInvite } from "./escalation-client";
 
 /**
  * The Slack escalation ladder - who each channel's unanswered-message chain
@@ -33,7 +33,6 @@ export default async function EscalationPage() {
             <CopyInvite />
           </p>
         </div>
-        <LadderInfoButton />
       </header>
       <div className="pg-body">
         <EscalationClient initial={initial} />

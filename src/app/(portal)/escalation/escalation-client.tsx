@@ -66,24 +66,6 @@ const rowEqual = (a: Row, b: Row) =>
 const ladderValid = (mins: number[]) =>
   mins.every((m, i) => Number.isInteger(m) && m >= 1 && m <= MAX_MINUTES && (i === 0 || m > mins[i - 1]));
 
-/** The info button in the page's header: shows or hides How the ladder works. */
-export function LadderInfoButton() {
-  // Mirrors the panel's state (it lives in EscalationClient) for aria-expanded.
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const sync = (e: Event) => setOpen(!!(e as CustomEvent<boolean>).detail);
-    window.addEventListener("aydus:ladder-state", sync);
-    return () => window.removeEventListener("aydus:ladder-state", sync);
-  }, []);
-  return (
-    <button type="button" className={`pg-btn${open ? " is-on" : ""}`} aria-expanded={open} aria-controls="ladder-notes"
-      onClick={() => window.dispatchEvent(new Event("aydus:ladder-info"))}>
-      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" /></svg>
-      How the ladder works
-    </button>
-  );
-}
-
 /** Copies the bot's invite command, for pasting into Slack. */
 export function CopyInvite() {
   const [done, setDone] = useState(false);
@@ -109,17 +91,6 @@ export const SLACK_LOGO = (
 );
 
 export function EscalationClient({ initial }: { initial: LoadResult }) {
-  const [ladderOpen, setLadderOpen] = useState(false);
-  useEffect(() => {
-    const toggle = () => setLadderOpen((v) => !v);
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setLadderOpen(false); };
-    window.addEventListener("aydus:ladder-info", toggle);
-    document.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("aydus:ladder-info", toggle); document.removeEventListener("keydown", esc); };
-  }, []);
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("aydus:ladder-state", { detail: ladderOpen }));
-  }, [ladderOpen]);
   const [snapshot, setSnapshot] = useState<EscalationSnapshot | null>(initial.ok ? initial.data : null);
   const [loadError, setLoadError] = useState<string | null>(initial.ok ? null : initial.message);
   const [values, setValues] = useState<Record<string, Row>>(
@@ -254,47 +225,8 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
   if (!snapshot) return null;
 
   const stages = snapshot.stages;
-  const whoFor = (i: number) => i === 0
-    ? "The person tagged in the message, plus whoever is set for escalation 1."
-    : i === 1
-      ? "Whoever is set for escalation 2, plus everyone from escalation 1."
-      : `Whoever is set for escalation ${i + 1}, plus everyone from earlier steps.`;
-
   return (
     <>
-      {/* The default ladder, step by step. */}
-      <section aria-label="The escalation ladder" className="esc-ladder">
-        {stages.map((st, i) => (
-          <div key={st.stage} className="esc-step">
-            <span aria-hidden="true" className="esc-mark">{i + 1}</span>
-            <span><b>After {formatMinutes(st.after_minutes)}</b><br />{whoFor(i)}</span>
-          </div>
-        ))}
-        <div className="esc-step">
-          <span aria-hidden="true" className="esc-mark">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
-          </span>
-          <span><b>Then every {formatMinutes(snapshot.repeat_minutes)}</b><br />Everyone is reminded until an @{domains[0] ?? "aydus.co"} teammate replies or reacts anywhere in the channel.</span>
-        </div>
-      </section>
-
-      {ladderOpen && (
-        <section id="ladder-notes" aria-labelledby="ladder-title" className="pg-card esc-notes">
-          <div className="pg-card-head">
-            <div className="pg-card-titles"><h2 id="ladder-title" className="pg-card-title">How the ladder works</h2></div>
-            <button type="button" className="tk-dlg-x" aria-label="Close how the ladder works" onClick={() => setLadderOpen(false)}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-            </button>
-          </div>
-          <ul>
-            <li>Only {domainList || "internal"} addresses are accepted. This ladder is internal-only.</li>
-            <li>Each box takes more than one address. Separate them with commas.</li>
-            <li>Each channel can set its own timings: change the time above any box. Each escalation has to come after the one before it.</li>
-            <li>Add a channel by inviting the bot into it: /invite @Mention Relay in Slack.</li>
-          </ul>
-        </section>
-      )}
-
       <section aria-labelledby="ch-title" className="pg-card">
         <div className="pg-card-head">
           <span className="pg-ico esc-logo" aria-hidden="true">{SLACK_LOGO}</span>

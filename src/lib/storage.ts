@@ -218,3 +218,63 @@ export async function getKycFile(key: string): Promise<{ bytes: Uint8Array; cont
     return null;
   }
 }
+
+// ─── Profile photos ──────────────────────────────────────────────────
+// Same private bucket, under avatars/. Each upload gets a new key, so an old
+// photo is never overwritten (and never deleted: removing a photo only clears
+// User.image).
+
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+const AVATAR_IMAGE = ["image/jpeg", "image/png", "image/webp"];
+
+/** The first bytes really are a JPG, PNG or WebP image (not just a claimed type). */
+function looksLikeImage(bytes: Uint8Array, type: string): boolean {
+  const b = bytes;
+  if (type === "image/jpeg") return b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (type === "image/png") return b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  if (type === "image/webp") {
+    return b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+  }
+  return false;
+}
+
+/** Store one profile photo and return its key. */
+export async function putAvatar(opts: {
+  userId: string;
+  bytes: Uint8Array;
+  contentType: string;
+}): Promise<{ ok: false; message: string } | { ok: true; key: string }> {
+  const s3 = client();
+  if (!s3) return { ok: false, message: "Photo storage isn’t set up yet, so photos can’t be uploaded right now." };
+  if (opts.bytes.byteLength === 0) return { ok: false, message: "That file is empty." };
+  if (opts.bytes.byteLength > AVATAR_MAX_BYTES) return { ok: false, message: "That photo is too large. Please pick a smaller one." };
+  if (!AVATAR_IMAGE.includes(opts.contentType) || !looksLikeImage(opts.bytes, opts.contentType)) {
+    return { ok: false, message: "Photos must be a JPG, PNG or WebP image." };
+  }
+  const ext = extensionFor(opts.contentType, "photo");
+  const safeId = opts.userId.replace(/[^\w-]/g, "").slice(0, 40) || "user";
+  const key = `avatars/${safeId}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  try {
+    await s3.send(new PutObjectCommand({
+      Bucket: BUCKET, Key: key, Body: opts.bytes, ContentType: opts.contentType,
+      ContentDisposition: "inline",
+      CacheControl: "private, max-age=31536000, immutable",
+    }));
+  } catch (err) {
+    console.error("[s3] avatar upload failed:", err);
+    return { ok: false, message: "Couldn’t upload your photo. Please try again." };
+  }
+  return { ok: true, key };
+}
+
+/** An hour-long link to one profile photo. */
+export async function avatarFileUrl(key: string): Promise<string | null> {
+  const s3 = client();
+  if (!s3 || !key.startsWith("avatars/")) return null;
+  try {
+    return await getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: 3600 });
+  } catch (err) {
+    console.error("[s3] avatar signing failed:", err);
+    return null;
+  }
+}

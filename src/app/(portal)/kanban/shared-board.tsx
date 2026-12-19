@@ -210,7 +210,7 @@ export function SharedBoard({
                         <span className="sb-who-cell">
                           {a ? (
                             <>
-                              <PersonAvatar name={a.name} size={28} />
+                              <PersonAvatar name={a.name} userId={a.id} size={28} />
                               <button type="button" className="sb-who" title={`Show ${a.name}'s tasks`} onClick={() => setWho(who === a.id ? null : a.id)}>{a.name}</button>
                               {(t.assignees?.length ?? 0) > 1 && <span className="sb-more">+{t.assignees!.length - 1}</span>}
                             </>
@@ -228,7 +228,7 @@ export function SharedBoard({
                                   {members.map((m) => (
                                     <button key={m.id} type="button" className={`sb-menu-item${a?.id === m.id ? " is-on" : ""}`}
                                       onClick={() => { setMenu(null); patch(t.id, { assignees: [m] }); save(() => setTaskAssigneesAction(t.id, [m.id])); }}>
-                                      <PersonAvatar name={m.name} size={20} />{m.name}
+                                      <PersonAvatar name={m.name} userId={m.id} size={20} />{m.name}
                                     </button>
                                   ))}
                                   {a && (

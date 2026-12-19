@@ -149,3 +149,84 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
     priorities,
   };
 }
+
+/**
+ * Who sees Team boards: the menu's list of everyone's Boards and the
+ * /team-boards page. The Super Admin, "View team boards" and "Team Weekly
+ * Goals access" (the same rule the portal layout uses for the menu list).
+ */
+export function canSeeTeamBoards(user: SessionUser): boolean {
+  return user.role === "SUPER_ADMIN" || can(user, "kanban.view_team") || can(user, "weeklygoals.manage");
+}
+
+/**
+ * Every active staff member's tasks and weekly goals, from their personal
+ * Boards, for /team-boards. The caller checks canSeeTeamBoards first. Each row
+ * says whether the viewer may change it, mirroring the server actions' own
+ * checks (which still decide); a goal carried into a later week shows once,
+ * in its latest week.
+ */
+export async function loadTeamBoardTasks(user: SessionUser) {
+  const boards = await prisma.board.findMany({
+    where: {
+      type: "DEFAULT",
+      // Staff only: never the Super Admin's own account, never external logins,
+      // and people who have left drop out (their work stays in the database).
+      owner: { role: { name: { not: "SUPER_ADMIN" } }, status: "ACTIVE", userType: "EMPLOYEE" },
+    },
+    select: { id: true, ownerId: true, owner: { select: { id: true, name: true, email: true } } },
+  });
+  const ownerOf = new Map(boards.filter((b) => b.owner).map((b) => [b.id, b.owner!]));
+  const [rows, taskStatuses, goalStatuses, priorities] = await Promise.all([
+    prisma.task.findMany({
+      where: { boardId: { in: [...ownerOf.keys()] }, ticketId: null, carriedToId: null },
+      orderBy: [{ status: "asc" }, { deadline: "asc" }, { createdAt: "asc" }],
+      include: { stars: { where: { userId: user.id }, select: { userId: true } } },
+      take: 3000,
+    }),
+    loadGoalStatuses("TASK"),
+    loadGoalStatuses("GOAL"),
+    loadGoalStatuses("PRIORITY"),
+  ]);
+  const raisers = await namesByIds([...rows.map((t) => t.createdById), ...rows.flatMap((t) => idsOf(t.assignedTo))]);
+
+  const isSuper = user.role === "SUPER_ADMIN";
+  const viewsTeam = can(user, "kanban.view_team");
+  const managesGoals = isSuper || can(user, "weeklygoals.manage");
+
+  const tasks: BoardTask[] = rows.map((t) => {
+    const owner = ownerOf.get(t.boardId)!;
+    const ownerName = owner.name?.trim() || owner.email;
+    const assigned = assigneesOf(t.assignedTo, raisers);
+    const editable = isSuper || owner.id === user.id || viewsTeam || t.createdById === user.id || (t.isWeeklyGoal && managesGoals);
+    return {
+      // A task on someone's Board is theirs unless it names other people.
+      assignees: assigned.length ? assigned : [{ id: owner.id, name: ownerName }],
+      id: t.id,
+      title: t.title,
+      status: t.status as BoardTask["status"],
+      description: t.description,
+      deadline: t.deadline ? fmtDate(t.deadline) : null,
+      deadlineISO: t.deadline ? t.deadline.toISOString().slice(0, 10) : null,
+      startDateISO: t.startDate ? t.startDate.toISOString().slice(0, 10) : null,
+      goalStatusId: goalStatusIdFor(t, t.isWeeklyGoal ? goalStatuses : taskStatuses),
+      priorityId: priorityIdFor(t, priorities),
+      assignedBy: t.createdById && t.createdById !== owner.id ? raisers.get(t.createdById) ?? null : null,
+      createdByName: t.createdById ? raisers.get(t.createdById) ?? null : null,
+      isAssigned: !!t.createdById && t.createdById !== owner.id,
+      starred: t.stars.length > 0,
+      probability: t.probability,
+      isWeeklyGoal: t.isWeeklyGoal,
+      weekOf: t.isWeeklyGoal && t.deadline ? weekMondayOf(t.deadline) : t.weekOf ?? null,
+      isSelfAssigned: !!t.createdById && t.createdById === owner.id,
+      campaignId: t.weeklyGoalCampaignId ?? null,
+      editable,
+      isTicket: false,
+      carriedToWeek: null,
+      carriedFromWeek: t.carriedFromWeek ?? null,
+      order: t.order,
+    };
+  });
+
+  return { tasks, priorities };
+}

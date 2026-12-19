@@ -27,6 +27,8 @@ export type TicketItem = {
   raisedBy: string;
   /** Full name, for the avatar. */
   raisedByName: string;
+  /** For the raiser's photo. */
+  raisedById?: string;
   raisedOn: string;
   /** Raiser or assignee: may resolve / reopen. */
   canChange: boolean;
@@ -35,7 +37,7 @@ export type TicketItem = {
   /** Who it's assigned to. */
   assignees: TicketPerson[];
   /** Comments, plus "who was added when" lines (system), oldest first. */
-  comments: { id: string; author: string; body: string; when: string; system?: boolean }[];
+  comments: { id: string; authorId?: string; author: string; body: string; when: string; system?: boolean }[];
 };
 
 
@@ -186,7 +188,7 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
         <span className="ops-tk-title">{ticket.title}</span>
         {!resolved && ticket.description && <span className="ops-tk-desc">{ticket.description}</span>}
         <span className="ops-tk-meta">
-          <PersonAvatar name={ticket.raisedByName} size={20} />
+          <PersonAvatar name={ticket.raisedByName} userId={ticket.raisedById} size={20} />
           Raised by {ticket.raisedBy} · {ticket.raisedOn}
           {n > 0 && <span className="c" aria-label={`${n} comment${n === 1 ? "" : "s"}`}>{COMMENT_ICON}{n}</span>}
         </span>
@@ -326,7 +328,7 @@ function TicketComments({
         </div>
       ) : (
         <div key={c.id} className="tk-cmt">
-          <PersonAvatar name={c.author} size={26} />
+          <PersonAvatar name={c.author} userId={c.authorId} size={26} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="ops-comment-who"><b>{c.author}</b> <span>· {c.when}</span></span>
             <span className="ops-comment-body">{c.body}</span>
@@ -520,7 +522,7 @@ function PeoplePicker({
       <div ref={boxRef} className="tkx-pick" onClick={() => { inputRef.current?.focus(); setOpen(true); }}>
         {chosen.map((p) => (
           <span key={p.id} className="tkx-chip">
-            <PersonAvatar name={p.name} size={20} />
+            <PersonAvatar name={p.name} userId={p.id} size={20} />
             <span className="tkx-chip-name">{p.name}</span>
             <button type="button" className="tkx-chip-x" aria-label={`Remove ${p.name}`} onClick={(e) => { e.stopPropagation(); drop(p.id); }}>
               <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
@@ -558,7 +560,7 @@ function PeoplePicker({
                 onMouseEnter={() => setHi(i)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(p.id)}>
-                <PersonAvatar name={p.name} size={24} />
+                <PersonAvatar name={p.name} userId={p.id} size={24} />
                 <span>{p.name}</span>
               </button>
             ))}
@@ -598,7 +600,7 @@ function TicketAssigned({ ticketId, assignees, people, canAdd }: { ticketId: str
         ) : (
           <span className="tkx-avs">
             {assignees.map((a) => (
-              <span key={a.id} className="tkx-av"><PersonAvatar name={a.name} size={24} /><span className="tkx-av-name">{a.name.split(/\s+/)[0]}</span></span>
+              <span key={a.id} className="tkx-av"><PersonAvatar name={a.name} userId={a.id} size={24} /><span className="tkx-av-name">{a.name.split(/\s+/)[0]}</span></span>
             ))}
           </span>
         )}

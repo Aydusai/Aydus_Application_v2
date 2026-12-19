@@ -796,7 +796,7 @@ function AssigneeCell({ value, people, disabled, onChange, size = 26 }: {
         }}>
         {value.length === 0 ? <span className="assign-none">{disabled ? "-" : "+"}</span> : (
           <>
-            {value.slice(0, 2).map((v) => <span key={v.id} className="assign-av"><PersonAvatar name={v.name} size={size} /></span>)}
+            {value.slice(0, 2).map((v) => <span key={v.id} className="assign-av"><PersonAvatar name={v.name} userId={v.id} size={size} /></span>)}
             {value.length > 2 && <span className="assign-more">+{value.length - 2}</span>}
           </>
         )}
@@ -812,7 +812,7 @@ function AssigneeCell({ value, people, disabled, onChange, size = 26 }: {
               {shown.map((p) => (
                 <button key={p.id} type="button" role="menuitemcheckbox" aria-checked={picked.has(p.id)}
                   onClick={() => onChange(picked.has(p.id) ? value.filter((v) => v.id !== p.id) : [...value, p])}>
-                  <PersonAvatar name={p.name} size={24} />
+                  <PersonAvatar name={p.name} userId={p.id} size={24} />
                   <span>{p.name}</span>
                   <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
                 </button>

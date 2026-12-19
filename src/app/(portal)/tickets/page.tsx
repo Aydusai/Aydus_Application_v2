@@ -32,7 +32,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
         raisedBy: { select: { name: true, email: true } },
         assignedTo: { select: { id: true, name: true, email: true } },
         assignees: { orderBy: { createdAt: "asc" }, select: { userId: true, createdAt: true, user: { select: { name: true, email: true } } } },
-        comments: { orderBy: { createdAt: "asc" }, select: { id: true, authorName: true, body: true, createdAt: true } },
+        comments: { orderBy: { createdAt: "asc" }, select: { id: true, authorId: true, authorName: true, body: true, createdAt: true } },
       },
       // Open ones first, then newest - what still needs attention leads.
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
@@ -80,6 +80,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     resolution: t.resolution,
     raisedBy: firstName(t.raisedBy),
     raisedByName: t.raisedBy.name?.trim() || t.raisedBy.email,
+    raisedById: t.raisedById,
     raisedOn: `${fmtDate(t.createdAt)} · ${timeIST(t.createdAt)}`,
     assignees: assigneesOf(t),
     comments: historyOf(t),
@@ -98,7 +99,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   function historyOf(t: (typeof tickets)[number]): TicketItem["comments"] {
     const when = (d: Date) => `${fmtDate(d)} · ${timeIST(d)}`;
     const rows: (TicketItem["comments"][number] & { at: number })[] = t.comments.map((c) => ({
-      id: c.id, author: c.authorName, body: c.body, when: when(c.createdAt), at: c.createdAt.getTime(),
+      id: c.id, authorId: c.authorId ?? undefined, author: c.authorName, body: c.body, when: when(c.createdAt), at: c.createdAt.getTime(),
     }));
     const logs = logsByTicket.get(t.id) ?? [];
     const logged = new Set(logs.flatMap((l) => l.userIds));
