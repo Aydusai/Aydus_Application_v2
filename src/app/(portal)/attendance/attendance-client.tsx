@@ -22,6 +22,7 @@ import { TeamAttendance } from "./team-attendance";
 import { TeamBalances, TeamRecords } from "../leaves/team-leaves";
 import { BalanceCard, ApplyForm, RequestList } from "../leaves/leaves-client";
 import { PersonAvatar } from "../avatar";
+import { Floating } from "../floating";
 import { typeLabelOf } from "../leaves/leave-format";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { TZ, pad2, todayIST, fmtWeekday, spanLabel } from "./attendance-format";
@@ -47,10 +48,13 @@ function addDays(iso: string, n: number): string {
   return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
 }
 
-export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initialTeamView = "attendance" }: {
+export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", initialTeamView = "attendance" }: {
   isAdmin: boolean; isApprover: boolean; initialTab?: AttendanceTab; initialTeamView?: TeamView;
 }) {
-  const [tab, setTab] = useState<AttendanceTab>(initialTab);
+  const [tab, setTabState] = useState<AttendanceTab>(initialTab);
+  // Team and Holidays are views of their own; Back returns to the tab you came from.
+  const [lastTab, setLastTab] = useState<"apply" | "me">(initialTab === "me" ? "me" : "apply");
+  const setTab = (t: AttendanceTab) => { if (t === "apply" || t === "me") setLastTab(t); setTabState(t); };
   const [teamView, setTeamView] = useState<TeamView>(initialTeamView);
   const [balances, setBalances] = useState<LeaveBalances | null>(null);
   const [mine, setMine] = useState<LeaveWfhRow[] | null>(null);
@@ -78,7 +82,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initi
   // Keep the URL in step with the tab, so a reload or a shared link opens the same view.
   useEffect(() => {
     const u = new URL(window.location.href);
-    if (tab === "me") u.searchParams.delete("tab"); else u.searchParams.set("tab", tab);
+    if (tab === "apply") u.searchParams.delete("tab"); else u.searchParams.set("tab", tab);
     if (tab === "team" && teamView !== "attendance") u.searchParams.set("view", teamView); else u.searchParams.delete("view");
     window.history.replaceState(null, "", u.pathname + u.search);
   }, [tab, teamView]);
@@ -91,32 +95,39 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initi
   }
 
   const tabs: { key: AttendanceTab; label: string }[] = [
-    { key: "me", label: "Attendance" },
     { key: "apply", label: "Apply" },
-    // Admin-only. Not rendered for anyone else, and every action behind it refuses non-admins on the server too.
-    ...(isAdmin ? [{ key: "team" as const, label: "Team" }] : []),
+    { key: "me", label: "Attendance" },
   ];
 
   return (
     <>
-      {tab === "holidays" ? (
+      {tab === "holidays" || tab === "team" ? (
         <header className="pg-head att-pg-head">
-          <button type="button" className="rda-back" onClick={() => setTab("me")}>
+          <button type="button" className="rda-back" onClick={() => setTab(lastTab)}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
             Back to Attendance
           </button>
           <div className="att-pg-top">
-            <h1 className="pg-title">Holidays</h1>
+            <h1 className="pg-title">{tab === "team" ? "Team" : "Holidays"}</h1>
           </div>
         </header>
       ) : (
         <header className="pg-head att-pg-head">
           <div className="att-pg-top">
             <h1 className="pg-title">Attendance</h1>
-            <button type="button" className="pg-btn" onClick={() => setTab("holidays")}>
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-              Holidays
-            </button>
+            <div className="rda-head-btns">
+              {/* Admin-only. Not rendered for anyone else, and every action behind it refuses non-admins on the server too. */}
+              {isAdmin && (
+                <button type="button" className="pg-btn" onClick={() => setTab("team")}>
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5" /></svg>
+                  Team
+                </button>
+              )}
+              <button type="button" className="pg-btn" onClick={() => setTab("holidays")}>
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                Holidays
+              </button>
+            </div>
           </div>
           <nav className="att-tabs" role="tablist" aria-label="Sections">
             {tabs.map((t) => (
@@ -395,22 +406,13 @@ const DOTS = <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"
 /** The "..." on a holiday row: Remove (admins only; the server checks that too). */
 function HolidayMenu({ label, pending, onRemove }: { label: string; pending: boolean; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
-  }, [open]);
+  const ref = useRef<HTMLButtonElement>(null);
   return (
-    <span ref={ref} className="rda-more-wrap">
-      <button type="button" className="rda-more" aria-label={`More actions for ${label}`} title="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{DOTS}</button>
-      {open && (
-        <span className="rda-menu" role="menu">
-          <button type="button" role="menuitem" className="is-danger" disabled={pending} onClick={() => { setOpen(false); onRemove(); }}>Remove</button>
-        </span>
-      )}
+    <span className="rda-more-wrap">
+      <button ref={ref} type="button" className="rda-more" aria-label={`More actions for ${label}`} title="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{DOTS}</button>
+      <Floating anchor={ref} open={open} onClose={() => setOpen(false)} align="right" gap={4} className="rda-menu" role="menu">
+        <button type="button" role="menuitem" className="is-danger" disabled={pending} onClick={() => { setOpen(false); onRemove(); }}>Remove</button>
+      </Floating>
     </span>
   );
 }

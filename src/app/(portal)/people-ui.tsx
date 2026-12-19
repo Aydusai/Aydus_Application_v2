@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Floating } from "./floating";
 
 /**
  * Small pieces the admin views on Leaves & WFH and Attendance share, in the
@@ -89,16 +90,8 @@ export function PersonSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // The list floats on <body> (Floating), so a card's overflow can't cut it off.
   const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [open]);
   // A stale query would hide people the next time it opens.
   useEffect(() => { if (!open) setQuery(""); }, [open]);
 
@@ -122,7 +115,7 @@ export function PersonSelect({
         <Chevron open={open} />
       </button>
       {open && (
-        <div className="fp-menu">
+        <Floating anchor={wrapRef} open={open} onClose={() => setOpen(false)} matchWidth className="fp-menu">
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
             autoFocus
             value={query}
@@ -139,7 +132,7 @@ export function PersonSelect({
               <button key={p.id} type="button" role="option" aria-selected={value === p.id} onClick={() => pick(p.id)} className="fp-option">{p.label}</button>
             ))}
           </div>
-        </div>
+        </Floating>
       )}
     </div>
   );
@@ -164,16 +157,8 @@ export function PeopleMultiSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // The list floats on <body> (Floating), so a card's overflow can't cut it off.
   const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [open]);
   useEffect(() => { if (!open) setQuery(""); }, [open]);
 
   const chosen = new Set(selected);
@@ -192,7 +177,7 @@ export function PeopleMultiSelect({
         <Chevron open={open} />
       </button>
       {open && (
-        <div className="fp-menu">
+        <Floating anchor={wrapRef} open={open} onClose={() => setOpen(false)} matchWidth className="fp-menu">
           <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true"
             autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search names…" className="fl-input" />
           <div style={{ display: "flex", justifyContent: "space-between", padding: "0 4px 6px" }}>
@@ -208,7 +193,7 @@ export function PeopleMultiSelect({
               </label>
             ))}
           </div>
-        </div>
+        </Floating>
       )}
     </div>
   );

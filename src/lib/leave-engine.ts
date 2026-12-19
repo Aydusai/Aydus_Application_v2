@@ -548,7 +548,11 @@ export async function validateLeaveApplication(opts: {
   }
 
   const workingDays = countWorkingDays(opts.start, opts.end, holidays);
-  if (workingDays < 1) return { ok: false, message: "That range has no working days — Sunday and public holidays don't count." };
+  if (workingDays < 1) return { ok: false, message: "That range has no working days. Sundays and public holidays don't count." };
+  // The first and last day must be working days; a holiday inside the range is fine (it just isn't counted).
+  if (!isWorkingDay(opts.start, holidays) || !isWorkingDay(opts.end, holidays)) {
+    return { ok: false, message: "Start and end on a working day. Sundays and public holidays can't be picked." };
+  }
 
   if (opts.type === "EL") {
     if (workingDays > user.elBalance) {

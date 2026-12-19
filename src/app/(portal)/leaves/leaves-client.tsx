@@ -11,6 +11,7 @@ import {
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { CreditHistoryTable } from "./credit-history";
+import { Floating, CenteredPopup } from "../floating";
 import { TYPE_LABEL, STATUS_LABEL, fmtDay, typeLabelOf, type LeaveType } from "./leave-format";
 
 function todayISO(): string {
@@ -25,30 +26,21 @@ const INFO_ICON = (
 /** The rules behind the numbers, one click away. */
 function PolicyInfo({ showMl }: { showMl: boolean }) {
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
-    const onEsc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onEsc);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onEsc); };
-  }, [open]);
+  const btnRef = useRef<HTMLButtonElement>(null);
   return (
-    <div ref={wrapRef} className="rda-info">
-      <button type="button" className={`pg-btn rda-sq${open ? " is-on" : ""}`} onClick={() => setOpen((o) => !o)} aria-label="How leave works" aria-expanded={open} title="How leave works">{INFO_ICON}</button>
-      {open && (
-        <div className="rda-pop">
-          <div className="rda-pop-title">How leave works</div>
-          <ul>
-            <li><b>Earned Leave:</b> 4.5 days credited every quarter (18 a year). It carries forward, but the balance can never go above 30.</li>
-            <li><b>Sick Leave:</b> 3 days credited every quarter (12 a year). It resets to zero when a new leave year starts; nothing carries over. A sick leave can&rsquo;t be longer than your Sick Leave balance.</li>
-            {showMl && <li><b>Menstrual Leave:</b> 1 day each month. It doesn&rsquo;t build up, and can&rsquo;t sit next to an Earned or Sick Leave day.</li>}
-            <li>Your leave year starts on the 1st of the month you joined.</li>
-            <li>Only working days count: Sundays and public holidays aren&rsquo;t deducted.</li>
-          </ul>
-        </div>
-      )}
+    <div className="rda-info">
+      <button ref={btnRef} type="button" className={`pg-btn rda-sq${open ? " is-on" : ""}`} onClick={() => setOpen((o) => !o)} aria-label="How leave works" aria-expanded={open} title="How leave works">{INFO_ICON}</button>
+      {/* Floats on <body>: the card's overflow used to cut it off. */}
+      <Floating anchor={btnRef} open={open} onClose={() => setOpen(false)} align="right" width={340} className="rda-pop" role="dialog" ariaLabel="How leave works">
+        <div className="rda-pop-title">How leave works</div>
+        <ul>
+          <li><b>Earned Leave:</b> 4.5 days credited every quarter (18 a year). It carries forward, but the balance can never go above 30.</li>
+          <li><b>Sick Leave:</b> 3 days credited every quarter (12 a year). It resets to zero when a new leave year starts; nothing carries over. A sick leave can&rsquo;t be longer than your Sick Leave balance.</li>
+          {showMl && <li><b>Menstrual Leave:</b> 1 day each month. It doesn&rsquo;t build up, and can&rsquo;t sit next to an Earned or Sick Leave day.</li>}
+          <li>Your leave year starts on the 1st of the month you joined.</li>
+          <li>Only working days count: Sundays and public holidays aren&rsquo;t deducted.</li>
+        </ul>
+      </Floating>
     </div>
   );
 }
@@ -66,12 +58,12 @@ function creditDay(s: string): string {
 
 /** "Leave balance" card: what's left per type, how much of what was credited is used, and the next credit. */
 export function BalanceCard({ b }: { b: LeaveBalances }) {
-  // Credit history opens inside the card.
+  // Credit history opens in a centred popup.
   const [histOpen, setHistOpen] = useState(false);
   const [history, setHistory] = useState<CreditHistoryRow[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  function toggleHistory() {
-    setHistOpen((v) => !v);
+  function openHistory() {
+    setHistOpen(true);
     if (!history) myCreditHistoryAction().then((res) => { if (res.ok) setHistory(res.rows); else setHistoryError(res.message); });
   }
   const head = (sub: string | null, actions: React.ReactNode) => (
@@ -104,9 +96,7 @@ export function BalanceCard({ b }: { b: LeaveBalances }) {
     <section className="pg-card" aria-labelledby="rda-bal-h">
       {head(`Leave year ${yearLabel(b.leaveYearLabel)}`, (
         <div className="rda-bal-acts">
-          <button type="button" className={`pg-btn${histOpen ? " is-on" : ""}`} aria-expanded={histOpen} onClick={toggleHistory}>
-            {histOpen ? "Hide history" : "Credit history"}
-          </button>
+          <button type="button" className={`pg-btn${histOpen ? " is-on" : ""}`} aria-haspopup="dialog" onClick={openHistory}>Credit history</button>
           <PolicyInfo showMl={b.mlEligible} />
         </div>
       ))}
@@ -128,9 +118,9 @@ export function BalanceCard({ b }: { b: LeaveBalances }) {
       </div>
 
       {histOpen && (
-        <div className="rda-hist" aria-label="Credit history">
+        <CenteredPopup title="Credit history" wide onClose={() => setHistOpen(false)}>
           <CreditHistoryTable rows={history} error={historyError} />
-        </div>
+        </CenteredPopup>
       )}
 
       {(next || b.lopYear > 0) && (
@@ -190,6 +180,21 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
   }, []);
   const isNonWorking = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() === 0 || holidays.includes(iso);
   const isComp = type === "COMPOFF";
+
+  // Leave and WFH start and end on working days: if a date sits on a Sunday or
+  // a holiday (today, or one left over from comp off), move it to the next working day.
+  const nextWorking = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    for (let i = 0; i < 60 && isNonWorking(d.toISOString().slice(0, 10)); i++) d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+  };
+  useEffect(() => {
+    if (isComp) return;
+    const s = isNonWorking(startDate) ? nextWorking(startDate) : startDate;
+    const e = endDate < s ? s : isNonWorking(endDate) ? nextWorking(endDate) : endDate;
+    if (s !== startDate) setStartDate(s);
+    if (e !== endDate) setEndDate(e);
+  }, [isComp, holidays, startDate, endDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function pickType(t: LeaveType) {
     setType(t);
@@ -254,14 +259,14 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
             <DatePicker
               flow quick={false} id="rda-lv-from" value={startDate}
               max={isComp ? todayISO() : undefined}
-              isDisabled={isComp ? (iso) => !isNonWorking(iso) : undefined}
+              isDisabled={isComp ? (iso) => !isNonWorking(iso) : isNonWorking}
               onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(v); }}
             />
           </div>
           {!isComp && (
             <div className="rda-field">
               <label htmlFor="rda-lv-to">To</label>
-              <DatePicker flow quick={false} id="rda-lv-to" value={endDate} min={startDate} align="right" onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
+              <DatePicker flow quick={false} id="rda-lv-to" value={endDate} min={startDate} align="right" isDisabled={isNonWorking} onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
             </div>
           )}
         </div>

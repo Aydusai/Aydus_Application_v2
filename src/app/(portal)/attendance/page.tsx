@@ -5,11 +5,11 @@ import { AttendanceClient, type AttendanceTab, type TeamView } from "./attendanc
 
 /**
  * Attendance: one page for your days, leave and work from home.
+ * - Apply (opens first): your leave balance, the request form and your requests.
  * - Attendance: this month day by day (office swipes, online clock-ins, and
  *   leave, WFH and holiday labels), with Clock in / Clock out on today's row
  *   for someone working from home.
- * - Apply: your leave balance, the request form and your requests.
- * - Team (admins only): everyone's attendance, leave balances and leave records.
+ * - Team (top right, admins only): everyone's attendance, leave balances and leave records.
  * - Holidays (top right): the calendar for everyone; admins add and remove days.
  * Requests waiting on a manager sit at the top. Every action behind the admin
  * and approver parts refuses anyone else on the server too.
@@ -24,8 +24,10 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const isApprover = isSuper || reportCount > 0;
 
   const { tab, view } = await searchParams;
+  // Apply opens by default; ?tab=me (or ?tab=attendance) is the Attendance tab,
+  // and the older ?tab=apply / team / holidays links still land where they did.
   const initialTab: AttendanceTab =
-    tab === "apply" ? "apply" : tab === "holidays" ? "holidays" : tab === "team" && isAdmin ? "team" : "me";
+    tab === "me" || tab === "attendance" ? "me" : tab === "holidays" ? "holidays" : tab === "team" && isAdmin ? "team" : "apply";
   const initialTeamView: TeamView = view === "balances" ? "balances" : view === "records" ? "records" : "attendance";
 
   return (
