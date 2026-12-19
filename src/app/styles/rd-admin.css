@@ -173,3 +173,14 @@
 /* The rest of the employee page (Access, tools and runs) sits under the redesigned cards. */
 .adm2-legacy { display: flex; flex-direction: column; gap: 20px; }
 .adm2-t th { position: relative; } /* keeps the sr-only "Options" label inside the scroll box */
+
+/* ── Tabs: Approvals count ── */
+.adm2-tab-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #DC2626; color: #fff; font-size: 11px; font-weight: 600; line-height: 1; }
+
+/* ── Employees: "Exited, access left" (people who've left but still hold tools) ── */
+.adm2-seg.is-warn { color: #B42318; }
+.adm2-seg.is-warn i { color: #F04438; }
+.adm2-fold-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.adm2-left-badge { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #FECDCA; background: #FEF3F2; color: #B42318; border-radius: 999px; padding: 2px 9px; font: 500 12px var(--font-text); cursor: pointer; }
+.adm2-left-badge:hover { background: #FEE4E2; }
+.adm2-left-pill { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 3px; border-radius: 999px; padding: 1px 8px; background: #FEF3F2; border: 1px solid #FECDCA; color: #B42318; font-size: 11.5px; font-weight: 500; white-space: nowrap; }

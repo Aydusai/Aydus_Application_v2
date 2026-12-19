@@ -108,16 +108,17 @@ export default async function PortalLayout({ children }: { children: React.React
 
   const kanban = { myBoard, sharedBoards, teamBoards };
 
-  // Tool access: access admins get the whole module; people who manage someone
-  // get the Approvals screen for their own people. Everyone else doesn't see it.
+  // Tool access lives under Administration now (Apps, Job roles, Approvals, and
+  // each person's page). Access admins reach Administration through it; people
+  // who manage someone get the Approvals screen when a request waits on them.
   // Best-effort: a failure here hides the link rather than breaking every page.
-  let toolAccess: { href: string; pending: number } | null = null;
+  let toolAccess: { href: string; pending: number; manage: boolean } | null = null;
   if (user.userType !== "EXTERNAL") {
     try {
       const admin = canManageAccess(user);
       if (admin || (await isPeopleManager(user.id))) {
         const pending = (await pendingApprovalsFor(user.id)).length;
-        toolAccess = { href: admin && pending === 0 ? "/access" : "/access/approvals", pending };
+        if (admin || pending > 0) toolAccess = { href: admin ? "/admin/employees" : "/admin/approvals", pending, manage: admin };
       }
     } catch (err) {
       console.error("tool access link:", err);

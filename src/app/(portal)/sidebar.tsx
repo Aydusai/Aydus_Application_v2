@@ -324,8 +324,9 @@ export function SidebarNav({
   openTicketCount?: number;
   /** Who "Add task" can give work to. */
   assignees?: { id: string; name: string }[];
-  /** The Tool access link: null hides it. href is the Access home for access admins, Approvals for managers. */
-  toolAccess?: { href: string; pending: number } | null;
+  /** Tool access (now under Administration): null when it gives this person nothing. href is
+   *  Administration for access admins, its Approvals screen for managers with a request waiting. */
+  toolAccess?: { href: string; pending: number; manage?: boolean } | null;
   /** The bell, at the top of the menu on desktop (phones keep it in the top bar). */
   bell?: React.ReactNode;
   /** You, at the foot of the menu on desktop; the collapsed rail shows the picture alone. */
@@ -555,7 +556,12 @@ export function SidebarNav({
   // are kept; /knowledge still opens for anyone who had access.
   const canDocs = false;
   // Administration: Admin access, or an Administration permission on its own.
-  const canAdmin = user.role === "SUPER_ADMIN" || can(user, "users.manage") || can(user, "permissions.manage");
+  // Tool access folded into Administration, so access admins (and managers with an
+  // approval waiting) see it too, limited there to the sections they may use.
+  const canAdminPeople = user.role === "SUPER_ADMIN" || can(user, "users.manage") || can(user, "permissions.manage");
+  const canAdmin = canAdminPeople || !!toolAccess;
+  const adminHref = canAdminPeople || toolAccess?.manage ? "/admin/employees" : (toolAccess?.href ?? "/admin/employees");
+  const approvalsWaiting = toolAccess?.pending ?? 0;
   // Its own sidebar link, not a tab under Administration - the people who
   // manage it aren't necessarily the people who manage employees or
   // permissions, and nesting it made it a click harder to find for them.
@@ -598,8 +604,9 @@ export function SidebarNav({
     tickets: { href: "/tickets", label: "Tickets", icon: <IconTicket />, show: canTickets },
     escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
     docs: { href: "/knowledge", label: "Knowledge base", icon: <IconDoc />, show: canDocs },
-    // Tool access (job roles, tools, onboarding approvals): its own tab, apart from everything above.
-    access: { href: toolAccess?.href ?? "/access", label: "Tool access", icon: <IconKey />, show: !!toolAccess },
+    // Tool access moved into Administration (Apps, Job roles, Approvals, each person's page).
+    // The key stays so saved menu orders still read.
+    access: { href: "/admin/employees", label: "Tool access", icon: <IconKey />, show: false },
   };
   const visibleStandalone = standaloneOrder
     .map((key) => ({ key, ...STANDALONE_ITEMS[key] }))
@@ -621,7 +628,7 @@ export function SidebarNav({
     ...(kanban.teamBoards.length > 0 ? [{ key: "team-boards", label: "Team boards", sub: "Everyone's tasks and goals", href: "/team-boards", icon: <IconTeam /> }] : []),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
     ...visibleStandalone.map((i) => ({ key: i.key, label: i.label, href: i.href, icon: i.icon })),
-    ...(canAdmin ? [{ key: "admin", label: "Administration", href: "/admin/employees", icon: <IconAdmin /> }] : []),
+    ...(canAdmin ? [{ key: "admin", label: "Administration", href: adminHref, icon: <IconAdmin /> }] : []),
   ];
   const globalMatches = globalSearch.trim()
     ? rankBy(searchIndex, (h) => h.label, globalSearch).slice(0, 12)
@@ -940,9 +947,14 @@ export function SidebarNav({
       </div>
       {canAdmin && (
         <div style={{ padding: "8px 12px 14px", borderTop: "1px solid var(--studio-line)" }}>
-          <Link href="/admin/employees" className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0 }}>
+          <Link href={adminHref} className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0 }}>
             <IconAdmin />
             <span>Administration</span>
+            {approvalsWaiting > 0 && (
+              <span title={`${approvalsWaiting} waiting for your approval`} style={ticketBadge}>
+                {approvalsWaiting}
+              </span>
+            )}
           </Link>
         </div>
       )}
@@ -1009,8 +1021,13 @@ export function SidebarNav({
       </div>
       {canAdmin && (
         <div style={{ padding: "8px 12px 14px", borderTop: "1px solid var(--studio-line)" }}>
-          <Link href="/admin/employees" title="Administration" aria-label="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0 }}>
+          <Link href={adminHref} title="Administration" aria-label="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0, position: "relative" }}>
             <IconAdmin />
+            {approvalsWaiting > 0 && (
+              <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 0, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
+                {approvalsWaiting}
+              </span>
+            )}
           </Link>
         </div>
       )}

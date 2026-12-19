@@ -302,7 +302,7 @@ async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promi
       ? await prisma.user.findFirst({ where: { email: step.app.ownerEmail.toLowerCase(), status: "ACTIVE" }, select: { id: true } })
       : null;
     const to = ownerUser ? [ownerUser.id] : run.startedById ? [run.startedById] : [];
-    if (to.length) await notify(to, message, { href: `/access/runs/${run.id}` }).catch(() => {});
+    if (to.length) await notify(to, message, { href: `/admin/employees/${run.userId}?run=${run.id}#last-run` }).catch(() => {});
   }
   await audit({
     actorId: actor.id, actorEmail: actor.email,
@@ -396,7 +396,7 @@ export async function settleRun(runId: string): Promise<string> {
   if (justFinished && !run.dryRun && run.kind === "ONBOARD" && run.startedById) {
     const name = run.user.name?.trim() || run.user.email;
     const how = status === "COMPLETE" ? "is all set up" : "is partly done - some tools need a look";
-    await notify([run.startedById], `Tool access for ${name} ${how}.`, { href: `/access/runs/${runId}` });
+    await notify([run.startedById], `Tool access for ${name} ${how}.`, { href: `/admin/employees/${run.userId}?run=${runId}#last-run` });
   }
 
   // Their "your tools" email: every tool from this run and how to get into it,

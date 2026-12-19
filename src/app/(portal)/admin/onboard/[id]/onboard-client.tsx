@@ -135,7 +135,7 @@ export function OnboardReview({ userPermissions, person, viewerEmail, canAccess,
               </div>
             </div>
             {tools.length === 0 ? (
-              <p className="pg-empty">No tools to give yet. Add them under Tool access.</p>
+              <p className="pg-empty">No tools to give yet. Add them under Administration › Apps.</p>
             ) : (
               <div className="sb-scroll">
                 <table className="sb-t adm2-tools">

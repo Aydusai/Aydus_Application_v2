@@ -14,18 +14,37 @@ import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordActi
 // ==========================================
 
 /**
- * Administration has one tab now. Managers moved into the Employees table's
- * Managers column, and joining forms into Pending invites (Onboard), so
- * /admin/managers and /admin/requests only redirect here.
+ * Administration's tabs. Employees is the people list (Managers moved into its
+ * Managers column, joining forms into Pending invites). Tool access lives here
+ * too: Apps, Job roles and Approvals, for whoever may manage access (and
+ * Approvals for a manager with a request waiting on them).
  */
-export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
+export function AdminNav({ userPermissions, accessTabs = false, approvalsTab = false, approvalsPending = 0 }: {
+  userPermissions: string[];
+  /** May manage tool access (canManageAccess): Apps, Job roles, Approvals, and the people list. */
+  accessTabs?: boolean;
+  /** Show the Approvals tab even without accessTabs (a manager deciding for their own people). */
+  approvalsTab?: boolean;
+  approvalsPending?: number;
+}) {
   const pathname = usePathname();
-  const show = userPermissions.includes("users.manage") || userPermissions.includes("users.view") || userPermissions.includes("permissions.manage");
-  if (!show) return null;
+  const people = accessTabs || userPermissions.includes("users.manage") || userPermissions.includes("users.view") || userPermissions.includes("permissions.manage");
+  const items = [
+    { href: "/admin/employees", label: "Employees", show: people },
+    { href: "/admin/apps", label: "Apps", show: accessTabs },
+    { href: "/admin/roles", label: "Job roles", show: accessTabs },
+    { href: "/admin/approvals", label: "Approvals", show: accessTabs || approvalsTab, count: approvalsPending },
+  ].filter((t) => t.show);
+  if (items.length === 0) return null;
   return (
     <nav className="adm2-tabs" aria-label="Sections">
-      <Link href="/admin/employees" className={`adm2-tab${pathname.startsWith("/admin/employees") ? " on" : ""}`}
-        aria-current={pathname === "/admin/employees" ? "page" : undefined}>Employees</Link>
+      {items.map((t) => (
+        <Link key={t.href} href={t.href} className={`adm2-tab${pathname.startsWith(t.href) ? " on" : ""}`}
+          aria-current={pathname === t.href ? "page" : undefined}>
+          {t.label}
+          {!!t.count && <span className="adm2-tab-count" title={`${t.count} waiting for your approval`}>{t.count}</span>}
+        </Link>
+      ))}
     </nav>
   );
 }
@@ -38,13 +57,16 @@ const BACK_ICON = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" st
  * right, and the tabs underneath on the list.
  */
 export function AdminHead({
-  sub, userPermissions, title = "Administration", back, children,
+  sub, userPermissions, title = "Administration", back, children, accessTabs = false, approvalsTab = false, approvalsPending = 0,
 }: {
   sub?: React.ReactNode;
   userPermissions: string[];
   title?: string;
   back?: { href: string; label: string };
   children?: React.ReactNode;
+  accessTabs?: boolean;
+  approvalsTab?: boolean;
+  approvalsPending?: number;
 }) {
   return (
     <header className={`adm2-head${back ? "" : " has-tabs"}`}>
@@ -56,7 +78,7 @@ export function AdminHead({
         </div>
         {children && <div className="adm2-head-acts">{children}</div>}
       </div>
-      {!back && <AdminNav userPermissions={userPermissions} />}
+      {!back && <AdminNav userPermissions={userPermissions} accessTabs={accessTabs} approvalsTab={approvalsTab} approvalsPending={approvalsPending} />}
     </header>
   );
 }

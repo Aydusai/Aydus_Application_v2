@@ -21,8 +21,10 @@ async function manager(): Promise<SessionUser | null> {
   const actor = await requireUser();
   return canManageAccess(actor) ? actor : null;
 }
+/** Tool access screens live under Administration now. */
+const revalidateAccess = () => revalidatePath("/admin", "layout");
 const done = () => {
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   return { ok: true } as Result;
 };
 const jsonField = (label: string) =>
@@ -104,7 +106,7 @@ export async function startRunAction(input: z.input<typeof startSchema>): Promis
   // No approval step (client, 2026-12-18): only admins can start a run, and an
   // admin pressing Onboard is the go-ahead, so it starts straight away.
   if (awaitingApproval) awaitingApproval = !(await approveRun(res.runId, actor, { auto: true })).ok;
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   return { ok: true, runId: res.runId, awaitingApproval };
 }
 
@@ -115,14 +117,14 @@ export async function startRunAction(input: z.input<typeof startSchema>): Promis
 export async function approveRunAction(runId: string): Promise<Result> {
   const actor = await requireUser();
   const res = await approveRun(runId, actor);
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   return res;
 }
 
 export async function rejectRunAction(runId: string, note: string): Promise<Result> {
   const actor = await requireUser();
   const res = await rejectRun(runId, actor, String(note ?? "").slice(0, 500));
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   return res;
 }
 
@@ -141,7 +143,7 @@ export async function resolveStepAction(stepId: string, outcome: "DONE" | "WAIVE
   if (outcome !== "DONE" && outcome !== "WAIVED") return { ok: false, message: "Invalid outcome." };
   const res = await resolveManualStep(stepId, outcome, actor);
   if (!res.ok || !res.runId) return { ok: false, message: res.message };
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   return { ok: true, run: (await getRunSnapshot(res.runId)) ?? undefined };
 }
 
@@ -158,7 +160,7 @@ export async function cancelRunAction(runId: string): Promise<Result & { run?: R
   if (!actor) return DENIED;
   const res = await cancelRun(runId, actor);
   if (!res.ok) return res;
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   return { ok: true, run: (await getRunSnapshot(runId)) ?? undefined };
 }
 
@@ -210,7 +212,7 @@ export async function saveAppAction(input: z.input<typeof appSchema>): Promise<R
     return row;
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: d.id ? "access.app_update" : "access.app_create", target: key, meta: { connector: d.connector, tier: d.tier, enabled: d.enabled } });
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   return { ok: true, id: saved.id };
 }
 
@@ -222,7 +224,7 @@ export async function deleteAppAction(id: string): Promise<Result> {
   if (app._count.grants > 0 || app._count.steps > 0) {
     await prisma.accessApp.update({ where: { id }, data: { enabled: false } });
     await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.app_disable", target: app.key });
-    revalidatePath("/access", "layout");
+    revalidateAccess();
     return { ok: true, message: "It has history, so it was switched off instead of deleted." };
   }
   await prisma.accessApp.delete({ where: { id } });
@@ -241,7 +243,7 @@ export async function syncGroupMembersAction(appId: string): Promise<Result> {
     actorId: actor.id, actorEmail: actor.email, action: "access.app_sync", target: app?.key ?? appId,
     meta: { recorded: res.recorded, alreadyTracked: res.alreadyTracked, notInPortal: res.notInPortal },
   });
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   const parts = [
     res.recorded.length ? `Recorded ${res.recorded.length} ${res.recorded.length === 1 ? "person" : "people"} as already having ${app?.name ?? "it"}.` : `Nobody new to record for ${app?.name ?? "it"}.`,
     res.alreadyTracked ? `${res.alreadyTracked} already tracked.` : "",
@@ -278,7 +280,7 @@ export async function saveJobRoleAction(input: z.input<typeof roleSchema>): Prom
     return row;
   });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: d.id ? "access.role_update" : "access.role_create", target: saved.key });
-  revalidatePath("/access", "layout");
+  revalidateAccess();
   return { ok: true, id: saved.id };
 }
 
