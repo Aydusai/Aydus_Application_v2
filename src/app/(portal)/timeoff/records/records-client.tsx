@@ -243,10 +243,10 @@ function AddLeaveModal({
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             <Field label="First day off">
-              <DatePicker flow value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+              <DatePicker flow quick={false} value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
             </Field>
             <Field label="Last day off">
-              <DatePicker flow value={end} min={start || undefined} onChange={setEnd} align="right" />
+              <DatePicker flow quick={false} value={end} min={start || undefined} onChange={setEnd} align="right" />
             </Field>
           </div>
 
@@ -330,10 +330,10 @@ function EditRecordModal({ record, onClose }: { record: RecordRow; onClose: () =
         <div className="fp-stack">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             <Field label="First day off">
-              <DatePicker flow value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+              <DatePicker flow quick={false} value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
             </Field>
             <Field label="Last day off">
-              <DatePicker flow value={end} min={start || undefined} onChange={setEnd} align="right" />
+              <DatePicker flow quick={false} value={end} min={start || undefined} onChange={setEnd} align="right" />
             </Field>
           </div>
 

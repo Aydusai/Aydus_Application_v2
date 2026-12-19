@@ -2290,7 +2290,7 @@ function GoalFormModal({ campaignId, goal, people, onClose }: { campaignId: stri
               </select>
             </Labeled>
             <Labeled label="Deadline (optional)">
-              <input style={fInp} type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+              <DatePicker clearable value={deadline} onChange={setDeadline} />
             </Labeled>
           </div>
 

@@ -809,7 +809,6 @@ export async function sendMail(opts: {
     await t.sendMail({
       from: process.env.MAIL_FROM || `${COMPANY} <no-reply@aydus.co>`,
       ...opts,
-      html: studioizeEmail(opts.html),
     });
   } catch (e) {
     console.error("[mail] send failed:", e);
@@ -823,88 +822,99 @@ function esc(s: unknown): string {
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+// The email look (locked design): grey ground, the wordmark, a white card with
+// a violet stripe on top, details in a clean table, violet buttons. Table
+// layout and inline styles only, so Gmail and Outlook draw it the same.
+const EM_SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+/** A body paragraph. */
+const EP = `margin:0 0 14px;font-family:${EM_SANS};font-size:14.5px;line-height:1.55;color:#475569;`;
+/** A small grey line under the buttons ("Or review it in the portal..."). */
+const EP_NOTE = `margin:18px 0 0;font-family:${EM_SANS};font-size:12.5px;line-height:1.5;color:#64748B;`;
+/** A link inside text. */
+const EA = "color:#6941C6;text-decoration:none;";
+
 /**
  * Wraps an email body in the Aydus shell.
  *
- * `module` labels which part of the portal the email came from (e.g. "Time Off").
- * Omit it for account-level mail like password resets - the portal spans several
- * modules, so branding everything as one of them would be wrong.
+ * `module` (e.g. "Time Off") used to label the email; the current design has
+ * no label, so it is accepted and ignored.
  */
 export function emailShell(heading: string, body: string, module?: string): string {
-  const sans = "'Helvetica Neue',Helvetica,Arial,sans-serif";
-  const eyebrow = esc(COMPANY) + (module ? ` &nbsp;·&nbsp; ${esc(module)}` : "");
-  // The portal's Studio look, in email-safe markup: grey ground, a white card
-  // with a soft blue band on top, bold heading, pill buttons.
+  void module;
+  const W = 520;
   return (
-    '<div style="margin:0;padding:0;background:#F2F3F7;">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F2F3F7;padding:32px 12px;"><tr><td align="center">' +
-    `<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;"><tr><td style="padding:0 6px 14px;font-family:${sans};font-size:22px;font-weight:600;letter-spacing:-0.5px;color:#14161F;">aydus</td></tr></table>` +
-    '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#FFFFFF;border-radius:24px;overflow:hidden;">' +
-    `<tr><td style="background:#E3E8FF;padding:26px 34px 24px;font-family:${sans};">` +
-    `<div style="font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:#1B2F9E;font-weight:700;margin:0 0 10px;">${eyebrow}</div>` +
-    `<h1 style="margin:0;font-family:${sans};font-weight:800;font-size:26px;line-height:1.2;letter-spacing:-0.5px;color:#14161F;">${esc(heading)}</h1></td></tr>` +
-    `<tr><td style="padding:26px 34px 32px;font-family:${sans};">${body}</td></tr>` +
+    '<div style="margin:0;padding:0;background:#F1F5F9;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F1F5F9" style="background:#F1F5F9;"><tr><td align="center" style="padding:28px 16px;">' +
+    `<table role="presentation" width="${W}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${W}px;">` +
+    `<tr><td style="padding:0 4px 14px;font-family:${EM_SANS};font-size:20px;font-weight:600;letter-spacing:-0.4px;color:#0F172A;">aydus</td></tr>` +
+    "<tr><td>" +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:100%;background:#FFFFFF;border:1px solid #E5E5E5;border-radius:12px;border-collapse:separate;overflow:hidden;">' +
+    '<tr><td height="4" bgcolor="#7F56D9" style="height:4px;line-height:4px;font-size:0;background:#7F56D9;border-radius:12px 12px 0 0;">&nbsp;</td></tr>' +
+    `<tr><td style="padding:26px 28px 28px;font-family:${EM_SANS};color:#0F172A;">` +
+    `<h1 style="margin:0 0 14px;font-family:${EM_SANS};font-size:20px;font-weight:600;letter-spacing:-0.3px;line-height:1.3;color:#0F172A;">${esc(heading)}</h1>` +
+    body +
+    "</td></tr></table>" +
+    "</td></tr>" +
+    `<tr><td style="padding:14px 4px 0;font-family:${EM_SANS};font-size:12px;color:#94A3B8;">Sent automatically by Team ${esc(COMPANY)}.</td></tr>` +
     "</table>" +
-    `<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;"><tr><td style="padding:16px 6px 0;font-family:${sans};color:#8A90A2;font-size:12px;">Sent automatically by Team ${esc(COMPANY)}.</td></tr></table>` +
     "</td></tr></table></div>"
   );
 }
 
-/**
- * Bodies were written for the old cream-and-serif look; this maps their
- * inline colours and serif text onto the Studio palette so every email
- * matches without rewriting each one.
- */
-function studioizeEmail(html: string): string {
-  const map: [RegExp, string][] = [
-    [/font-family:\s*Georgia,\s*(?:"Times New Roman",\s*)?serif/g, "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif"],
-    [/#6b675d/gi, "#555B6E"],
-    [/#17150f/gi, "#14161F"],
-    [/#faf8f3/gi, "#FFFFFF"],
-    [/#b0aa9c/gi, "#8A90A2"],
-    [/#98917f/gi, "#767C90"],
-    [/#8a8578/gi, "#767C90"],
-    [/#e8e3d8/gi, "#E8EAF0"],
-    [/#e2ddd1/gi, "#E8EAF0"],
-    [/#4b3fd6/gi, "#2847E0"],
-    [/#f6ece0/gi, "#FFE6DA"],
-    [/#e6cba6/gi, "#FFD2BA"],
-    [/#8a4b12/gi, "#8A3A0E"],
-    [/#f4f1ea/gi, "#F2F3F7"],
-  ];
-  return map.reduce((h, [re, to]) => h.replace(re, to), html);
-}
+const ROW_LINE = "border-top:1px solid #F1F5F9;";
 
 export function detailTable(rows: string): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:1px solid #e2ddd1;">${rows}</table>`;
+  // Every row draws a line above itself; the first one doesn't need it.
+  let n = 0;
+  const body = rows.split(ROW_LINE).reduce((acc, part, i) => (i === 0 ? part : acc + (n++ < 2 ? "" : ROW_LINE) + part), "");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #F1F5F9;border-radius:8px;border-collapse:separate;">${body}</table>`;
+}
+
+/** The status word as a small coloured pill. */
+function statusPill(value: string): string {
+  const v = value.toLowerCase();
+  const [bg, fg] = v.startsWith("approved") ? ["#F0FDF4", "#15803D"] : v.startsWith("denied") || v.startsWith("declined") ? ["#FEF3F2", "#B42318"] : ["#FFFAEB", "#B54708"];
+  return `<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:${bg};color:${fg};font-size:12px;font-weight:500;line-height:18px;white-space:nowrap;">${esc(value)}</span>`;
 }
 
 /** `note` renders as a small sub-heading beneath the label, e.g. "For this request". */
 export function detailRow(label: string, value: string, note?: string): string {
   const sub = note
-    ? `<div style="margin-top:3px;font-size:10.5px;letter-spacing:0;text-transform:none;color:#b0aa9c;">${esc(note)}</div>`
+    ? `<div style="margin-top:2px;font-size:11.5px;color:#94A3B8;">${esc(note)}</div>`
     : "";
+  const shown = label === "Status" ? statusPill(value) : esc(value);
   return (
     "<tr>" +
-    `<td style="padding:12px 0;border-bottom:1px solid #e8e3d8;font-family:Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#98917f;width:150px;vertical-align:top;">${esc(label)}${sub}</td>` +
-    `<td style="padding:12px 0;border-bottom:1px solid #e8e3d8;font-family:Georgia,serif;font-size:16px;color:#17150f;">${esc(value)}</td></tr>`
+    `<td valign="top" style="${ROW_LINE}width:96px;padding:10px 12px 10px 14px;font-family:${EM_SANS};font-size:13.5px;line-height:1.45;color:#64748B;vertical-align:top;">${esc(label)}${sub}</td>` +
+    `<td valign="top" style="${ROW_LINE}padding:10px 14px 10px 0;font-family:${EM_SANS};font-size:13.5px;line-height:1.45;font-weight:500;color:#0F172A;vertical-align:top;word-break:break-word;">${shown}</td></tr>`
   );
 }
 
 export function warnBanner(text: string): string {
-  return `<div style="background:#f6ece0;border:1px solid #e6cba6;border-radius:10px;padding:12px 15px;margin:0 0 22px;font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#8a4b12;">⚠ &nbsp;${esc(text)}</div>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 14px;"><tr><td bgcolor="#FFFAEB" style="background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;padding:12px 14px;font-family:${EM_SANS};font-size:13px;line-height:1.5;color:#B54708;">⚠ &nbsp;${esc(text)}</td></tr></table>`;
 }
 
-export function emailButton(url: string, label: string, bg: string, fg: string, bordered = false): string {
-  const border = bordered ? "border:1.5px solid #D9DCE5;" : `border:1.5px solid ${bg};`;
-  return `<a href="${url}" style="display:inline-block;padding:13px 32px;background:${bg};color:${fg};text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;letter-spacing:.3px;border-radius:999px;${border}">${esc(label)}</a>`;
+/** One button cell. "danger" is the white Deny button. `labelHtml` is already escaped. */
+function buttonCell(url: string, labelHtml: string, kind: "primary" | "danger" = "primary"): string {
+  const [bg, fg, line] = kind === "danger" ? ["#FFFFFF", "#B42318", "#FECDCA"] : ["#7F56D9", "#FFFFFF", "#7F56D9"];
+  return (
+    `<td bgcolor="${bg}" style="background:${bg};border-radius:8px;">` +
+    `<a href="${url}" style="display:inline-block;padding:11px 20px;border:1px solid ${line};border-radius:8px;background:${bg};color:${fg};font-family:${EM_SANS};font-size:14px;font-weight:600;line-height:18px;text-decoration:none;">${labelHtml}</a></td>`
+  );
+}
+
+/** A single button. `bg` / `fg` are kept for old callers; the design has one violet button (or the white Deny one, `bordered`). */
+export function emailButton(url: string, label: string, bg?: string, fg?: string, bordered = false): string {
+  void bg; void fg;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;"><tr>${buttonCell(url, esc(label), bordered ? "danger" : "primary")}</tr></table>`;
 }
 
 export function twoButtons(approveUrl: string, denyUrl: string): string {
   return (
-    '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 6px;"><tr>' +
-    `<td style="padding-right:12px;">${emailButton(approveUrl, "Approve", "#2847E0", "#FFFFFF")}</td>` +
-    `<td>${emailButton(denyUrl, "Deny", "#faf8f3", "#17150f", true)}</td>` +
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;"><tr>' +
+    buttonCell(approveUrl, "Approve") +
+    '<td width="10" style="width:10px;font-size:0;line-height:0;">&nbsp;</td>' +
+    buttonCell(denyUrl, "Deny", "danger") +
     "</tr></table>"
   );
 }
@@ -1264,10 +1274,10 @@ export async function sendIntakeSubmittedEmail(p: {
     detailRow("Work email", p.workEmail, "Created when you onboard them in Tool access");
   const html = emailShell(
     `${p.name} filled in their joining form`,
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(p.name)} has submitted their details, KYC documents and bank details. Check them in the portal, then onboard them from Tool access.</p>` +
+    `<p style="${EP}">${esc(p.name)} has submitted their details, KYC documents and bank details. Check them in the portal, then onboard them from Tool access.</p>` +
     detailTable(rows) +
-    `<p style="margin:24px 0 8px;"><a href="${esc(url)}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Open ${esc(p.name.split(" ")[0] || p.name)}'s profile</a></p>` +
-    `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">KYC numbers and documents aren't included in this email. Only admins can see them in the portal.</p>`,
+    `${ctaButton(esc(url), `Open ${esc(p.name.split(" ")[0] || p.name)}'s profile`)}` +
+    `<p style="${EP_NOTE}">KYC numbers and documents aren't included in this email. Only admins can see them in the portal.</p>`,
     "People",
   );
   await sendMail({ to: HR_INTAKE_EMAIL, replyTo: p.personalEmail, subject: `New joiner: ${p.name} filled in their joining form`, html });
@@ -1275,12 +1285,13 @@ export async function sendIntakeSubmittedEmail(p: {
 
 /** Invite to join the portal, with a one-time, expiring link. */
 export async function sendInviteEmail(to: string, inviteUrl: string, invitedBy: string, days: number) {
+  void invitedBy; // The canvas copy doesn't name who invited them.
   const html = emailShell(
-    `You're invited to Team ${COMPANY}`,
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi,</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(invitedBy)} has invited you to Team ${COMPANY}. Click below to fill in your details and choose a password. The link works once and expires in ${days} days.</p>` +
-    `<p style="margin:0 0 8px;"><a href="${inviteUrl}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Set up my account</a></p>` +
-    `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you weren't expecting this, you can ignore it.</p>`
+    `Welcome to ${COMPANY}`,
+    `<p style="${EP}">Hi,</p>` +
+    `<p style="${EP}">You've been invited to the ${COMPANY} team portal. Fill in your details and choose a password to set up your account. The link works for ${days} days.</p>` +
+    `${ctaButton(inviteUrl, `Set up my account`)}` +
+    `<p style="${EP_NOTE}">If you weren't expecting this, you can ignore this email.</p>`
   );
   await sendMail({ to, subject: `You're invited to Team ${COMPANY}`, html });
 }
@@ -1298,10 +1309,10 @@ export async function sendOnboardingCredentialsEmail(to: string, name: string, w
     detailRow("Temporary password", tempPassword, "You'll be asked to set your own on first sign-in");
   const html = emailShell(
     `Your ${COMPANY} account is ready`,
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0] || name)},</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Your ${COMPANY} Google Workspace account has been created. Use these to sign in for the first time - you'll be asked to choose your own password straight away.</p>` +
+    `<p style="${EP}">Hi ${esc(name.split(" ")[0] || name)},</p>` +
+    `<p style="${EP}">Your ${COMPANY} Google Workspace account has been created. Use these to sign in for the first time - you'll be asked to choose your own password straight away.</p>` +
     detailTable(rows) +
-    `<p style="margin:22px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Keep this email private. If you weren't expecting it, let us know.</p>`
+    `<p style="${EP_NOTE}">Keep this email private. If you weren't expecting it, let us know.</p>`
   );
   await sendMail({ to, subject: `Your ${COMPANY} account is ready`, html });
 }
@@ -1315,9 +1326,9 @@ export async function sendOnboardingCredentialsEmail(to: string, name: string, w
 export async function sendToolAccessEmail(to: string, name: string, toolName: string, signInUrl: string) {
   const html = emailShell(
     `${toolName} access is ready`,
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0] || name)},</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You now have ${esc(toolName)} access. Sign in with your ${COMPANY} Google account - no separate password needed.</p>` +
-    `<p style="margin:0 0 8px;"><a href="${esc(signInUrl)}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Open ${esc(toolName)}</a></p>`
+    `<p style="${EP}">Hi ${esc(name.split(" ")[0] || name)},</p>` +
+    `<p style="${EP}">You now have ${esc(toolName)} access. Sign in with your ${COMPANY} Google account - no separate password needed.</p>` +
+    `${ctaButton(esc(signInUrl), `Open ${esc(toolName)}`)}`
   );
   await sendMail({ to, subject: `${toolName} access is ready`, html });
 }
@@ -1331,10 +1342,10 @@ export async function sendBitwardenInviteEmail(to: string, name: string, toolNam
   const rows = detailRow("Check your inbox at", workEmail, "Bitwarden emails the invite there, not here");
   const html = emailShell(
     `${toolName} access is on the way`,
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0] || name)},</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You've been granted ${esc(toolName)} access through our shared password vault (Bitwarden). Bitwarden is sending you an organization invite by email - but to your work inbox, not this one.</p>` +
+    `<p style="${EP}">Hi ${esc(name.split(" ")[0] || name)},</p>` +
+    `<p style="${EP}">You've been granted ${esc(toolName)} access through our shared password vault (Bitwarden). Bitwarden is sending you an organization invite by email - but to your work inbox, not this one.</p>` +
     detailTable(rows) +
-    `<p style="margin:22px 0 0;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Open that invite, set a master password to create your Bitwarden account, and you'll see the ${esc(toolName)} login once it's confirmed on our end.</p>`
+    `<p style="margin:14px 0 0;font-family:${EM_SANS};font-size:14.5px;line-height:1.55;color:#475569;">Open that invite, set a master password to create your Bitwarden account, and you'll see the ${esc(toolName)} login once it's confirmed on our end.</p>`
   );
   await sendMail({ to, subject: `${toolName} access is on the way`, html });
 }
@@ -1360,20 +1371,19 @@ export type ToolHowTo = {
  * password itself goes in its own email (sendOnboardingCredentialsEmail).
  */
 export async function sendOnboardingToolsEmail(to: string, name: string, workEmail: string | null, inviteInbox: string, tools: ToolHowTo[]) {
-  const P = (html: string, last = false) => `<p style="margin:0 0 ${last ? 0 : 16}px;color:#6b675d;font-family:Georgia,serif;font-size:16px;line-height:1.5;">${html}</p>`;
-  const H = (t: string) => `<p style="margin:26px 0 10px;font-family:Helvetica,Arial,sans-serif;font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#17150f;">${esc(t)}</p>`;
-  const LI = (html: string) => `<li style="margin:0 0 10px;">${html}</li>`;
-  const UL = (items: string[]) => `<ul style="margin:0;padding-left:20px;font-family:Georgia,serif;font-size:16px;line-height:1.5;color:#17150f;">${items.join("")}</ul>`;
-  const OL = (items: string[]) => `<ol style="margin:0;padding-left:20px;font-family:Georgia,serif;font-size:16px;line-height:1.5;color:#17150f;">${items.join("")}</ol>`;
-  const link = (url: string) => `<a href="${esc(url)}" style="color:#5b45c8;">${esc(url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>`;
-  const b = (t: string) => `<b>${esc(t)}</b>`;
+  const P = (html: string, last = false) => `<p style="${last ? EP.replace("0 0 14px", "0") : EP}">${html}</p>`;
+  const H = (t: string) => `<p style="margin:18px 0 8px;font-family:${EM_SANS};font-size:13.5px;font-weight:600;color:#0F172A;">${esc(t)}</p>`;
+  const LI = (html: string) => `<li style="margin:0 0 4px;">${html}</li>`;
+  const UL = (items: string[]) => `<ul style="margin:0 0 14px;padding-left:20px;font-family:${EM_SANS};font-size:14px;line-height:1.7;color:#475569;">${items.join("")}</ul>`;
+  const OL = (items: string[]) => `<ol style="margin:0 0 14px;padding-left:20px;font-family:${EM_SANS};font-size:14px;line-height:1.7;color:#475569;">${items.join("")}</ol>`;
+  const link = (url: string) => `<a href="${esc(url)}" style="${EA}">${esc(url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>`;
+  const b = (t: string) => `<b style="color:#0F172A;">${esc(t)}</b>`;
   const acct = workEmail ? b(workEmail) : "your work email";
 
   const of = (k: ToolHowTo["kind"]) => tools.filter((t) => t.kind === k);
   let body =
     P(`Hi ${esc(name.split(" ")[0] || name)},`) +
-    P(`Welcome to ${COMPANY}! Here are the tools you now have, and what to do to get into each one.`) +
-    UL(tools.map((t) => LI(b(t.name))));
+    P(`Welcome aboard! Here's how to get into each tool.`);
 
   const ws = of("workspace");
   if (ws.length) {
@@ -1394,7 +1404,7 @@ export async function sendOnboardingToolsEmail(to: string, name: string, workEma
   const sso = [...of("group"), ...of("google")];
   if (sso.length) {
     body += H("Sign in with your Aydus Google account") +
-      UL(sso.map((t) => LI(`${b(t.name)}: ${t.url ? `go to ${link(t.url)} and ` : ""}choose <b>Continue with Google</b> (or <b>Continue with SSO</b>), using ${acct}.`)));
+      UL(sso.map((t) => LI(`${b(t.name)}: ${t.url ? `go to ${link(t.url)} and ` : ""}choose <b>Continue with Google</b>`)));
   }
   const inv = of("invite");
   if (inv.length) {
@@ -1404,9 +1414,9 @@ export async function sendOnboardingToolsEmail(to: string, name: string, workEma
   const man = of("manual");
   if (man.length) {
     body += H("Being set up by the team") +
-      UL(man.map((t) => LI(`${b(t.name)}: we're adding you by hand. An invite will reach ${b(inviteInbox)} shortly.`)));
+      UL(man.map((t) => LI(`${b(t.name)}: an invite will reach ${b(inviteInbox)} shortly`)));
   }
-  body += `<p style="margin:26px 0 0;color:#6b675d;font-family:Georgia,serif;font-size:16px;line-height:1.5;">Stuck on any of these? Just reply to this email.</p>`;
+  body += `<p style="${EP_NOTE}">Stuck on any of these? Just reply to this email.</p>`;
 
   const html = emailShell(`Your ${COMPANY} tools`, body);
   await sendMail({ to, replyTo: HR_INTAKE_EMAIL, subject: `Your ${COMPANY} tools: how to get in`, html });
@@ -1416,10 +1426,10 @@ export async function sendWelcomeToolsEmail(to: string, name: string, toolNames:
   const list = toolNames.map((t) => `<li style="margin:0 0 6px;">${esc(t)}</li>`).join("");
   const html = emailShell(
     `Welcome to ${COMPANY}`,
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0] || name)},</p>` +
-    `<p style="margin:0 0 18px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Welcome aboard! You've just been granted access to:</p>` +
-    `<ul style="margin:0 0 22px;padding-left:20px;font-family:Georgia,serif;font-size:16px;color:#17150f;">${list}</ul>` +
-    `<p style="margin:0;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Any shared-login tools in that list invite you by email separately - keep an eye on this inbox for those.</p>`
+    `<p style="${EP}">Hi ${esc(name.split(" ")[0] || name)},</p>` +
+    `<p style="${EP}">Welcome aboard! You've just been granted access to:</p>` +
+    `<ul style="margin:0 0 14px;padding-left:20px;font-family:${EM_SANS};font-size:14px;line-height:1.7;color:#0F172A;">${list}</ul>` +
+    `<p style="margin:0;font-family:${EM_SANS};font-size:14.5px;line-height:1.55;color:#475569;">Any shared-login tools in that list invite you by email separately - keep an eye on this inbox for those.</p>`
   );
   await sendMail({ to, subject: `Welcome to ${COMPANY} - your tool access`, html });
 }
@@ -1428,10 +1438,10 @@ export async function sendWelcomeToolsEmail(to: string, name: string, toolNames:
 export async function sendPasswordResetEmail(to: string, name: string, resetUrl: string) {
   const html = emailShell(
     "Reset your password",
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(name.split(" ")[0])},</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We received a request to reset your ${COMPANY} portal password. Click below to choose a new one. This link expires in 1 hour and can be used once.</p>` +
-    `<p style="margin:0 0 8px;"><a href="${resetUrl}" style="display:inline-block;padding:13px 28px;background:#17150f;color:#faf8f3;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">Reset password</a></p>` +
-    `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">If you didn’t request this, ignore this email - your password won’t change.</p>`
+    `<p style="${EP}">Hi ${esc(name.split(" ")[0])},</p>` +
+    `<p style="${EP}">We received a request to reset your ${COMPANY} portal password. Click below to choose a new one. This link expires in 1 hour and can be used once.</p>` +
+    `${ctaButton(resetUrl, `Reset password`)}` +
+    `<p style="${EP_NOTE}">If you didn't request this, ignore this email. Your password won't change.</p>`
   );
   await sendMail({ to, subject: `Reset your ${COMPANY} password`, html });
 }
@@ -1444,11 +1454,11 @@ export async function sendPasswordResetEmail(to: string, name: string, resetUrl:
  */
 function greetingFor(name: string | null, email: string): string {
   const first = (name || "").trim().split(" ")[0] || email;
-  return `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(first)},</p>`;
+  return `<p style="${EP}">Hi ${esc(first)},</p>`;
 }
 
 function ctaButton(href: string, label: string): string {
-  return `<p style="margin:22px 0 0;"><a href="${href}" style="display:inline-block;padding:13px 28px;background:#2847E0;color:#FFFFFF;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;border-radius:999px;">${label}</a></p>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;"><tr>${buttonCell(href, label)}</tr></table>`;
 }
 
 /**
@@ -1481,10 +1491,10 @@ export async function sendLeaveWfhRequestEmail(opts: {
   const html = emailShell(
     `${opts.name} asked for ${opts.type}`,
     greetingFor(opts.managerName, opts.to) +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(opts.name)} has asked for ${esc(opts.type)}. You can decide right here.</p>` +
+    `<p style="${EP}">${esc(opts.name)} has asked for ${esc(opts.type)}. You can decide right here.</p>` +
     detailTable(rows) +
     twoButtons(link("approve"), link("deny")) +
-    `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/attendance" style="color:#2847E0;">Attendance</a>.</p>`,
+    `<p style="${EP_NOTE}">Or review it in the portal: <a href="${BASE_URL}/attendance" style="${EA}">Attendance</a>.</p>`,
     "Attendance"
   );
   await sendMail({ to: opts.to, replyTo: opts.email, subject: `${opts.type} request from ${opts.name} - ${dates}`, html });
@@ -1512,7 +1522,6 @@ export async function sendLeaveWfhDecisionEmail(opts: {
   const html = emailShell(
     `Your ${opts.type} request was ${verdict}`,
     greetingFor(opts.name, opts.to) +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Your ${esc(opts.type)} request was ${verdict}.</p>` +
     detailTable(rows) +
     ctaButton(`${BASE_URL}/attendance?tab=apply`, "Open Attendance"),
     "Attendance"
@@ -1537,7 +1546,7 @@ export async function sendTaskAssignedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} assigned a task to you`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">It's on your personal Kanban board.</p>` +
+    `<p style="${EP}">It's on your board.</p>` +
     detailTable(rows) +
     ctaButton(`${BASE_URL}/kanban`, "Open your board"),
     "Kanban"
@@ -1557,7 +1566,7 @@ export async function sendWeeklyGoalsAddedEmail(opts: {
   const html = emailShell(
     `${n} new weekly goal${n === 1 ? "" : "s"} for you`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(opts.addedBy)} added ${n === 1 ? "this goal" : "these goals"} to your Kanban board.</p>` +
+    `<p style="${EP}">${esc(opts.addedBy)} added ${n === 1 ? "this goal" : "these goals"} to your Kanban board.</p>` +
     detailTable(rows) +
     ctaButton(`${BASE_URL}${opts.boardPath}`, "Open your board"),
     "Weekly Goals"
@@ -1585,7 +1594,7 @@ export async function sendGoalAssignedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} added a goal to you in ${opts.spaceName}`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">You're named as its owner.</p>` +
+    `<p style="${EP}">You're named as its owner.</p>` +
     detailTable(rows) +
     ctaButton(`${BASE_URL}/sheets?c=${encodeURIComponent(opts.campaignId)}`, "Open the space"),
     "Spaces"
@@ -1616,9 +1625,8 @@ export async function sendTicketAssignedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} assigned a ticket to you`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been opened.</p>` +
     detailTable(rows) +
-    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    ctaButton(`${BASE_URL}/tickets`, "Open Tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a ticket to you - ${opts.title}`, html });
@@ -1636,17 +1644,14 @@ export async function sendTicketClosedEmail(opts: {
 }) {
   const rows =
     detailRow("Ticket", opts.title) +
-    detailRow("Raised by", opts.raisedBy) +
-    detailRow("Assigned to", opts.assignees || "Nobody") +
     detailRow("Resolution", opts.resolution) +
     detailRow("Closed by", opts.actorName);
 
   const html = emailShell(
     `${opts.actorName} closed a ticket`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been closed.</p>` +
     detailTable(rows) +
-    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    ctaButton(`${BASE_URL}/tickets`, "Open Tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} closed a ticket - ${opts.title}`, html });
@@ -1670,9 +1675,8 @@ export async function sendTicketReopenedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} reopened a ticket`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">The below ticket has been reopened.</p>` +
     detailTable(rows) +
-    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    ctaButton(`${BASE_URL}/tickets`, "Open Tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} reopened a ticket - ${opts.title}`, html });
@@ -1710,10 +1714,10 @@ async function notifyApprovers(r: {
   const html = emailShell(
     "New leave request",
     warn +
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${esc(r.name)} has requested <strong>${r.workingDays} working day(s)</strong> of leave.</p>` +
+    `<p style="${EP}">${esc(r.name)} has requested <strong>${r.workingDays} working day(s)</strong> of leave.</p>` +
     detailTable(rows) +
     twoButtons(approveUrl, denyUrl) +
-    `<p style="margin:16px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#b0aa9c;">Or review it in the portal: <a href="${BASE_URL}/timeoff" style="color:#4b3fd6;">Time Off</a>.</p>`,
+    `<p style="${EP_NOTE}">Or review it in the portal: <a href="${BASE_URL}/timeoff" style="${EA}">Time Off</a>.</p>`,
     "Time Off"
   );
 
@@ -1743,8 +1747,8 @@ async function notifyEmployeeSubmitted(r: {
 
   const html = emailShell(
     "Leave request received",
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(r.name.split(" ")[0])},</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">We’ve received your leave request. It’s now awaiting approval - you’ll get another email once it’s decided.</p>` +
+    `<p style="${EP}">Hi ${esc(r.name.split(" ")[0])},</p>` +
+    `<p style="${EP}">We’ve received your leave request. It’s now awaiting approval - you’ll get another email once it’s decided.</p>` +
     detailTable(rows),
     "Time Off"
   );
@@ -1772,8 +1776,8 @@ async function notifyEmployeeDecision(r: {
 
   const html = emailShell(
     approved ? "Your leave is approved" : "Your leave request was declined",
-    `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">Hi ${esc(r.name.split(" ")[0])},</p>` +
-    `<p style="margin:0 0 22px;color:#6b675d;font-family:Georgia,serif;font-size:16px;">${approved ? "Good news - your leave request has been approved." : "Your leave request was not approved this time. Please reach out to discuss."}</p>` +
+    `<p style="${EP}">Hi ${esc(r.name.split(" ")[0])},</p>` +
+    `<p style="${EP}">${approved ? "Good news - your leave request has been approved." : "Your leave request was not approved this time. Please reach out to discuss."}</p>` +
     detailTable(rows),
     "Time Off"
   );
@@ -1806,7 +1810,7 @@ async function notifyApprovedCopy(r: {
     subject: `[Leave] Approved - ${r.name} (${r.workingDays} day(s))`,
     html: emailShell(
       "Leave approved - for your records",
-      `<p style="margin:0 0 20px;color:#6b675d;font-family:Georgia,serif;font-size:16px;"><strong>${esc(r.name)}</strong>’s leave has been <strong>approved</strong>.</p>` +
+      `<p style="${EP}"><strong>${esc(r.name)}</strong>’s leave has been <strong>approved</strong>.</p>` +
       detailTable(rows),
       "Time Off"
     ),
