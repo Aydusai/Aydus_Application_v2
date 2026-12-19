@@ -15,5 +15,5 @@ export default async function TeamBoardsPage() {
   const user = await requireUser();
   if (!canSeeTeamBoards(user)) redirect("/?denied=1");
   const { tasks, priorities } = await loadTeamBoardTasks(user);
-  return <SharedBoard boardId="team-boards" boardName="Team boards" canEdit={false} tasks={tasks} priorities={priorities} />;
+  return <SharedBoard boardId="team-boards" boardName="Team boards" canEdit={false} tasks={tasks} priorities={priorities} grouped />;
 }

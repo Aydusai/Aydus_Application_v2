@@ -48,8 +48,22 @@ function StateIcon({ status }: { status: TaskStatus }) {
 const FLAG = "M5 21V4M5 4h11l-2 4 2 4H5";
 const toneFg = (tone: string | undefined) => (tone && tone in TONE ? TONE[tone as Tone].fg : "#64748B");
 
+type GroupKey = "ns" | "ip" | "done";
+const byDeadline = (dir: 1 | -1) => (a: BoardTask, b: BoardTask) => {
+  if (!a.deadlineISO && !b.deadlineISO) return 0;
+  if (!a.deadlineISO) return 1;
+  if (!b.deadlineISO) return -1;
+  return a.deadlineISO < b.deadlineISO ? -dir : a.deadlineISO > b.deadlineISO ? dir : 0;
+};
+/** Grouped view order: what's waiting first, then what's moving, then what's done (newest first). */
+const GROUPS: { key: GroupKey; label: string; dot: string; tint: string; fg: string; match: (t: BoardTask) => boolean; sort: (a: BoardTask, b: BoardTask) => number }[] = [
+  { key: "ns", label: "Not started", dot: "#94A3B8", tint: "#F1F5F9", fg: "#334155", match: (t) => t.status === "NOT_STARTED", sort: byDeadline(1) },
+  { key: "ip", label: "In Progress", dot: "#7F56D9", tint: "#F4EBFF", fg: "#53389E", match: (t) => t.status === "IN_PROGRESS" || t.status === "PARTLY_DONE", sort: byDeadline(1) },
+  { key: "done", label: "Complete", dot: "#16A34A", tint: "#ECFDF3", fg: "#067647", match: (t) => t.status === "COMPLETE", sort: byDeadline(-1) },
+];
+
 export function SharedBoard({
-  boardId, boardName, canEdit, tasks: incoming, switcher = null, priorities = [], members = [],
+  boardId, boardName, canEdit, tasks: incoming, switcher = null, priorities = [], members = [], grouped = false,
 }: {
   boardId: string;
   boardName: string;
@@ -58,6 +72,8 @@ export function SharedBoard({
   switcher?: { id: string; label: string; href: string }[] | null;
   priorities?: StatusItem[];
   members?: Member[];
+  /** Team boards: one collapsible section per status (Not started, In Progress, Complete) instead of one table. */
+  grouped?: boolean;
 }) {
   const router = useRouter();
   const [, startT] = useTransition();
@@ -68,6 +84,18 @@ export function SharedBoard({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
+  // Grouped view: which status sections are folded. Complete starts folded (it's the long one).
+  const [folded, setFolded] = useState<Record<GroupKey, boolean>>({ ns: false, ip: false, done: true });
+  useEffect(() => {
+    try { const v = JSON.parse(localStorage.getItem(`sb-folded:${boardId}`) || "null"); if (v && typeof v === "object") setFolded((f) => ({ ...f, ...v })); } catch { /* storage unavailable */ }
+  }, [boardId]);
+  function toggleGroup(k: GroupKey) {
+    setFolded((f) => {
+      const next = { ...f, [k]: !f[k] };
+      try { localStorage.setItem(`sb-folded:${boardId}`, JSON.stringify(next)); } catch { /* storage unavailable */ }
+      return next;
+    });
+  }
   const [menu, setMenu] = useState<{ kind: "priority" | "assignee"; id: string; at: DOMRect } | null>(null);
 
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${(t.assignees ?? []).map((a) => a.id).join(",")}:${t.description}`).join("|");
@@ -104,70 +132,7 @@ export function SharedBoard({
     else { patch(t.id, { deadlineISO: v || null, deadline: short(v) }); save(() => setTaskDeadlineAction(t.id, v)); }
   }
 
-  return (
-    <div className="pg">
-      <header className="pg-head">
-        <div style={{ minWidth: 0 }}>
-          {switcher && switcher.length > 1
-            ? <div className="sb-switch"><BoardSwitcher title={boardName} boards={switcher} currentId={boardId} /></div>
-            : <h1 className="pg-title">{boardName}</h1>}
-        </div>
-        <div className="sb-tools">
-          {searchOpen && (
-            <label className="sb-search">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-              <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks" aria-label="Search tasks"
-                onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); setSearchOpen(false); } }} />
-            </label>
-          )}
-          <button type="button" className={`pg-btn${searchOpen ? " is-on" : ""}`} aria-label="Search board"
-            onClick={() => { if (searchOpen) setQuery(""); setSearchOpen((v) => !v); }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          </button>
-          {canEdit && (
-            <button type="button" className="pg-btn primary" onClick={() => setAdding(true)}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              New task
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div className="pg-body">
-        <div className="sb-counts">
-          {[
-            { label: "Not started", n: counts.ns, dot: "#94A3B8" },
-            { label: "In Progress", n: counts.ip, dot: "#7F56D9" },
-            { label: "Complete", n: counts.done, dot: "#16A34A" },
-          ].map((c) => (
-            <div key={c.label} className="sb-count">
-              <span className="sb-dot" style={{ background: c.dot }} />
-              <span className="sb-count-label">{c.label}</span>
-              <span className="sb-count-n">{c.n}</span>
-            </div>
-          ))}
-        </div>
-
-        {whoName && (
-          <div className="sb-filter">
-            Showing {whoName}&apos;s tasks
-            <button type="button" className="sb-clear" onClick={() => setWho(null)}>Show everyone</button>
-          </div>
-        )}
-
-        <section className="pg-card">
-          <div className="sb-scroll">
-            <table className="sb-t">
-              <thead>
-                <tr>
-                  <th scope="col" style={{ width: "56%" }}>Task</th>
-                  <th scope="col" style={{ width: "11%" }}>Start date</th>
-                  <th scope="col" style={{ width: "11%" }}>Deadline</th>
-                  <th scope="col" style={{ width: "22%" }}>Assignee</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((t) => {
+  function row(t: BoardTask) {
                   const edit = may(t);
                   const pr = priorities.find((p) => p.id === t.priorityId);
                   const done = t.status === "COMPLETE";
@@ -245,7 +210,115 @@ export function SharedBoard({
                       </td>
                     </tr>
                   );
-                })}
+  }
+
+  return (
+    <div className="pg">
+      <header className="pg-head">
+        <div style={{ minWidth: 0 }}>
+          {switcher && switcher.length > 1
+            ? <div className="sb-switch"><BoardSwitcher title={boardName} boards={switcher} currentId={boardId} /></div>
+            : <h1 className="pg-title">{boardName}</h1>}
+        </div>
+        <div className="sb-tools">
+          {searchOpen && (
+            <label className="sb-search">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+              <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks" aria-label="Search tasks"
+                onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); setSearchOpen(false); } }} />
+            </label>
+          )}
+          <button type="button" className={`pg-btn${searchOpen ? " is-on" : ""}`} aria-label="Search board"
+            onClick={() => { if (searchOpen) setQuery(""); setSearchOpen((v) => !v); }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          </button>
+          {canEdit && (
+            <button type="button" className="pg-btn primary" onClick={() => setAdding(true)}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              New task
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="pg-body">
+        <div className="sb-counts">
+          {[
+            { label: "Not started", n: counts.ns, dot: "#94A3B8" },
+            { label: "In Progress", n: counts.ip, dot: "#7F56D9" },
+            { label: "Complete", n: counts.done, dot: "#16A34A" },
+          ].map((c, i) => grouped ? (
+            <button key={c.label} type="button" className="sb-count sbg-count" title={`Go to ${c.label}`}
+              onClick={() => { const k = GROUPS[i].key; if (folded[k]) toggleGroup(k); document.getElementById(`sbg-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
+              <span className="sb-dot" style={{ background: c.dot }} />
+              <span className="sb-count-label">{c.label}</span>
+              <span className="sb-count-n">{c.n}</span>
+            </button>
+          ) : (
+            <div key={c.label} className="sb-count">
+              <span className="sb-dot" style={{ background: c.dot }} />
+              <span className="sb-count-label">{c.label}</span>
+              <span className="sb-count-n">{c.n}</span>
+            </div>
+          ))}
+        </div>
+
+        {whoName && (
+          <div className="sb-filter">
+            Showing {whoName}&apos;s tasks
+            <button type="button" className="sb-clear" onClick={() => setWho(null)}>Show everyone</button>
+          </div>
+        )}
+
+        {grouped ? GROUPS.map((g) => {
+          const list = shown.filter(g.match).sort(g.sort);
+          const isFolded = folded[g.key];
+          return (
+            <section key={g.key} id={`sbg-${g.key}`} className={`pg-card sbg-card${isFolded ? " is-folded" : ""}`}>
+              <button type="button" className="sbg-head" aria-expanded={!isFolded} aria-controls={`sbg-body-${g.key}`} onClick={() => toggleGroup(g.key)}>
+                <svg className="sbg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                <span className="sbg-pill" style={{ background: g.tint, color: g.fg }}>
+                  <span className="sb-dot" style={{ background: g.dot }} />
+                  {g.label}
+                </span>
+                <span className="sbg-n">{list.length} {list.length === 1 ? "task" : "tasks"}</span>
+              </button>
+              {!isFolded && (
+                <div id={`sbg-body-${g.key}`} className="sb-scroll">
+                  <table className="sb-t">
+                    <thead>
+                      <tr>
+                        <th scope="col" style={{ width: "56%" }}>Task</th>
+                        <th scope="col" style={{ width: "11%" }}>Start date</th>
+                        <th scope="col" style={{ width: "11%" }}>Deadline</th>
+                        <th scope="col" style={{ width: "22%" }}>Assignee</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {list.map(row)}
+                      {list.length === 0 && (
+                        <tr><td colSpan={4} className="sb-empty">{q || who ? "No task matches." : "Nothing here."}</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          );
+        }) : (
+        <section className="pg-card">
+          <div className="sb-scroll">
+            <table className="sb-t">
+              <thead>
+                <tr>
+                  <th scope="col" style={{ width: "56%" }}>Task</th>
+                  <th scope="col" style={{ width: "11%" }}>Start date</th>
+                  <th scope="col" style={{ width: "11%" }}>Deadline</th>
+                  <th scope="col" style={{ width: "22%" }}>Assignee</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(row)}
                 {shown.length === 0 && !adding && (
                   <tr><td colSpan={4} className="sb-empty">{q || who ? "No task matches." : "No tasks yet."}</td></tr>
                 )}
@@ -264,6 +337,7 @@ export function SharedBoard({
             <div className="sb-foot"><button type="button" className="sb-add" onClick={() => setAdding(true)}>+ New task</button></div>
           )}
         </section>
+        )}
       </div>
 
       {detail && (

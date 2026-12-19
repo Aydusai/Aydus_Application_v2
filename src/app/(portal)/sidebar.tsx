@@ -962,8 +962,8 @@ export function SidebarNav({
       <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
         {canQuickAdd && (
           <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); }} title="Add task/goal" aria-label="Add task or goal" style={{ border: 0, cursor: "pointer" }}>
-            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", background: "#0F172A", color: "#fff", display: "grid", placeItems: "center" }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: "50%", background: "#7F56D9", color: "#fff", display: "grid", placeItems: "center" }}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             </span>
           </button>
         )}

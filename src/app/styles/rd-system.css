@@ -149,3 +149,20 @@ a.rds-notif-text:hover .rds-notif-msg { color: #53389E; }
 .fx-team-link:focus-visible, .fx-team-chev:focus-visible { outline: 2px solid #7F56D9; outline-offset: -2px; }
 .fx-team-chev { display: grid; place-items: center; align-self: stretch; width: 32px; flex-shrink: 0; padding: 0; border: 0; border-radius: 0 6px 6px 0; background: none; color: inherit; cursor: pointer; }
 .fx-team-chev:hover { background: #E2E8F0; }
+
+/* ---------- Team boards: one collapsible card per status ---------- */
+.sb-count.sbg-count { font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.sb-count.sbg-count:hover { border-color: #D6BBFB; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 4px 12px -6px rgba(127,86,217,.25); }
+.sb-count.sbg-count:focus-visible { outline: 2px solid #7F56D9; outline-offset: 2px; }
+.sbg-card { scroll-margin-top: 16px; }
+.sbg-card + .sbg-card { margin-top: 0; }
+.sbg-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 20px; border: 0; border-bottom: 1px solid #F1F5F9; background: #fff; font: inherit; text-align: left; cursor: pointer; }
+.sbg-card.is-folded .sbg-head { border-bottom: 0; }
+.sbg-head:hover { background: #FCFAFF; }
+.sbg-head:focus-visible { outline: 2px solid #7F56D9; outline-offset: -2px; }
+.sbg-chev { flex: none; color: #64748B; transition: transform .2s var(--ease-out, ease); }
+.sbg-card.is-folded .sbg-chev { transform: rotate(-90deg); }
+.sbg-pill { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sbg-pill .sb-dot { width: 7px; height: 7px; }
+.sbg-n { font-size: 13px; color: #64748B; white-space: nowrap; }
+@media (max-width: 640px) { .sbg-head { padding: 12px 16px; } }
