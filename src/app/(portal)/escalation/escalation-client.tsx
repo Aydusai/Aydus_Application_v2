@@ -76,13 +76,37 @@ export function LadderInfoButton() {
     return () => window.removeEventListener("aydus:ladder-state", sync);
   }, []);
   return (
-    <button type="button" className="fl-icon-btn" title="How the ladder works" aria-label="How the ladder works"
-      aria-expanded={open} aria-controls="ladder" style={open ? { background: "#F1F5F9", color: "#0F172A" } : undefined}
+    <button type="button" className={`pg-btn${open ? " is-on" : ""}`} aria-expanded={open} aria-controls="ladder-notes"
       onClick={() => window.dispatchEvent(new Event("aydus:ladder-info"))}>
-      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></svg>
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" /></svg>
+      How the ladder works
     </button>
   );
 }
+
+/** Copies the bot's invite command, for pasting into Slack. */
+export function CopyInvite() {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className="esc-copy" title={done ? "Copied" : "Copy"} aria-label={done ? "Copied" : "Copy the invite command"}
+      onClick={() => {
+        navigator.clipboard?.writeText("/invite @Mention Relay").then(() => { setDone(true); setTimeout(() => setDone(false), 1600); }, () => {});
+      }}>
+      {done
+        ? <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+        : <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>}
+    </button>
+  );
+}
+
+export const SLACK_LOGO = (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 54 54">
+    <path fill="#36C5F0" d="M19.7 0a5.4 5.4 0 0 0 0 10.8h5.4V5.4A5.4 5.4 0 0 0 19.7 0m0 14.4H5.4a5.4 5.4 0 0 0 0 10.8h14.3a5.4 5.4 0 0 0 0-10.8" />
+    <path fill="#2EB67D" d="M54 19.8a5.4 5.4 0 0 0-10.8 0v5.4h5.4a5.4 5.4 0 0 0 5.4-5.4m-14.4 0V5.4a5.4 5.4 0 0 0-10.8 0v14.4a5.4 5.4 0 0 0 10.8 0" />
+    <path fill="#ECB22E" d="M34.2 54a5.4 5.4 0 0 0 0-10.8h-5.4v5.4a5.4 5.4 0 0 0 5.4 5.4m0-14.4h14.4a5.4 5.4 0 0 0 0-10.8H34.2a5.4 5.4 0 0 0 0 10.8" />
+    <path fill="#E01E5A" d="M0 34.2a5.4 5.4 0 0 0 10.8 0v-5.4H5.4A5.4 5.4 0 0 0 0 34.2m14.4 0v14.4a5.4 5.4 0 0 0 10.8 0V34.2a5.4 5.4 0 0 0-10.8 0" />
+  </svg>
+);
 
 export function EscalationClient({ initial }: { initial: LoadResult }) {
   const [ladderOpen, setLadderOpen] = useState(false);
@@ -217,57 +241,52 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
 
   if (loadError) {
     return (
-      <div className="fl-box fl-empty" style={{ padding: "30px 24px" }}>
-        <p style={{ margin: "0 0 14px" }}>{loadError}</p>
-        <button type="button" className="fl-btn" onClick={load} disabled={loading}>
-          {loading ? "Trying…" : "Try again"}
-        </button>
+      <div className="pg-card">
+        <p className="pg-empty" style={{ borderTop: 0 }}>{loadError}</p>
+        <div style={{ padding: "0 20px 18px" }}>
+          <button type="button" className="pg-btn primary" onClick={load} disabled={loading}>
+            {loading ? "Trying…" : "Try again"}
+          </button>
+        </div>
       </div>
     );
   }
   if (!snapshot) return null;
 
   const stages = snapshot.stages;
+  const whoFor = (i: number) => i === 0
+    ? "The person tagged in the message, plus whoever is set for escalation 1."
+    : i === 1
+      ? "Whoever is set for escalation 2, plus everyone from escalation 1."
+      : `Whoever is set for escalation ${i + 1}, plus everyone from earlier steps.`;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+    <>
+      {/* The default ladder, step by step. */}
+      <section aria-label="The escalation ladder" className="esc-ladder">
+        {stages.map((st, i) => (
+          <div key={st.stage} className="esc-step">
+            <span aria-hidden="true" className="esc-mark">{i + 1}</span>
+            <span><b>After {formatMinutes(st.after_minutes)}</b><br />{whoFor(i)}</span>
+          </div>
+        ))}
+        <div className="esc-step">
+          <span aria-hidden="true" className="esc-mark">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
+          </span>
+          <span><b>Then every {formatMinutes(snapshot.repeat_minutes)}</b><br />Everyone is reminded until an @{domains[0] ?? "aydus.co"} teammate replies or reacts anywhere in the channel.</span>
+        </div>
+      </section>
+
       {ladderOpen && (
-        /* The default ladder, step by step. */
-        <section id="ladder" aria-labelledby="ladder-title" className="ops-ladder">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <h2 id="ladder-title" className="fl-h" style={{ margin: 0 }}>How the ladder works</h2>
-            <span style={{ flex: 1 }} />
-            <button type="button" className="ops-dots" aria-label="Close how the ladder works" onClick={() => setLadderOpen(false)} style={{ color: "#64748B" }}>
-              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        <section id="ladder-notes" aria-labelledby="ladder-title" className="pg-card esc-notes">
+          <div className="pg-card-head">
+            <div className="pg-card-titles"><h2 id="ladder-title" className="pg-card-title">How the ladder works</h2></div>
+            <button type="button" className="tk-dlg-x" aria-label="Close how the ladder works" onClick={() => setLadderOpen(false)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
-          <ol className="ops-steps">
-            {stages.map((st, i) => (
-              <li key={st.stage}>
-                <span className="ops-step-when">
-                  <span aria-hidden="true" className="ops-step-mark">{i + 1}</span>
-                  After {formatMinutes(st.after_minutes)}
-                </span>
-                <span className="ops-step-who">
-                  {i === 0
-                    ? "The person tagged in the message, plus whoever is set for escalation 1."
-                    : `Whoever is set for escalation ${i + 1}, plus everyone from escalation ${joinEscalationNumbers(Array.from({ length: i }, (_, k) => k + 1))}.`}
-                </span>
-              </li>
-            ))}
-            <li>
-              <span className="ops-step-when">
-                <span aria-hidden="true" className="ops-step-mark">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
-                </span>
-                Then every {formatMinutes(snapshot.repeat_minutes)}
-              </span>
-              <span className="ops-step-who">
-                Everyone is reminded until an @{domains[0] ?? "aydus.co"} teammate replies or reacts anywhere in the channel.
-              </span>
-            </li>
-          </ol>
-          <ul className="ops-ladder-notes">
+          <ul>
             <li>Only {domainList || "internal"} addresses are accepted. This ladder is internal-only.</li>
             <li>Each box takes more than one address. Separate them with commas.</li>
             <li>Each channel can set its own timings: change the time above any box. Each escalation has to come after the one before it.</li>
@@ -276,38 +295,36 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
         </section>
       )}
 
-      <section aria-labelledby="ch-title" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-        <h2 id="ch-title" className="fl-h" style={{ margin: 0 }}>Channels</h2>
-        <span className="fl-count">{channels.length}</span>
-        <span style={{ flex: 1 }} />
-        {banner && (
-          <span role="status" className={`ops-status${banner.tone === "err" ? " err" : ""}`} style={{ maxWidth: 520 }}>
-            {banner.tone === "err" && (
-              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M12 22a10 10 0 100-20 10 10 0 000 20zM12 8v4M12 16h.01" /></svg>
-            )}
-            {banner.text}
-          </span>
-        )}
-        <button type="button" className="fl-btn ghost" onClick={load} disabled={loading || saving}>
-          {loading ? "Refreshing…" : "Refresh"}
-        </button>
-        <button type="button" className="fl-btn" onClick={save} disabled={dirtyIds.length === 0 || invalidCount > 0 || badTimingIds.length > 0 || saving}>
-          {saving ? "Saving…" : dirtyIds.length > 0 ? `Save changes (${dirtyIds.length})` : "Save changes"}
-        </button>
-      </div>
-
-      {channels.length === 0 ? (
-        <div className="fl-empty">
-          <p style={{ fontWeight: 600, color: "#0F172A", margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
-          <p style={{ fontSize: 12.5, margin: 0 }}>
-            Invite it with <code className="ops-code">/invite @Mention Relay</code> in Slack, then check back in a minute -
-            it picks up new channels on its next poll.
-          </p>
+      <section aria-labelledby="ch-title" className="pg-card">
+        <div className="pg-card-head">
+          <span className="pg-ico esc-logo" aria-hidden="true">{SLACK_LOGO}</span>
+          <div className="pg-card-titles">
+            <h2 id="ch-title" className="pg-card-title">Channels</h2>
+            <div className="pg-card-sub">{channels.length} {channels.length === 1 ? "channel" : "channels"}</div>
+          </div>
+          <div className="esc-actions">
+            <button type="button" className="pg-btn" onClick={load} disabled={loading || saving}>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
+              {loading ? "Refreshing…" : "Refresh"}
+            </button>
+            <button type="button" className="pg-btn primary" onClick={save} disabled={dirtyIds.length === 0 || invalidCount > 0 || badTimingIds.length > 0 || saving}>
+              {saving ? "Saving…" : dirtyIds.length > 0 ? `Save changes (${dirtyIds.length})` : "Save changes"}
+            </button>
+          </div>
         </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          {channels.map((c) => (
+        {banner && (
+          <p role="status" className={`esc-banner${banner.tone === "err" ? " err" : ""}`}>{banner.text}</p>
+        )}
+
+        {channels.length === 0 ? (
+          <div className="pg-empty">
+            <p style={{ fontWeight: 600, color: "#0F172A", margin: "0 0 4px" }}>The bot isn&rsquo;t in any channels yet.</p>
+            <p style={{ fontSize: 12.5, margin: 0 }}>
+              Invite it with <code className="esc-code">/invite @Mention Relay</code> in Slack, then check back in a minute. It picks up new channels on its next poll.
+            </p>
+          </div>
+        ) : (
+          channels.map((c) => (
             <ChannelCard
               key={c.channel_id}
               channel={c}
@@ -320,11 +337,10 @@ export function EscalationClient({ initial }: { initial: LoadResult }) {
               mounted={mounted}
               dirty={dirtyIds.includes(c.channel_id)}
             />
-          ))}
-        </div>
-      )}
+          ))
+        )}
       </section>
-    </div>
+    </>
   );
 }
 
@@ -343,16 +359,15 @@ function ChannelCard({
 }) {
   const timingOk = ladderValid(row.minutes);
   return (
-    <div className="ops-ch">
-      <div className="ops-ch-head">
-        <span className="ops-ch-name"><span>#</span>{channel.channel_name}</span>
-        {dirty && <span style={{ fontSize: 12.5, color: "#64748B" }}>· Unsaved</span>}
-        <span style={{ fontSize: 12.5, color: "#64748B", marginLeft: "auto" }}>
-          {mounted && channel.updated_at ? `Last changed ${ago(channel.updated_at)}` : ""}
-        </span>
+    <div className="esc-ch">
+      <div className="esc-ch-head">
+        <span className="esc-ch-name">#{channel.channel_name}</span>
+        {dirty && <span className="hm-pill esc-amber">Unsaved</span>}
+        {!row.stage1_email.trim() && <span className="hm-pill esc-red">Needs an email</span>}
+        <span className="esc-ago">{mounted && channel.updated_at ? `Last changed ${ago(channel.updated_at)}` : ""}</span>
       </div>
 
-      <div className="ops-ch-grid">
+      <div className="esc-grid">
         {stages.map((st, i) => {
           const field = FIELDS[i];
           if (!field) return null;
@@ -368,9 +383,9 @@ function ChannelCard({
           const bad = invalidEmails(value, domains);
           const flagged = rejectedFields?.has(field);
           return (
-            <div key={st.stage} style={{ minWidth: 0 }}>
-              <div className="ops-ch-label">
-                <span>Escalation {i + 1}, after</span>
+            <div key={st.stage} className="esc-col">
+              <span className="esc-label">Escalation {i + 1}, after</span>
+              <div className="esc-time">
                 <TimeField
                   minutes={row.minutes[i]}
                   onChange={(m) => onMinutes(i, m)}
@@ -382,11 +397,11 @@ function ChannelCard({
                 multiple
                 value={displayValue}
                 onChange={(e) => onChange(field, e.target.value)}
-                placeholder={st.stage === 1 ? "Required - no default" : ""}
+                placeholder={st.stage === 1 ? "Required, add an email" : ""}
                 title={showingDefault ? "The default for this stage - edit to set a different address" : undefined}
                 aria-label={`Escalation ${i + 1} emails for #${channel.channel_name}`}
                 aria-invalid={bad.length > 0 || !!flagged}
-                className={`fl-input${bad.length || flagged ? " is-error" : ""}`}
+                className={`esc-input${bad.length || flagged ? " is-error" : ""}`}
               />
               {bad.length > 0 && (
                 <p className="fl-error" style={{ margin: "6px 0 0" }}>
@@ -395,7 +410,7 @@ function ChannelCard({
               )}
               {bad.length === 0 && flagged && (
                 <p className="fl-error" style={{ margin: "6px 0 0" }}>
-                  Rejected by the relay - cleared.
+                  Rejected by the relay, so it was cleared.
                 </p>
               )}
             </div>
@@ -433,16 +448,15 @@ function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: 
     setDraft(String(u === "hrs" ? minutes / 60 : minutes));
   }, [minutes]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cls = `ops-time${invalid ? " is-error" : ""}`;
+  const err = invalid ? " is-error" : "";
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+    <>
       <input
         inputMode="decimal"
         value={draft}
         onChange={(e) => { setDraft(e.target.value); onChange(toMinutes(e.target.value, factor)); }}
         aria-label="Time before this escalation"
-        className={cls}
-        style={{ width: 34, textAlign: "right" }}
+        className={`esc-input esc-num${err}`}
       />
       <select
         value={unit}
@@ -452,12 +466,11 @@ function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: 
           onChange(toMinutes(draft, u === "hrs" ? 60 : 1));
         }}
         aria-label="Unit"
-        className={cls}
-        style={{ cursor: "pointer" }}
+        className={`esc-input esc-unit${err}`}
       >
         <option value="min">min</option>
         <option value="hrs">hrs</option>
       </select>
-    </span>
+    </>
   );
 }

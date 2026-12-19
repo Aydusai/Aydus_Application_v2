@@ -451,3 +451,42 @@ h1, h2, h3 { font-family: var(--font-text); font-weight: 600; letter-spacing: -0
   .tk-dlg-head { padding: 16px 16px 14px; }
   .tk-dlg-body { padding: 14px 16px 16px; }
 }
+
+/* ── Slack escalation ── */
+.pg-btn.is-on { background: var(--c-hover); color: var(--c-ink); }
+.esc-sub { margin: 4px 0 0; max-width: 720px; font-size: 13.5px; line-height: 1.5; color: var(--c-soft); }
+.esc-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: #F1F5F9; padding: 1px 6px; border-radius: 4px; color: var(--c-ink); }
+.esc-copy { display: inline-flex; vertical-align: middle; margin-left: 2px; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--c-soft); cursor: pointer; }
+.esc-copy:hover { background: var(--c-hover); color: var(--c-ink); }
+.esc-ladder { display: flex; flex-wrap: wrap; gap: 16px 24px; padding: 18px 20px; border: 1px solid var(--c-violet-line); border-radius: 10px; background: #FCFAFF; }
+.esc-step { flex: 1 1 200px; display: flex; gap: 10px; font-size: 13px; line-height: 1.45; color: var(--c-body); }
+.esc-step b { color: var(--c-ink); font-weight: 600; }
+.esc-mark { width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--c-violet-tint); color: var(--c-violet-text); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.esc-notes ul { margin: 0; padding: 0 20px 18px 40px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--c-body); }
+.pg-ico.esc-logo { background: #fff; border: 1px solid var(--c-line); box-sizing: border-box; }
+.esc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.esc-banner { margin: 0 20px 14px; padding: 8px 12px; border-radius: 8px; background: #F0FDF4; color: #166534; font-size: 13px; }
+.esc-banner.err { background: #FEF3F2; color: #B42318; }
+.esc-ch { padding: 16px 20px 18px; border-top: 1px solid #F1F5F9; }
+.esc-ch-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.esc-ch-name { font-size: 14px; font-weight: 600; }
+.hm-pill.esc-amber { background: #FFFAEB; color: #B54708; }
+.hm-pill.esc-red { background: #FEF3F2; color: #B42318; }
+.esc-ago { font-size: 12.5px; color: var(--c-soft); }
+.esc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.esc-col { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.esc-label { font-size: 12.5px; font-weight: 500; color: var(--c-body); }
+.esc-time { display: flex; gap: 6px; }
+.esc-input { height: 36px; box-sizing: border-box; width: 100%; min-width: 0; padding: 0 12px; border: 1px solid #E2E8F0; border-radius: 6px; background: #fff; font: 400 13.5px var(--font-text); color: var(--c-ink); }
+.esc-input::placeholder { color: var(--c-faint); }
+.esc-input:focus { outline: none; border-color: var(--c-violet); box-shadow: 0 0 0 3px #F4EBFF; }
+.esc-input.is-error { border-color: #FDA29B; }
+.esc-num { width: 64px; flex: none; }
+select.esc-unit {
+  width: 76px; flex: none; padding-right: 30px; appearance: none; -webkit-appearance: none; cursor: pointer;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;
+}
+@media (max-width: 868px) {
+  .esc-ch { padding: 14px 16px 16px; }
+  .esc-ladder { padding: 16px; }
+}
