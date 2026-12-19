@@ -19,7 +19,8 @@ import {
   type LeaveRecordRow,
   type CreditHistoryRow,
 } from "@/app/leave-attendance-actions";
-import { Modal, PersonSelect, type PersonOption } from "../people-ui";
+import { Modal, type PersonOption } from "../people-ui";
+import { Floating } from "../floating";
 import { CreditHistoryTable } from "./credit-history";
 import { ConfirmDialog } from "../confirm";
 import { PersonAvatar } from "../avatar";
@@ -344,16 +345,12 @@ export function TeamRecords() {
           <h2 id="rda-tr-h" className="pg-card-title">Leave records</h2>
           {rows && <div className="pg-card-sub">{n} record{n === 1 ? "" : "s"}</div>}
         </div>
-      </div>
-
-      <div className="rda-tools">
-        <div style={{ flex: "0 1 240px", minWidth: 190 }}><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
-        <div style={{ flex: "0 1 200px", minWidth: 170 }}><TypeChecklist value={types} onChange={setTypes} /></div>
-        <div className="rda-seg" role="group" aria-label="Status">
-          {STATUS_FILTERS.map((st) => (
-            <button key={st} type="button" className={status === st ? "on" : ""} aria-pressed={status === st} onClick={() => setStatus(st)}>{st === "ALL" ? "Any status" : STATUS_LABEL[st]}</button>
-          ))}
-        </div>
+        <RecordFilters
+          people={people}
+          personId={personId} onPerson={setPersonId}
+          types={types} onTypes={setTypes}
+          status={status} onStatus={setStatus}
+        />
       </div>
 
       <LegacyImport onDone={() => setReload((x) => x + 1)} />
@@ -426,35 +423,78 @@ export function TeamRecords() {
   );
 }
 
-/** Types as a dropdown of checkboxes: tick any number; none ticked means every type. */
-function TypeChecklist({ value, onChange }: { value: LeaveType[]; onChange: (v: LeaveType[]) => void }) {
+const FILTER_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" /></svg>;
+
+/**
+ * One filter button in the card header. It opens a floating panel (a bottom
+ * sheet on a phone) with Employee, Type and Status; a count on the button
+ * says how many filters are on.
+ */
+function RecordFilters({ people, personId, onPerson, types, onTypes, status, onStatus }: {
+  people: PersonOption[];
+  personId: string | null; onPerson: (id: string | null) => void;
+  types: LeaveType[]; onTypes: (v: LeaveType[]) => void;
+  status: LeaveStatus | "ALL"; onStatus: (s: LeaveStatus | "ALL") => void;
+}) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  const all = ALL_TYPES;
-  const everything = value.length === all.length;
-  const label = everything ? "All types" : value.length === 0 ? "No types" : value.length <= 2 ? value.map((t) => TYPE_LABEL[t]).join(", ") : `${value.length} types`;
-  const toggle = (t: LeaveType) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
+  const [q, setQ] = useState("");
+  const btnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (!open) setQ(""); }, [open]);
+  const everyType = types.length === ALL_TYPES.length;
+  const active = (personId ? 1 : 0) + (everyType ? 0 : 1) + (status === "ALL" ? 0 : 1);
+  const query = q.trim().toLowerCase();
+  const shown = query ? people.filter((p) => p.label.toLowerCase().includes(query)) : people;
+  const toggleType = (t: LeaveType) => onTypes(types.includes(t) ? types.filter((x) => x !== t) : [...types, t]);
+  const clear = () => { onPerson(null); onTypes(ALL_TYPES); onStatus("ALL"); };
   return (
-    <div ref={ref} className="tl-check">
-      <button type="button" className="fl-input tl-check-btn" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span>{label}</span>
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2.2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+    <>
+      <button ref={btnRef} type="button" className={`pg-btn rda-sq rda-filter-btn${open ? " is-on" : ""}`} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={active ? `Filters (${active} on)` : "Filters"} title="Filters" onClick={() => setOpen((o) => !o)}>
+        {FILTER_ICON}
+        {active > 0 && <span className="rda-filter-count" aria-hidden="true">{active}</span>}
       </button>
-      {open && (
-        <div className="tl-check-menu" role="group" aria-label="Types">
-          <label className="tl-check-row"><input type="checkbox" checked={everything} onChange={() => onChange(everything ? [] : all)} />All types</label>
-          {all.map((t) => (
-            <label key={t} className="tl-check-row"><input type="checkbox" checked={value.includes(t)} onChange={() => toggle(t)} />{TYPE_LABEL[t]}</label>
-          ))}
+      <Floating anchor={btnRef} open={open} onClose={() => setOpen(false)} align="right" width={360} sheet className="rda-filters" role="dialog" ariaLabel="Filters">
+        <div className="rda-filters-head">
+          <span className="rda-filters-title">Filters</span>
+          <button type="button" className="rda-lnk" disabled={active === 0} onClick={clear}>Clear filters</button>
         </div>
-      )}
-    </div>
+
+        <div className="rda-filters-sec">
+          <div className="rda-filters-label">Employee</div>
+          <label className="rda-search rda-filters-search">
+            {SEARCH_ICON}
+            <input autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" placeholder="Search names" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search employees" />
+          </label>
+          <div className="rda-filters-list" role="listbox" aria-label="Employee">
+            {!query && (
+              <button type="button" role="option" aria-selected={personId === null} className={`rda-filters-opt${personId === null ? " on" : ""}`} onClick={() => onPerson(null)}>All employees</button>
+            )}
+            {shown.length === 0 && <div className="rda-filters-none">No one matches &ldquo;{q}&rdquo;.</div>}
+            {shown.map((p) => (
+              <button key={p.id} type="button" role="option" aria-selected={personId === p.id} className={`rda-filters-opt${personId === p.id ? " on" : ""}`} onClick={() => onPerson(p.id)}>{p.label}</button>
+            ))}
+          </div>
+        </div>
+
+        <div className="rda-filters-sec">
+          <div className="rda-filters-label">Type</div>
+          <div className="rda-filters-checks" role="group" aria-label="Type">
+            <label className="tl-check-row"><input type="checkbox" checked={everyType} onChange={() => onTypes(everyType ? [] : ALL_TYPES)} />All types</label>
+            {ALL_TYPES.map((t) => (
+              <label key={t} className="tl-check-row"><input type="checkbox" checked={types.includes(t)} onChange={() => toggleType(t)} />{TYPE_LABEL[t]}</label>
+            ))}
+          </div>
+        </div>
+
+        <div className="rda-filters-sec">
+          <div className="rda-filters-label">Status</div>
+          <div className="rda-seg" role="group" aria-label="Status">
+            {STATUS_FILTERS.map((st) => (
+              <button key={st} type="button" className={status === st ? "on" : ""} aria-pressed={status === st} onClick={() => onStatus(st)}>{st === "ALL" ? "Any" : STATUS_LABEL[st]}</button>
+            ))}
+          </div>
+        </div>
+      </Floating>
+    </>
   );
 }

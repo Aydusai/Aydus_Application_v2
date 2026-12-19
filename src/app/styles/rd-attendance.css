@@ -36,7 +36,7 @@
 .rda-bal-head { position: relative; }
 .rda-bal-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rda-info { position: static; }
-.rda-pop { position: absolute; right: 20px; top: calc(100% - 6px); z-index: 30; width: 340px; max-width: calc(100% - 40px); box-sizing: border-box; padding: 16px 18px; border-radius: 10px; background: #fff; border: 1px solid #E2E8F0; box-shadow: 0 12px 32px -12px rgba(15,23,42,.18); }
+.rda-pop { box-sizing: border-box; padding: 16px 18px; border-radius: 10px; background: #fff; border: 1px solid #E2E8F0; box-shadow: 0 12px 32px -12px rgba(15,23,42,.18); }
 .rda-pop-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
 .rda-pop ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 7px; font-size: 13px; line-height: 1.5; color: #475569; }
 .rda-pop b { color: #0F172A; font-weight: 600; }
@@ -105,6 +105,26 @@
   .rda-tools { padding: 0 16px 14px; }
 }
 .rda-card .sb-scroll { position: relative; }
+.rda-filter-btn { position: relative; margin-left: auto; flex: none; }
+.rda-filter-count { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 999px; background: var(--c-violet, #7F56D9); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px #fff; }
+.rda-filters { background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; box-shadow: 0 12px 32px -12px rgba(15,23,42,.22); font-family: var(--font-text); color: #0F172A; }
+.rda-filters.flt-sheet { border: 0; border-radius: 14px 14px 0 0; }
+.rda-filters-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
+.rda-filters-title { font-size: 14px; font-weight: 600; }
+.rda-filters-sec { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-top: 1px solid #F1F5F9; }
+.rda-filters-sec:last-child { padding-bottom: 16px; }
+.rda-filters-label { font-size: 12px; font-weight: 500; color: #64748B; }
+.rda-filters-search { flex: none; width: 100%; }
+.rda-filters-list { display: flex; flex-direction: column; max-height: 168px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; }
+.rda-filters-opt { flex: none; text-align: left; padding: 7px 8px; border: 0; border-radius: 6px; background: none; font: 400 13px var(--font-text); color: #0F172A; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rda-filters-opt:hover { background: #F8FAFC; }
+.rda-filters-opt.on { background: #F9F5FF; color: #53389E; font-weight: 500; }
+.rda-filters-none { padding: 8px; font-size: 13px; color: #64748B; }
+.rda-filters-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; margin: 0 -6px; }
+.rda-filters-checks .tl-check-row { padding: 6px; font-size: 13px; white-space: normal; }
+.rda-filters-checks .tl-check-row input { flex: none; accent-color: var(--c-violet, #7F56D9); }
+.rda-filters .rda-seg { align-self: stretch; }
+.rda-filters .rda-seg button { flex: 1 1 auto; padding: 5px 8px; }
 
 /* ── Holidays ── */
 .rda-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 0; border: 0; background: none; cursor: pointer; font: 500 13px var(--font-text); color: #64748B; }
@@ -129,6 +149,28 @@
 .rda-menu button.is-danger:hover { background: #FEF3F2; }
 .pg-card.rda-ovf { overflow: visible; }
 .pg-card.rda-ovf > .rda-row-item:last-child { border-radius: 0 0 10px 10px; }
+
+/* ── Floating panels (floating.tsx): drawn on <body>, so a card's overflow can't clip them ── */
+.flt-pop.flt-pop { position: fixed; top: auto; right: auto; bottom: auto; left: auto; z-index: 90; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; max-width: calc(100vw - 16px); }
+.flt-pop.rda-menu { display: flex; min-width: 140px; }
+.flt-pop.tl-check-menu { min-width: 0; }
+.flt-dim { position: fixed; inset: 0; z-index: 90; background: rgba(15,23,42,.12); display: flex; align-items: flex-end; justify-content: center; }
+.flt-dim.is-center { align-items: center; padding: 24px; }
+.flt-sheet { width: 100%; max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; background: #fff; border-radius: 14px 14px 0 0; box-shadow: 0 -12px 32px rgba(15,23,42,.14); padding-bottom: env(safe-area-inset-bottom); }
+.flt-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 6px; }
+.flt-sheet-title { font-size: 15px; font-weight: 600; color: #0F172A; }
+.flt-x { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; color: #64748B; cursor: pointer; }
+.flt-x:hover { background: #F1F5F9; color: #0F172A; }
+.flt-dialog { width: 100%; max-width: 480px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; box-sizing: border-box; background: #fff; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5, 0 24px 60px rgba(15,23,42,.16); overflow: hidden; }
+.flt-dialog.is-wide { max-width: 760px; }
+.flt-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 12px 20px; border-bottom: 1px solid #F1F5F9; }
+.flt-dialog-title { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: 0; color: #0F172A; }
+.flt-dialog-body { flex: 1; min-height: 0; overflow-y: auto; }
+.flt-dialog-body > .pg-empty { border-top: 0; }
+@media (max-width: 640px) {
+  .flt-dim.is-center { padding: 8px; }
+  .flt-dialog, .flt-dialog.is-wide { max-width: none; height: calc(100vh - 16px); height: calc(100dvh - 16px); max-height: none; }
+}
 
 /* ── Signed-out pages: sign in, passwords, joining ── */
 .rda-auth { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 48px 16px; background: #FAFAFA; color: #0F172A; font-family: var(--font-text); }
@@ -182,3 +224,6 @@
 @media (max-width: 560px) {
   .rda-join-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Attendance header: Team (admins) and Holidays side by side. */
+.rda-head-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
