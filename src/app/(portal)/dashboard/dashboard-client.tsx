@@ -614,7 +614,7 @@ export function AssignTaskButton({ people }: { people: PickerOption[] }) {
         style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 42, padding: "0 19px", border: 0, borderRadius: 999, background: "#fff", color: "var(--studio-ink)", fontFamily: "var(--font-studio)", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
       >
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-        Add Task / Goal
+        Add task
       </button>
       {open && <AssignTaskModal people={people} onClose={() => setOpen(false)} />}
     </>
@@ -627,13 +627,12 @@ function AssignTaskModal({ people, onClose }: { people: PickerOption[]; onClose:
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
   const [ownerIds, setOwnerIds] = useState<string[]>([]);
-  const [kind, setKind] = useState<"TASK" | "GOAL" | null>(null);
+  const kind = "TASK" as const;
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
 
   function submit() {
     setErr("");
-    if (!kind) { setErr("Choose whether this is a Task or a Weekly goal."); return; }
     startT(async () => {
       const res = await assignTaskAction({ title, description, deadline, ownerIds, kind });
       if (!res.ok) { setErr(res.message); return; }
@@ -645,21 +644,10 @@ function AssignTaskModal({ people, onClose }: { people: PickerOption[]; onClose:
   return (
     <div onClick={onClose} style={overlay}>
       <div onClick={(e) => e.stopPropagation()} style={modal}>
-        <ModalHead title="Add Task / Goal" onClose={onClose} />
+        <ModalHead title="Add task" onClose={onClose} />
         {err && <ErrBox>{err}</ErrBox>}
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <Labeled label="Type">
-            <div role="radiogroup" aria-label="Type" style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 9, overflow: "hidden", width: "fit-content" }}>
-              {([["TASK", "Task"], ["GOAL", "Weekly goal"]] as const).map(([k, label]) => (
-                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                  style={{ fontFamily: "var(--font-sans)", fontSize: 13, fontWeight: 600, padding: "8px 18px", border: "none", cursor: "pointer", background: kind === k ? "var(--ink)" : "var(--sheet)", color: kind === k ? "var(--paper)" : "var(--soft)" }}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </Labeled>
-
           <Labeled label="Name">
             <input style={fInp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Draft the Q3 report" autoFocus />
           </Labeled>
@@ -688,13 +676,11 @@ function AssignTaskModal({ people, onClose }: { people: PickerOption[]; onClose:
           </Labeled>
 
           <p className="faint" style={{ fontSize: 12, margin: 0, lineHeight: 1.5 }}>
-            {kind === "GOAL"
-              ? "Each person gets this as a weekly goal on their Board, in the deadline's week (or this week)."
-              : "Each person gets this on their own Board, in Not started."}
+            Each person gets this on their own Board, in Not started.
           </p>
         </div>
 
-        <ModalFoot onClose={onClose} onSubmit={submit} pending={pending} label={kind === "GOAL" ? "Add goal" : "Add task"} busy="Adding…" />
+        <ModalFoot onClose={onClose} onSubmit={submit} pending={pending} label="Add task" busy="Adding…" />
       </div>
     </div>
   );

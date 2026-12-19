@@ -28,7 +28,8 @@ export type TimelineItem = {
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const KIND: Record<TimelineItem["kind"], { label: string; cls: string }> = {
-  WG: { label: "Goal", cls: "wg" },
+  // Older weekly goals read as tasks now: everything on a Board is a task.
+  WG: { label: "Task", cls: "wg" },
   T: { label: "Task", cls: "t" },
   TK: { label: "Ticket", cls: "tk" },
 };
@@ -149,7 +150,7 @@ export function ActionTimeline({ items, todayISO, team }: { items: TimelineItem[
 }
 
 const KIND_ICON: Record<TimelineItem["kind"], React.ReactNode> = {
-  WG: <path d="M12 22a10 10 0 100-20 10 10 0 000 20zM12 18a6 6 0 100-12 6 6 0 000 12zM12 14a2 2 0 100-4 2 2 0 000 4z" />,
+  WG: <path d="M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM9 12l2 2 4-4" />,
   T: <path d="M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM9 12l2 2 4-4" />,
   TK: <path d="M2 9a3 3 0 010 6v2a2 2 0 002 2h16a2 2 0 002-2v-2a3 3 0 010-6V7a2 2 0 00-2-2H4a2 2 0 00-2 2zM13 5v2M13 17v2M13 11v2" />,
 };

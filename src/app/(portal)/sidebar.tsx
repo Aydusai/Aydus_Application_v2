@@ -623,9 +623,9 @@ export function SidebarNav({
 
     ...(SHOW_SPACES ? campaigns : []).map((c) => ({ key: `space-${c.id}`, label: c.name, sub: "Space", href: spaceHref(c), icon: <IconSheets /> })),
     ...(SHOW_SPACES && (campaigns.length > 0 || canCreateCampaign) ? [{ key: "spaces", label: "Spaces", href: "/spaces", icon: <IconCampaigns /> }] : []),
-    ...(kanban.myBoard ? [{ key: "my-board", label: "Board", sub: "Weekly goals & tasks", href: myBoardHref, icon: <IconBoard /> }] : []),
+    ...(kanban.myBoard ? [{ key: "my-board", label: "Board", sub: "Your tasks", href: myBoardHref, icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
-    ...(kanban.teamBoards.length > 0 ? [{ key: "team-boards", label: "Team boards", sub: "Everyone's tasks and goals", href: "/team-boards", icon: <IconTeam /> }] : []),
+    ...(kanban.teamBoards.length > 0 ? [{ key: "team-boards", label: "Team boards", sub: "Everyone's tasks", href: "/team-boards", icon: <IconTeam /> }] : []),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
     ...visibleStandalone.map((i) => ({ key: i.key, label: i.label, href: i.href, icon: i.icon })),
     ...(canAdmin ? [{ key: "admin", label: "Administration", href: adminHref, icon: <IconAdmin /> }] : []),
@@ -654,7 +654,7 @@ export function SidebarNav({
         <div style={{ padding: "0 12px 2px" }}>
           <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
             <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
-            Add task/goal
+            Add task
           </button>
         </div>
       )}
@@ -973,7 +973,7 @@ export function SidebarNav({
       {bell && <div className="sb-desktop sb-rail-bell">{bell}</div>}
       <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
         {canQuickAdd && (
-          <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); }} title="Add task/goal" aria-label="Add task or goal" style={{ border: 0, cursor: "pointer" }}>
+          <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); }} title="Add task" aria-label="Add task" style={{ border: 0, cursor: "pointer" }}>
             <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: "50%", background: "#7F56D9", color: "#fff", display: "grid", placeItems: "center" }}>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
             </span>

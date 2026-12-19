@@ -2241,7 +2241,7 @@ export async function addWeeklyGoalAction(
     },
   });
   // The activity log is written after the reply, so adding doesn't wait on it.
-  after(() => logBoard(boardId, actor, `added weekly goal ${q(t)}${deadline ? `, due ${fmtDate(deadline)}` : ""}`));
+  after(() => logBoard(boardId, actor, `added task ${q(t)}${deadline ? `, due ${fmtDate(deadline)}` : ""}`));
   revalidatePath("/kanban");
   revalidatePath("/weekly-goals");
   return { ok: true };
