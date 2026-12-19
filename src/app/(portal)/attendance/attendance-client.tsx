@@ -124,25 +124,21 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initi
         {tab === "me" && <MyDays requests={mine} holidays={holidays} />}
 
         {tab === "apply" && (
-          <div className="att-apply">
+          <>
             {balances && <BalanceCard b={balances} />}
-            <ApplyForm balances={balances} onSubmitted={() => { loadBalances(); loadMine(); }} />
-            <section aria-labelledby="fp-mine-h">
-              <div className="fp-sec-head">
-                <h2 id="fp-mine-h" className="fl-h">My requests</h2>
-                <span className="fl-count">{mine?.length ?? 0}</span>
-              </div>
+            <div className="rda-apply-cols">
+              <ApplyForm balances={balances} onSubmitted={() => { loadBalances(); loadMine(); }} />
               <RequestList rows={mine} error={mineError} onCancel={cancel} />
-            </section>
-          </div>
+            </div>
+          </>
         )}
 
         {tab === "team" && isAdmin && (
           <>
-            <div className="fp-seg" role="group" aria-label="Team view" style={{ alignSelf: "flex-start" }}>
-              <button type="button" aria-pressed={teamView === "attendance"} onClick={() => setTeamView("attendance")}>Attendance</button>
-              <button type="button" aria-pressed={teamView === "balances"} onClick={() => setTeamView("balances")}>Leave balances</button>
-              <button type="button" aria-pressed={teamView === "records"} onClick={() => setTeamView("records")}>Leave records</button>
+            <div className="rda-seg" role="group" aria-label="Team view">
+              {([["attendance", "Attendance"], ["balances", "Leave balances"], ["records", "Leave records"]] as const).map(([k, label]) => (
+                <button key={k} type="button" className={teamView === k ? "on" : ""} aria-pressed={teamView === k} onClick={() => setTeamView(k)}>{label}</button>
+              ))}
             </div>
             {teamView === "attendance" ? <TeamAttendance /> : teamView === "balances" ? <TeamBalances /> : <TeamRecords />}
           </>

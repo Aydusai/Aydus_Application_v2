@@ -22,17 +22,16 @@ import {
 import { Modal, PersonSelect, type PersonOption } from "../people-ui";
 import { CreditHistoryTable } from "./credit-history";
 import { ConfirmDialog } from "../confirm";
+import { PersonAvatar } from "../avatar";
 import { TYPE_LABEL, STATUS_LABEL, typeLabelOf, fmtDay, fmtInstantDay, type LeaveType, type LeaveStatus } from "./leave-format";
 
 const ADJUST_LABEL = { EL: "Earned Leave", SL: "Sick Leave" } as const;
 
+const SEARCH_ICON = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
+
+/** One balance: what's left, with what was credited and used on hover. */
 function Cell({ left, accrued, used }: { left: number; accrued: number; used: number }) {
-  return (
-    <div>
-      <b style={{ fontWeight: 600, fontSize: 15 }}>{left}</b> <span className="fl-muted" style={{ fontSize: 12.5 }}>left</span>
-      <div className="fp-row-meta">{accrued} accrued · {used} used</div>
-    </div>
-  );
+  return <span title={`${accrued} credited · ${used} used`}>{left}</span>;
 }
 
 /** Admin: every full-time employee's leave position, with add/remove days and each person's credit history. */
@@ -75,49 +74,69 @@ export function TeamBalances() {
   }
 
   const shown = (rows ?? []).filter((r) => !q.trim() || `${r.name} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const n = rows?.length ?? 0;
 
   return (
     <>
-      {error && <div className="fp-error" role="alert">{error}</div>}
-      {ok && <div className="fp-ok" role="status">{ok}</div>}
+      {error && <div className="rda-note is-err" role="alert">{error}</div>}
+      {ok && <div className="rda-note is-ok" role="status">{ok}</div>}
 
-      <section aria-labelledby="fp-tb-h">
-        <div className="fp-sec-head">
-          <h2 id="fp-tb-h" className="fl-h">Team balances</h2>
-          <span className="fl-count">{rows?.length ?? 0}</span>
-          {skipped > 0 && <span className="fp-sec-note">{skipped} intern/freelancer{skipped === 1 ? "" : "s"} not listed: no leave account</span>}
+      <section className="pg-card rda-card" aria-labelledby="rda-tb-h">
+        <div className="pg-card-head">
+          <span className="pg-ico" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5" /></svg>
+          </span>
+          <div className="pg-card-titles">
+            <h2 id="rda-tb-h" className="pg-card-title">Team balances</h2>
+            <div className="pg-card-sub">
+              {n} {n === 1 ? "person" : "people"}
+              {skipped > 0 && <> · {skipped} intern/freelancer{skipped === 1 ? "" : "s"} not listed: no leave account</>}
+            </div>
+          </div>
+          <label className="rda-search">
+            {SEARCH_ICON}
+            <input placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+          </label>
         </div>
         {/* Only shown when something's off; nothing to say when every balance adds up. */}
         {rows && offRows.length > 0 && (
-            <div className="fp-error" role="alert" style={{ marginBottom: 10, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                <span style={{ flex: "1 1 260px" }}>{offRows.length} balance{offRows.length === 1 ? " doesn't" : "s don't"} add up ({offRows.map((r) => r.name).join(", ")}). Fix sets left to accrued - used and is logged.</span>
-                <button type="button" className="fl-btn sm" disabled={pending} onClick={fixAll}>Fix</button>
-              </div>
+          <div className="rda-strip is-err" role="alert">
+            <span>{offRows.length} balance{offRows.length === 1 ? " doesn't" : "s don't"} add up ({offRows.map((r) => r.name).join(", ")}). Fix sets left to accrued - used and is logged.</span>
+            <button type="button" className="pg-btn" disabled={pending} onClick={fixAll}>Fix</button>
+          </div>
         )}
-        <div className="fp-toolbar" style={{ marginBottom: 10 }}>
-          <input className="fl-input" style={{ maxWidth: 260 }} placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
-        </div>
         {!rows ? (
-          <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
+          <p className="pg-empty">Loading…</p>
         ) : shown.length === 0 ? (
-          <p className="fl-empty" style={{ margin: 0 }}>No one to show.</p>
+          <p className="pg-empty">No one to show.</p>
         ) : (
-          <div className="fp-card fp-table-box">
-            <table className="fp-table" style={{ minWidth: 820 }}>
+          <div className="sb-scroll">
+            <table className="sb-t rda-tb-t">
               <thead>
-                <tr><th>Name</th><th>Earned</th><th>Sick</th><th>Menstrual</th><th>Unpaid</th><th /></tr>
+                <tr><th scope="col">Name</th><th scope="col">Earned</th><th scope="col">Sick</th><th scope="col">Menstrual</th><th scope="col">Unpaid</th><th scope="col" aria-label="Actions" /></tr>
               </thead>
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.id}>
-                    <td><b style={{ fontWeight: 600 }}>{r.name}</b><div className="fp-row-meta">{r.email}</div>{(r.off.el !== 0 || r.off.sl !== 0) && <div className="fp-row-meta" style={{ color: "#C2392F" }}>Doesn&rsquo;t add up</div>}</td>
+                    <td>
+                      <span className="rda-person">
+                        <PersonAvatar name={r.name} size={28} />
+                        <span className="rda-person-text">
+                          <span className="rda-person-name">{r.name}</span>
+                          <span className="rda-row-sub">Full time</span>
+                          {(r.off.el !== 0 || r.off.sl !== 0) && <span className="rda-row-sub rda-err-text">Doesn&rsquo;t add up</span>}
+                        </span>
+                      </span>
+                    </td>
                     <td><Cell left={r.summary.el.available} accrued={r.summary.el.accrued} used={r.summary.el.used} /></td>
                     <td><Cell left={r.summary.sl.available} accrued={r.summary.sl.accrued} used={r.summary.sl.used} /></td>
-                    <td>{r.summary.mlEligible ? <Cell left={r.summary.ml.available} accrued={r.summary.ml.accrued} used={r.summary.ml.used} /> : <span className="fl-muted">-</span>}</td>
-                    <td className="num">{r.summary.lopYear}</td>
-                    <td className="end">
-                      <button type="button" className="fp-link-btn" onClick={() => openHistory(r)}>History</button>{" "}
-                      <button type="button" className="fl-btn ghost" style={{ height: 30, fontSize: 13 }} onClick={() => { setAdjust(r); setError(null); setOk(null); }}>Adjust</button>
+                    <td>{r.summary.mlEligible ? <Cell left={r.summary.ml.available} accrued={r.summary.ml.accrued} used={r.summary.ml.used} /> : "-"}</td>
+                    <td>{r.summary.lopYear}</td>
+                    <td>
+                      <div className="rda-acts">
+                        <button type="button" className="rda-lnk" onClick={() => openHistory(r)}>History</button>
+                        <button type="button" className="rda-lnk" onClick={() => { setAdjust(r); setError(null); setOk(null); }}>Adjust</button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -127,26 +146,27 @@ export function TeamBalances() {
         )}
       </section>
 
-      <section aria-labelledby="fp-adj-h">
-        <div className="fp-sec-head">
-          <h2 id="fp-adj-h" className="fl-h">Recent adjustments</h2>
-          <span className="fl-count">{recent.length}</span>
+      <section className="pg-card" aria-labelledby="rda-adj-h">
+        <div className="pg-card-head">
+          <span className="pg-ico" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+          </span>
+          <div className="pg-card-titles">
+            <h2 id="rda-adj-h" className="pg-card-title">Recent adjustments</h2>
+            <div className="pg-card-sub">{recent.length} adjustment{recent.length === 1 ? "" : "s"}</div>
+          </div>
         </div>
         {recent.length === 0 ? (
-          <p className="fl-empty" style={{ margin: 0 }}>No adjustments yet.</p>
-        ) : (
-          <div>
-            {recent.map((h) => (
-              <div key={h.id} className="fp-row top wrap">
-                <div className="fp-row-main">
-                  <span className="fp-row-title"><b>{h.person}</b> <span className="fl-muted">·</span> {h.days > 0 ? "+" : "−"}{Math.abs(h.days)} {ADJUST_LABEL[h.type]}</span>
-                  <span className="fp-row-quote">“{h.reason}”</span>
-                </div>
-                <span className="fp-row-meta">{h.by} · {fmtInstantDay(h.at)}</span>
-              </div>
-            ))}
+          <p className="pg-empty">No adjustments yet.</p>
+        ) : recent.map((h) => (
+          <div key={h.id} className="rda-row-item">
+            <PersonAvatar name={h.person} size={26} />
+            <span className="rda-adj-text">
+              <b>{h.person}</b> <span className="rda-soft">· {h.days > 0 ? "+" : "-"}{Math.abs(h.days)} {ADJUST_LABEL[h.type]} · &ldquo;{h.reason}&rdquo;</span>
+            </span>
+            <span className="rda-row-sub rda-nowrap" title={`By ${h.by}`}>{shortInstant(h.at)}</span>
           </div>
-        )}
+        ))}
       </section>
 
       {adjust && (
@@ -165,11 +185,25 @@ export function TeamBalances() {
       )}
       {history && (
         <Modal title={`${history.person}: credit history`} onClose={() => setHistory(null)} wide>
-          <CreditHistoryTable rows={history.rows} />
+          <div className="rda-mod rda-mod-table"><CreditHistoryTable rows={history.rows} /></div>
         </Modal>
       )}
     </>
   );
+}
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "12 Nov" (with the year when it isn't this year) for a stored instant, in IST. */
+function shortInstant(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "numeric", year: "numeric" }).formatToParts(new Date(iso));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const y = get("year");
+  return `${get("day")} ${MON[get("month") - 1]}${y !== new Date().getFullYear() ? ` ${y}` : ""}`;
+}
+/** "22 Dec" (with the year when it isn't this year) from YYYY-MM-DD. */
+function shortDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${MON[m - 1]}${y !== new Date().getFullYear() ? ` ${y}` : ""}`;
 }
 
 function AdjustModal({
@@ -197,7 +231,7 @@ function AdjustModal({
         </>
       }
     >
-      <p className="fp-hint" style={{ margin: 0 }}>
+      <p className="fp-hint rda-mod" style={{ margin: 0 }}>
         Earned {target.summary.el.available} left · Sick {target.summary.sl.available} left. Use a negative number to take days off. Menstrual Leave can&rsquo;t be adjusted: it resets to 1 each month.
       </p>
       <div>
@@ -229,12 +263,12 @@ function LegacyImport({ onDone }: { onDone: () => void }) {
   useEffect(check, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!p || (p.importable === 0 && !msg)) return null;
   return (
-    <div className="fp-note" role="status" style={{ marginBottom: 14, justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+    <div className="rda-strip is-info" role="status">
       <span>
         {msg ?? `${p.importable} earlier Time Off leave record${p.importable === 1 ? "" : "s"} from ${p.people} ${p.people === 1 ? "person" : "people"} (${p.from} to ${p.to}) can be added to this history.`}
       </span>
       {!msg && (
-        <button type="button" className="fl-btn" style={{ height: 36 }} disabled={busy} onClick={() => startTransition(async () => {
+        <button type="button" className="pg-btn primary" disabled={busy} onClick={() => startTransition(async () => {
           const r = await importLegacyLeaveAction();
           setMsg(r.message ?? "Done."); onDone(); check();
         })}>Add to history</button>
@@ -299,50 +333,51 @@ export function TeamRecords() {
     });
   }, [personId, types, status, reload]);
 
+  const n = rows?.length ?? 0;
   return (
-    <section aria-labelledby="fp-tr-h">
-      <div className="fp-sec-head">
-        <h2 id="fp-tr-h" className="fl-h">Team leave records</h2>
-        <span className="fl-count">{rows?.length ?? 0}</span>
+    <section className="pg-card rda-card" aria-labelledby="rda-tr-h">
+      <div className="pg-card-head">
+        <span className="pg-ico" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></svg>
+        </span>
+        <div className="pg-card-titles">
+          <h2 id="rda-tr-h" className="pg-card-title">Leave records</h2>
+          {rows && <div className="pg-card-sub">{n} record{n === 1 ? "" : "s"}</div>}
+        </div>
       </div>
 
-      <LegacyImport onDone={() => setReload((n) => n + 1)} />
-
-      <div className="fp-stack" style={{ marginBottom: 14 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-          <div style={{ flex: "0 1 260px", minWidth: 200 }}><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
-          <div style={{ flex: "0 1 240px", minWidth: 180 }}>
-<TypeChecklist value={types} onChange={setTypes} />
-          </div>
-        </div>
-        <div className="fp-seg" role="group" aria-label="Status">
-          {STATUS_FILTERS.map((s) => (
-            <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)}>{s === "ALL" ? "Any status" : STATUS_LABEL[s]}</button>
+      <div className="rda-tools">
+        <div style={{ flex: "0 1 240px", minWidth: 190 }}><PersonSelect people={people} value={personId} onChange={setPersonId} allLabel="All employees" ariaLabel="Filter by employee" /></div>
+        <div style={{ flex: "0 1 200px", minWidth: 170 }}><TypeChecklist value={types} onChange={setTypes} /></div>
+        <div className="rda-seg" role="group" aria-label="Status">
+          {STATUS_FILTERS.map((st) => (
+            <button key={st} type="button" className={status === st ? "on" : ""} aria-pressed={status === st} onClick={() => setStatus(st)}>{st === "ALL" ? "Any status" : STATUS_LABEL[st]}</button>
           ))}
         </div>
       </div>
 
-      {error && <div className="fp-error" role="alert" style={{ marginBottom: 8 }}>{error}</div>}
-      {notice && <div className="fp-ok" role="status" style={{ marginBottom: 8 }}>{notice}</div>}
+      <LegacyImport onDone={() => setReload((x) => x + 1)} />
+      {error && <p className="pg-empty rda-err-text" role="alert">{error}</p>}
+      {notice && <div className="rda-strip is-info" role="status"><span>{notice}</span></div>}
       {deleting && (
         <ConfirmDialog
           title="Delete this leave record?"
-          body={`${deleting.person} · ${TYPE_LABEL[deleting.type]} · ${deleting.startDate === deleting.endDate ? fmtDay(deleting.startDate) : `${fmtDay(deleting.startDate)} – ${fmtDay(deleting.endDate)}`}${deleting.status === "APPROVED" ? ". Any days it used go back on their balance." : "."}`}
+          body={`${deleting.person} · ${TYPE_LABEL[deleting.type]} · ${deleting.startDate === deleting.endDate ? fmtDay(deleting.startDate) : `${fmtDay(deleting.startDate)} - ${fmtDay(deleting.endDate)}`}${deleting.status === "APPROVED" ? ". Any days it used go back on their balance." : "."}`}
           pending={deletePending}
           onConfirm={confirmDelete}
           onCancel={() => setDeleting(null)}
         />
       )}
       {!rows ? (
-        <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
+        <p className="pg-empty">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="fl-empty" style={{ margin: 0 }}>No leave records match.</p>
+        <p className="pg-empty">No leave records match.</p>
       ) : (
         <>
-          <div className="fp-card fp-table-box">
-            <table className="fp-table tl-records" style={{ minWidth: 900 }}>
+          <div className="sb-scroll">
+            <table className="sb-t rda-rec-t">
               <thead>
-                <tr><th>Person</th><th>Type</th><th>Dates</th><th className="num">Days</th><th>Status</th><th>Decision</th><th /></tr>
+                <tr><th scope="col">Person</th><th scope="col">Type</th><th scope="col">Dates</th><th scope="col">Days</th><th scope="col">Status</th><th scope="col">Decision</th><th scope="col" aria-label="Actions" /></tr>
               </thead>
               <tbody>
                 {rows.map((r) => {
@@ -350,26 +385,33 @@ export function TeamRecords() {
                   const note = r.decisionNote && !/^(Earlier Time Off record|Auto-approved)/.test(r.decisionNote) ? r.decisionNote : null;
                   return (
                     <tr key={r.id}>
-                      <td><b style={{ fontWeight: 600 }}>{r.person}</b></td>
-                      <td className="nw">{typeLabelOf(r)}</td>
-                      <td className="nw">
-                        {r.startDate === r.endDate ? fmtDay(r.startDate) : `${fmtDay(r.startDate)} – ${fmtDay(r.endDate)}`}
-                        {r.reason && <div className="fp-row-quote" style={{ whiteSpace: "normal" }}>“{r.reason}”</div>}
-                      </td>
-                      <td className="num">{r.workingDays > 0 ? r.workingDays : "-"}</td>
-                      <td className="nw"><span className="fp-status" data-status={r.status}>{STATUS_LABEL[r.status]}</span></td>
                       <td>
-                        {r.status === "PENDING" ? <span className="fl-muted">Waiting on {r.approverName ?? "a manager"}</span> : (
+                        <span className="rda-person">
+                          <PersonAvatar name={r.person} size={28} />
+                          <span className="rda-person-name">{r.person}</span>
+                        </span>
+                      </td>
+                      <td className="rda-nowrap">{typeLabelOf(r)}</td>
+                      <td>
+                        <span className="rda-nowrap">{r.startDate === r.endDate ? shortDay(r.startDate) : `${shortDay(r.startDate)} - ${shortDay(r.endDate)}`}</span>
+                        {r.reason && <div className="rda-row-sub">&ldquo;{r.reason}&rdquo;</div>}
+                      </td>
+                      <td>{r.workingDays > 0 ? r.workingDays : "-"}</td>
+                      <td><span className={`rda-pill s-${r.status}`}>{STATUS_LABEL[r.status]}</span></td>
+                      <td>
+                        {r.status === "PENDING" ? <span className="rda-soft">Waiting on {r.approverName ?? "a manager"}</span> : (
                           <>
                             <div>{r.decisionNote?.startsWith("Auto-approved") ? "Auto-approved" : r.approverName ?? "-"}</div>
-                            {r.decidedAt && <div className="fp-row-meta">{fmtInstantDay(r.decidedAt)}</div>}
-                            {note && <div className="fp-row-meta">“{note}”</div>}
+                            {r.decidedAt && <div className="rda-row-sub">{shortInstant(r.decidedAt)}</div>}
+                            {note && <div className="rda-row-sub">&ldquo;{note}&rdquo;</div>}
                           </>
                         )}
                       </td>
-                      <td className="end" style={{ whiteSpace: "nowrap" }}>
-                        {r.status === "PENDING" && <button type="button" className="fp-link-btn" disabled={mailing} onClick={() => emailManager(r.id)}>Email manager</button>}{" "}
-                        <button type="button" className="fl-btn quiet sm" onClick={() => setDeleting(r)}>Delete</button>
+                      <td>
+                        <div className="rda-acts">
+                          {r.status === "PENDING" && <button type="button" className="rda-lnk" disabled={mailing} onClick={() => emailManager(r.id)}>Email manager</button>}
+                          <button type="button" className="rda-lnk is-danger" onClick={() => setDeleting(r)}>Delete</button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -377,7 +419,7 @@ export function TeamRecords() {
               </tbody>
             </table>
           </div>
-          {truncated && <p className="fp-hint" style={{ marginTop: 8 }}>Showing the newest 500. Pick a person or a type to see the rest.</p>}
+          {truncated && <div className="pg-empty">Showing the newest 500. Pick a person or a type to see the rest.</div>}
         </>
       )}
     </section>
