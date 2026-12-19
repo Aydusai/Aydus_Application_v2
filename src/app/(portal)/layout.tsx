@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
 import { PortalTopbar, NotificationBell, SidebarProfile, type NotificationItem } from "./notifications";
 import { EnvBanner } from "./env-banner";
+import { AvatarPhotosProvider } from "./avatar";
+import { canSeeTeamBoards } from "./board-data";
+import { avatarSrc } from "@/lib/avatar";
 import { canManageAccess } from "@/lib/access/guard";
 import { isPeopleManager, pendingApprovalsFor } from "@/lib/access/approvals";
 
@@ -21,10 +24,10 @@ export default async function PortalLayout({ children }: { children: React.React
   //  - myBoardRow : the user's personal board (created on first need)
   //  - sharedRows : shared Kanban boards this person has been added to
   //  - teamRows   : everyone else's personal boards (Super Admin, or "View team boards")
-  const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread, openTickets, assignees] = await Promise.all([
+  const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread, openTickets, assignees, photoRows] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
-      select: { mustChangePassword: true, status: true, sidebarLinkOrder: true, teamBoardOrder: true, designation: true },
+      select: { mustChangePassword: true, status: true, sidebarLinkOrder: true, teamBoardOrder: true, designation: true, image: true },
     }),
     prisma.campaign.findMany({
       where: isSuper ? {} : { members: { some: { userId: user.id } } },
@@ -41,7 +44,7 @@ export default async function PortalLayout({ children }: { children: React.React
     }),
     // Personal boards belong to their owner alone - only the Super Admin and
     // anyone holding "View team boards" or "Team Weekly Goals access" sees the rest.
-    isSuper || user.permissions.includes("kanban.view_team") || user.permissions.includes("weeklygoals.manage")
+    canSeeTeamBoards(user)
       ? prisma.board.findMany({
           where: {
             type: "DEFAULT",
@@ -81,6 +84,8 @@ export default async function PortalLayout({ children }: { children: React.React
           orderBy: { name: "asc" },
           select: { id: true, name: true, email: true },
         }),
+    // Profile photos, for every avatar in the portal (only people who have one).
+    prisma.user.findMany({ where: { image: { not: null } }, select: { id: true, image: true } }),
   ]);
 
   // Gate: anyone still on a temporary password must set their own before using
@@ -127,13 +132,22 @@ export default async function PortalLayout({ children }: { children: React.React
     read: n.readAt !== null,
   }));
 
+  const photos: Record<string, string> = {};
+  for (const r of photoRows) {
+    const src = avatarSrc(r.id, r.image);
+    if (src) photos[r.id] = src;
+  }
+
   const me = {
+    id: user.id,
+    photo: avatarSrc(user.id, account.image),
     name: user.name?.trim() || user.email || "You",
     initials: (user.name?.trim() || user.email || "U").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
     label: user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee",
   };
 
   return (
+    <AvatarPhotosProvider photos={photos}>
     <div className="portal-wrapper">
       <SidebarNav
         user={user}
@@ -159,5 +173,6 @@ export default async function PortalLayout({ children }: { children: React.React
       </div>
       <EnvBanner />
     </div>
+    </AvatarPhotosProvider>
   );
 }

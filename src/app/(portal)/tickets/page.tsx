@@ -33,7 +33,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
       where: seesAll ? {} : { raisedById: user.id },
       include: {
         raisedBy: { select: { name: true, email: true } },
-        comments: { orderBy: { createdAt: "asc" }, select: { id: true, authorName: true, body: true, createdAt: true } },
+        comments: { orderBy: { createdAt: "asc" }, select: { id: true, authorId: true, authorName: true, body: true, createdAt: true } },
       },
       // Open ones first, then newest - what still needs attention leads.
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
@@ -54,8 +54,9 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     resolution: t.resolution,
     raisedBy: firstName(t.raisedBy),
     raisedByName: t.raisedBy.name?.trim() || t.raisedBy.email,
+    raisedById: t.raisedById,
     raisedOn: `${fmtDate(t.createdAt)} · ${timeIST(t.createdAt)}`,
-    comments: t.comments.map((c) => ({ id: c.id, author: c.authorName, body: c.body, when: `${fmtDate(c.createdAt)} · ${timeIST(c.createdAt)}` })),
+    comments: t.comments.map((c) => ({ id: c.id, authorId: c.authorId, author: c.authorName, body: c.body, when: `${fmtDate(c.createdAt)} · ${timeIST(c.createdAt)}` })),
     // The raiser and "See all tickets" can resolve and comment; only the raiser deletes.
     canChange: t.raisedById === user.id || seesAll,
     canDelete: t.raisedById === user.id,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -31,10 +31,46 @@ function colourFor(name: string) {
   return PALETTE[h % PALETTE.length];
 }
 
-export function PersonAvatar({ name, size = 26 }: { name: string; size?: number }) {
+/**
+ * Everyone's profile photo link, by user id (only people who have one). Set
+ * once by the portal layout, so any avatar given a userId shows the photo
+ * without each page loading photos itself.
+ */
+const PhotoContext = createContext<Record<string, string>>({});
+
+export function AvatarPhotosProvider({ photos, children }: { photos: Record<string, string>; children: React.ReactNode }) {
+  return <PhotoContext.Provider value={photos}>{children}</PhotoContext.Provider>;
+}
+
+/** The photo link for one person, or null for initials. */
+export function usePersonPhoto(userId: string | null | undefined): string | null {
+  const photos = useContext(PhotoContext);
+  return userId ? photos[userId] ?? null : null;
+}
+
+/**
+ * The photo itself, over the initials: it fades in once loaded, and if it
+ * can't load (storage down, file gone) the initials underneath simply stay.
+ */
+/** Give it key={src} so a new photo starts fresh. */
+export function AvatarPhoto({ src }: { src: string | null }) {
+  const [state, setState] = useState<"loading" | "ok" | "failed">("loading");
+  if (!src || state === "failed") return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" aria-hidden="true" draggable={false} decoding="async" loading="lazy"
+      ref={(el) => { if (el?.complete && el.naturalWidth > 0 && state === "loading") setState("ok"); }}
+      onLoad={() => setState("ok")} onError={() => setState("failed")}
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", opacity: state === "ok" ? 1 : 0, transition: "opacity .15s ease" }} />
+  );
+}
+
+export function PersonAvatar({ name, size = 26, userId, src }: { name: string; size?: number; userId?: string | null; src?: string | null }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [tip, setTip] = useState<{ top: number; left: number } | null>(null);
   const c = colourFor(name);
+  const fromContext = usePersonPhoto(userId);
+  const photo = src ?? fromContext;
   const show = () => {
     const r = ref.current?.getBoundingClientRect();
     if (r) setTip({ top: r.top - 6, left: r.left + r.width / 2 });
@@ -50,11 +86,13 @@ export function PersonAvatar({ name, size = 26 }: { name: string; size?: number 
       onBlur={() => setTip(null)}
       onClick={(e) => e.stopPropagation()}
       style={{
+        position: "relative", overflow: "hidden",
         width: size, height: size, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
         background: c.bg, color: c.fg, fontFamily: "var(--font-sans)", fontSize: Math.round(size * 0.4), fontWeight: 700, letterSpacing: ".02em", cursor: "default",
       }}
     >
       {initials(name)}
+      <AvatarPhoto key={photo ?? ""} src={photo} />
       {tip && createPortal(
         <span role="tooltip" style={{
           position: "fixed", top: tip.top, left: tip.left, transform: "translate(-50%, -100%)", zIndex: 9999, pointerEvents: "none",

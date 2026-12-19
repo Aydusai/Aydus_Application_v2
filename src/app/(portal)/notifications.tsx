@@ -5,6 +5,35 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { markNotificationsReadAction, deleteNotificationAction, clearNotificationsAction } from "@/app/actions";
+import { removeMyPhotoAction } from "@/app/profile-actions";
+import { AvatarPhoto } from "./avatar";
+import { PhotoDialog } from "./photo-dialog";
+
+/** You, as the menu shows you. `photo` is the link to your own picture, or null for initials. */
+export type MeInfo = { id: string; name: string; initials: string; label: string; photo: string | null };
+
+/** Upload / Change / Remove photo, then Sign out: the profile menu's items. */
+function ProfileItems({ me, onUpload, onDone }: { me: MeInfo; onUpload: () => void; onDone: () => void }) {
+  const router = useRouter();
+  const [busy, startRemove] = useTransition();
+  return (
+    <>
+      <button role="menuitem" type="button" className="topbar-menu-item" onClick={onUpload}>{me.photo ? "Change photo" : "Upload photo"}</button>
+      {me.photo && (
+        <button role="menuitem" type="button" className="topbar-menu-item" disabled={busy}
+          onClick={() => startRemove(async () => {
+            const res = await removeMyPhotoAction();
+            if (!res.ok) alert(res.message || "Couldn't remove your photo.");
+            onDone();
+            router.refresh();
+          })}>
+          {busy ? "Removing..." : "Remove photo"}
+        </button>
+      )}
+      <button role="menuitem" type="button" className="topbar-menu-item" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
+    </>
+  );
+}
 
 export type NotificationItem = {
   id: string;
@@ -34,7 +63,7 @@ function ago(iso: string): string {
 /**
  * The top bar: the bell and your profile, on every page.
  */
-export function PortalTopbar({ items, unread, me }: { items: NotificationItem[]; unread: number; me: { name: string; initials: string; label: string } }) {
+export function PortalTopbar({ items, unread, me }: { items: NotificationItem[]; unread: number; me: MeInfo }) {
   return (
     <div className="portal-topbar">
       <NotificationBell items={items} unread={unread} />
@@ -45,11 +74,12 @@ export function PortalTopbar({ items, unread, me }: { items: NotificationItem[];
 
 /**
  * You, at the foot of the menu (desktop): picture, name and access, opening
- * Change password and Sign out above it. `compact` is the collapsed rail: the
+ * the photo items and Sign out above it. `compact` is the collapsed rail: the
  * picture alone.
  */
-export function SidebarProfile({ me, compact = false }: { me: { name: string; initials: string; label: string }; compact?: boolean }) {
+export function SidebarProfile({ me, compact = false }: { me: MeInfo; compact?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -63,7 +93,7 @@ export function SidebarProfile({ me, compact = false }: { me: { name: string; in
     <div ref={wrapRef} className="sb-profile">
       <button type="button" className={`sb-profile-btn${compact ? " is-compact" : ""}`} onClick={() => setOpen((v) => !v)}
         aria-expanded={open} aria-haspopup="menu" aria-label={`${me.name}, ${me.label}`} title={compact ? `${me.name} · ${me.label}` : undefined}>
-        <span className="sb-profile-av" aria-hidden="true">{me.initials}</span>
+        <span className="sb-profile-av fx-av" aria-hidden="true">{me.initials}<AvatarPhoto key={me.photo ?? ""} src={me.photo} /></span>
         {!compact && (
           <>
             <span className="sb-profile-text">
@@ -76,17 +106,18 @@ export function SidebarProfile({ me, compact = false }: { me: { name: string; in
       </button>
       {open && (
         <div className="topbar-menu sb-profile-menu" role="menu">
-          <Link role="menuitem" href="/change-password" className="topbar-menu-item" onClick={() => setOpen(false)}>Change password</Link>
-          <button role="menuitem" type="button" className="topbar-menu-item" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
+          <ProfileItems me={me} onUpload={() => { setOpen(false); setPhotoOpen(true); }} onDone={() => setOpen(false)} />
         </div>
       )}
+      {photoOpen && <PhotoDialog onClose={() => setPhotoOpen(false)} />}
     </div>
   );
 }
 
-/** Your picture, top right: who you're signed in as, and Sign out. */
-function ProfileMenu({ me }: { me: { name: string; initials: string; label: string } }) {
+/** Your picture, top right (phones): who you're signed in as, your photo, and Sign out. */
+function ProfileMenu({ me }: { me: MeInfo }) {
   const [open, setOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -99,7 +130,7 @@ function ProfileMenu({ me }: { me: { name: string; initials: string; label: stri
   return (
     <div ref={wrapRef} style={{ position: "relative" }}>
       <button type="button" className="topbar-avatar" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={`${me.name}, ${me.label}`} title={`${me.name} · ${me.label}`}>
-        {me.initials}
+        <span className="fx-av" style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", borderRadius: "50%" }}>{me.initials}<AvatarPhoto key={me.photo ?? ""} src={me.photo} /></span>
       </button>
       {open && (
         <div className="topbar-menu" role="menu">
@@ -107,10 +138,10 @@ function ProfileMenu({ me }: { me: { name: string; initials: string; label: stri
             <div style={{ fontWeight: 600, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{me.name}</div>
             <div style={{ fontSize: 12.5, color: "var(--studio-faint)" }}>{me.label}</div>
           </div>
-          <Link role="menuitem" href="/change-password" className="topbar-menu-item" onClick={() => setOpen(false)}>Change password</Link>
-          <button role="menuitem" type="button" className="topbar-menu-item" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
+          <ProfileItems me={me} onUpload={() => { setOpen(false); setPhotoOpen(true); }} onDone={() => setOpen(false)} />
         </div>
       )}
+      {photoOpen && <PhotoDialog onClose={() => setPhotoOpen(false)} />}
     </div>
   );
 }

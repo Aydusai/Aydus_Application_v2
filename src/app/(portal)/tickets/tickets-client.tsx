@@ -23,12 +23,14 @@ export type TicketItem = {
   raisedBy: string;
   /** Full name, for the avatar. */
   raisedByName: string;
+  /** For the raiser's photo. */
+  raisedById?: string;
   raisedOn: string;
   /** Raiser or assignee: may resolve / reopen. */
   canChange: boolean;
   /** Only the raiser may delete. */
   canDelete: boolean;
-  comments: { id: string; author: string; body: string; when: string }[];
+  comments: { id: string; authorId?: string; author: string; body: string; when: string }[];
 };
 
 
@@ -185,7 +187,7 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
         <span className="ops-tk-title">{ticket.title}</span>
         {!resolved && ticket.description && <span className="ops-tk-desc">{ticket.description}</span>}
         <span className="ops-tk-meta">
-          <PersonAvatar name={ticket.raisedByName} size={20} />
+          <PersonAvatar name={ticket.raisedByName} userId={ticket.raisedById} size={20} />
           Raised by {ticket.raisedBy} · {ticket.raisedOn}
           {n > 0 && <span className="c" aria-label={`${n} comment${n === 1 ? "" : "s"}`}>{COMMENT_ICON}{n}</span>}
         </span>
@@ -314,7 +316,7 @@ function TicketComments({
       {comments.length === 0 && <p className="tk-dlg-none">No comments yet.</p>}
       {comments.map((c) => (
         <div key={c.id} className="tk-cmt">
-          <PersonAvatar name={c.author} size={26} />
+          <PersonAvatar name={c.author} userId={c.authorId} size={26} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="ops-comment-who"><b>{c.author}</b> <span>· {c.when}</span></span>
             <span className="ops-comment-body">{c.body}</span>

@@ -120,7 +120,7 @@ export function TeamBalances() {
                   <tr key={r.id}>
                     <td>
                       <span className="rda-person">
-                        <PersonAvatar name={r.name} size={28} />
+                        <PersonAvatar name={r.name} userId={r.id} size={28} />
                         <span className="rda-person-text">
                           <span className="rda-person-name">{r.name}</span>
                           <span className="rda-row-sub">Full time</span>

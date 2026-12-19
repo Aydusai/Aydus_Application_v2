@@ -152,7 +152,7 @@ function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManag
               <tr key={p.id}>
                 <td>
                   <span className="adm2-who">
-                    <PersonAvatar name={p.name} size={28} />
+                    <PersonAvatar name={p.name} userId={p.id} size={28} />
                     <span className="adm2-who-txt">
                       <span className="adm2-who-name">{p.name}{p.isMe && <em> · you</em>}</span>
                       {sub && <span className="adm2-who-sub">{sub}</span>}

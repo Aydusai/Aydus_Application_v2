@@ -258,7 +258,7 @@ export function TeamAttendance() {
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
                             </button>
                           </td>
-                          <td><span className="rda-person"><PersonAvatar name={g.name} size={28} /><span className="rda-person-name">{g.name}</span></span></td>
+                          <td><span className="rda-person"><PersonAvatar name={g.name} userId={g.userId} size={28} /><span className="rda-person-name">{g.name}</span></span></td>
                           <td style={{ whiteSpace: "nowrap" }}>{fmtDay(g.date)}<div className="rda-row-sub">{fmtWeekday(g.date)}</div></td>
                           <td className="num" style={{ whiteSpace: "nowrap" }}>{fmtTime(new Date(Math.min(...ms)).toISOString())}</td>
                           <td className="num" style={{ whiteSpace: "nowrap" }}>{ms.length > 1 ? fmtTime(new Date(Math.max(...ms)).toISOString()) : "-"}</td>

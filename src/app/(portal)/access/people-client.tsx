@@ -59,7 +59,7 @@ export function PeopleAccess({ people }: { people: AccessPersonRow[] }) {
               <tr key={p.id}>
                 <td>
                   <span className="ax-who">
-                    <PersonAvatar name={p.name} size={28} />
+                    <PersonAvatar name={p.name} userId={p.id} size={28} />
                     <span className="ax-stack"><span className="ax-name">{p.name}</span><span className="ax-soft">{p.email}</span></span>
                   </span>
                 </td>
