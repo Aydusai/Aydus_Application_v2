@@ -38,27 +38,24 @@ function IconDoc({ className = "" }: { className?: string }) {
 
 function IconTicket({ className = "" }: { className?: string }) {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M2 9a3 3 0 010 6v2a2 2 0 002 2h16a2 2 0 002-2v-2a3 3 0 010-6V7a2 2 0 00-2-2H4a2 2 0 00-2 2z" />
-      <path d="M13 5v2M13 17v2M13 11v2" />
+    <svg className={className} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z" />
     </svg>
   );
 }
 
 function IconDashboard({ className = "" }: { className?: string }) {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M15 21v-8a1 1 0 00-1-1h-4a1 1 0 00-1 1v8" />
-      <path d="M3 10a2 2 0 01.71-1.53l7-6a2 2 0 012.58 0l7 6A2 2 0 0121 10v9a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+    <svg className={className} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z" />
     </svg>
   );
 }
 
 function IconAdmin({ className = "" }: { className?: string }) {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 01-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 011-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 011.52 0C14.51 3.81 17 5 19 5a1 1 0 011 1z" />
-      <path d="M9 12l2 2 4-4" />
+    <svg className={className} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" />
     </svg>
   );
 }
@@ -66,9 +63,8 @@ function IconAdmin({ className = "" }: { className?: string }) {
 /** Ascending steps - a ladder, for the escalation settings. */
 function IconEscalation({ className = "" }: { className?: string }) {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M3 11l18-5v12L3 14v-3z" />
-      <path d="M11.6 16.8a3 3 0 11-5.8-1.6" />
+    <svg className={className} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M4 10v4l11 5V5zM15 9h2a3 3 0 0 1 0 6h-2M7 15l1 5" />
     </svg>
   );
 }
@@ -88,9 +84,8 @@ function IconKey({ className = "" }: { className?: string }) {
 /** A clock face, for the new Attendance tab. */
 function IconClock({ className = "" }: { className?: string }) {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M12 22a10 10 0 100-20 10 10 0 000 20z" />
-      <path d="M12 6v6l4 2" />
+    <svg className={className} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
     </svg>
   );
 }
@@ -130,8 +125,8 @@ function rankBy<T>(items: T[], label: (t: T) => string, query: string): T[] {
 
 function IconTeam({ className = "" }: { className?: string }) {
   return (
-    <svg className={className} width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" /><path d="M9 11a4 4 0 100-8 4 4 0 000 8z" /><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+    <svg className={className} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5" />
     </svg>
   );
 }
@@ -173,18 +168,16 @@ function IconSheets({ className = "" }: { className?: string }) {
 
 function IconBoard({ className = "" }: { className?: string }) {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
-      <path d="M8 7v7M12 7v4M16 7v9" />
+    <svg className={className} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M8 7v7M12 7v4M16 7v9" />
     </svg>
   );
 }
 
 function IconPanel({ className = "" }: { className?: string }) {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
-      <path d="M9 3v18" />
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
     </svg>
   );
 }
@@ -266,11 +259,6 @@ const TOP_LEVEL_PAGES = new Set([
   "attendance", "leaves", "team-boards",
 ]);
 
-const ticketBadge: React.CSSProperties = {
-  marginLeft: "auto", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
-  minWidth: 20, height: 20, padding: "0 6px", borderRadius: 999,
-  background: "#F4EBFF", color: "#7F56D9", fontSize: 11.5, fontWeight: 600, lineHeight: 1,
-};
 
 // A section heading that doubles as a collapse toggle (inherits the section-title look).
 const sectionTitleBtn: React.CSSProperties = {
@@ -448,6 +436,8 @@ export function SidebarNav({
   // loaded into the sidebar (standalone links, Spaces, Kanban boards).
   const [globalSearch, setGlobalSearch] = useState("");
   const [globalSearchFocused, setGlobalSearchFocused] = useState(false);
+  // The Search button in the top row shows the search box under it.
+  const [searchOpen, setSearchOpen] = useState(false);
   // Keyboard: arrows move through the results, Enter opens the highlighted one.
   const [hitIndex, setHitIndex] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -460,6 +450,7 @@ export function SidebarNav({
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         if (isNarrowRef.current) setMobileOpen(true); else setCollapsedPersist(false);
+        setSearchOpen(true);
         setFocusSearchSoon(true);
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -474,7 +465,7 @@ export function SidebarNav({
     if (!focusSearchSoon) return;
     searchRef.current?.focus();
     setFocusSearchSoon(false);
-  }, [focusSearchSoon, compact]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focusSearchSoon, compact, searchOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drag-to-reorder the standalone links at the bottom (Time Off, Raise
   // ticket, Slack escalation, Knowledge Base). Administration is deliberately
@@ -636,32 +627,43 @@ export function SidebarNav({
   const globalSearchOpen = globalSearchFocused && globalSearch.trim().length > 0;
 
   const navContent = (
-    <div className="sidebar-inner" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      {/* Brand header: the wordmark on the left, the collapse button on the right. */}
-      <div className="sidebar-headbar">
-        <Link href="/" className="sidebar-brand" aria-label="Aydus home">
-          <AydusLogo height={22} />
+    <div className="sidebar-inner rdm-inner">
+      {/* Brand: the "a" tile and wordmark, the collapse button on the right. */}
+      <div className="rdm-head">
+        <Link href="/" className="rdm-brand" aria-label="Aydus home">
+          <span className="rdm-word">aydus</span>
         </Link>
-        {bell && <span className="sb-desktop">{bell}</span>}
         {mobileOpen ? (
-          <button onClick={() => setMobileOpen(false)} className="sidebar-icon-btn" aria-label="Close menu"><IconClose /></button>
+          <button onClick={() => setMobileOpen(false)} className="rdm-headbtn" aria-label="Close menu"><IconClose /></button>
         ) : (
-          <button className="sidebar-collapse-btn sidebar-icon-btn" onClick={() => setCollapsedPersist(true)} title="Collapse menu" aria-label="Collapse menu"><IconPanel /></button>
+          <button type="button" className="sidebar-collapse-btn rdm-headbtn" onClick={() => setCollapsedPersist(true)} title="Collapse menu" aria-label="Collapse menu"><IconPanel /></button>
         )}
       </div>
 
-      {canQuickAdd && (
-        <div style={{ padding: "0 12px 2px" }}>
-          <button type="button" className="sidebar-add" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
-            <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
+      {/* Add task, Search and the bell, side by side. */}
+      <div className="rdm-actions">
+        {canQuickAdd && (
+          <button type="button" className="rdm-add" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); setMobileOpen(false); }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none" }}><path d="M12 5v14M5 12h14" /></svg>
             Add task
           </button>
-        </div>
-      )}
+        )}
+        <button type="button" className={`rdm-sq${searchOpen ? " is-on" : ""}`} aria-label="Search" title="Search (Ctrl+F)" aria-expanded={searchOpen}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (searchOpen) { setSearchOpen(false); setGlobalSearch(""); }
+            else { setSearchOpen(true); setFocusSearchSoon(true); }
+          }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        </button>
+        {bell && <span className="sb-desktop rdm-bell">{bell}</span>}
+      </div>
+
       {/* Universal search - jumps to any space, board or menu item already
           loaded into this sidebar. Not a server search: it's instant because
           it only looks at what's already here. */}
-      <div className="sidebar-searchrow" style={{ padding: "0 12px 2px", position: "relative" }}>
+      {searchOpen && (
+      <div className="sidebar-searchrow rdm-search">
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
           <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--studio-faint)", pointerEvents: "none", display: "inline-flex" }}>
@@ -672,8 +674,12 @@ export function SidebarNav({
             value={globalSearch}
             onChange={(e) => { setGlobalSearch(e.target.value); setHitIndex(0); }}
             onFocus={() => setGlobalSearchFocused(true)}
-            onBlur={() => setTimeout(() => setGlobalSearchFocused(false), 150)}
+            onBlur={() => setTimeout(() => {
+              setGlobalSearchFocused(false);
+              if (!searchRef.current?.value.trim()) setSearchOpen(false);
+            }, 150)}
             onKeyDown={(e) => {
+              if (e.key === "Escape") { setGlobalSearch(""); setSearchOpen(false); return; }
               if (!globalMatches.length) return;
               if (e.key === "ArrowDown") { e.preventDefault(); setHitIndex((i) => (i + 1) % globalMatches.length); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setHitIndex((i) => (i - 1 + globalMatches.length) % globalMatches.length); }
@@ -682,7 +688,7 @@ export function SidebarNav({
                 const hit = globalMatches[Math.min(hitIndex, globalMatches.length - 1)];
                 setGlobalSearch(""); setGlobalSearchFocused(false); (e.target as HTMLInputElement).blur();
                 router.push(hit.href);
-              } else if (e.key === "Escape") { setGlobalSearch(""); }
+              } else if (e.key === "Escape") { setGlobalSearch(""); setSearchOpen(false); }
             }}
             role="combobox"
             aria-expanded={globalSearchOpen}
@@ -699,7 +705,7 @@ export function SidebarNav({
             id="menu-search-results"
             role="listbox"
             style={{
-              position: "absolute", left: 12, right: 12, top: "calc(100% - 4px)", zIndex: 30,
+              position: "absolute", left: 0, right: 0, top: "calc(100% + 4px)", zIndex: 30,
               background: "var(--studio-card)", border: "1px solid var(--studio-line)", borderRadius: 18,
               boxShadow: "0 18px 44px rgba(23,21,15,.14)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center", padding: 6, maxHeight: 320, overflowY: "auto",
             }}
@@ -731,10 +737,10 @@ export function SidebarNav({
           </div>
         )}
       </div>
-
+      )}
 
       {/* Main Scrollable Navigation Links */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "0 12px 8px" }}>
+      <div className="rdm-scroll">
         {/* Dashboard - every employee gets one, same as their personal board.
             External logins are client/contractor accounts and don't. */}
         {user.userType !== "EXTERNAL" && (
@@ -765,8 +771,8 @@ export function SidebarNav({
               </Link>
               <button type="button" className="fx-team-chev" onClick={toggleTeam} aria-expanded={teamOpen}
                 aria-label={teamOpen ? "Hide the list of team boards" : "Show the list of team boards"}>
-                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
-                  style={{ display: "block", flexShrink: 0, opacity: .5, transform: teamOpen ? "rotate(90deg)" : "none", transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+                  style={{ display: "block", flexShrink: 0, transform: teamOpen ? "rotate(90deg)" : "none", transition: "transform .2s ease" }}><path d="m9 6 6 6-6 6" /></svg>
               </button>
             </div>
             {teamOpen && (
@@ -822,7 +828,7 @@ export function SidebarNav({
                       title={canDragTeam ? "Drag to reorder" : undefined}
                       style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 11px", cursor: canDragTeam ? "grab" : "pointer" }}
                     >
-                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#F1F5F9", color: "#475569", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600, position: "relative", overflow: "hidden" }}>
+                      <span aria-hidden="true" data-tint={tint.bg} style={{ width: 22, height: 22, borderRadius: 6, background: "#fff", boxShadow: "inset 0 0 0 1px #E4E7EC", color: "#475569", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600, position: "relative", overflow: "hidden" }}>
                         {initialsOf(bd.name)}
                         <PersonPhoto userId={bd.ownerId} />
                       </span>
@@ -906,7 +912,7 @@ export function SidebarNav({
             standalone links at the bottom, each its own item, drag to
             reorder. Administration always comes last and doesn't move - see
             the note above visibleStandalone. */}
-        {(visibleStandalone.length > 0 || canAdmin) && <div aria-hidden="true" style={{ height: 1, background: "var(--studio-line)", margin: "14px 8px 12px" }} />}
+        {visibleStandalone.length > 0 && <div aria-hidden="true" className="rdm-gap" />}
         {visibleStandalone.map((item, i) => (
           <div
             key={item.key}
@@ -925,19 +931,19 @@ export function SidebarNav({
               onMouseUp={() => setStandaloneDragArmed(null)}
               onClick={() => router.push(item.href)}
               title="Drag to reorder"
-              style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 14px", cursor: "grab" }}
+              style={{ display: "inline-flex", alignItems: "center", alignSelf: "stretch", flexShrink: 0, padding: "0 0 0 10px", cursor: "grab" }}
             >
               {item.icon}
             </span>
             <Link href={item.href} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 10px 0 0", textDecoration: "none", color: "inherit", minWidth: 0 }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
               {item.key === "tickets" && openTicketCount > 0 && (
-                <span title={`${openTicketCount} open ticket${openTicketCount === 1 ? "" : "s"}`} style={ticketBadge}>
+                <span title={`${openTicketCount} open ticket${openTicketCount === 1 ? "" : "s"}`} className="rdm-cnt">
                   {openTicketCount}
                 </span>
               )}
               {item.key === "access" && (toolAccess?.pending ?? 0) > 0 && (
-                <span title={`${toolAccess!.pending} waiting for your approval`} style={ticketBadge}>
+                <span title={`${toolAccess!.pending} waiting for your approval`} className="rdm-cnt">
                   {toolAccess!.pending}
                 </span>
               )}
@@ -946,12 +952,12 @@ export function SidebarNav({
         ))}
       </div>
       {canAdmin && (
-        <div style={{ padding: "8px 12px 14px", borderTop: "1px solid var(--studio-line)" }}>
-          <Link href={adminHref} className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0 }}>
+        <div className="rdm-bottom">
+          <Link href={adminHref} className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`}>
             <IconAdmin />
             <span>Administration</span>
             {approvalsWaiting > 0 && (
-              <span title={`${approvalsWaiting} waiting for your approval`} style={ticketBadge}>
+              <span title={`${approvalsWaiting} waiting for your approval`} className="rdm-cnt">
                 {approvalsWaiting}
               </span>
             )}
@@ -965,23 +971,23 @@ export function SidebarNav({
 
   const kanbanTarget = kanban.myBoard ?? kanban.sharedBoards[0] ?? kanban.teamBoards[0] ?? null;
   const railContent = (
-    <div className="sidebar-rail" style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "stretch" }}>
-      {/* Same order as the open menu: expand, Add task, Search, then the pages. */}
-      <div className="sidebar-headbar" style={{ justifyContent: "center", padding: 0 }}>
-        <button className="sidebar-icon-btn" onClick={() => setCollapsedPersist(false)} title="Expand menu" aria-label="Expand menu"><IconPanel /></button>
+    <div className="sidebar-rail rdm-rail">
+      {/* Same order as the open menu: expand, Add task, Search, the bell, then the pages. */}
+      <div className="rdm-rail-head">
+        <button type="button" className="rdm-headbtn" onClick={() => setCollapsedPersist(false)} title="Expand menu" aria-label="Expand menu"><IconPanel /></button>
       </div>
-      {bell && <div className="sb-desktop sb-rail-bell">{bell}</div>}
-      <div style={{ flex: 1, overflowY: "auto", padding: "6px 12px 8px" }}>
+      <div className="rdm-rail-actions">
         {canQuickAdd && (
-          <button type="button" className="sidebar-link icon-only" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); }} title="Add task" aria-label="Add task" style={{ border: 0, cursor: "pointer" }}>
-            <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: "50%", background: "#7F56D9", color: "#fff", display: "grid", placeItems: "center" }}>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-            </span>
+          <button type="button" className="rdm-sq is-add" onClick={() => { setQuickOwner(boardOwnerHere()); setQuickSpace(null); setQuickAdd(true); }} title="Add task" aria-label="Add task">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           </button>
         )}
-        <button type="button" className="sidebar-link icon-only" onClick={() => { setCollapsedPersist(false); setFocusSearchSoon(true); }} title="Search" aria-label="Search" style={{ border: 0, cursor: "pointer" }}>
-          <IconSearch />
+        <button type="button" className="rdm-sq" onClick={() => { setCollapsedPersist(false); setSearchOpen(true); setFocusSearchSoon(true); }} title="Search" aria-label="Search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
         </button>
+        {bell && <span className="sb-desktop rdm-bell">{bell}</span>}
+      </div>
+      <div className="rdm-scroll">
         {user.userType !== "EXTERNAL" && (
           <Link href="/dashboard" title="Home" aria-label="Home" className={`sidebar-link icon-only ${isLinkActive("/dashboard") ? "active" : ""}`}>
             <IconDashboard />
@@ -1002,17 +1008,17 @@ export function SidebarNav({
             <IconCampaigns />
           </Link>
         )}
-        {visibleStandalone.length > 0 && <div aria-hidden="true" style={{ height: 1, background: "var(--studio-line)", margin: "12px 4px" }} />}
+        {visibleStandalone.length > 0 && <div aria-hidden="true" className="rdm-gap" />}
         {visibleStandalone.map((item) => (
           <Link key={item.key} href={item.href} title={item.label} aria-label={item.label} className={`sidebar-link icon-only ${isLinkActive(item.href) ? "active" : ""}`} style={{ position: "relative" }}>
             {item.icon}
             {item.key === "tickets" && openTicketCount > 0 && (
-              <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 0, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
+              <span className="rdm-cnt is-rail">
                 {openTicketCount}
               </span>
             )}
             {item.key === "access" && (toolAccess?.pending ?? 0) > 0 && (
-              <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 0, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
+              <span className="rdm-cnt is-rail">
                 {toolAccess!.pending}
               </span>
             )}
@@ -1020,11 +1026,11 @@ export function SidebarNav({
         ))}
       </div>
       {canAdmin && (
-        <div style={{ padding: "8px 12px 14px", borderTop: "1px solid var(--studio-line)" }}>
-          <Link href={adminHref} title="Administration" aria-label="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`} style={{ marginBottom: 0, position: "relative" }}>
+        <div className="rdm-bottom">
+          <Link href={adminHref} title="Administration" aria-label="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`} style={{ position: "relative" }}>
             <IconAdmin />
             {approvalsWaiting > 0 && (
-              <span style={{ ...ticketBadge, position: "absolute", top: 1, right: 0, marginLeft: 0, minWidth: 15, height: 15, fontSize: 9.5, padding: "0 4px" }}>
+              <span className="rdm-cnt is-rail">
                 {approvalsWaiting}
               </span>
             )}
@@ -1062,7 +1068,7 @@ export function SidebarNav({
       )}
 
       {/* Desktop Persistent Sidebar & Mobile Drawer */}
-      <aside className={`sidebar-container ${mobileOpen ? "open" : ""} ${collapsed ? "collapsed" : ""}`}>
+      <aside className={`sidebar-container rdm ${mobileOpen ? "open" : ""} ${collapsed ? "collapsed" : ""}`}>
         {compact ? railContent : navContent}
       </aside>
 
