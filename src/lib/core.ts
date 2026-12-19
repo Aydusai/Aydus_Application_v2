@@ -286,6 +286,8 @@ export const RESERVED_SLUGS = [
   "knowledge", "escalation", "admin", "access", "change-password", "login", "reset-password", "invite", "join", "api",
   // New Attendance & Leave/WFH module (see src/lib/attendance-leave.ts).
   "attendance", "leaves",
+  // Everyone's tasks and goals on one page.
+  "team-boards",
 ];
 
 export async function uniqueBoardSlug(base: string): Promise<string> {

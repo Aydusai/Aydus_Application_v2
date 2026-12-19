@@ -262,7 +262,7 @@ const TOP_LEVEL_PAGES = new Set([
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
   "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "access", "join",
   // New Attendance & Leave/WFH module.
-  "attendance", "leaves",
+  "attendance", "leaves", "team-boards",
 ]);
 
 const ticketBadge: React.CSSProperties = {
@@ -617,6 +617,7 @@ export function SidebarNav({
     ...(SHOW_SPACES && (campaigns.length > 0 || canCreateCampaign) ? [{ key: "spaces", label: "Spaces", href: "/spaces", icon: <IconCampaigns /> }] : []),
     ...(kanban.myBoard ? [{ key: "my-board", label: "Board", sub: "Weekly goals & tasks", href: myBoardHref, icon: <IconBoard /> }] : []),
     ...kanban.sharedBoards.map((b) => ({ key: `shared-${b.id}`, label: b.name, sub: "Kanban", href: boardHref(b), icon: <IconBoard /> })),
+    ...(kanban.teamBoards.length > 0 ? [{ key: "team-boards", label: "Team boards", sub: "Everyone's tasks and goals", href: "/team-boards", icon: <IconTeam /> }] : []),
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
     ...visibleStandalone.map((i) => ({ key: i.key, label: i.label, href: i.href, icon: i.icon })),
     ...(canAdmin ? [{ key: "admin", label: "Administration", href: "/admin/employees", icon: <IconAdmin /> }] : []),
@@ -748,17 +749,18 @@ export function SidebarNav({
         {/* Everyone else's Board, for "View team boards" / "Team Weekly Goals access". */}
         {kanban.teamBoards.length > 0 && (
           <>
-            <button
-              onClick={toggleTeam}
-              aria-expanded={teamOpen}
-              className={`sidebar-link${onTeamBoard && !teamOpen ? " active" : ""}`}
-              style={{ width: "100%", border: "none", cursor: "pointer", textAlign: "left", fontFamily: "inherit", marginBottom: 0 }}
-            >
-              <IconTeam />
-              <span style={{ flex: 1 }}>Team boards</span>
-              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
-                style={{ display: "block", flexShrink: 0, opacity: .5, transform: teamOpen ? "rotate(90deg)" : "none", transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
-            </button>
+            {/* The words open everyone's tasks on one page; only the arrow opens the list. */}
+            <div className={`sidebar-link fx-team-row${pathname === "/team-boards" || (onTeamBoard && !teamOpen) ? " active" : ""}`}>
+              <Link href="/team-boards" className="fx-team-link" aria-current={pathname === "/team-boards" ? "page" : undefined}>
+                <IconTeam />
+                <span style={{ flex: 1 }}>Team boards</span>
+              </Link>
+              <button type="button" className="fx-team-chev" onClick={toggleTeam} aria-expanded={teamOpen}
+                aria-label={teamOpen ? "Hide the list of team boards" : "Show the list of team boards"}>
+                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+                  style={{ display: "block", flexShrink: 0, opacity: .5, transform: teamOpen ? "rotate(90deg)" : "none", transition: "transform .2s ease" }}><path d="M9 6l6 6-6 6" /></svg>
+              </button>
+            </div>
             {teamOpen && (
             <div className="sidebar-team-list">
             {kanban.teamBoards.length > 4 && (
@@ -977,9 +979,9 @@ export function SidebarNav({
           </Link>
         )}
         {kanban.teamBoards.length > 0 && (
-          <button type="button" className={`sidebar-link icon-only${onTeamBoard ? " active" : ""}`} onClick={() => { setCollapsedPersist(false); if (!teamOpen) toggleTeam(); }} title="Team boards" aria-label="Team boards" style={{ border: 0, cursor: "pointer" }}>
+          <Link href="/team-boards" className={`sidebar-link icon-only${onTeamBoard || pathname === "/team-boards" ? " active" : ""}`} title="Team boards" aria-label="Team boards">
             <IconTeam />
-          </button>
+          </Link>
         )}
         {SHOW_SPACES && (campaigns.length > 0 || canCreateCampaign) && (
           <Link href="/spaces" title="Spaces" aria-label="Spaces" className={`sidebar-link icon-only ${onProjects ? "active" : ""}`}>
