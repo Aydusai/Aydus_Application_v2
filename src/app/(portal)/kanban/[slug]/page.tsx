@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { loadBoardTasks } from "../../board-data";
-import { BoardView } from "../kanban-client";
+import { SharedBoard } from "../shared-board";
 
 /** A shared board. A person's board here forwards to its Board at /<firstname>. */
 export default async function KanbanSlugPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -20,7 +20,17 @@ export default async function KanbanSlugPage({ params }: { params: Promise<{ slu
   const isSuper = user.role === "SUPER_ADMIN";
   if (!isSuper && !board.members.some((m) => m.userId === user.id)) redirect("/?denied=1");
 
-  const view = await loadBoardTasks(user, board.id);
+  const [view, members] = await Promise.all([
+    loadBoardTasks(user, board.id),
+    prisma.boardMember.findMany({ where: { boardId: board.id }, select: { user: { select: { id: true, name: true, email: true, status: true } } } }),
+  ]);
   if (!view) redirect("/kanban");
-  return <BoardView {...view} />;
+  const people = members
+    .filter((m) => m.user.status === "ACTIVE")
+    .map((m) => ({ id: m.user.id, name: m.user.name?.trim() || m.user.email || "Someone" }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <SharedBoard boardId={view.boardId} boardName={view.boardName} canEdit={view.canEdit} tasks={view.tasks}
+      switcher={view.switcher} priorities={view.priorities} members={people} />
+  );
 }

@@ -2445,8 +2445,12 @@ export async function setTaskAssigneesAction(taskId: string, userIds: string[]):
   const gate = await taskEditAccess(actor, taskId);
   if (!gate.ok) return gate;
   const board = await prisma.board.findUnique({ where: { id: gate.task.boardId }, select: { type: true, campaignId: true } });
-  if (!board || board.type !== "SPACE" || !board.campaignId) return { ok: false, message: "Assigning is for a space's goals and tasks." };
-  const members = await prisma.campaignMember.findMany({ where: { campaignId: board.campaignId, userId: { in: userIds } }, select: { userId: true } });
+  const isSpace = board?.type === "SPACE" && !!board.campaignId;
+  // A shared board assigns to its own members.
+  if (!board || (!isSpace && board.type !== "CUSTOM")) return { ok: false, message: "Assigning is for shared boards and spaces." };
+  const members = isSpace
+    ? await prisma.campaignMember.findMany({ where: { campaignId: board.campaignId!, userId: { in: userIds } }, select: { userId: true } })
+    : await prisma.boardMember.findMany({ where: { boardId: gate.task.boardId, userId: { in: userIds } }, select: { userId: true } });
   const ok = new Set(members.map((m) => m.userId));
   const ids = Array.from(new Set(userIds)).filter((id) => ok.has(id)).slice(0, 20);
   // Empty, not null, once someone has cleared it: null means never set.
@@ -2456,6 +2460,7 @@ export async function setTaskAssigneesAction(taskId: string, userIds: string[]):
     ? `assigned ${q(gate.task.title)} to ${ids.map((id) => names.get(id)).filter(Boolean).join(", ")}`
     : `cleared who ${q(gate.task.title)} is assigned to`, taskId);
   revalidatePath("/sheets");
+  revalidatePath("/kanban");
   return { ok: true };
 }
 

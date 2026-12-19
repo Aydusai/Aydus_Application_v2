@@ -285,11 +285,13 @@ export function BoardView({
 
 // ── Task Detail Modal ─────────────────────────────────────────────────────────
 
-function TaskDetailModal({
-  task, canEdit, onClose, onUpdate,
+export function TaskDetailModal({
+  task, canEdit, onClose, onUpdate, onDelete,
 }: {
   task: BoardTask; canEdit: boolean; onClose: () => void;
   onUpdate: (id: string, updates: Partial<BoardTask>) => void;
+  /** Shared boards delete from here (their rows have no menu). */
+  onDelete?: () => void;
 }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
@@ -314,7 +316,7 @@ function TaskDetailModal({
 
   return (
     <>
-      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.32)", zIndex: 60, backdropFilter: "blur(2px)", animation: "ui-scrim-in .2s ease" }} />
+      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.12)", zIndex: 60, animation: "ui-scrim-in .2s ease" }} />
       <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 61, width: "min(540px, 94vw)", background: "var(--sheet)", borderRadius: 18, padding: "28px 28px 24px", boxShadow: "0 28px 64px rgba(23,21,15,.22)", animation: "ui-sheet-in .3s var(--ease-out)" }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 18 }}>
           {canEdit
@@ -327,8 +329,9 @@ function TaskDetailModal({
           placeholder={canEdit ? "Add a description…" : "No description."} rows={5}
           style={{ width: "100%", resize: "vertical", fontFamily: "var(--font-serif, Georgia, serif)", fontSize: 14, lineHeight: 1.6, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--paper)", color: "var(--ink)", outline: "none", boxSizing: "border-box" }} />
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 22 }}>
+          {onDelete && <button onClick={onDelete} style={{ marginRight: "auto", fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 14px", borderRadius: 10, border: "1px solid #FECDCA", background: "var(--sheet)", cursor: "pointer", color: "#B42318" }}>Delete</button>}
           <button onClick={onClose} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--sheet)", cursor: "pointer", color: "var(--soft)" }}>Cancel</button>
-          {canEdit && <button onClick={save} disabled={pending} style={{ fontFamily: "var(--font-sans)", fontSize: 13.5, padding: "9px 18px", borderRadius: 10, border: "none", background: "var(--ink)", color: "var(--paper)", cursor: "pointer", opacity: pending ? 0.6 : 1 }}>Save</button>}
+          {canEdit && <button onClick={save} disabled={pending} className="pg-btn primary" style={{ height: 38, padding: "0 18px", opacity: pending ? 0.6 : 1 }}>Save</button>}
         </div>
       </div>
     </>
