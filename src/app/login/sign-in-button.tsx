@@ -3,8 +3,9 @@
 import { signIn } from "next-auth/react";
 import { useState, useTransition } from "react";
 import { requestPasswordResetAction } from "@/app/actions";
+import { AuthTitle, AuthBanner, PasswordInput } from "./auth-ui";
 
-export function SignInButton({ googleEnabled = false }: { googleEnabled?: boolean }) {
+export function SignInButton({ googleEnabled = false, error = null }: { googleEnabled?: boolean; error?: string | null }) {
   const [mode, setMode] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,81 +36,69 @@ export function SignInButton({ googleEnabled = false }: { googleEnabled?: boolea
 
   if (mode === "forgot") {
     return (
-      <div>
-        <h3 style={{ fontSize: 17, margin: "0 0 6px" }}>Reset your password</h3>
-        <p className="faint" style={{ fontSize: 12.5, margin: "0 0 16px" }}>
-          Enter your email and we’ll send you a reset link.
-        </p>
-
-        {forgotErr && <div className="badge-err" style={bannerStyle}>{forgotErr}</div>}
-        {forgotMsg && <div className="badge-ok" style={bannerStyle}>{forgotMsg}</div>}
-
-        <form onSubmit={handleForgot} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div>
-            <label style={labelStyle}>Email</label>
-            <input required type="email" autoComplete="username" value={forgotEmail}
-              onChange={(e) => setForgotEmail(e.target.value)} placeholder="Enter your email here" style={inputStyle} />
-          </div>
-          <div style={{ display: "flex", gap: 10 }}>
-            <button type="button" className="btn btn-ghost" style={{ flex: 1, padding: "11px", fontSize: 13 }}
+      <>
+        <AuthTitle title="Reset your password" sub="Enter your email and we’ll send you a reset link." />
+        <form onSubmit={handleForgot} className="rda-auth-form">
+          {forgotErr && <AuthBanner kind="err">{forgotErr}</AuthBanner>}
+          {forgotMsg && <AuthBanner kind="ok">{forgotMsg}</AuthBanner>}
+          <label className="rda-field">
+            Email
+            <input required type="email" autoComplete="username" value={forgotEmail} className="rda-input rda-auth-input"
+              onChange={(e) => setForgotEmail(e.target.value)} placeholder="Enter your email here" />
+          </label>
+          <div className="rda-auth-two">
+            <button type="button" className="pg-btn rda-auth-btn"
               onClick={() => { setMode("signin"); setForgotMsg(""); setForgotErr(""); }}>
               Back to sign in
             </button>
-            <button type="submit" className="btn" style={{ flex: 1, padding: "11px", fontSize: 13 }} disabled={pending}>
+            <button type="submit" className="pg-btn primary rda-auth-btn" disabled={pending}>
               {pending ? "Sending…" : "Send reset link"}
             </button>
           </div>
         </form>
-      </div>
+      </>
     );
   }
 
   return (
-    <form onSubmit={handleSignIn} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div>
-        <label style={labelStyle}>Email</label>
-        <input required type="email" autoComplete="username" value={email}
-          onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email here" style={inputStyle} />
-      </div>
-
-      <div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-          <label style={{ ...labelStyle, margin: 0 }}>Password</label>
-          <button type="button" onClick={() => setMode("forgot")}
-            style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11.5, color: "var(--accent)", fontWeight: 600, padding: 0 }}>
-            Forgot password?
-          </button>
-        </div>
-        <input required type="password" autoComplete="current-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" style={inputStyle} />
-      </div>
-
-      <button type="submit" className="btn" style={{ width: "100%", padding: "14px", marginTop: 6 }} disabled={loading}>
-        {loading ? "Signing in…" : "Sign in"}
-      </button>
-
+    <>
+      <AuthTitle title="Sign in" sub="Welcome back to the Aydus team portal." />
+      {error && <div className="rda-auth-gap"><AuthBanner kind="err">{error}</AuthBanner></div>}
       {googleEnabled && (
         <>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--soft)", fontSize: 11.5 }}>
-            <span style={{ flex: 1, height: 1, background: "var(--line)" }} />
-            or
-            <span style={{ flex: 1, height: 1, background: "var(--line)" }} />
-          </div>
-          <button type="button" className="btn btn-ghost" disabled={loading}
-            onClick={() => { setLoading(true); signIn("google", { callbackUrl: "/" }); }}
-            style={{ width: "100%", padding: "13px", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+          <button type="button" className="pg-btn rda-auth-btn rda-auth-google" disabled={loading}
+            onClick={() => { setLoading(true); signIn("google", { callbackUrl: "/" }); }}>
             <GoogleMark />
             Continue with Google
           </button>
+          <div className="rda-auth-or"><span />or<span /></div>
         </>
       )}
-    </form>
+      <form onSubmit={handleSignIn} className="rda-auth-form">
+        <label className="rda-field">
+          Email
+          <input required type="email" autoComplete="username" value={email} className="rda-input rda-auth-input"
+            onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email here" />
+        </label>
+        <div className="rda-field">
+          <span className="rda-auth-labelrow">
+            <label htmlFor="rda-signin-pw">Password</label>
+            <button type="button" className="rda-lnk" onClick={() => setMode("forgot")}>Forgot password?</button>
+          </span>
+          <PasswordInput id="rda-signin-pw" required autoComplete="current-password" value={password}
+            onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <button type="submit" className="pg-btn primary rda-auth-btn" disabled={loading}>
+          {loading ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+    </>
   );
 }
 
 function GoogleMark() {
   return (
-    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
       <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
       <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
@@ -118,18 +107,3 @@ function GoogleMark() {
   );
 }
 
-const labelStyle: React.CSSProperties = {
-  display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase",
-  fontWeight: 600, color: "var(--soft)", marginBottom: 6,
-};
-
-const inputStyle: React.CSSProperties = {
-  width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
-  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8,
-  padding: "10px 12px", outline: "none",
-};
-
-const bannerStyle: React.CSSProperties = {
-  display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 14,
-  textTransform: "none", letterSpacing: 0, fontWeight: 400,
-};

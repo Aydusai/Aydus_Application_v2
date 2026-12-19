@@ -3,6 +3,7 @@
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useState } from "react";
+import { AuthShell, AuthTitle } from "./auth-ui";
 
 /**
  * Shown at /login instead of silently redirecting when a session cookie is
@@ -25,30 +26,15 @@ export function AlreadySignedIn({
   const [signingOut, setSigningOut] = useState(false);
 
   return (
-    <main className="studio-page studio-auth" style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <div className="card" style={{ width: "100%", maxWidth: 420, padding: "44px 40px" }}>
-        <img src="/aydus-wordmark.png" alt="Aydus" style={{ height: 34, width: "auto", display: "block", margin: "0 auto 30px" }} />
-
-        <h1 style={{ fontSize: 28, marginBottom: 12 }}>Already signed in</h1>
-        <p className="serif muted" style={{ fontSize: 16, lineHeight: 1.5, margin: "0 0 26px" }}>
-          This browser is signed in as <strong>{name}</strong> ({email}), {roleLabel}.
-        </p>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <Link href="/" className="btn" style={{ textAlign: "center", padding: "13px" }}>
-            Continue as {name.split(" ")[0]}
-          </Link>
-          <button
-            type="button"
-            className="btn-ghost"
-            style={{ padding: "13px" }}
-            disabled={signingOut}
-            onClick={() => { setSigningOut(true); signOut({ callbackUrl: "/login" }); }}
-          >
-            {signingOut ? "Signing out…" : "Sign in as someone else"}
-          </button>
-        </div>
+    <AuthShell>
+      <AuthTitle title="Already signed in" sub={<>This browser is signed in as <strong>{name}</strong> ({email}), {roleLabel}.</>} />
+      <div className="rda-auth-form">
+        <Link href="/" className="pg-btn primary rda-auth-btn">Continue as {name.split(" ")[0]}</Link>
+        <button type="button" className="pg-btn rda-auth-btn" disabled={signingOut}
+          onClick={() => { setSigningOut(true); signOut({ callbackUrl: "/login" }); }}>
+          {signingOut ? "Signing out…" : "Sign in as someone else"}
+        </button>
       </div>
-    </main>
+    </AuthShell>
   );
 }
