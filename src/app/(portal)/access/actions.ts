@@ -79,6 +79,7 @@ const startSchema = z.object({
   appIds: z.array(z.string()).max(200).optional(),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   confirmName: z.string().max(200).optional(),
+  levels: z.record(z.string().max(100), z.string().max(40)).optional(),
 });
 
 export async function startRunAction(input: z.input<typeof startSchema>): Promise<Result & { runId?: string; awaitingApproval?: boolean }> {
@@ -96,7 +97,7 @@ export async function startRunAction(input: z.input<typeof startSchema>): Promis
   }
   const res = await startRun({
     userId: d.userId, kind: d.kind, dryRun: d.dryRun, appIds: d.appIds,
-    endDate: d.endDate ? parseISODate(d.endDate) : null, actor,
+    endDate: d.endDate ? parseISODate(d.endDate) : null, actor, levels: d.levels,
   });
   if (!res.ok) return { ok: false, message: res.message };
   let awaitingApproval = res.awaitingApproval;

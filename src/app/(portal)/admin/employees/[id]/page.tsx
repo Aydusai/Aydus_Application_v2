@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS, accessOf } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
-import { OnboardRequestButton } from "../../requests/requests-client";
+import Link from "next/link";
 import { canManageAccess } from "@/lib/access/guard";
 import { getPersonAccess } from "@/lib/access/queries";
 import { PersonAccess } from "@/app/(portal)/access/people/[id]/person-client";
@@ -46,69 +46,76 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   // Deletable only if it's not the current user and not the Super Admin account.
   const canDelete = employee.id !== user.id && employee.role.name !== "SUPER_ADMIN";
 
+  const DETAILS_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6" /></svg>;
+  const PERMS_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" /></svg>;
+  const first = employee.name?.trim().split(/\s+/)[0] || "they";
+
   return (
-    <div className="studio-page fl-page" style={{ maxWidth: 820, gap: 32 }}>
+    <div className="pg">
       <AdminHead
         userPermissions={user.permissions}
         title={employee.name || "Edit employee"}
         sub={employee.email}
         back={{ href: "/admin/employees", label: "Administration" }}
       >
-        {canManage && employee.userType === "EMPLOYEE" && <a href="#kyc" className="btn btn-ghost">KYC documents</a>}
         {canManage && employee.role.name !== "SUPER_ADMIN" && <ResetPasswordButton userId={employee.id} userEmail={employee.email} />}
       </AdminHead>
+      <div className="pg-body">
       {isRequest && (
-        <div role="status" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px", border: "1px solid var(--line, #E4E1DA)", borderRadius: 12, background: "var(--card, #fff)" }}>
-          <div>
-            <div style={{ fontWeight: 600 }}>Joining request</div>
-            <div className="soft" style={{ fontSize: 13.5, marginTop: 2 }}>They sent their joining form. Check the details and KYC below, then press Onboard to add them to the team and pick their tools.</div>
+        <section className="pg-card" role="status">
+          <div className="pg-card-head">
+            <div className="pg-card-titles">
+              <h2 className="pg-card-title">Joining form</h2>
+              <div className="pg-card-sub">They sent their joining form. Review it, then press Onboard to add them to the team and give their tools.</div>
+            </div>
+            {canManage && <Link href={`/admin/onboard/${employee.id}`} className="pg-btn primary">Onboard</Link>}
           </div>
-          {canManage && <OnboardRequestButton userId={employee.id} />}
-        </div>
+        </section>
       )}
       {canManage && (
-      <section aria-labelledby="details-h">
-      <h2 id="details-h" className="fl-h" style={{ marginBottom: 12 }}>Details</h2>
-
-      <EmployeeForm
-        roles={roles.map((r) => ({ id: r.id, label: r.label }))}
-        mode="edit"
-        userId={employee.id}
-        canAssignRole={can(user, "users.manage")}
-        initial={{
-          name: employee.name ?? "",
-          email: employee.email,
-          joinDate: employee.joinDate ? toISODate(employee.joinDate) : "",
-          annualEntitlement: employee.annualEntitlement,
-          roleId: employee.roleId,
-          status: employee.status as "ACTIVE" | "EXITED",
-          exitDate: employee.exitDate ? toISODate(employee.exitDate) : "",
-          userType: employee.userType as "EMPLOYEE" | "EXTERNAL",
-          // The form submits every field, so these have to be loaded - omitting
-          // them would silently wipe the record on any save.
-          employmentType: (employee.employmentType ?? "") as "" | "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
-          personalEmail: employee.personalEmail ?? "",
-          dateOfBirth: employee.dateOfBirth ? toISODate(employee.dateOfBirth) : "",
-          workMode: employee.workMode as "OFFICE" | "REMOTE",
-          gender: (employee.gender ?? "") as "" | "FEMALE" | "MALE",
-          // Bank details and PAN are no longer part of this form, and the save
-          // action never writes them, so the stored values stay as they are.
-        }}
-      />
-
-      {canDelete && (
-        <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} />
-      )}
+      <section className="pg-card" aria-labelledby="details-h">
+        <div className="pg-card-head">
+          <span className="pg-ico">{DETAILS_ICON}</span>
+          <div className="pg-card-titles"><h2 id="details-h" className="pg-card-title">Details</h2></div>
+        </div>
+        <EmployeeForm
+          roles={roles.map((r) => ({ id: r.id, label: r.label }))}
+          mode="edit"
+          userId={employee.id}
+          canAssignRole={can(user, "users.manage")}
+          initial={{
+            name: employee.name ?? "",
+            email: employee.email,
+            joinDate: employee.joinDate ? toISODate(employee.joinDate) : "",
+            annualEntitlement: employee.annualEntitlement,
+            roleId: employee.roleId,
+            status: employee.status as "ACTIVE" | "EXITED",
+            exitDate: employee.exitDate ? toISODate(employee.exitDate) : "",
+            userType: employee.userType as "EMPLOYEE" | "EXTERNAL",
+            // The form submits every field, so these have to be loaded - omitting
+            // them would silently wipe the record on any save.
+            employmentType: (employee.employmentType ?? "") as "" | "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
+            personalEmail: employee.personalEmail ?? "",
+            dateOfBirth: employee.dateOfBirth ? toISODate(employee.dateOfBirth) : "",
+            workMode: employee.workMode as "OFFICE" | "REMOTE",
+            gender: (employee.gender ?? "") as "" | "FEMALE" | "MALE",
+            // Bank details and PAN are no longer part of this form, and the save
+            // action never writes them, so the stored values stay as they are.
+          }}
+        />
       </section>
       )}
 
       {canManage && employee.userType === "EMPLOYEE" && <KycCard userId={employee.id} viewer={user} personEmail={employee.email} />}
 
       {showPermissions && (
-        <>
-          <div style={{ marginBottom: -16 }}>
-            <h2 className="fl-h" style={{ margin: 0 }}>Permissions</h2>
-            <p className="fl-sub" style={{ fontSize: 12.5 }}>Switch on what {employee.name?.split(" ")[0] || "they"} can do. Changes apply within a minute.</p>
+        <section className="pg-card" aria-labelledby="perms-h">
+          <div className="pg-card-head">
+            <span className="pg-ico">{PERMS_ICON}</span>
+            <div className="pg-card-titles">
+              <h2 id="perms-h" className="pg-card-title">Permissions</h2>
+              <div className="pg-card-sub">Switch on what {first} can do. Changes apply within a minute.</div>
+            </div>
           </div>
           <PermissionMatrix
             single
@@ -116,14 +123,15 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
             permissions={VISIBLE_PERMISSIONS.filter((p) => p.key !== "access.manage").map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
             grants={grants}
           />
-        </>
+        </section>
       )}
 
+      {/* Not on the locked design: tool access (job role, checks, tools, runs) for this person, kept below. */}
       {(showAccess || showAccessToggle) && (
-        <>
-          <div id="access" style={{ padding: "10px 4px 0", scrollMarginTop: 16 }}>
-            <h2 className="studio-card-title">Access</h2>
-            <p style={{ margin: "4px 0 0", fontSize: 14.5, color: "var(--soft)" }}>Job role, checks, tool access, and onboarding or offboarding runs.</p>
+        <div className="adm2-legacy">
+          <div id="access" style={{ scrollMarginTop: 16 }}>
+            <h2 className="pg-card-title">Access</h2>
+            <p className="pg-card-sub" style={{ margin: "2px 0 0" }}>Job role, checks, tool access, and onboarding or offboarding runs.</p>
           </div>
           {canPermissions && (
             <section className="studio-card">
@@ -131,8 +139,13 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
             </section>
           )}
           {showAccess && accessData && <PersonAccess data={accessData} />}
-        </>
+        </div>
       )}
+
+      {canManage && canDelete && (
+        <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} />
+      )}
+      </div>
     </div>
   );
 }

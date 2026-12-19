@@ -1,57 +1,40 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
-import { AccessPicker, AccessChip, TYPE_LABEL, type Access } from "./people-table";
-import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, revokeOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
+import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
+import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
 
 // ==========================================
 // 1. AdminNav Component
 // ==========================================
 
+/**
+ * Administration has one tab now. Managers moved into the Employees table's
+ * Managers column, and joining forms into Pending invites (Onboard), so
+ * /admin/managers and /admin/requests only redirect here.
+ */
 export function AdminNav({ userPermissions }: { userPermissions: string[] }) {
   const pathname = usePathname();
-
-  // The Employees tab covers both reading the lists and changing them.
-  const canManageUsers = userPermissions.includes("users.manage") || userPermissions.includes("users.view");
-  const canManagePermissions = userPermissions.includes("permissions.manage");
-
-  // Permissions live on each person's page now (/admin/permissions only
-  // redirects to Employees), so there's no separate tab for them.
-  const items = [
-    { key: "employees", href: "/admin/employees", label: "Employees", show: canManageUsers || canManagePermissions },
-    // New: who approves whose Leave/WFH requests (see /admin/managers). Same
-    // access as the Employees tab - it's a per-person setting, same spirit.
-    { key: "managers", href: "/admin/managers", label: "Managers", show: canManageUsers },
-    // Joining forms people sent in, waiting for someone to press Onboard.
-    { key: "requests", href: "/admin/requests", label: "Requests", show: userPermissions.includes("users.manage") },
-    // Public holidays moved to the Attendance page (Holidays, top right).
-  ].filter((i) => i.show);
-
-  let active = "employees";
-  if (pathname.startsWith("/admin/managers")) {
-    active = "managers";
-  } else if (pathname.startsWith("/admin/requests")) {
-    active = "requests";
-  }
-
-  if (items.length < 2) return null;
+  const show = userPermissions.includes("users.manage") || userPermissions.includes("users.view") || userPermissions.includes("permissions.manage");
+  if (!show) return null;
   return (
-    <nav className="fl-tabs ops-adm-tabs" aria-label="Administration">
-      {items.map((i) => (
-        <Link key={i.key} href={i.href} aria-current={i.key === active ? "page" : undefined}>
-          {i.label}
-        </Link>
-      ))}
+    <nav className="adm2-tabs" aria-label="Sections">
+      <Link href="/admin/employees" className={`adm2-tab${pathname.startsWith("/admin/employees") ? " on" : ""}`}
+        aria-current={pathname === "/admin/employees" ? "page" : undefined}>Employees</Link>
     </nav>
   );
 }
 
+const BACK_ICON = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>;
+
 /**
- * Every Administration page opens the same way: the title, a line on what
- * this tab is for, the tab's actions on the right, and the tabs underneath.
+ * Every Administration page opens the same way: a white title bar with the
+ * title (and a back link on a person's page), the page's actions on the
+ * right, and the tabs underneath on the list.
  */
 export function AdminHead({
   sub, userPermissions, title = "Administration", back, children,
@@ -63,19 +46,14 @@ export function AdminHead({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="ops-adm-head">
-      <div className="fl-head" style={{ alignItems: "flex-start", gap: 16 }}>
-        <div style={{ flex: 1, minWidth: "min(260px, 100%)" }}>
-          {back && (
-            <Link href={back.href} className="ops-back" style={{ marginBottom: 6 }}>
-              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-              {back.label}
-            </Link>
-          )}
-          <h1 className="fl-title" style={{ overflowWrap: "anywhere" }}>{title}</h1>
-          {sub && <p className="fl-sub" style={{ fontSize: 12.5, overflowWrap: "anywhere" }}>{sub}</p>}
+    <header className={`adm2-head${back ? "" : " has-tabs"}`}>
+      {back && <Link href={back.href} className="adm2-back">{BACK_ICON}{back.label}</Link>}
+      <div className="adm2-head-row">
+        <div className="adm2-head-titles">
+          <h1 className="pg-title" style={{ overflowWrap: "anywhere" }}>{title}</h1>
+          {sub && <p className="adm2-head-sub">{sub}</p>}
         </div>
-        {children && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>{children}</div>}
+        {children && <div className="adm2-head-acts">{children}</div>}
       </div>
       {!back && <AdminNav userPermissions={userPermissions} />}
     </header>
@@ -97,6 +75,7 @@ export function EmployeeForm({
   userId,
   initial,
   canGrantAdmin = false,
+  footer,
 }: {
   roles: RoleOption[];
   mode: "create" | "edit";
@@ -105,6 +84,8 @@ export function EmployeeForm({
   canAssignRole?: boolean;
   /** Offer Admin / Employee when adding someone (needs Toggle permissions). */
   canGrantAdmin?: boolean;
+  /** Create mode: renders the popup footer around the Add button. */
+  footer?: (addButton: React.ReactNode) => React.ReactNode;
 }) {
   const router = useRouter();
   const [name, setName] = useState(initial?.name ?? "");
@@ -184,91 +165,116 @@ export function EmployeeForm({
     });
   }
 
-  return (
-    <div>
-      {error && <Banner kind="err">{error}</Banner>}
-      {okMsg && <Banner kind="ok">{okMsg}</Banner>}
+  const typeField = isEmployee && (
+    <Field label="Employment type">
+      <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
+    </Field>
+  );
+  const nameField = (
+    <Field label="Full name">
+      <input className="adm2-input" value={name} onChange={(e) => setName(e.target.value.replace(/[^A-Za-z .'-]/g, "").replace(/\s{2,}/g, " ").slice(0, 80))} placeholder="Jane Doe" autoComplete="off" />
+    </Field>
+  );
+  const workField = (
+    <Field label="Work email">
+      <input className="adm2-input" type="email" value={email} onChange={(e) => setEmail(e.target.value.replace(/\s/g, "").toLowerCase())} placeholder="jane@aydus.co" autoComplete="off" />
+    </Field>
+  );
+  const personalField = isEmployee && (
+    <Field label="Personal email">
+      <input className="adm2-input" type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value.replace(/\s/g, "").toLowerCase())} placeholder="jane@gmail.com" autoComplete="off" />
+    </Field>
+  );
+  const dobField = isEmployee && (
+    <Field label="Date of birth">
+      <DobInput value={dateOfBirth} onChange={setDateOfBirth} />
+    </Field>
+  );
+  const joinField = (
+    <Field label="Join date">
+      <DatePicker flow value={joinDate} onChange={setJoinDate} placeholder="Choose a date" align="right" />
+    </Field>
+  );
 
-      <div key={formKey} className="ops-form-grid">
-        {isEmployee && (
-          <Field label="Employment type" required>
-            <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
-          </Field>
+  if (isCreate) {
+    // "Add a person" popup: the fields, then Cancel / Add employee in the footer.
+    return (
+      <>
+        <div key={formKey} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {typeField}
+          {nameField}
+          <div className="adm2-row2">{workField}{personalField}</div>
+          <div className="adm2-row2">{dobField}{joinField}</div>
+          {isEmployee && canGrantAdmin && (
+            <div className="adm2-field">Access<AccessPicker value={access} onChange={setAccess} /></div>
+          )}
+          {error && <Banner kind="err">{error}</Banner>}
+          {/* Carries the one-time temporary password, so the popup stays open until closed. */}
+          {okMsg && <Banner kind="ok">{okMsg}</Banner>}
+        </div>
+        {footer?.(
+          <button type="button" className="pg-btn primary" onClick={submit} disabled={pending}>
+            {pending ? "Saving…" : "Add employee"}
+          </button>
         )}
-        <Field label="Full name" required>
-          <input className="fl-input" value={name} onChange={(e) => setName(e.target.value.replace(/[^A-Za-z .'-]/g, "").replace(/\s{2,}/g, " ").slice(0, 80))} placeholder="Jane Doe" autoComplete="off" />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="adm2-grid2">
+        {nameField}
+        {typeField}
+        {workField}
+        {personalField}
+        {dobField}
+        {joinField}
+        <Field label="Status">
+          <select className="adm2-input" value={status} onChange={(e) => setStatus(e.target.value as "ACTIVE" | "EXITED")}>
+            <option value="ACTIVE">Active</option>
+            <option value="EXITED">Exited</option>
+          </select>
         </Field>
-        <Field label="Work email" required>
-          <input className="fl-input" type="email" value={email} onChange={(e) => setEmail(e.target.value.replace(/\s/g, "").toLowerCase())} placeholder="jane@aydus.co" autoComplete="off" />
-        </Field>
-        {isEmployee && (
-          <Field label="Personal email">
-            <input className="fl-input" type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value.replace(/\s/g, "").toLowerCase())} placeholder="jane@gmail.com" autoComplete="off" />
-          </Field>
-        )}
-        {isEmployee && (
-          <Field label="Date of birth">
-            <DobInput value={dateOfBirth} onChange={setDateOfBirth} />
-          </Field>
-        )}
-        <Field label="Join date" required>
-          <DatePicker value={joinDate} onChange={setJoinDate} />
-        </Field>
-        {/* Everyone starts Active. Status is only changed later, from Edit. */}
-        {!isCreate && (
-          <Field label="Status">
-            <select className="fl-input" value={status} onChange={(e) => setStatus(e.target.value as "ACTIVE" | "EXITED")}>
-              <option value="ACTIVE">Active</option>
-              <option value="EXITED">Exited</option>
-            </select>
-          </Field>
-        )}
-        {!isCreate && status === "EXITED" && (
-          <Field label="Exit date">
-            <DatePicker value={exitDate} onChange={setExitDate} />
-          </Field>
-        )}
         {/* Admin-only: never shown to, or settable by, the employee themselves. */}
-        {!isCreate && isEmployee && (
+        {isEmployee && (
           <Field label="Attendance work mode">
-            <select className="fl-input" value={workMode} onChange={(e) => setWorkMode(e.target.value as "OFFICE" | "REMOTE")}>
+            <select className="adm2-input" value={workMode} onChange={(e) => setWorkMode(e.target.value as "OFFICE" | "REMOTE")}>
               <option value="OFFICE">In-office</option>
               <option value="REMOTE">Remote (WFH)</option>
             </select>
           </Field>
         )}
         {/* Admin-only. Only gates Menstrual Leave eligibility. */}
-        {!isCreate && isEmployee && (
+        {isEmployee && (
           <Field label="Gender">
-            <select className="fl-input" value={gender} onChange={(e) => setGender(e.target.value as "" | "FEMALE" | "MALE")}>
+            <select className="adm2-input" value={gender} onChange={(e) => setGender(e.target.value as "" | "FEMALE" | "MALE")}>
               <option value="">Not set</option>
               <option value="FEMALE">Female</option>
               <option value="MALE">Male</option>
             </select>
           </Field>
         )}
+        {status === "EXITED" && (
+          <Field label="Exit date">
+            <DatePicker flow value={exitDate} onChange={setExitDate} placeholder="Choose a date" />
+          </Field>
+        )}
       </div>
-
-      {isCreate && isEmployee && canGrantAdmin && (
-        <div style={{ marginTop: 18 }}>
-          <div className="ops-label">Access</div>
-          <AccessPicker value={access} onChange={setAccess} />
-        </div>
-      )}
-
-      <div style={{ marginTop: 22, display: "flex", justifyContent: isCreate ? "flex-end" : "flex-start" }}>
-        <button type="button" className="fl-btn" onClick={submit} disabled={pending}>
-          {pending ? "Saving…" : isCreate ? "Add employee" : "Save changes"}
+      <div className="adm2-card-foot">
+        {(error || okMsg) && <span className={`adm2-msg${error ? " err" : ""}`} role={error ? "alert" : "status"}>{error || okMsg}</span>}
+        <button type="button" className="pg-btn primary" onClick={submit} disabled={pending}>
+          {pending ? "Saving…" : "Save changes"}
         </button>
       </div>
-    </div>
+    </>
   );
 }
 
 function EmploymentTypeSelect({ value, onChange }: { value: string; onChange: (v: EmployeeInput["employmentType"] & string) => void }) {
   return (
-    <select className="fl-input" value={value} onChange={(e) => onChange(e.target.value as EmployeeInput["employmentType"] & string)}>
-      <option value="">- Select -</option>
+    <select className="adm2-input" value={value} onChange={(e) => onChange(e.target.value as EmployeeInput["employmentType"] & string)}>
+      <option value="">Select</option>
       <option value="FULL_TIME">Full time</option>
       <option value="INTERNSHIP">Internship</option>
       <option value="FREELANCE">Freelance</option>
@@ -324,51 +330,64 @@ export function DobInput({ value, onChange, selectStyle: styleOverride }: { valu
   );
 }
 
+const PLUS_ICON = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
+
 /**
  * "Add a person" as a top-right action rather than a form permanently occupying
- * the page. The list is what you come here to read; adding someone is
- * occasional, and the form is long enough now to be worth tucking away.
+ * the page. Two ways in: HR fills the details now, or sends the new hire a
+ * joining link to fill them (with KYC) themselves.
  */
 export function AddPersonButton({ roles, canGrantAdmin = false }: { roles: RoleOption[]; canGrantAdmin?: boolean }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"fill" | "link">("fill");
   const close = () => { setOpen(false); setMode("fill"); };
+  const foot = (primary: React.ReactNode) => (
+    <div className="adm2-dlg-foot">
+      <button type="button" className="pg-btn" onClick={close}>Cancel</button>
+      {primary}
+    </div>
+  );
 
   return (
     <>
-      <button type="button" className="fl-btn" onClick={() => setOpen(true)}>
-        Add a person
+      <button type="button" className="pg-btn primary" onClick={() => setOpen(true)}>
+        {PLUS_ICON}Add a person
       </button>
 
-      {open && (
+      {open && createPortal(
         <div onClick={close} className="ops-scrim">
-          <div role="dialog" aria-modal="true" aria-labelledby="dlg-add-person" onClick={(e) => e.stopPropagation()} className="ops-dialog wide">
-            <div className="ops-dialog-head">
+          <div role="dialog" aria-modal="true" aria-labelledby="dlg-add-person" onClick={(e) => e.stopPropagation()} className="adm2-dlg">
+            <div className="adm2-dlg-head">
               <h3 id="dlg-add-person">Add a person</h3>
-              <button type="button" className="ops-x" onClick={close} aria-label="Close">{X_ICON}</button>
+              <button type="button" className="adm2-x" onClick={close} aria-label="Close">{X_ICON}</button>
             </div>
-            {/* Two ways in: HR fills the details now, or sends the new hire a
-                link to fill them (with KYC) themselves. */}
-            <div role="tablist" aria-label="How to add them" style={{ display: "inline-flex", gap: 4, padding: 4, borderRadius: 10, background: "rgba(0,0,0,.05)", margin: "2px 0 18px" }}>
-              {([["fill", "I'll fill in their details"], ["link", "Send them a link to fill"]] as const).map(([m, label]) => (
-                <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-                  style={{ border: 0, cursor: "pointer", padding: "7px 14px", borderRadius: 7, fontSize: 13, fontWeight: 600, fontFamily: "inherit",
-                    background: mode === m ? "#fff" : "transparent", color: mode === m ? "#0F172A" : "#64748B",
-                    boxShadow: mode === m ? "0 1px 2px rgba(0,0,0,.1)" : "none" }}>
-                  {label}
-                </button>
-              ))}
+            <div className="adm2-dlg-body">
+              <div role="group" aria-label="How to add them" className="adm2-modes">
+                {([["fill", "I'll fill in their details", "Enter everything here now."], ["link", "Send them a link", "They fill in the joining form themselves."]] as const).map(([m, label, hint]) => (
+                  <button key={m} type="button" className="adm2-mode" aria-pressed={mode === m} onClick={() => setMode(m)}>
+                    <span className="adm2-mode-dot" aria-hidden="true" />
+                    <span className="adm2-mode-txt"><b>{label}</b><span>{hint}</span></span>
+                  </button>
+                ))}
+              </div>
+              {mode === "fill"
+                ? <EmployeeForm roles={roles} mode="create" canGrantAdmin={canGrantAdmin} footer={(btn) => <FooterPortal>{foot(btn)}</FooterPortal>} />
+                : <IntakeLinkPanel footer={(btn) => <FooterPortal>{foot(btn)}</FooterPortal>} />}
             </div>
-            {/* The form keeps its own success banner - it carries the one-time
-                temporary password, so the modal stays open until dismissed. */}
-            {mode === "fill"
-              ? <EmployeeForm roles={roles} mode="create" canGrantAdmin={canGrantAdmin} />
-              : <IntakeLinkPanel onCancel={close} />}
+            <div id="adm2-add-foot" />
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
+}
+
+/** Moves the form's buttons from the scrolling body into the popup's footer slot. */
+function FooterPortal({ children }: { children: React.ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setSlot(document.getElementById("adm2-add-foot")); }, []);
+  return slot ? createPortal(children, slot) : null;
 }
 
 /**
@@ -506,15 +525,30 @@ export type PendingInvite = {
   id: string; email: string; employmentType: string; sentTo: string | null;
   createdAt: string; expiresAt: string; expired: boolean; access: Access;
 };
+export type PendingOnboardingInvite = {
+  id: string; employmentType: string; createdAt: string; expiresAt: string; expired: boolean;
+};
+/** A joining form that came in: the person waits here until someone presses Onboard. */
+export type SubmittedForm = {
+  id: string; email: string; name: string; employmentType: string | null; personalEmail: string | null; submittedAt: string; access: Access;
+};
 
-/** Invites not yet used or revoked. Links can't be re-shown (only a hash is kept), so the only action is Revoke. */
-export function PendingInvites({ invites, typeLabels }: { invites: PendingInvite[]; typeLabels: Record<string, string> }) {
+const MAIL_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>;
+
+/**
+ * Pending invites: joining forms that came in (Onboard opens the review
+ * screen), invite links not used yet (Revoke), and open intake links. Links
+ * can't be re-shown (only a hash is kept).
+ */
+export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
+  forms: SubmittedForm[]; invites: PendingInvite[]; intakeLinks: PendingOnboardingInvite[]; canSetAccess: boolean;
+}) {
   const router = useRouter();
   const [pending, startT] = useTransition();
   const [busyId, setBusyId] = useState("");
   const [err, setErr] = useState("");
-
-  if (invites.length === 0) return null;
+  const total = forms.length + invites.length + intakeLinks.length;
+  if (total === 0) return null;
 
   function revoke(id: string, email: string) {
     if (!confirm(`Revoke the invite for ${email}? The link will stop working.`)) return;
@@ -526,34 +560,54 @@ export function PendingInvites({ invites, typeLabels }: { invites: PendingInvite
       router.refresh();
     });
   }
+  const typeOf = (t: string | null) => (t ? TYPE_LABEL[t] ?? t : null);
 
   return (
-    <section aria-labelledby="inv-h">
-      <div className="ops-sec-head">
-        <h2 id="inv-h" className="fl-h">Pending invites</h2>
-        <span className="n">{invites.length}</span>
+    <section className="pg-card" aria-labelledby="inv-h" id="invites">
+      <div className="pg-card-head">
+        <span className="pg-ico">{MAIL_ICON}</span>
+        <div className="pg-card-titles">
+          <h2 id="inv-h" className="pg-card-title">Pending invites</h2>
+          <div className="pg-card-sub">{total} {total === 1 ? "invite" : "invites"}</div>
+        </div>
       </div>
-      {err && <p className="fl-error" style={{ margin: "0 0 6px" }}>{err}</p>}
+      {err && <p className="adm2-err" role="alert">{err}</p>}
+      {forms.map((f) => (
+        <div key={f.id} className="adm2-wk">
+          <span className="adm2-wk-main">
+            <span className="adm2-wk-title" title={f.name}>{f.email}</span>
+            <span className="adm2-wk-sub">{[typeOf(f.employmentType), `Form submitted ${f.submittedAt}`].filter(Boolean).join(" · ")}</span>
+          </span>
+          <AccessChip person={{ id: f.id, access: f.access }} canSet={canSetAccess} />
+          <Link href={`/admin/onboard/${f.id}`} className="pg-btn primary">Onboard</Link>
+        </div>
+      ))}
       {invites.map((i) => (
-        <div key={i.id} className="ops-invite">
-          <span className="who">
-            <b>{i.email}</b>
-            <span>{TYPE_LABEL[i.employmentType] ?? typeLabels[i.employmentType] ?? i.employmentType}</span>
+        <div key={i.id} className="adm2-wk">
+          <span className="adm2-wk-main">
+            <span className="adm2-wk-title">{i.email}</span>
+            <span className="adm2-wk-sub">
+              {[typeOf(i.employmentType), i.expired ? "Expired" : `Sent ${i.createdAt}${i.sentTo ? ` to ${i.sentTo}` : ""}`].filter(Boolean).join(" · ")}
+            </span>
           </span>
           <AccessChip person={{ id: i.id, access: i.access }} canSet={false} />
-          <span className="sent">
-            {i.expired ? <span className="fl-chip">Expired</span> : <>Sent {i.createdAt}{i.sentTo ? ` to ${i.sentTo}` : ""}</>}
-          </span>
-          <button type="button" className="ops-small-btn" disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.email)}>
+          <button type="button" className="pg-btn" disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.email)}>
             {pending && busyId === i.id ? "Revoking…" : "Revoke"}
           </button>
+        </div>
+      ))}
+      {intakeLinks.map((i) => (
+        <div key={i.id} className="adm2-wk">
+          <span className="adm2-wk-main">
+            <span className="adm2-wk-title">{typeOf(i.employmentType)}</span>
+            <span className="adm2-wk-sub">Intake link · {i.expired ? "Expired" : `Created ${i.createdAt}`}</span>
+          </span>
         </div>
       ))}
     </section>
   );
 }
 
-const X_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>;
 
 /**
  * "New hire intake link": unlike Invite a person, HR doesn't know the work
@@ -561,7 +615,7 @@ const X_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
  * type. The candidate's own submission generates the work email and feeds
  * Access provisioning, which is where Google account creation happens.
  */
-function IntakeLinkPanel({ onCancel }: { onCancel: () => void }) {
+function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => React.ReactNode }) {
   const router = useRouter();
   const [employmentType, setEmploymentType] = useState("");
   const [error, setError] = useState("");
@@ -594,99 +648,35 @@ function IntakeLinkPanel({ onCancel }: { onCancel: () => void }) {
     }
   }
 
+  if (result) {
+    return (
+      <>
+        <Banner kind="ok">{result.message}</Banner>
+        <label className="adm2-field" htmlFor="intake-link">
+          Joining link
+          <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input id="intake-link" readOnly value={result.url} onFocus={(e) => e.target.select()} className="adm2-input" />
+            <button type="button" className="pg-btn primary" onClick={copy}>{copied ? "Copied" : "Copy link"}</button>
+          </span>
+          <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>This is the only time the link is shown. If it&apos;s lost, create a new one; the old one stops working.</span>
+        </label>
+        {footer(<button type="button" className="pg-btn primary" onClick={reset}>Create another</button>)}
+      </>
+    );
+  }
   return (
     <>
-            <p style={{ fontSize: 12.5, color: "#64748B", margin: "0 0 18px" }}>
-              They fill in their own details, KYC and bank details. HR gets an email at talent@aydus.co when they submit.
-            </p>
-
-            <div>
-              {error && <Banner kind="err">{error}</Banner>}
-
-              {result ? (
-                <div>
-                  <Banner kind="ok">{result.message}</Banner>
-                  <label className="ops-label" htmlFor="intake-link">Joining link</label>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <input id="intake-link" readOnly value={result.url} onFocus={(e) => e.target.select()}
-                      className="fl-input" style={{ fontSize: 13 }} />
-                    <button type="button" className="fl-btn" onClick={copy}>
-                      {copied ? "Copied" : "Copy link"}
-                    </button>
-                  </div>
-                  <p className="ops-note" style={{ marginTop: 10 }}>
-                    This is the only time the link is shown. If it's lost, create a new one; the old one stops working.
-                  </p>
-                  <div style={{ marginTop: 20 }}>
-                    <button type="button" className="fl-btn ghost" onClick={reset}>
-                      Create another
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <Field label="Employment type" required>
-                    <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
-                  </Field>
-                  <div className="ops-dialog-foot" style={{ marginTop: 22 }}>
-                    <button type="button" className="fl-btn ghost" onClick={onCancel} disabled={pending}>Cancel</button>
-                    <button type="button" className="fl-btn" onClick={submit} disabled={pending}>
-                      {pending ? "Creating…" : "Create link"}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+      <Field label="Employment type">
+        <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
+        <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>They fill in their own details, KYC and bank details. HR gets an email at talent@aydus.co when they submit.</span>
+      </Field>
+      {error && <Banner kind="err">{error}</Banner>}
+      {footer(
+        <button type="button" className="pg-btn primary" onClick={submit} disabled={pending}>
+          {pending ? "Creating…" : "Create link"}
+        </button>
+      )}
     </>
-  );
-}
-
-export type PendingOnboardingInvite = {
-  id: string; employmentType: string; createdAt: string; expiresAt: string; expired: boolean;
-};
-
-/** Intake links not yet used or revoked. Links can't be re-shown (only a hash is kept), so the only action is Revoke. */
-export function PendingOnboardingInvites({ invites, typeLabels }: { invites: PendingOnboardingInvite[]; typeLabels: Record<string, string> }) {
-  const router = useRouter();
-  const [pending, startT] = useTransition();
-  const [busyId, setBusyId] = useState("");
-  const [err, setErr] = useState("");
-
-  if (invites.length === 0) return null;
-
-  function revoke(id: string) {
-    if (!confirm("Revoke this intake link? The link will stop working.")) return;
-    setErr(""); setBusyId(id);
-    startT(async () => {
-      const res = await revokeOnboardingInviteAction(id);
-      setBusyId("");
-      if (!res.ok) { setErr(res.message || "Couldn't revoke."); return; }
-      router.refresh();
-    });
-  }
-
-  return (
-    <section aria-labelledby="intake-h">
-      <div className="ops-sec-head">
-        <h2 id="intake-h" className="fl-h">Pending intake links</h2>
-        <span className="n">{invites.length}</span>
-      </div>
-      {err && <p className="fl-error" style={{ margin: "0 0 6px" }}>{err}</p>}
-      {invites.map((i) => (
-        <div key={i.id} className="ops-invite">
-          <span className="who">
-            <b>{TYPE_LABEL[i.employmentType] ?? typeLabels[i.employmentType] ?? i.employmentType}</b>
-            <span>Intake link</span>
-          </span>
-          <span className="sent">
-            {i.expired ? <span className="fl-chip">Expired</span> : <>Created {i.createdAt}</>}
-          </span>
-          <button type="button" className="ops-small-btn" disabled={pending && busyId === i.id} onClick={() => revoke(i.id)}>
-            {pending && busyId === i.id ? "Revoking…" : "Revoke"}
-          </button>
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -736,7 +726,8 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
           </button>
         </span>
       )}
-      <button type="button" className="fl-btn ghost" onClick={handleReset} disabled={pending}>
+      <button type="button" className="pg-btn" onClick={handleReset} disabled={pending}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
         {pending ? "Resetting…" : "Reset password"}
       </button>
     </div>
@@ -759,40 +750,33 @@ export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; us
   }
 
   return (
-    <div style={{ marginTop: 26, paddingTop: 18, borderTop: "1px solid #E5E5E5" }}>
-      {err && <p className="fl-error" style={{ margin: "0 0 10px" }}>{err}</p>}
-      <button type="button" className="fl-btn danger" onClick={remove} disabled={pending}>
-        {pending ? "Deleting…" : "Delete employee"}
-      </button>
-      <p className="ops-note" style={{ marginTop: 10 }}>
-        Removes the account and their leave history. This can’t be undone.
-      </p>
-    </div>
+    <section className="pg-card">
+      <div className="pg-card-head" style={{ justifyContent: "space-between" }}>
+        <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+          <h2 className="pg-card-title">Delete employee</h2>
+          <div className="pg-card-sub">Removes the account and their leave history. This can&apos;t be undone.</div>
+          {err && <div className="pg-card-sub" role="alert" style={{ color: "#B42318", marginTop: 4 }}>{err}</div>}
+        </div>
+        <button type="button" className="pg-btn danger" onClick={remove} disabled={pending}>
+          {pending ? "Deleting…" : "Delete employee"}
+        </button>
+      </div>
+    </section>
   );
 }
 
-function Field({ label, required = false, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-  return (
-    <div style={{ minWidth: 0 }}>
-      <label className="ops-label">
-        {label}
-        {required && <span aria-hidden="true" className="req">*</span>}
-        {required && <span className="sr-only"> (required)</span>}
-      </label>
-      {children}
-    </div>
-  );
+function Field({ label, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+  // A div, not a label: the date and birthday pickers hold several controls.
+  return <div className="adm2-field"><span>{label}</span>{children}</div>;
 }
 
 function Banner({ kind, children }: { kind: "err" | "ok"; children: React.ReactNode }) {
   return (
-    <div className={`ops-alert${kind === "ok" ? " ok" : ""}`} role={kind === "err" ? "alert" : "status"} style={{ marginBottom: 16, overflowWrap: "anywhere" }}>
+    <div className={`adm2-alert${kind === "ok" ? " ok" : ""}`} role={kind === "err" ? "alert" : "status"}>
       {children}
     </div>
   );
 }
-
-
 
 // ==========================================
 // 3. PermissionMatrix Component (Per-Employee)
@@ -873,6 +857,27 @@ export function PermissionMatrix({
           Add employees in the Employees tab to customize feature permissions per employee.
         </p>
       </div>
+    );
+  }
+
+  if (single && selected) {
+    // One person's page: a flat list of switches, one row each, as on the locked design.
+    return (
+      <>
+        {error && <p className="adm2-err" role="alert">{error}</p>}
+        {permissions.map((p) => {
+          const on = has(selected.id, p.key);
+          return (
+            <div key={p.key} className="adm2-wk">
+              <span className="adm2-wk-main">
+                <span className="adm2-wk-title">{p.label}</span>
+                {p.description && <span className="adm2-wk-sub">{p.description}</span>}
+              </span>
+              <button type="button" role="switch" aria-checked={on} aria-label={p.label} className={`adm2-sw${on ? " on" : ""}`} onClick={() => toggle(selected.id, p.key)} />
+            </div>
+          );
+        })}
+      </>
     );
   }
 
