@@ -10,7 +10,7 @@ import { connectorFor } from "./connectors";
 import { liveCollectionsFor, collectionIdsFromConfig } from "./connectors/bitwarden";
 import { planOnboard, planOffboard, nextRunnable, deriveRunStatus, onboardBlockers, type PlannedStep } from "./plan";
 import {
-  MAX_ATTEMPTS, RetryableError, parseJsonObject, splitName,
+  MAX_ATTEMPTS, RetryableError, parseJsonObject, splitName, levelList,
   type ConnectorContext, type ConnectorResult, type GrantStatus, type RunKind,
 } from "./types";
 
@@ -128,6 +128,8 @@ export type StartResult = { ok: true; runId: string; awaitingApproval: boolean }
 
 export async function startRun(args: {
   userId: string; kind: RunKind; dryRun: boolean; appIds?: string[]; endDate?: Date | null; actor: Actor;
+  /** Onboarding only: a level picked per app, used when that app offers it. */
+  levels?: Record<string, string>;
 }): Promise<StartResult> {
   const inputs = await loadPlanInputs(args.userId);
   if (!inputs) return { ok: false, message: "Person not found." };
@@ -145,6 +147,13 @@ export async function startRun(args: {
   if (args.appIds) {
     const pick = new Set(args.appIds);
     steps = steps.filter((s) => pick.has(s.appId));
+  }
+  if (args.kind === "ONBOARD" && args.levels) {
+    const offered = new Map(inputs.apps.map((a) => [a.id, levelList(a.levels)]));
+    steps = steps.map((s) => {
+      const want = args.levels?.[s.appId];
+      return s.action === "GRANT" && want && offered.get(s.appId)?.includes(want) ? { ...s, level: want } : s;
+    });
   }
   if (steps.length === 0) {
     return { ok: false, message: args.kind === "ONBOARD" ? "Nothing to grant: every tool is already active." : "Nothing to revoke." };

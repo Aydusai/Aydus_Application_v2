@@ -8,7 +8,9 @@ type Doc = { kind: "aadhaar" | "pan" | "photo"; label: string; fileName: string 
  * The KYC documents as tiles; clicking one opens it right here in a viewer
  * (image or PDF), streamed by the portal from the private bucket.
  */
-export function KycDocs({ userId, docs }: { userId: string; docs: Doc[] }) {
+const DOC_ICON = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>;
+
+export function KycDocs({ userId, docs, variant = "tile" }: { userId: string; docs: Doc[]; variant?: "tile" | "chip" }) {
   const [open, setOpen] = useState<Doc | null>(null);
 
   useEffect(() => {
@@ -24,18 +26,14 @@ export function KycDocs({ userId, docs }: { userId: string; docs: Doc[] }) {
 
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
-        {docs.map((d) => (
-          <button key={d.kind} type="button" onClick={() => setOpen(d)} className="kyc-tile" title={`Open ${d.label}`}>
-            <span className="kyc-thumb">
-              {isPdf(d) ? (
-                <span className="kyc-pdf">PDF</span>
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={`${src(d)}?thumb=1`} alt="" loading="lazy" />
-              )}
-            </span>
-            <span className="kyc-tile-label">{d.label}</span>
+      <div className={variant === "tile" ? "adm2-docs" : undefined} style={variant === "chip" ? { display: "flex", flexWrap: "wrap", gap: 8 } : undefined}>
+        {docs.map((d) => variant === "tile" ? (
+          <button key={d.kind} type="button" onClick={() => setOpen(d)} className="adm2-doc-tile" title={`Open ${d.label}`}>
+            {DOC_ICON}{d.label}
+          </button>
+        ) : (
+          <button key={d.kind} type="button" onClick={() => setOpen(d)} className="adm2-doc" title={`Open ${d.label}`}>
+            {DOC_ICON}{d.label}<span className="lnk">View</span>
           </button>
         ))}
       </div>
