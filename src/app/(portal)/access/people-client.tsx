@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { PersonAvatar } from "../avatar";
-import { StatusPill } from "./ui";
+import { CardHead, Icon, StatusPill, plural } from "./ui";
 import type { AccessPersonRow } from "@/lib/access/queries";
 
 const STAGES: [string, string][] = [
@@ -26,53 +26,56 @@ export function PeopleAccess({ people }: { people: AccessPersonRow[] }) {
   );
 
   return (
-    <section className="studio-card adm-card">
-      <div className="adm-bar">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <h2 className="studio-card-title">People</h2>
-          <span className="studio-count">{people.length}</span>
-        </div>
-        <label className="adm-search">
-          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people or tools" aria-label="Search people" />
+    <section className="pg-card">
+      <CardHead icon={Icon.people} title="People" sub={plural(people.length, "person", "people")}>
+        <label className="ax-search">
+          {Icon.search}
+          <input type="search" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people or tools" aria-label="Search people or tools" />
         </label>
+      </CardHead>
+      <div className="ax-segs-row">
+        <div className="ax-segs" role="group" aria-label="Stage">
+          {STAGES.filter(([k]) => k === "all" || counts[k]).map(([k, label]) => (
+            <button key={k} type="button" className={`ax-seg${stage === k ? " on" : ""}`} aria-pressed={stage === k} onClick={() => setStage(stage === k && k !== "all" ? "all" : k)}>
+              {label}<i>{counts[k] ?? 0}</i>
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="adm-chips" role="group" aria-label="Stage">
-        {STAGES.filter(([k]) => k === "all" || counts[k]).map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={stage === k} onClick={() => setStage(stage === k && k !== "all" ? "all" : k)}>
-            {label}<em>{counts[k] ?? 0}</em>
-          </button>
-        ))}
-      </div>
-      <div className="adm-scroll">
-        <table className="adm-table">
-          <colgroup><col style={{ width: 260 }} /><col style={{ width: 160 }} /><col /><col style={{ width: 200 }} /><col style={{ width: 90 }} /></colgroup>
+      <div className="sb-scroll ax-scroll">
+        <table className="sb-t" style={{ minWidth: 900 }}>
           <thead>
-            <tr><th>Name</th><th className="c">Stage</th><th>Tools they have</th><th className="c">Last run</th><th><span className="sr-only">Open</span></th></tr>
+            <tr>
+              <th scope="col" style={{ width: "26%" }}>Name</th>
+              <th scope="col" style={{ width: "16%" }}>Stage</th>
+              <th scope="col" style={{ width: "30%" }}>Tools they have</th>
+              <th scope="col" style={{ width: "20%" }}>Last run</th>
+              <th scope="col" style={{ width: "8%" }}><span className="sr-only">Open</span></th>
+            </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={5} className="adm-empty">{people.length ? "No one matches." : "No one here yet."}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={5}><span className="ax-none">{people.length ? "No one matches." : "No one here yet."}</span></td></tr>}
             {rows.map((p) => (
-              <tr key={p.id} className="adm-row">
+              <tr key={p.id}>
                 <td>
-                  <span className="adm-who">
-                    <PersonAvatar name={p.name} size={32} />
-                    <span><b>{p.name}</b><span className="soft" style={{ display: "block", fontSize: 12.5 }}>{p.email}</span></span>
+                  <span className="ax-who">
+                    <PersonAvatar name={p.name} size={28} />
+                    <span className="ax-stack"><span className="ax-name">{p.name}</span><span className="ax-soft">{p.email}</span></span>
                   </span>
                 </td>
-                <td className="c"><StatusPill status={p.stage} /></td>
+                <td><StatusPill status={p.stage} /></td>
                 <td>
-                  {p.activeAppNames.length ? <span>{p.activeAppNames.join(", ")}</span> : <span className="faint">None</span>}
-                  {p.failing > 0 && <span style={{ color: "var(--err)", display: "block", fontSize: 12.5 }}>{p.failing} failing</span>}
+                  {p.activeAppNames.length ? p.activeAppNames.join(", ") : p.failing ? null : <span className="ax-none">None</span>}
+                  {p.failing > 0 && <span className="ax-red">{p.activeAppNames.length ? " · " : ""}{p.failing} failing</span>}
                 </td>
-                <td className="c">
+                <td>
                   {p.lastRun ? (
-                    <Link href={`/access/runs/${p.lastRun.id}`} className="link" style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-                      {p.lastRun.kind === "ONBOARD" ? "Onboard" : "Offboard"} <StatusPill status={p.lastRun.status} />
+                    <Link href={`/access/runs/${p.lastRun.id}`} className="ax-run-cell" style={{ color: "inherit", textDecoration: "none" }}>
+                      {p.lastRun.kind === "ONBOARD" ? "Onboard" : "Offboard"}<StatusPill status={p.lastRun.status} />
                     </Link>
-                  ) : <span className="faint">-</span>}
+                  ) : "-"}
                 </td>
-                <td className="r"><Link href={`/access/people/${p.id}`} className="adm-ghost" style={{ textDecoration: "none" }}>Open</Link></td>
+                <td><Link href={`/access/people/${p.id}`} className="ax-lnk">Open</Link></td>
               </tr>
             ))}
           </tbody>

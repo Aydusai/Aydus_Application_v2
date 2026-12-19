@@ -4,8 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { approveRunAction, rejectRunAction } from "@/app/(portal)/access/actions";
 import type { ApprovalRow } from "@/lib/access/approvals";
-import { fmtWhen } from "@/lib/access/types";
-import { Banner, dangerButton } from "@/app/(portal)/access/ui";
+import { PersonAvatar } from "@/app/(portal)/avatar";
+import { Banner, CardHead, Icon, Pill, fmtAt, plural } from "@/app/(portal)/access/ui";
 
 export function ApprovalsList({ rows }: { rows: ApprovalRow[] }) {
   const router = useRouter();
@@ -30,31 +30,26 @@ export function ApprovalsList({ rows }: { rows: ApprovalRow[] }) {
   return (
     <>
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
-      <section className="studio-card adm-card">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <h2 className="studio-card-title">Waiting for you</h2>
-          <span className="studio-count">{rows.length}</span>
-        </div>
-        {rows.length === 0 && <p className="faint" style={{ margin: "8px 0 4px" }}>Nothing to approve right now.</p>}
+      <section className="pg-card">
+        <CardHead icon={Icon.inbox} title="Waiting for you" sub={plural(rows.length, "request")} />
+        {rows.length === 0 && <div className="ax-empty">Nothing to approve right now.</div>}
         {rows.map((r) => (
-          <div key={r.runId} style={{ borderTop: "1px solid var(--line)", padding: "14px 0", display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "baseline", justifyContent: "space-between" }}>
-              <div>
-                <b>{r.person.name}</b>
-                <span className="soft"> · {r.person.email}{r.person.jobRole ? ` · ${r.person.jobRole}` : ""}</span>
-                <span className="faint" style={{ display: "block", fontSize: 12.5 }}>
-                  Asked {fmtWhen(r.requestedAt)}{r.requestedBy ? ` by ${r.requestedBy}` : ""}{r.person.personalEmail ? ` · personal email ${r.person.personalEmail}` : ""}
+          <div key={r.runId} className="ax-wk is-top">
+            <PersonAvatar name={r.person.name} size={32} />
+            <span className="ax-req-main">
+              <span className="ax-req-name">{r.person.name} <span>· {r.person.email}{r.person.jobRole ? ` · ${r.person.jobRole}` : ""}</span></span>
+              <span className="ax-soft">
+                Asked {fmtAt(r.requestedAt)}{r.requestedBy ? ` by ${r.requestedBy}` : ""}{r.person.personalEmail ? ` · personal email ${r.person.personalEmail}` : ""}
+              </span>
+              {r.tools.length > 0 && (
+                <span className="ax-tools">
+                  {r.tools.map((t, i) => <Pill key={i}>{t.name} · {t.level}</Pill>)}
                 </span>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" className="btn" disabled={pending} onClick={() => decide(r, true)}>Approve</button>
-                <button type="button" style={dangerButton} disabled={pending} onClick={() => decide(r, false)}>Turn down</button>
-              </div>
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {r.tools.map((t, i) => (
-                <span key={i} className="badge" style={{ fontSize: 12.5 }}>{t.name}<span className="soft"> · {t.level}</span></span>
-              ))}
+              )}
+            </span>
+            <div className="ax-wk-btns">
+              <button type="button" className="pg-btn" disabled={pending} onClick={() => decide(r, false)}>Turn down</button>
+              <button type="button" className="pg-btn primary" disabled={pending} onClick={() => decide(r, true)}>Approve</button>
             </div>
           </div>
         ))}

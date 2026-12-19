@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { setRoleAppAction, saveJobRoleAction, deleteJobRoleAction } from "@/app/(portal)/access/actions";
 import type { RolesMatrixData } from "@/lib/access/queries";
-import { Banner, Field, Modal, Switch, monoArea, dangerButton } from "@/app/(portal)/access/ui";
+import { Banner, CardHead, Field, Icon, Modal, Toggle, monoArea, plural } from "@/app/(portal)/access/ui";
 
 type RoleDraft = { id?: string; name: string; description: string; isDefault: boolean; sortOrder: number };
 type ParamsDraft = { roleId: string; appId: string; title: string; params: string };
@@ -60,93 +60,97 @@ export function RolesMatrix({ data }: { data: RolesMatrixData }) {
     });
 
   return (
-    <section className="studio-card adm-card">
-      <div className="adm-bar">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <h2 className="studio-card-title">Job roles</h2>
-          <span className="studio-count">{data.roles.length}</span>
-        </div>
-        <button type="button" className="btn" onClick={() => setRole({ name: "", description: "", isDefault: false, sortOrder: 100 })}>Add job role</button>
-      </div>
+    <>
       {error && <Banner kind="err">{error}</Banner>}
-      {data.roles.length === 0 || data.apps.length === 0 ? (
-        <p className="faint" style={{ margin: 0 }}>{data.apps.length === 0 ? "Add apps first, under Apps." : "Add a job role to start the matrix."}</p>
-      ) : (
-        <div className="adm-scroll">
-          <table className="adm-table" style={{ minWidth: 220 + data.roles.length * 170 }}>
-            <colgroup><col style={{ width: 220 }} />{data.roles.map((r) => <col key={r.id} style={{ width: 170 }} />)}</colgroup>
-            <thead>
-              <tr>
-                <th>App</th>
-                {data.roles.map((r) => (
-                  <th key={r.id} className="c">
-                    <button type="button" className="link" onClick={() => setRole({ id: r.id, name: r.name, description: r.description ?? "", isDefault: r.isDefault, sortOrder: r.sortOrder })} style={{ background: "none", border: 0, cursor: "pointer", font: "inherit", padding: 0 }} title={r.description ?? ""}>
-                      {r.name}
-                    </button>
-                    <span className="faint" style={{ display: "block", fontSize: 11.5, fontWeight: 400 }}>{r.userCount} people{r.isDefault ? " · default" : ""}</span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.apps.map((a) => (
-                <tr key={a.id} className="adm-row" style={a.enabled ? undefined : { opacity: 0.55 }}>
-                  <td><b>{a.name}</b><span className="soft" style={{ display: "block", fontSize: 12.5 }}>{a.category}{a.enabled ? "" : " · off"}</span></td>
-                  {data.roles.map((r) => {
-                    const cell = cells[k(r.id, a.id)];
-                    return (
-                      <td key={r.id} className="c">
-                        <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-                          <select className="studio-input" style={{ minHeight: 34, padding: "4px 8px", width: 120 }} value={cell?.level ?? ""} disabled={pending} onChange={(e) => setLevel(r.id, a.id, e.target.value || null)} aria-label={`${a.name} for ${r.name}`}>
-                            <option value="">-</option>
-                            {a.levels.map((l) => <option key={l} value={l}>{l}</option>)}
-                          </select>
-                          {cell && (
-                            <button type="button" className="adm-ghost" title="Parameters (groups, channels, collections)" style={{ padding: "4px 8px", fontFamily: "ui-monospace, monospace" }}
-                              onClick={() => setParams({ roleId: r.id, appId: a.id, title: `${a.name} for ${r.name}`, params: cell.params })}>
-                              {cell.params && cell.params !== "{}" ? "{…}" : "{ }"}
-                            </button>
-                          )}
-                        </span>
-                      </td>
-                    );
-                  })}
+      <section className="pg-card">
+        <CardHead icon={Icon.people} title="Job roles" sub={plural(data.roles.length, "role")}>
+          <button type="button" className="pg-btn primary" onClick={() => setRole({ name: "", description: "", isDefault: false, sortOrder: 100 })}>{Icon.plus}Add job role</button>
+        </CardHead>
+        {data.roles.length === 0 || data.apps.length === 0 ? (
+          <div className="ax-empty">{data.apps.length === 0 ? "Add apps first, under Apps." : "Add a job role to start the matrix."}</div>
+        ) : (
+          <div className="sb-scroll ax-scroll">
+            <table className="sb-t" style={{ minWidth: Math.max(820, 220 + data.roles.length * 200) }}>
+              <thead>
+                <tr>
+                  <th scope="col">App</th>
+                  {data.roles.map((r) => (
+                    <th key={r.id} scope="col">
+                      <button type="button" className="ax-role-btn" title={r.description ?? ""} onClick={() => setRole({ id: r.id, name: r.name, description: r.description ?? "", isDefault: r.isDefault, sortOrder: r.sortOrder })}>
+                        {r.name}
+                      </button>
+                      <br />
+                      <span className="ax-th-sub">{plural(r.userCount, "person", "people")}{r.isDefault ? " · default" : ""}</span>
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {data.apps.map((a) => (
+                  <tr key={a.id} className={a.enabled ? undefined : "is-off"}>
+                    <td><span className="ax-stack"><span>{a.name}</span><span className="ax-soft">{a.category}{a.enabled ? "" : " · off"}</span></span></td>
+                    {data.roles.map((r) => {
+                      const cell = cells[k(r.id, a.id)];
+                      return (
+                        <td key={r.id}>
+                          <span className="ax-cell">
+                            <select className="ax-input is-sm" value={cell?.level ?? ""} disabled={pending} onChange={(e) => setLevel(r.id, a.id, e.target.value || null)} aria-label={`${a.name} for ${r.name}`}>
+                              <option value="">-</option>
+                              {a.levels.map((l) => <option key={l} value={l}>{l}</option>)}
+                            </select>
+                            <button type="button" className="pg-btn ax-params" aria-label={`Parameters for ${a.name}, ${r.name}`} title={cell ? "Parameters (groups, channels, collections)" : "Pick a level first"} disabled={!cell}
+                              onClick={() => cell && setParams({ roleId: r.id, appId: a.id, title: `${a.name} for ${r.name}`, params: cell.params })}>
+                              {cell?.params && cell.params !== "{}" ? "{…}" : "{ }"}
+                            </button>
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {params && (
-        <Modal title={params.title} onClose={() => setParams(null)}>
-          <Field label="Parameters (JSON)" hint='e.g. {"groups": ["all-staff@aydus.co"]}, {"channels": ["#general"]}, {"collections": ["<id>"]}. No secrets.'>
-            <textarea className="studio-input" style={monoArea} value={params.params} onChange={(e) => setParams({ ...params, params: e.target.value })} spellCheck={false} />
-          </Field>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
-            <button type="button" className="btn btn-ghost" onClick={() => setParams(null)}>Cancel</button>
-            <button type="button" className="btn" disabled={pending} onClick={saveParams}>Save</button>
+        <Modal
+          title={params.title}
+          onClose={() => setParams(null)}
+          footer={<>
+            <button type="button" className="pg-btn" onClick={() => setParams(null)}>Cancel</button>
+            <button type="button" className="pg-btn primary" disabled={pending} onClick={saveParams}>Save</button>
+          </>}
+        >
+          <div className="ax-form">
+            <Field label="Parameters (JSON)" hint='e.g. {"groups": ["all-staff@aydus.co"]}, {"channels": ["#general"]}, {"collections": ["<id>"]}. No secrets.'>
+              <textarea className="ax-input" style={monoArea} value={params.params} onChange={(e) => setParams({ ...params, params: e.target.value })} spellCheck={false} />
+            </Field>
+            {error && <Banner kind="err">{error}</Banner>}
           </div>
         </Modal>
       )}
 
       {role && (
-        <Modal title={role.id ? `Edit ${role.name}` : "Add a job role"} onClose={() => setRole(null)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            <Field label="Name"><input className="studio-input" value={role.name} onChange={(e) => setRole({ ...role, name: e.target.value })} /></Field>
-            <Field label="Description"><input className="studio-input" value={role.description} onChange={(e) => setRole({ ...role, description: e.target.value })} /></Field>
-            <Field label="Order"><input className="studio-input" type="number" min={0} max={999} value={role.sortOrder} onChange={(e) => setRole({ ...role, sortOrder: Number(e.target.value) })} /></Field>
-            <span style={{ display: "flex", gap: 10, alignItems: "center" }}><Switch on={role.isDefault} label="Default" onClick={() => setRole({ ...role, isDefault: !role.isDefault })} /> Default job role</span>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-              {role.id ? <button type="button" style={dangerButton} disabled={pending} onClick={() => removeRole(role.id!, role.name)}>Delete</button> : <span />}
-              <span style={{ display: "flex", gap: 10 }}>
-                <button type="button" className="btn btn-ghost" onClick={() => setRole(null)}>Cancel</button>
-                <button type="button" className="btn" disabled={pending} onClick={saveRole}>{pending ? "Saving…" : "Save"}</button>
-              </span>
-            </div>
+        <Modal
+          title={role.id ? `Edit ${role.name}` : "Add a job role"}
+          onClose={() => setRole(null)}
+          footer={<>
+            {role.id && <button type="button" className="pg-btn ax-danger ax-grow" disabled={pending} onClick={() => removeRole(role.id!, role.name)}>Delete</button>}
+            <button type="button" className="pg-btn" onClick={() => setRole(null)}>Cancel</button>
+            <button type="button" className="pg-btn primary" disabled={pending} onClick={saveRole}>{pending ? "Saving…" : "Save"}</button>
+          </>}
+        >
+          <div className="ax-form">
+            <Field label="Name"><input className="ax-input" value={role.name} onChange={(e) => setRole({ ...role, name: e.target.value })} /></Field>
+            <Field label="Description"><input className="ax-input" value={role.description} onChange={(e) => setRole({ ...role, description: e.target.value })} /></Field>
+            <Field label="Order"><input className="ax-input" type="number" min={0} max={999} value={role.sortOrder} onChange={(e) => setRole({ ...role, sortOrder: Number(e.target.value) })} /></Field>
+            <span className="ax-flag"><Toggle on={role.isDefault} label="Default" onClick={() => setRole({ ...role, isDefault: !role.isDefault })} /> Default job role</span>
+            {error && <Banner kind="err">{error}</Banner>}
           </div>
         </Modal>
       )}
-    </section>
+    </>
   );
 }

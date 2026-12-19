@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveAppAction, deleteAppAction, syncGroupMembersAction } from "@/app/(portal)/access/actions";
 import type { AppRow } from "@/lib/access/queries";
 import { CONNECTOR_KEYS, CONNECTOR_LABELS, CONNECTOR_HELP, TIERS, TIER_LABELS, type ConnectorKey, type Tier } from "@/lib/access/types";
-import { Banner, Field, Modal, Switch, monoArea } from "@/app/(portal)/access/ui";
+import { Banner, CardHead, Field, Icon, Modal, Pill, Toggle, monoArea, plural } from "@/app/(portal)/access/ui";
 
 type Draft = {
   id?: string; name: string; key: string; category: string; tier: Tier; connector: ConnectorKey; config: string;
@@ -51,90 +51,105 @@ export function AppsManager({ apps }: { apps: AppRow[] }) {
     });
 
   return (
-    <section className="studio-card adm-card">
-      <div className="adm-bar">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <h2 className="studio-card-title">Apps</h2>
-          <span className="studio-count">{apps.length}</span>
-        </div>
-        <button type="button" className="btn" onClick={() => { setError(""); setDraft({ ...EMPTY }); }}>Add app</button>
-      </div>
+    <>
       {note && <Banner kind="ok">{note}</Banner>}
-      <div className="adm-scroll">
-        <table className="adm-table">
-          <colgroup><col style={{ width: 220 }} /><col style={{ width: 160 }} /><col style={{ width: 190 }} /><col style={{ width: 150 }} /><col /><col style={{ width: 150 }} /></colgroup>
-          <thead><tr><th>App</th><th className="c">Tier</th><th className="c">Connector</th><th className="c">Levels</th><th className="c">Owner</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            {apps.length === 0 && <tr><td colSpan={6} className="adm-empty">No apps yet. Add Google Workspace first and mark it as the identity app.</td></tr>}
-            {apps.map((a) => (
-              <tr key={a.id} className="adm-row">
-                <td>
-                  <b>{a.name}</b>
-                  <span className="soft" style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5, flexWrap: "wrap" }}>
-                    {a.category} · {a.key}
-                    {a.identity && <span className="badge badge-ok">Identity</span>}
-                    {!a.enabled && <span className="badge">Off</span>}
-                  </span>
-                </td>
-                <td className="c">{TIER_LABELS[a.tier as Tier] ?? a.tier}</td>
-                <td className="c">{CONNECTOR_LABELS[a.connector as ConnectorKey] ?? a.connector}</td>
-                <td className="c">{a.levels.split(",").join(", ")}</td>
-                <td className="c">{a.ownerEmail ?? <span className="faint">-</span>}<span className="faint" style={{ display: "block", fontSize: 12 }}>{a.roleCount} role(s) · {a.grantCount} grant(s)</span></td>
-                <td className="r" style={{ whiteSpace: "nowrap" }}>
-                  {(a.connector === "google_group" || a.connector === "google_workspace") && (
-                    <><button type="button" className="adm-ghost" disabled={pending} onClick={() => sync(a)} title={a.connector === "google_workspace" ? "Record everyone who already has a company Google account, so their stage is right and offboarding removes it later. Changes nothing in Google." : "Record everyone already in this tool's Google group, so offboarding removes them later. Changes nothing in Google."}>Find existing members</button>{" "}</>
-                  )}
-                  <button type="button" className="adm-ghost" disabled={pending} onClick={() => { setError(""); setDraft(toDraft(a)); }}>Edit</button>{" "}
-                  <button type="button" className="adm-ghost" disabled={pending} onClick={() => remove(a)} style={{ color: "var(--err)" }}>Delete</button>
-                </td>
+      <section className="pg-card">
+        <CardHead icon={Icon.grid} title="Apps" sub={plural(apps.length, "app")}>
+          <button type="button" className="pg-btn primary" onClick={() => { setError(""); setDraft({ ...EMPTY }); }}>{Icon.plus}Add app</button>
+        </CardHead>
+        <div className="sb-scroll ax-scroll">
+          <table className="sb-t" style={{ minWidth: 980 }}>
+            <thead>
+              <tr>
+                <th scope="col" style={{ width: "22%" }}>App</th>
+                <th scope="col" style={{ width: "17%" }}>Tier</th>
+                <th scope="col" style={{ width: "19%" }}>Connector</th>
+                <th scope="col" style={{ width: "12%" }}>Levels</th>
+                <th scope="col" style={{ width: "18%" }}>Owner</th>
+                <th scope="col" style={{ width: "12%" }}><span className="sr-only">Actions</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>
-        The identity tag marks the app that runs first. Config never holds secrets: real connectors read tokens from env vars and only call out when ACCESS_LIVE_CONNECTORS=1.
-      </p>
+            </thead>
+            <tbody>
+              {apps.length === 0 && <tr><td colSpan={6}><span className="ax-none">No apps yet. Add Google Workspace first and mark it as the identity app.</span></td></tr>}
+              {apps.map((a) => (
+                <tr key={a.id}>
+                  <td>
+                    <span className="ax-stack">
+                      <span className="ax-app-name">
+                        {a.name}
+                        {a.identity && <Pill tone="violet">Identity</Pill>}
+                        {!a.enabled && <Pill>Off</Pill>}
+                      </span>
+                      <span className="ax-soft">{a.category} · {a.key}</span>
+                    </span>
+                  </td>
+                  <td>{TIER_LABELS[a.tier as Tier] ?? a.tier}</td>
+                  <td>{CONNECTOR_LABELS[a.connector as ConnectorKey] ?? a.connector}</td>
+                  <td>{a.levels.split(",").map((l) => l.trim()).filter(Boolean).join(", ")}</td>
+                  <td>
+                    <span className="ax-stack">
+                      <span style={{ overflowWrap: "anywhere" }}>{a.ownerEmail ?? "-"}</span>
+                      <span className="ax-soft">{plural(a.roleCount, "role")} · {plural(a.grantCount, "grant")}</span>
+                    </span>
+                  </td>
+                  <td>
+                    <div className="ax-acts">
+                      {(a.connector === "google_group" || a.connector === "google_workspace") && (
+                        <button type="button" className="ax-lnk" disabled={pending} onClick={() => sync(a)} title={a.connector === "google_workspace" ? "Record everyone who already has a company Google account, so their stage is right and offboarding removes it later. Changes nothing in Google." : "Record everyone already in this tool's Google group, so offboarding removes them later. Changes nothing in Google."}>Find existing members</button>
+                      )}
+                      <button type="button" className="ax-lnk" disabled={pending} onClick={() => { setError(""); setDraft(toDraft(a)); }}>Edit</button>
+                      <button type="button" className="ax-lnk is-red" disabled={pending} onClick={() => remove(a)}>Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="ax-foot">The identity tag marks the app that runs first. Config never holds secrets: real connectors read tokens from env vars.</div>
+      </section>
 
       {draft && (
-        <Modal title={draft.id ? `Edit ${draft.name}` : "Add an app"} onClose={() => setDraft(null)} width={720}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
-            <Field label="Name"><input className="studio-input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
-            <Field label="Key" hint="Lower-case id. Blank = made from the name."><input className="studio-input" value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} /></Field>
-            <Field label="Category"><input className="studio-input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} /></Field>
-            <Field label="Tier">
-              <select className="studio-input" value={draft.tier} onChange={(e) => setDraft({ ...draft, tier: e.target.value as Tier })}>
-                {TIERS.map((t) => <option key={t} value={t}>{TIER_LABELS[t]}</option>)}
-              </select>
-            </Field>
-            <Field label="Connector">
-              <select className="studio-input" value={draft.connector} onChange={(e) => setDraft({ ...draft, connector: e.target.value as ConnectorKey })}>
-                {CONNECTOR_KEYS.map((k) => <option key={k} value={k}>{CONNECTOR_LABELS[k]}</option>)}
-              </select>
-            </Field>
-            <Field label="Access levels" hint="Comma-separated, e.g. member,admin"><input className="studio-input" value={draft.levels} onChange={(e) => setDraft({ ...draft, levels: e.target.value })} /></Field>
-            <Field label="Owner email" hint="Gets manual tasks for this tool."><input className="studio-input" type="email" value={draft.ownerEmail} onChange={(e) => setDraft({ ...draft, ownerEmail: e.target.value })} /></Field>
-            <Field label="Order"><input className="studio-input" type="number" min={0} max={999} value={draft.sortOrder} onChange={(e) => setDraft({ ...draft, sortOrder: Number(e.target.value) })} /></Field>
-          </div>
-          <div style={{ marginTop: 16 }}>
+        <Modal
+          title={draft.id ? `Edit ${draft.name}` : "Add an app"}
+          onClose={() => setDraft(null)}
+          width={720}
+          footer={<>
+            <button type="button" className="pg-btn" onClick={() => setDraft(null)}>Cancel</button>
+            <button type="button" className="pg-btn primary" disabled={pending} onClick={save}>{pending ? "Saving…" : "Save"}</button>
+          </>}
+        >
+          <div className="ax-form">
+            <div className="ax-grid">
+              <Field label="Name"><input className="ax-input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
+              <Field label="Key" hint="Lower-case id. Blank = made from the name."><input className="ax-input" value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} /></Field>
+              <Field label="Category"><input className="ax-input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} /></Field>
+              <Field label="Tier">
+                <select className="ax-input" value={draft.tier} onChange={(e) => setDraft({ ...draft, tier: e.target.value as Tier })}>
+                  {TIERS.map((t) => <option key={t} value={t}>{TIER_LABELS[t]}</option>)}
+                </select>
+              </Field>
+              <Field label="Connector">
+                <select className="ax-input" value={draft.connector} onChange={(e) => setDraft({ ...draft, connector: e.target.value as ConnectorKey })}>
+                  {CONNECTOR_KEYS.map((k) => <option key={k} value={k}>{CONNECTOR_LABELS[k]}</option>)}
+                </select>
+              </Field>
+              <Field label="Access levels" hint="Comma-separated, e.g. member,admin"><input className="ax-input" value={draft.levels} onChange={(e) => setDraft({ ...draft, levels: e.target.value })} /></Field>
+              <Field label="Owner email" hint="Gets manual tasks for this tool."><input className="ax-input" type="email" value={draft.ownerEmail} onChange={(e) => setDraft({ ...draft, ownerEmail: e.target.value })} /></Field>
+              <Field label="Order"><input className="ax-input" type="number" min={0} max={999} value={draft.sortOrder} onChange={(e) => setDraft({ ...draft, sortOrder: Number(e.target.value) })} /></Field>
+            </div>
             <Field label="Config (JSON)" hint={CONNECTOR_HELP[draft.connector]}>
-              <textarea className="studio-input" style={monoArea} value={draft.config} onChange={(e) => setDraft({ ...draft, config: e.target.value })} spellCheck={false} />
+              <textarea className="ax-input" style={monoArea} value={draft.config} onChange={(e) => setDraft({ ...draft, config: e.target.value })} spellCheck={false} />
             </Field>
-          </div>
-          <div style={{ marginTop: 16 }}>
-            <Field label="Notes"><textarea className="studio-input" style={{ minHeight: 70 }} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field>
-          </div>
-          <div style={{ display: "flex", gap: 24, marginTop: 16, flexWrap: "wrap" }}>
-            <span style={{ display: "flex", gap: 10, alignItems: "center" }}><Switch on={draft.identity} label="Identity app" onClick={() => setDraft({ ...draft, identity: !draft.identity })} /> Identity app (runs first)</span>
-            <span style={{ display: "flex", gap: 10, alignItems: "center" }}><Switch on={draft.enabled} label="Enabled" onClick={() => setDraft({ ...draft, enabled: !draft.enabled })} /> Enabled</span>
-          </div>
-          {error && <div style={{ marginTop: 14 }}><Banner kind="err">{error}</Banner></div>}
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
-            <button type="button" className="btn btn-ghost" onClick={() => setDraft(null)}>Cancel</button>
-            <button type="button" className="btn" disabled={pending} onClick={save}>{pending ? "Saving…" : "Save"}</button>
+            <Field label="Notes"><textarea className="ax-input" style={{ minHeight: 70 }} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field>
+            <div className="ax-flags">
+              <span className="ax-flag"><Toggle on={draft.identity} label="Identity app" onClick={() => setDraft({ ...draft, identity: !draft.identity })} /> Identity app (runs first)</span>
+              <span className="ax-flag"><Toggle on={draft.enabled} label="Enabled" onClick={() => setDraft({ ...draft, enabled: !draft.enabled })} /> Enabled</span>
+            </div>
+            {error && <Banner kind="err">{error}</Banner>}
           </div>
         </Modal>
       )}
-    </section>
+    </>
   );
 }

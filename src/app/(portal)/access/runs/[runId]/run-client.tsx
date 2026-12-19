@@ -7,8 +7,11 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { advanceRunAction, resolveStepAction, retryStepAction, cancelRunAction, revealSecretAction, approveRunAction, rejectRunAction } from "@/app/(portal)/access/actions";
 import type { RunSnapshot, RunStepView } from "@/lib/access/queries";
-import { PHASE_LABEL, fmtWhen } from "@/lib/access/types";
-import { Banner, StatusPill, dangerButton } from "@/app/(portal)/access/ui";
+import { PHASE_LABEL } from "@/lib/access/types";
+import { Banner, CardHead, Icon, Pill, StatusPill, fmtAfter, fmtAt } from "@/app/(portal)/access/ui";
+import { AccessHead } from "@/app/(portal)/access/access-nav";
+
+const PHASE_ICON: Record<number, React.ReactNode> = { 1: Icon.person, 2: Icon.key, 3: Icon.check };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type ActRes = { ok: boolean; message?: string; run?: RunSnapshot };
@@ -90,75 +93,94 @@ export function RunView({ initial, mayDecide = false }: { initial: RunSnapshot; 
       router.refresh();
     });
 
+  const first = run.person.name.split(/\s+/)[0] || run.person.name;
+  const pct = run.steps.length ? Math.round((done / run.steps.length) * 100) : 0;
+
   return (
     <>
-      {error && (
-        <Banner kind="err">
-          {error}
-          {paused && (
-            <button type="button" onClick={() => { setError(""); setPaused(false); }} style={{ background: "none", border: 0, cursor: "pointer", padding: 0, marginLeft: 10, fontWeight: 700, color: "inherit", textDecoration: "underline" }}>
-              Resume
-            </button>
-          )}
-        </Banner>
-      )}
+      <AccessHead
+        title={`${run.kind === "ONBOARD" ? "Onboarding" : "Offboarding"} ${run.person.name}`}
+        subtitle={run.person.email}
+        back={{ href: `/access/people/${run.person.id}`, label: `Back to ${first}` }}
+        actions={open ? (
+          <button type="button" className="pg-btn ax-danger" disabled={pending}
+            onClick={() => { if (confirm("Cancel this run? Steps that haven't run are skipped; finished ones stay as they are.")) act(() => cancelRunAction(run.id)); }}>
+            Cancel run
+          </button>
+        ) : undefined}
+      />
+      <div className="pg-body">
+        {error && (
+          <Banner kind="err">
+            {error}
+            {paused && <button type="button" className="ax-lnk" style={{ marginLeft: 10 }} onClick={() => { setError(""); setPaused(false); }}>Resume</button>}
+          </Banner>
+        )}
 
-      {run.status === "AWAITING_APPROVAL" && (
-        <Banner kind="warn">
-          Waiting for approval from {run.person.name}'s manager or an access admin. Nothing has been created yet.
-          {mayDecide && (
-            <span style={{ display: "inline-flex", gap: 8, marginLeft: 12 }}>
-              <button type="button" className="btn" disabled={pending} onClick={() => decide(true)}>Approve</button>
-              <button type="button" style={dangerButton} disabled={pending} onClick={() => decide(false)}>Turn down</button>
+        {run.status === "AWAITING_APPROVAL" && (
+          <section className="pg-card">
+            <div className="ax-wk" style={{ borderTop: 0 }}>
+              <span className="ax-wk-main">
+                <span className="ax-wk-title">Waiting for approval</span>
+                <span className="ax-soft">{run.person.name}&apos;s manager or an access admin needs to approve this. Nothing has been created yet.</span>
+              </span>
+              {mayDecide && (
+                <span className="ax-wk-btns">
+                  <button type="button" className="pg-btn" disabled={pending} onClick={() => decide(false)}>Turn down</button>
+                  <button type="button" className="pg-btn primary" disabled={pending} onClick={() => decide(true)}>Approve</button>
+                </span>
+              )}
+            </div>
+          </section>
+        )}
+
+        <section className="pg-card">
+          <div className="ax-sum">
+            <div className="ax-sum-main">
+              <span className="ax-sum-top">
+                <StatusPill status={run.status} />
+                {run.dryRun && <Pill tone="amber">Dry run: nothing was changed</Pill>}
+                <span className="ax-soft">
+                  Started {fmtAt(run.startedAt)}{run.startedByEmail ? ` by ${run.startedByEmail}` : ""}{run.finishedAt ? ` · finished ${fmtAfter(run.finishedAt, run.startedAt)}` : ""}
+                </span>
+              </span>
+              <span className="ax-sum-counts">
+                <span><b>{done} of {run.steps.length}</b> done</span>
+                <span>{manual} task{manual === 1 ? "" : "s"} open</span>
+                <span className={failed ? "ax-err-text" : undefined}>{failed} failed</span>
+              </span>
+              {run.decidedByEmail && run.status !== "AWAITING_APPROVAL" && (
+                <span className="ax-soft">
+                  {run.status === "REJECTED" ? "Turned down" : "Approved"} by {run.decidedByEmail}{run.decidedAt ? ` · ${fmtAt(run.decidedAt)}` : ""}{run.decisionNote ? ` · "${run.decisionNote}"` : ""}
+                </span>
+              )}
+            </div>
+            <span className="ax-bar-wrap">
+              <span className="ax-bar"><span style={{ width: `${pct}%` }} /></span>
+              <b>{pct}%</b>
             </span>
-          )}
-        </Banner>
-      )}
-      {run.decidedByEmail && run.status !== "AWAITING_APPROVAL" && (
-        <p className="faint" style={{ fontSize: 13, margin: "0 4px" }}>
-          {run.status === "REJECTED" ? "Turned down" : "Approved"} by {run.decidedByEmail}{run.decidedAt ? ` · ${fmtWhen(run.decidedAt)}` : ""}{run.decisionNote ? ` · “${run.decisionNote}”` : ""}
-        </p>
-      )}
-
-      <section className="studio-card" style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <StatusPill status={run.status} />
-          {run.dryRun && <span className="badge badge-warn">Dry run: nothing was changed</span>}
-          <span className="faint" style={{ fontSize: 13.5 }}>
-            Started {fmtWhen(run.startedAt)}{run.startedByEmail ? ` by ${run.startedByEmail}` : ""}{run.finishedAt ? ` · finished ${fmtWhen(run.finishedAt)}` : ""}
-          </span>
-        </div>
-        <div style={{ display: "flex", gap: 14, alignItems: "center", fontSize: 13.5, flexWrap: "wrap" }}>
-          <span>{done} of {run.steps.length} done</span>
-          {manual > 0 && <span style={{ color: "var(--warn)" }}>{manual} task{manual === 1 ? "" : "s"} open</span>}
-          {failed > 0 && <span style={{ color: "var(--err)" }}>{failed} failed</span>}
-          {open && (
-            <button type="button" style={dangerButton} disabled={pending}
-              onClick={() => { if (confirm("Cancel this run? Steps that haven't run are skipped; finished ones stay as they are.")) act(() => cancelRunAction(run.id)); }}>
-              Cancel run
-            </button>
-          )}
-        </div>
-      </section>
-
-      {phases.map((ph) => (
-        <section key={ph} className="studio-card" style={{ padding: "16px 22px 6px" }}>
-          <h2 className="studio-card-title" style={{ fontSize: 18, marginBottom: 4 }}>{PHASE_LABEL[ph] ?? `Phase ${ph}`}</h2>
-          {run.steps.filter((s) => s.phase === ph).map((s, i) => (
-            <StepRow
-              key={s.id} step={s} first={i === 0} pending={pending} secret={secrets[s.id]}
-              onDone={() => act(() => resolveStepAction(s.id, "DONE"))}
-              onWaive={() => act(() => resolveStepAction(s.id, "WAIVED"))}
-              onRetry={() => act(() => retryStepAction(s.id))}
-              onReveal={() => reveal(s.id)}
-            />
-          ))}
+          </div>
         </section>
-      ))}
 
-      <p className="faint" style={{ fontSize: 13, margin: "0 4px" }}>
-        Every step is also written to the audit log. <Link href={`/access/people/${run.person.id}`} className="link">Back to {run.person.name}</Link>
-      </p>
+        {phases.map((ph) => (
+          <section key={ph} className="pg-card">
+            <CardHead icon={PHASE_ICON[ph] ?? Icon.check} title={PHASE_LABEL[ph] ?? `Phase ${ph}`} />
+            {run.steps.filter((s) => s.phase === ph).map((s) => (
+              <StepRow
+                key={s.id} step={s} pending={pending} secret={secrets[s.id]}
+                onDone={() => act(() => resolveStepAction(s.id, "DONE"))}
+                onWaive={() => act(() => resolveStepAction(s.id, "WAIVED"))}
+                onRetry={() => act(() => retryStepAction(s.id))}
+                onReveal={() => reveal(s.id)}
+              />
+            ))}
+          </section>
+        ))}
+
+        <p className="ax-note">
+          Every step is also written to the audit log. <Link href={`/access/people/${run.person.id}`} className="ax-lnk">Back to {first}</Link>
+        </p>
+      </div>
     </>
   );
 }
@@ -169,41 +191,43 @@ function title(s: RunStepView): string {
   return s.taskTitle ?? `Follow-up for ${s.appName}`;
 }
 
-function StepRow({ step: s, first, pending, secret, onDone, onWaive, onRetry, onReveal }: {
-  step: RunStepView; first: boolean; pending: boolean; secret?: string;
+function StepRow({ step: s, pending, secret, onDone, onWaive, onRetry, onReveal }: {
+  step: RunStepView; pending: boolean; secret?: string;
   onDone: () => void; onWaive: () => void; onRetry: () => void; onReveal: () => void;
 }) {
+  const sub = [
+    s.message,
+    s.error && s.status === "PENDING" ? `${s.error}. Retrying.` : s.error && s.status === "FAILED" ? s.error : null,
+    s.ownerEmail && (s.status === "MANUAL" || s.completedByEmail) ? `Owner: ${s.ownerEmail}` : null,
+    s.completedByEmail ? `Closed by ${s.completedByEmail}` : null,
+    s.attempts > 1 ? `attempt ${s.attempts}` : null,
+  ].filter(Boolean).join(" · ");
   return (
-    <div style={{ display: "flex", gap: 16, alignItems: "flex-start", justifyContent: "space-between", padding: "13px 0", borderTop: first ? "none" : "1px solid var(--line)", flexWrap: "wrap" }}>
-      <div style={{ flex: 1, minWidth: 240 }}>
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 15, fontWeight: 600 }}>{title(s)}</span>
-          <StatusPill status={s.status} />
-          {s.attempts > 1 && <span className="faint" style={{ fontSize: 12.5 }}>attempt {s.attempts}</span>}
-        </div>
-        {s.message && <div className="faint" style={{ fontSize: 13.5, marginTop: 4, lineHeight: 1.5 }}>{s.message}</div>}
-        {s.error && s.status === "PENDING" && <div style={{ fontSize: 13, marginTop: 4, color: "var(--warn)" }}>{s.error}. Retrying.</div>}
-        {s.status === "MANUAL" && s.ownerEmail && <div style={{ fontSize: 13, marginTop: 4 }}>Owner: {s.ownerEmail}</div>}
-        {s.completedByEmail && <div className="faint" style={{ fontSize: 12.5, marginTop: 4 }}>Closed by {s.completedByEmail}</div>}
+    <div className="ax-wk is-top">
+      <span className="ax-wk-main">
+        <span className="ax-wk-line">{title(s)}<StatusPill status={s.status} /></span>
+        {sub && <span className="ax-soft">{sub}</span>}
         {secret && (
-          <div style={{ marginTop: 8, display: "inline-flex", gap: 10, alignItems: "center", background: "var(--studio-mint)", color: "var(--studio-mint-ink)", borderRadius: 999, padding: "6px 8px 6px 14px" }}>
-            <code style={{ fontSize: 14 }}>{secret}</code>
-            <button type="button" className="adm-ghost" onClick={() => void navigator.clipboard.writeText(secret)}>Copy</button>
-            <span style={{ fontSize: 12 }}>Shown once. Pass it on now.</span>
-          </div>
+          <span className="ax-secret">
+            <code>{secret}</code>
+            <button type="button" className="ax-lnk" onClick={() => void navigator.clipboard.writeText(secret)}>Copy</button>
+            <span>Shown once. Pass it on now.</span>
+          </span>
         )}
-      </div>
-      <div style={{ display: "flex", gap: 8, flexShrink: 0, flexWrap: "wrap" }}>
-        {s.hasSecret && <button type="button" className="adm-ghost" disabled={pending} onClick={onReveal}>Reveal temporary password</button>}
-        {s.status === "MANUAL" && <button type="button" className="btn" disabled={pending} onClick={onDone}>Mark done</button>}
-        {s.status === "FAILED" && <button type="button" className="btn" disabled={pending} onClick={onRetry}>Retry</button>}
-        {(s.status === "MANUAL" || s.status === "FAILED") && (
-          <button type="button" className="btn btn-ghost" disabled={pending}
-            onClick={() => { if (confirm("Waive this step? The run can finish without it, and the waiver is logged.")) onWaive(); }}>
-            Waive
-          </button>
-        )}
-      </div>
+      </span>
+      {(s.hasSecret || s.status === "MANUAL" || s.status === "FAILED") && (
+        <div className="ax-wk-btns">
+          {s.hasSecret && <button type="button" className="pg-btn" disabled={pending} onClick={onReveal}>{Icon.eye}Reveal temporary password</button>}
+          {s.status === "FAILED" && <button type="button" className="pg-btn" disabled={pending} onClick={onRetry}>{Icon.retry}Retry</button>}
+          {(s.status === "MANUAL" || s.status === "FAILED") && (
+            <button type="button" className="pg-btn" disabled={pending}
+              onClick={() => { if (confirm("Waive this step? The run can finish without it, and the waiver is logged.")) onWaive(); }}>
+              Waive
+            </button>
+          )}
+          {s.status === "MANUAL" && <button type="button" className="pg-btn primary" disabled={pending} onClick={onDone}>Mark done</button>}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireAccessManager } from "@/lib/access/guard";
 import { getPersonAccess } from "@/lib/access/queries";
-import { StudioHead } from "@/app/(portal)/studio";
-import { StatusPill } from "@/app/(portal)/access/ui";
+import { AccessHead } from "@/app/(portal)/access/access-nav";
+import { Icon, StatusPill } from "@/app/(portal)/access/bits";
 import { PersonAccess } from "./person-client";
 
 export const dynamic = "force-dynamic";
@@ -14,16 +14,16 @@ export default async function PersonAccessPage({ params }: { params: Promise<{ i
   const data = await getPersonAccess(id);
   if (!data) notFound();
   return (
-    <div className="studio-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <StudioHead
+    <div className="pg">
+      <AccessHead
         title={data.person.name}
-        tint="mint"
-        subtitle={<span style={{ display: "inline-flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>{data.person.email} <StatusPill status={data.stage} /></span>}
+        subtitle={<>{data.person.email} <StatusPill status={data.stage} /></>}
         back={{ href: "/access", label: "Back to Access" }}
-      >
-        <a href={`/admin/employees/${data.person.id}`} className="btn btn-ghost" style={{ textDecoration: "none" }}>Employee record</a>
-      </StudioHead>
-      <PersonAccess data={data} />
+        actions={<a href={`/admin/employees/${data.person.id}`} className="pg-btn">{Icon.personSm}Employee record</a>}
+      />
+      <div className="pg-body">
+        <PersonAccess data={data} />
+      </div>
     </div>
   );
 }

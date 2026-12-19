@@ -45,6 +45,8 @@ export type PersonAccessData = {
   person: {
     id: string; name: string; email: string; status: string; jobRoleId: string | null;
     backgroundCheckAt: string | null; agreementSignedAt: string | null;
+    /** Who ticked each check, from the audit log (null when unknown). */
+    backgroundCheckBy: string | null; agreementSignedBy: string | null;
   };
   roles: { id: string; name: string; isDefault: boolean }[];
   tools: PersonTool[];
@@ -66,13 +68,22 @@ export async function getPersonAccess(userId: string): Promise<PersonAccessData 
   // Catches anything removed by hand directly in Bitwarden before we read grants below,
   // so a stale ACTIVE status never lingers just because nobody revoked it through here.
   await reconcileBitwardenDrift(u.id).catch(() => {});
-  const [roles, apps, assignments, grants, runs] = await Promise.all([
+  const [roles, apps, assignments, grants, runs, checkLogs] = await Promise.all([
     prisma.jobRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, isDefault: true } }),
     prisma.accessApp.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     u.jobRoleId ? prisma.jobRoleApp.findMany({ where: { jobRoleId: u.jobRoleId } }) : Promise.resolve([] as { appId: string; level: string }[]),
     prisma.accessGrant.findMany({ where: { userId } }),
     prisma.accessRun.findMany({ where: { userId }, orderBy: { startedAt: "desc" }, take: 20 }),
+    prisma.auditLog.findMany({ where: { action: "access.check_set", target: u.email }, orderBy: { createdAt: "desc" }, take: 20, select: { actorEmail: true, meta: true } }),
   ]);
+  const checkBy = (check: string): string | null => {
+    for (const l of checkLogs) {
+      let m: { check?: string; done?: boolean } = {};
+      try { m = JSON.parse(l.meta ?? "{}"); } catch { continue; }
+      if (m.check === check) return m.done ? l.actorEmail : null;
+    }
+    return null;
+  };
   const roleBy = new Map(assignments.map((a) => [a.appId, a.level]));
   const grantBy = new Map(grants.map((g) => [g.appId, g]));
   // Every enabled app, plus any disabled one still relevant (in their job role or
@@ -97,6 +108,7 @@ export async function getPersonAccess(userId: string): Promise<PersonAccessData 
     person: {
       id: u.id, name: u.name?.trim() || u.email, email: u.email, status: u.status, jobRoleId: u.jobRoleId,
       backgroundCheckAt: u.backgroundCheckAt?.toISOString() ?? null, agreementSignedAt: u.agreementSignedAt?.toISOString() ?? null,
+      backgroundCheckBy: u.backgroundCheckAt ? checkBy("background") : null, agreementSignedBy: u.agreementSignedAt ? checkBy("agreement") : null,
     },
     roles,
     tools,
