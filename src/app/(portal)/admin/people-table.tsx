@@ -185,9 +185,9 @@ function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManag
                 <td><ManagersCell person={p} names={managerNames} onEdit={onManagers} /></td>
                 <td>
                   <span className="adm2-mails">
-                    <span>{p.email}<CopyButton text={p.email} /></span>
+                    <span className="adm2-mail"><span className="adm2-mail-t" title={p.email}>{p.email}</span><CopyButton text={p.email} /></span>
                     {p.personalEmail
-                      ? <span className="soft">{p.personalEmail}<CopyButton text={p.personalEmail} /></span>
+                      ? <span className="adm2-mail soft"><span className="adm2-mail-t" title={p.personalEmail}>{p.personalEmail}</span><CopyButton text={p.personalEmail} /></span>
                       : <span className="soft">-</span>}
                   </span>
                 </td>

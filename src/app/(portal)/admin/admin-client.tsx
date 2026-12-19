@@ -33,7 +33,7 @@ export function AdminNav({ userPermissions, accessTabs = false, approvalsTab = f
     { href: "/admin/employees", label: "Employees", show: people },
     { href: "/admin/apps", label: "Apps", show: accessTabs },
     { href: "/admin/roles", label: "Job roles", show: accessTabs },
-    { href: "/admin/approvals", label: "Approvals", show: accessTabs || approvalsTab, count: approvalsPending },
+    { href: "/admin/approvals", label: "Approvals", show: false, count: approvalsPending },
   ].filter((t) => t.show);
   if (items.length === 0) return null;
   return (

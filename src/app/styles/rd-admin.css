@@ -184,3 +184,8 @@
 .adm2-left-badge { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #FECDCA; background: #FEF3F2; color: #B42318; border-radius: 999px; padding: 2px 9px; font: 500 12px var(--font-text); cursor: pointer; }
 .adm2-left-badge:hover { background: #FEE4E2; }
 .adm2-left-pill { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 3px; border-radius: 999px; padding: 1px 8px; background: #FEF3F2; border: 1px solid #FECDCA; color: #B42318; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+
+/* Email + copy button stay on one line; a long address truncates instead of pushing the button under it. */
+.adm2-mail { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.adm2-mail-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.adm2-mail .adm2-cp { flex: none; margin-left: 0; }
