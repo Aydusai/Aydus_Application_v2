@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, useTransition } from "react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import {
   myAttendanceAction,
   clockInAction,
@@ -99,50 +99,57 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "me", initi
 
   return (
     <>
-      <header className="pg-head att-pg-head">
-        <div className="att-pg-top">
-          <h1 className="pg-title">Attendance</h1>
-          <button type="button" className={`pg-btn${tab === "holidays" ? " is-on" : ""}`} aria-pressed={tab === "holidays"}
-            onClick={() => setTab(tab === "holidays" ? "me" : "holidays")}>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-            Holidays
+      {tab === "holidays" ? (
+        <header className="pg-head att-pg-head">
+          <button type="button" className="rda-back" onClick={() => setTab("me")}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+            Back to Attendance
           </button>
-        </div>
-        <nav className="att-tabs" role="tablist" aria-label="Sections">
-          {tabs.map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`att-tab${tab === t.key ? " on" : ""}`} onClick={() => setTab(t.key)}>{t.label}</button>
-          ))}
-        </nav>
-      </header>
+          <div className="att-pg-top">
+            <h1 className="pg-title">Holidays</h1>
+          </div>
+        </header>
+      ) : (
+        <header className="pg-head att-pg-head">
+          <div className="att-pg-top">
+            <h1 className="pg-title">Attendance</h1>
+            <button type="button" className="pg-btn" onClick={() => setTab("holidays")}>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+              Holidays
+            </button>
+          </div>
+          <nav className="att-tabs" role="tablist" aria-label="Sections">
+            {tabs.map((t) => (
+              <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`att-tab${tab === t.key ? " on" : ""}`} onClick={() => setTab(t.key)}>{t.label}</button>
+            ))}
+          </nav>
+        </header>
+      )}
 
       <div className="pg-body">
         {/* Requests waiting on this manager, right at the top - only when there are some. */}
-        {isApprover && (approveError || (toApprove && toApprove.length > 0)) && (
+        {tab !== "holidays" && isApprover && (approveError || (toApprove && toApprove.length > 0)) && (
           <WaitingCard rows={toApprove} error={approveError} onDecide={decide} />
         )}
 
         {tab === "me" && <MyDays requests={mine} holidays={holidays} />}
 
         {tab === "apply" && (
-          <div className="att-apply">
+          <>
             {balances && <BalanceCard b={balances} />}
-            <ApplyForm balances={balances} onSubmitted={() => { loadBalances(); loadMine(); }} />
-            <section aria-labelledby="fp-mine-h">
-              <div className="fp-sec-head">
-                <h2 id="fp-mine-h" className="fl-h">My requests</h2>
-                <span className="fl-count">{mine?.length ?? 0}</span>
-              </div>
+            <div className="rda-apply-cols">
+              <ApplyForm balances={balances} onSubmitted={() => { loadBalances(); loadMine(); }} />
               <RequestList rows={mine} error={mineError} onCancel={cancel} />
-            </section>
-          </div>
+            </div>
+          </>
         )}
 
         {tab === "team" && isAdmin && (
           <>
-            <div className="fp-seg" role="group" aria-label="Team view" style={{ alignSelf: "flex-start" }}>
-              <button type="button" aria-pressed={teamView === "attendance"} onClick={() => setTeamView("attendance")}>Attendance</button>
-              <button type="button" aria-pressed={teamView === "balances"} onClick={() => setTeamView("balances")}>Leave balances</button>
-              <button type="button" aria-pressed={teamView === "records"} onClick={() => setTeamView("records")}>Leave records</button>
+            <div className="rda-seg" role="group" aria-label="Team view">
+              {([["attendance", "Attendance"], ["balances", "Leave balances"], ["records", "Leave records"]] as const).map(([k, label]) => (
+                <button key={k} type="button" className={teamView === k ? "on" : ""} aria-pressed={teamView === k} onClick={() => setTeamView(k)}>{label}</button>
+              ))}
             </div>
             {teamView === "attendance" ? <TeamAttendance /> : teamView === "balances" ? <TeamBalances /> : <TeamRecords />}
           </>
@@ -383,6 +390,31 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
 
 const CLOCK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
 
+const DOTS = <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>;
+
+/** The "..." on a holiday row: Remove (admins only; the server checks that too). */
+function HolidayMenu({ label, pending, onRemove }: { label: string; pending: boolean; onRemove: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <span ref={ref} className="rda-more-wrap">
+      <button type="button" className="rda-more" aria-label={`More actions for ${label}`} title="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{DOTS}</button>
+      {open && (
+        <span className="rda-menu" role="menu">
+          <button type="button" role="menuitem" className="is-danger" disabled={pending} onClick={() => { setOpen(false); onRemove(); }}>Remove</button>
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** The holiday calendar: everyone sees it; admins add and remove days (the server checks that too). */
 function Holidays({ rows, isAdmin, onChange }: { rows: HolidayRow[] | null; isAdmin: boolean; onChange: () => void }) {
   const [date, setDate] = useState("");
@@ -404,53 +436,67 @@ function Holidays({ rows, isAdmin, onChange }: { rows: HolidayRow[] | null; isAd
     startTransition(async () => { const r = await removeHolidayAction(id); if (!r.ok) setError(r.message); else onChange(); });
   }
 
-  // Grouped by year, newest year first.
+  // One card per year, oldest first.
   const years = new Map<string, HolidayRow[]>();
   for (const r of rows ?? []) years.set(r.date.slice(0, 4), [...(years.get(r.date.slice(0, 4)) ?? []), r]);
-  const yearList = [...years.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  const yearList = [...years.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const calIco = (
+    <span className="pg-ico" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+    </span>
+  );
 
   return (
-    <section aria-label="Holidays" className="att-hol">
-      {error && <div className="fp-error" role="alert">{error}</div>}
+    <>
+      {error && <div className="rda-note is-err" role="alert">{error}</div>}
       {isAdmin && (
-        <div className="att-hol-add">
-          <div style={{ flex: "0 1 200px", minWidth: 160 }}>
-            <label className="fp-label" htmlFor="att-hol-date">Date</label>
-            <DatePicker flow id="att-hol-date" value={date} placeholder="Pick a date" onChange={setDate} />
+        <section className="pg-card" aria-labelledby="rda-hol-add-h">
+          <div className="pg-card-head">
+            <span className="pg-ico" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>
+            </span>
+            <div className="pg-card-titles"><h2 id="rda-hol-add-h" className="pg-card-title">Add a holiday</h2></div>
           </div>
-          <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-            <label className="fp-label" htmlFor="att-hol-name">Name</label>
-            <input id="att-hol-name" className="fl-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Diwali"
-              onKeyDown={(e) => { if (e.key === "Enter" && date && name.trim()) add(); }} />
+          <div className="rda-hol-add">
+            <div className="rda-field" style={{ flex: "1 1 160px" }}>
+              <label htmlFor="att-hol-date">Date</label>
+              <DatePicker flow id="att-hol-date" value={date} placeholder="Day / Month / Year" onChange={setDate} />
+            </div>
+            <label className="rda-field" htmlFor="att-hol-name" style={{ flex: "3 1 240px" }}>
+              Name
+              <input id="att-hol-name" className="rda-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Diwali"
+                onKeyDown={(e) => { if (e.key === "Enter" && date && name.trim()) add(); }} />
+            </label>
+            <button type="button" className="pg-btn primary rda-h36" disabled={pending || !date || !name.trim()} onClick={add}>Add holiday</button>
           </div>
-          <button type="button" className="fl-btn" disabled={pending || !date || !name.trim()} onClick={add}>Add holiday</button>
-        </div>
+        </section>
       )}
       {!rows ? (
-        <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
+        <section className="pg-card"><p className="pg-empty rda-first">Loading…</p></section>
       ) : rows.length === 0 ? (
-        <p className="fl-empty" style={{ margin: 0 }}>No holidays added yet.</p>
+        <section className="pg-card"><p className="pg-empty rda-first">No holidays added yet.</p></section>
       ) : yearList.map(([year, list]) => (
-        <div key={year}>
-          <div className="fp-sec-head">
-            <h2 className="fl-h">{year}</h2>
-            <span className="fp-sec-note">Sundays are always off. These days are off too and don&rsquo;t count against leave.</span>
+        <section key={year} className="pg-card rda-ovf" aria-labelledby={`rda-hol-${year}`}>
+          <div className="pg-card-head">
+            {calIco}
+            <div className="pg-card-titles">
+              <h2 id={`rda-hol-${year}`} className="pg-card-title">{year}</h2>
+              <div className="pg-card-sub">{list.length} day{list.length === 1 ? "" : "s"}</div>
+            </div>
           </div>
           {list.map((r) => {
             const past = r.date < today;
             return (
-              <div key={r.id} className={`att-row${r.id === nextId ? " is-today" : ""}`}>
-                <span className="att-c-date">
-                  <span className={`att-date${past ? " fl-muted" : ""}`}>{dayMonth(r.date)}</span>
-                  <span className="att-sub">{fmtWeekday(r.date)}</span>
-                </span>
-                <span className="att-c-mid"><span className={past ? "fl-muted" : ""}>{r.label}</span>{r.id === nextId && <span className="att-next">Next</span>}</span>
-                {isAdmin && <button type="button" className="fl-btn quiet sm" disabled={pending} onClick={() => remove(r.id)}>Remove</button>}
+              <div key={r.id} className={`rda-row-item rda-hol-row${past ? " is-past" : ""}`}>
+                <span className="rda-hol-date"><span className="rda-hol-d">{dayMonth(r.date)}</span> <span className="rda-hol-wk">{fmtWeekday(r.date).slice(0, 3)}</span></span>
+                <span className="rda-hol-name">{r.label}</span>
+                {r.id === nextId && <span className="att-tag is-holiday">Next</span>}
+                {isAdmin && <HolidayMenu label={r.label} pending={pending} onRemove={() => remove(r.id)} />}
               </div>
             );
           })}
-        </div>
+        </section>
       ))}
-    </section>
+    </>
   );
 }

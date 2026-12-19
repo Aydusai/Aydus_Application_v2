@@ -18,7 +18,11 @@ function todayISO(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** The rules behind the numbers, one click away, like the (i) on Time Off's balance. */
+const INFO_ICON = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+);
+
+/** The rules behind the numbers, one click away. */
 function PolicyInfo({ showMl }: { showMl: boolean }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -31,11 +35,11 @@ function PolicyInfo({ showMl }: { showMl: boolean }) {
     return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onEsc); };
   }, [open]);
   return (
-    <div ref={wrapRef} className="fp-info">
-      <button type="button" className="fp-info-btn" onClick={() => setOpen((o) => !o)} aria-label="How leave works" aria-expanded={open} title="How leave works">i</button>
+    <div ref={wrapRef} className="rda-info">
+      <button type="button" className={`pg-btn rda-sq${open ? " is-on" : ""}`} onClick={() => setOpen((o) => !o)} aria-label="How leave works" aria-expanded={open} title="How leave works">{INFO_ICON}</button>
       {open && (
-        <div className="fp-pop">
-          <div className="fl-h">How leave works</div>
+        <div className="rda-pop">
+          <div className="rda-pop-title">How leave works</div>
           <ul>
             <li><b>Earned Leave:</b> 4.5 days credited every quarter (18 a year). It carries forward, but the balance can never go above 30.</li>
             <li><b>Sick Leave:</b> 3 days credited every quarter (12 a year). It resets to zero when a new leave year starts; nothing carries over. A sick leave can&rsquo;t be longer than your Sick Leave balance.</li>
@@ -49,9 +53,20 @@ function PolicyInfo({ showMl }: { showMl: boolean }) {
   );
 }
 
-/** Per leave type: what's left, how much has been credited so far, how much is used - the same layout as Time Off's balance. */
+/** "Apr 1, 2026 – Mar 31, 2027" -> "Apr 2026 - Mar 2027". */
+function yearLabel(s: string): string {
+  const m = s.match(/^(\w{3}) \d+, (\d{4})\s*\S\s*(\w{3}) \d+, (\d{4})$/);
+  return m ? `${m[1]} ${m[2]} - ${m[3]} ${m[4]}` : s.replace(/\s[–—]\s/g, " - ");
+}
+/** "Jan 1, 2027" -> "1 Jan". */
+function creditDay(s: string): string {
+  const m = s.match(/^(\w{3}) (\d+), \d{4}$/);
+  return m ? `${m[2]} ${m[1]}` : s;
+}
+
+/** "Leave balance" card: what's left per type, how much of what was credited is used, and the next credit. */
 export function BalanceCard({ b }: { b: LeaveBalances }) {
-  // Credit history opens inside the card (it used to be its own tab).
+  // Credit history opens inside the card.
   const [histOpen, setHistOpen] = useState(false);
   const [history, setHistory] = useState<CreditHistoryRow[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -59,87 +74,93 @@ export function BalanceCard({ b }: { b: LeaveBalances }) {
     setHistOpen((v) => !v);
     if (!history) myCreditHistoryAction().then((res) => { if (res.ok) setHistory(res.rows); else setHistoryError(res.message); });
   }
+  const head = (sub: string | null, actions: React.ReactNode) => (
+    <div className="pg-card-head rda-bal-head">
+      <span className="pg-ico" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+      </span>
+      <div className="pg-card-titles">
+        <h2 id="rda-bal-h" className="pg-card-title">Leave balance</h2>
+        {sub && <div className="pg-card-sub">{sub}</div>}
+      </div>
+      {actions}
+    </div>
+  );
   if (!b.hasLeaveAccount) {
     return (
-      <section className="fp-card" aria-label="Your leave balance">
-        <p className="fl-muted" style={{ margin: 0, fontSize: 14 }}>
-          Leave accounts (Earned/Sick/Menstrual Leave) are for full-time employees only. You can still apply for Work From Home.
-        </p>
+      <section className="pg-card" aria-labelledby="rda-bal-h">
+        {head(null, null)}
+        <p className="pg-empty">Leave accounts (Earned/Sick/Menstrual Leave) are for full-time employees only. You can still apply for Work From Home.</p>
       </section>
     );
   }
   const types = [
-    {
-      key: "el", label: "Earned Leave", available: b.el.available, accrued: b.el.accrued, used: b.el.used,
-      extra: [
-        ...(b.el.adjusted !== 0 ? ([["Added by admin", b.el.adjusted]] as [string, number][]) : []),
-        ...(b.el.compOff > 0 ? ([["Comp off earned", b.el.compOff]] as [string, number][]) : []),
-        ...(b.el.lapsed > 0 ? ([["Lapsed at the 30-day cap", b.el.lapsed]] as [string, number][]) : []),
-      ],
-      note: "Carries forward; never above 30.",
-    },
-    {
-      key: "sl", label: "Sick Leave", available: b.sl.available, accrued: b.sl.accrued, used: b.sl.used,
-      extra: b.sl.adjusted !== 0 ? ([["Added by admin", b.sl.adjusted]] as [string, number][]) : [],
-      note: "Resets every leave year.",
-    },
-    ...(b.mlEligible
-      ? [{ key: "ml", label: "Menstrual Leave", available: b.ml.available, accrued: b.ml.accrued, used: b.ml.used, extra: [] as [string, number][], note: "1 a month; resets every month." }]
-      : []),
+    { key: "el", label: "Earned Leaves", available: b.el.available, accrued: b.el.accrued, used: b.el.used },
+    { key: "sl", label: "Sick Leaves", available: b.sl.available, accrued: b.sl.accrued, used: b.sl.used },
+    ...(b.mlEligible ? [{ key: "ml", label: "Menstrual Leaves", available: b.ml.available, accrued: b.ml.accrued, used: b.ml.used }] : []),
   ];
   const next = b.nextCredit;
   return (
-    <section className="fp-card" aria-labelledby="fp-bal-h">
-      <div className="fp-bal-head">
-        <h2 id="fp-bal-h" className="fp-card-title">Leave balance</h2>
-        <span className="fp-bal-meta">Leave year {b.leaveYearLabel}</span>
-        <button type="button" className="fl-btn ghost sm fp-hist-btn" aria-expanded={histOpen} onClick={toggleHistory}>
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" /></svg>
-          {histOpen ? "Hide history" : "Credit history"}
-        </button>
-        <PolicyInfo showMl={b.mlEligible} />
-      </div>
+    <section className="pg-card" aria-labelledby="rda-bal-h">
+      {head(`Leave year ${yearLabel(b.leaveYearLabel)}`, (
+        <div className="rda-bal-acts">
+          <button type="button" className={`pg-btn${histOpen ? " is-on" : ""}`} aria-expanded={histOpen} onClick={toggleHistory}>
+            {histOpen ? "Hide history" : "Credit history"}
+          </button>
+          <PolicyInfo showMl={b.mlEligible} />
+        </div>
+      ))}
 
-      <div className="fp-types">
+      <div className="rda-types">
         {types.map((t) => {
           const pct = t.accrued > 0 ? Math.min(100, Math.round((t.used / t.accrued) * 100)) : 0;
           return (
-            <div key={t.key} className="fp-type">
-              <div>
-                <div className="fp-big-n">{t.available}</div>
-                <div className="fp-type-label">{t.label} left</div>
-              </div>
-              <div>
-                <div className="fp-meter-head"><span>{t.used} of {t.accrued} used</span><span>{pct}%</span></div>
-                <div className="fp-meter" role="meter" aria-label={`${t.label} used of accrued`} aria-valuemin={0} aria-valuemax={t.accrued} aria-valuenow={t.used}>
-                  <div style={{ width: `${pct}%` }} />
-                </div>
-              </div>
+            <div key={t.key} className="rda-type">
+              <span className="rda-type-n">{t.available}</span>
+              <span className="rda-type-label">{t.label} left</span>
+              <span className="rda-meter" role="meter" aria-label={`${t.label} used of credited`} aria-valuemin={0} aria-valuemax={t.accrued} aria-valuenow={t.used}>
+                <span style={{ width: `${pct}%` }} />
+              </span>
+              <span className="rda-type-used">{t.used} of {t.accrued} used</span>
             </div>
           );
         })}
       </div>
 
-      {next && (
-        <p className="fp-next-credit">
-          Next credit <b>{next.dateLabel}</b>, <b>+{next.el}</b> EL, <b>{next.resetsSick ? "reset, +" : "+"}{next.sl}</b> SL
-        </p>
-      )}
-
-      {b.lopYear > 0 && (
-        <p style={{ margin: 0, fontSize: 13, color: "#475569" }}>
-          <b style={{ fontWeight: 600 }}>{b.lopYear}</b> unpaid (Loss of Pay) day(s) this leave year, from sick leave beyond your Sick and Earned balance.
-        </p>
-      )}
-
       {histOpen && (
-        <div className="fp-hist" aria-label="Credit history">
+        <div className="rda-hist" aria-label="Credit history">
           <CreditHistoryTable rows={history} error={historyError} />
+        </div>
+      )}
+
+      {(next || b.lopYear > 0) && (
+        <div className="rda-bal-foot">
+          {next && <div>Next credit {creditDay(next.dateLabel)}, +{next.el} EL, {next.resetsSick ? "reset, +" : "+"}{next.sl} SL</div>}
+          {b.lopYear > 0 && <div>{b.lopYear} unpaid (Loss of Pay) day{b.lopYear === 1 ? "" : "s"} this leave year, from sick leave beyond your Sick and Earned balance.</div>}
         </div>
       )}
     </section>
   );
 }
+
+/** Days between two dates (inclusive) that count: everything but Sundays and the given holidays. */
+function countDays(from: string, to: string, holidays: string[]): number {
+  if (!from || !to || to < from) return 0;
+  let n = 0;
+  const d = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  for (let i = 0; d <= end && i < 400; i++, d.setUTCDate(d.getUTCDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() !== 0 && !holidays.includes(iso)) n++;
+  }
+  return n;
+}
+
+const FORM_ICON = (
+  <span className="pg-ico" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>
+  </span>
+);
 
 export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; onSubmitted: () => void }) {
   const [type, setType] = useState<LeaveType>("WFH");
@@ -191,95 +212,122 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
     });
   }
 
+  const head = (
+    <div className="pg-card-head">
+      {FORM_ICON}
+      <div className="pg-card-titles"><h2 id="rda-apply-h" className="pg-card-title">New request</h2></div>
+    </div>
+  );
+
   if (balances && availableTypes.length === 0) {
     return (
-      <section className="fp-card" aria-label="New request">
-        <p className="fl-muted" style={{ margin: 0, fontSize: 14 }}>You work from home, and leave (Earned, Sick) is for full-time employees, so there&rsquo;s nothing to apply for here.</p>
+      <section className="pg-card rda-col-form" aria-labelledby="rda-apply-h">
+        {head}
+        <p className="pg-empty">You work from home, and leave (Earned, Sick) is for full-time employees, so there&rsquo;s nothing to apply for here.</p>
       </section>
     );
   }
 
-  return (
-    <section className="fp-card" aria-labelledby="fp-apply-h">
-      <h2 id="fp-apply-h" className="fp-card-title">New request</h2>
-      {error && <div className="fp-error" role="alert">{error}</div>}
-      {ok && <div className="fp-ok" role="status">{ok}</div>}
+  // "3 days · 8.5 Earned Leaves left" under the dates.
+  const days = countDays(startDate, isComp ? startDate : endDate, holidays);
+  const left = type === "EL" ? balances?.el.available : type === "SL" ? balances?.sl.available : type === "ML" ? balances?.ml.available : undefined;
+  const leftLabel = type === "EL" ? "Earned Leaves" : type === "SL" ? "Sick Leaves" : "Menstrual Leaves";
+  const hint = isComp
+    ? "Only Sundays and public holidays can be picked. Once your manager approves, 1 day is added to your Earned Leave."
+    : [`${days} day${days === 1 ? "" : "s"}`, left !== undefined ? `${left} ${leftLabel} left` : null].filter(Boolean).join(" · ");
 
-      <div>
-        <label className="fp-label" htmlFor="fp-lv-type">Type</label>
-        <select id="fp-lv-type" className="fl-input" value={type} onChange={(e) => pickType(e.target.value as LeaveType)}>
-          {availableTypes.map((t) => (<option key={t} value={t}>{TYPE_LABEL[t]}</option>))}
-        </select>
-      </div>
-      <div className="fp-fields">
-        <div>
-          <label className="fp-label" htmlFor="fp-lv-from">{isComp ? "Day you worked" : "From"}</label>
-          <DatePicker
-            flow quick={false} id="fp-lv-from" value={startDate}
-            max={isComp ? todayISO() : undefined}
-            isDisabled={isComp ? (iso) => !isNonWorking(iso) : undefined}
-            onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(v); }}
-          />
-        </div>
-        {!isComp && (
-          <div>
-            <label className="fp-label" htmlFor="fp-lv-to">To</label>
-            <DatePicker flow quick={false} id="fp-lv-to" value={endDate} min={startDate} align="right" onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
+  return (
+    <section className="pg-card rda-col-form" aria-labelledby="rda-apply-h">
+      {head}
+      <div className="rda-form">
+        {error && <div className="rda-note is-err" role="alert">{error}</div>}
+        {ok && <div className="rda-note is-ok" role="status">{ok}</div>}
+        <label className="rda-field" htmlFor="rda-lv-type">
+          Type
+          <select id="rda-lv-type" className="rda-input rda-select" value={type} onChange={(e) => pickType(e.target.value as LeaveType)}>
+            {availableTypes.map((t) => (<option key={t} value={t}>{TYPE_LABEL[t]}</option>))}
+          </select>
+        </label>
+        <div className="rda-row">
+          <div className="rda-field">
+            <label htmlFor="rda-lv-from">{isComp ? "Day you worked" : "From"}</label>
+            <DatePicker
+              flow quick={false} id="rda-lv-from" value={startDate}
+              max={isComp ? todayISO() : undefined}
+              isDisabled={isComp ? (iso) => !isNonWorking(iso) : undefined}
+              onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(v); }}
+            />
           </div>
-        )}
-      </div>
-      <div>
-        <label className="fp-label" htmlFor="fp-lv-reason">Reason <span className="fp-opt">(optional)</span></label>
-        <textarea id="fp-lv-reason" className="fl-input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note for your manager" style={{ minHeight: 84 }} />
-      </div>
-      <div className="fp-actions">
-        <button type="button" className="fl-btn" disabled={pending} onClick={submit}>
-          Send to my manager
-        </button>
-        {type === "SL" && <span className="fp-hint">Can&rsquo;t be longer than your Sick Leave balance.</span>}
-        {isComp && <span className="fp-hint">Only Sundays and public holidays can be picked. Once your manager approves, 1 day is added to your Earned Leave.</span>}
+          {!isComp && (
+            <div className="rda-field">
+              <label htmlFor="rda-lv-to">To</label>
+              <DatePicker flow quick={false} id="rda-lv-to" value={endDate} min={startDate} align="right" onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
+            </div>
+          )}
+        </div>
+        <span className="rda-hint rda-hint-up">{hint}</span>
+        <label className="rda-field" htmlFor="rda-lv-reason">
+          Reason (optional)
+          <input id="rda-lv-reason" className="rda-input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note for your manager" />
+        </label>
+        <div>
+          <button type="button" className="pg-btn primary" disabled={pending} onClick={submit}>Send to my manager</button>
+        </div>
       </div>
     </section>
   );
 }
 
-/** Your own requests, newest first, with Cancel on the ones still pending. */
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "22 Dec", with the year only when it isn't this year. */
+function shortDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${MON[m - 1]}${y !== new Date().getFullYear() ? ` ${y}` : ""}`;
+}
+
+/** "My requests": your own requests, newest first, with Cancel on the ones still pending. */
 export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | null; error: string | null; onCancel: (id: string) => void }) {
+  const n = rows?.length ?? 0;
   return (
-    <>
-      {error && <div className="fp-error" role="alert" style={{ marginBottom: 8 }}>{error}</div>}
-      {!rows ? (
-        <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
-      ) : rows.length === 0 ? (
-        <p className="fl-empty" style={{ margin: 0 }}>Nothing requested yet.</p>
-      ) : (
-        <div>
-          {rows.map((r) => {
-            const off = r.status === "DENIED" || r.status === "CANCELLED";
-            const dates = r.startDate === r.endDate ? fmtDay(r.startDate) : `${fmtDay(r.startDate)} – ${fmtDay(r.endDate)}`;
-            const days = r.workingDays > 0 ? `${r.workingDays} day${r.workingDays === 1 ? "" : "s"}` : null;
-            const meta = [dates, days, r.reason ? `“${r.reason}”` : null].filter(Boolean).join(" · ");
-            // Only a note a manager actually wrote; system notes (imports, auto-approval) stay out of the way.
-            const note = r.decisionNote && !/^(Earlier Time Off record|Auto-approved)/.test(r.decisionNote) ? r.decisionNote : null;
-            return (
-              <div key={r.id} className="fp-row fp-req">
-                <div className="fp-row-main">
-                  <span className={`fp-row-title${off ? " is-off" : ""}`}>{typeLabelOf(r)}</span>
-                  <span className="fp-row-meta">{meta}</span>
-                  {note && <span className="fp-row-meta">Note: {note}</span>}
-                </div>
-                <div className="fp-row-end">
-                  {r.status === "PENDING" && (
-                    <button type="button" className="fp-link-btn" onClick={() => onCancel(r.id)}>Cancel</button>
-                  )}
-                  <span className="fp-status" data-status={r.status}>{STATUS_LABEL[r.status] ?? r.status}</span>
-                </div>
-              </div>
-            );
-          })}
+    <section className="pg-card rda-col-list" aria-labelledby="rda-mine-h">
+      <div className="pg-card-head">
+        <span className="pg-ico" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z" /></svg>
+        </span>
+        <div className="pg-card-titles">
+          <h2 id="rda-mine-h" className="pg-card-title">My requests</h2>
+          {rows && <div className="pg-card-sub">{n} request{n === 1 ? "" : "s"}</div>}
         </div>
-      )}
-    </>
+      </div>
+      {error && <p className="pg-empty rda-err-text" role="alert">{error}</p>}
+      {!rows ? (
+        <p className="pg-empty">Loading…</p>
+      ) : rows.length === 0 ? (
+        <p className="pg-empty">Nothing requested yet.</p>
+      ) : rows.map((r) => {
+        const off = r.status === "DENIED" || r.status === "CANCELLED";
+        const dates = r.startDate === r.endDate ? shortDay(r.startDate) : `${shortDay(r.startDate)} - ${shortDay(r.endDate)}`;
+        const days = r.workingDays > 0 ? `${r.workingDays} day${r.workingDays === 1 ? "" : "s"}` : null;
+        const meta = [dates, days, r.reason ? `“${r.reason}”` : null].filter(Boolean).join(" · ");
+        // Only a note a manager actually wrote; system notes (imports, auto-approval) stay out of the way.
+        const note = r.decisionNote && !/^(Earlier Time Off record|Auto-approved)/.test(r.decisionNote) ? r.decisionNote : null;
+        return (
+          <div key={r.id} className="rda-row-item">
+            <span className="rda-row-main">
+              <span className={`rda-row-title${off ? " is-off" : ""}`}>{typeLabelOf(r)}</span>
+              <span className="rda-row-sub">{meta}</span>
+              {note && <span className="rda-row-sub">Note: {note}</span>}
+            </span>
+            <span className="rda-row-end">
+              {r.status === "PENDING" && (
+                <button type="button" className="rda-lnk" onClick={() => onCancel(r.id)}>Cancel</button>
+              )}
+              <span className={`rda-pill s-${r.status}`}>{STATUS_LABEL[r.status] ?? r.status}</span>
+            </span>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

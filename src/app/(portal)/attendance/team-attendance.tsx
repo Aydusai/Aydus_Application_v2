@@ -18,6 +18,7 @@ import {
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { Modal, Field, PersonSelect, PeopleMultiSelect, type PersonOption } from "../people-ui";
+import { PersonAvatar } from "../avatar";
 import { monthStartISO, todayISOLocal, pad2, fmtTime, fmtDay, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
 
 const MAX_DAYS_SHOWN = 600;
@@ -151,92 +152,96 @@ export function TeamAttendance() {
 
   return (
     <>
-      {error && <div className="fp-error" role="alert">{error}</div>}
-      {notice && <div className="fp-ok" role="status">{notice}</div>}
+      {error && <div className="rda-note is-err" role="alert">{error}</div>}
+      {notice && <div className="rda-note is-ok" role="status">{notice}</div>}
 
       {unverified.length > 0 && (
-        <section aria-labelledby="fp-unv-h">
-          <div className="fp-sec-head">
-            <h2 id="fp-unv-h" className="fl-h">Needs verification</h2>
-            <span className="fl-count">{unverified.length}</span>
-            <span className="fp-sec-note">Names on the sheet that don&rsquo;t match an account. Nothing is added until you confirm.</span>
+        <section className="pg-card rda-card" aria-labelledby="rda-unv-h">
+          <div className="pg-card-head">
+            <span className="pg-ico" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></svg>
+            </span>
+            <div className="pg-card-titles">
+              <h2 id="rda-unv-h" className="pg-card-title">Needs verification</h2>
+              <div className="pg-card-sub">{unverified.length} name{unverified.length === 1 ? "" : "s"} on the sheet don&rsquo;t match an account. Nothing is added until you confirm.</div>
+            </div>
           </div>
-          <div className="fp-card" style={{ gap: 6 }}>
-            {unverified.map((g) => (
-              <UnverifiedRow
-                key={`${g.name}|${g.email}`}
-                group={g}
-                people={people}
-                pending={pending}
-                onVerify={(userId, label) => {
-                  if (!window.confirm(`Add the ${g.count} swipes from "${g.name || g.email}" to ${label}? Future uploads will match this name to them.`)) return;
-                  startTransition(async () => {
-                    const res = await verifyAttendanceNameAction({ name: g.name, email: g.email, userId });
-                    if (!res.ok) { setError(res.message); return; }
-                    setNotice(res.message ?? "Verified."); loadUnverified(); load();
-                  });
-                }}
-                onIgnore={() => {
-                  if (!window.confirm(`Ignore "${g.name || g.email}"? Its ${g.count} swipes are dropped, and later uploads skip this name.`)) return;
-                  startTransition(async () => {
-                    const res = await ignoreAttendanceNameAction({ name: g.name, email: g.email });
-                    if (!res.ok) { setError(res.message); return; }
-                    setNotice(res.message ?? "Ignored."); loadUnverified();
-                  });
-                }}
-              />
-            ))}
-          </div>
+          {unverified.map((g) => (
+            <UnverifiedRow
+              key={`${g.name}|${g.email}`}
+              group={g}
+              people={people}
+              pending={pending}
+              onVerify={(userId, label) => {
+                if (!window.confirm(`Add the ${g.count} swipes from "${g.name || g.email}" to ${label}? Future uploads will match this name to them.`)) return;
+                startTransition(async () => {
+                  const res = await verifyAttendanceNameAction({ name: g.name, email: g.email, userId });
+                  if (!res.ok) { setError(res.message); return; }
+                  setNotice(res.message ?? "Verified."); loadUnverified(); load();
+                });
+              }}
+              onIgnore={() => {
+                if (!window.confirm(`Ignore "${g.name || g.email}"? Its ${g.count} swipes are dropped, and later uploads skip this name.`)) return;
+                startTransition(async () => {
+                  const res = await ignoreAttendanceNameAction({ name: g.name, email: g.email });
+                  if (!res.ok) { setError(res.message); return; }
+                  setNotice(res.message ?? "Ignored."); loadUnverified();
+                });
+              }}
+            />
+          ))}
         </section>
       )}
 
-      <section aria-labelledby="fp-team-h">
-        <div className="fp-sec-head">
-          <h2 id="fp-team-h" className="fl-h">Team attendance</h2>
-          <span className="fl-count">{groups.length}</span>
-        </div>
-
-        <div className="fp-stack" style={{ marginBottom: 14 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-            <div style={{ flex: "0 1 260px", minWidth: 220 }}><PeopleMultiSelect people={people} selected={personIds} onChange={setPersonIds} ariaLabel="Choose people to view" /></div>
-            {(() => {
-              const months = monthRanges();
-              const hit = months.find((mo) => mo.from === from && mo.to === to);
-              return (
-                <select className="fl-input" style={{ flex: "0 1 220px", minWidth: 180, fontWeight: 500 }} aria-label="Month" value={hit ? hit.key : "custom"}
-                  onChange={(e) => { const mo = months.find((x) => x.key === e.target.value); if (mo) { setFrom(mo.from); setTo(mo.to); } }}>
-                  {!hit && <option value="custom">{fmtDay(from)} - {fmtDay(to)}</option>}
-                  {months.map((mo) => <option key={mo.key} value={mo.key}>{mo.label}</option>)}
-                </select>
-              );
-            })()}
+      <section className="pg-card rda-card" aria-labelledby="rda-team-h">
+        <div className="pg-card-head">
+          <span className="pg-ico" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          </span>
+          <div className="pg-card-titles">
+            <h2 id="rda-team-h" className="pg-card-title">Team attendance</h2>
+            {rows && <div className="pg-card-sub">{groups.length} day{groups.length === 1 ? "" : "s"} with entries</div>}
           </div>
-          <div className="fp-actions">
+          <div className="rda-bal-acts">
             <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
-            <button type="button" className="fl-btn ghost" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
-            <button type="button" className="fl-btn ghost" disabled={pending} onClick={() => setAdding({ userId: personIds.length === 1 ? personIds[0] : "", date: todayISOLocal() })}>Add entry</button>
-            <span style={{ flex: 1 }} />
+            <button type="button" className="pg-btn" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
+            <button type="button" className="pg-btn" disabled={pending} onClick={() => setAdding({ userId: personIds.length === 1 ? personIds[0] : "", date: todayISOLocal() })}>Add entry</button>
             {personIds.length > 0 && (
-              <button type="button" className="fl-btn" disabled={pending} onClick={() => download("selected")}>
+              <button type="button" className="pg-btn primary" disabled={pending} onClick={() => download("selected")}>
                 Download selected ({personIds.length})
               </button>
             )}
-            <button type="button" className={personIds.length > 0 ? "fl-btn ghost" : "fl-btn"} disabled={pending} onClick={() => download("all")}>
+            <button type="button" className={personIds.length > 0 ? "pg-btn" : "pg-btn primary"} disabled={pending} onClick={() => download("all")}>
               Download all
             </button>
           </div>
         </div>
 
+        <div className="rda-tools">
+          <div style={{ flex: "0 1 260px", minWidth: 200 }}><PeopleMultiSelect people={people} selected={personIds} onChange={setPersonIds} ariaLabel="Choose people to view" /></div>
+          {(() => {
+            const months = monthRanges();
+            const hit = months.find((mo) => mo.from === from && mo.to === to);
+            return (
+              <select className="att-select" style={{ width: 180 }} aria-label="Month" value={hit ? hit.key : "custom"}
+                onChange={(e) => { const mo = months.find((x) => x.key === e.target.value); if (mo) { setFrom(mo.from); setTo(mo.to); } }}>
+                {!hit && <option value="custom">{fmtDay(from)} - {fmtDay(to)}</option>}
+                {months.map((mo) => <option key={mo.key} value={mo.key}>{mo.label}</option>)}
+              </select>
+            );
+          })()}
+        </div>
+
         {!rows ? (
-          <p className="fl-empty" style={{ margin: 0 }}>Loading…</p>
+          <p className="pg-empty">Loading…</p>
         ) : groups.length === 0 ? (
-          <p className="fl-empty" style={{ margin: 0 }}>Nothing recorded for these people in these dates. Upload the office sheet, or widen the dates.</p>
+          <p className="pg-empty">Nothing recorded for these people in these dates. Upload the office sheet, or widen the dates.</p>
         ) : (
           <>
-            <div className="fp-card fp-table-box">
-              <table className="fp-table" style={{ minWidth: 780 }}>
+            <div className="sb-scroll">
+              <table className="sb-t rda-ta-t">
                 <thead>
-                  <tr><th style={{ width: 24 }} /><th>Person</th><th>Date</th><th>First</th><th>Last</th><th>Total</th><th>Entries</th><th>From</th><th /></tr>
+                  <tr><th scope="col" aria-label="Expand" style={{ width: 24, paddingRight: 0 }} /><th scope="col">Person</th><th scope="col">Date</th><th scope="col">First</th><th scope="col">Last</th><th scope="col">Total</th><th scope="col">Entries</th><th scope="col">From</th><th scope="col" aria-label="Actions" /></tr>
                 </thead>
                 <tbody>
                   {groups.slice(0, MAX_DAYS_SHOWN).map((g) => {
@@ -249,26 +254,26 @@ export function TeamAttendance() {
                       <Fragment key={g.key}>
                         <tr className="is-click" onClick={() => toggleOpen(g.key)}>
                           <td style={{ paddingRight: 0 }}>
-                            <button type="button" className="fl-icon-btn" aria-expanded={isOpen} aria-label={isOpen ? "Hide entries" : "Show every entry"} onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>
+                            <button type="button" className="att-toggle" aria-expanded={isOpen} aria-label={isOpen ? "Hide entries" : "Show every entry"} onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
                             </button>
                           </td>
-                          <td><b style={{ fontWeight: 600 }}>{g.name}</b></td>
-                          <td style={{ whiteSpace: "nowrap" }}>{fmtDay(g.date)}<div className="fp-row-meta">{fmtWeekday(g.date)}</div></td>
+                          <td><span className="rda-person"><PersonAvatar name={g.name} size={28} /><span className="rda-person-name">{g.name}</span></span></td>
+                          <td style={{ whiteSpace: "nowrap" }}>{fmtDay(g.date)}<div className="rda-row-sub">{fmtWeekday(g.date)}</div></td>
                           <td className="num" style={{ whiteSpace: "nowrap" }}>{fmtTime(new Date(Math.min(...ms)).toISOString())}</td>
                           <td className="num" style={{ whiteSpace: "nowrap" }}>{ms.length > 1 ? fmtTime(new Date(Math.max(...ms)).toISOString()) : "-"}</td>
-                          <td className="num" style={{ fontWeight: 600 }}>{span ?? "-"}</td>
-                          <td className="num fl-muted">{g.events.length}</td>
-                          <td className="fl-muted">{sources.size > 1 ? "Office + online" : sources.has("ONLINE") ? "Online" : "Office"}</td>
+                          <td className="num" style={{ fontWeight: 500 }}>{span ?? "-"}</td>
+                          <td className="num rda-soft">{g.events.length}</td>
+                          <td className="rda-soft">{sources.size > 1 ? "Office + online" : sources.has("ONLINE") ? "Online" : "Office"}</td>
                           <td style={{ textAlign: "right" }}>
-                            <button type="button" className="fl-btn ghost" style={{ height: 32, fontSize: 13 }} onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>{isOpen ? "Done" : "Edit"}</button>
+                            <button type="button" className="rda-lnk" onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>{isOpen ? "Done" : "Edit"}</button>
                           </td>
                         </tr>
                         {isOpen && (
-                          <tr className="fp-expand">
+                          <tr className="rda-expand">
                             <td />
                             <td colSpan={8}>
-                              <div className="fp-hint" style={{ marginBottom: 8 }}>Change a time and press Save, or delete an entry. Everything is saved straight to the attendance record.</div>
+                              <div className="rda-hint" style={{ marginBottom: 8 }}>Change a time and press Save, or delete an entry. Everything is saved straight to the attendance record.</div>
                               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                                 {[...g.events].reverse().map((e) => (
                                   <InlineEntry
@@ -290,7 +295,7 @@ export function TeamAttendance() {
                                   />
                                 ))}
                                 <div>
-                                  <button type="button" className="fp-link-btn danger" style={{ padding: 0 }} disabled={pending} onClick={() => {
+                                  <button type="button" className="rda-lnk is-danger" disabled={pending} onClick={() => {
                                     if (!window.confirm(`Delete all ${g.events.length} entr${g.events.length === 1 ? "y" : "ies"} for ${g.name} on ${fmtDay(g.date)}?`)) return;
                                     startTransition(async () => {
                                       const res = await deleteAttendanceDayAction({ userId: g.events[0].userId, date: g.date });
@@ -318,7 +323,7 @@ export function TeamAttendance() {
                 </tbody>
               </table>
             </div>
-            {groups.length > MAX_DAYS_SHOWN && <p className="fp-hint" style={{ marginTop: 8 }}>Showing the newest {MAX_DAYS_SHOWN} days. Narrow the dates or pick a person to see the rest.</p>}
+            {groups.length > MAX_DAYS_SHOWN && <p className="pg-empty">Showing the newest {MAX_DAYS_SHOWN} days. Narrow the dates or pick a person to see the rest.</p>}
           </>
         )}
       </section>
@@ -351,10 +356,10 @@ function InlineEntry({ time, label, isNew, pending, onSave, onDelete }: {
   const changed = v !== time && v !== "";
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-      <span className="fl-muted" style={{ width: 64, fontSize: 13 }}>{label}</span>
-      <input type="time" className="fl-input" style={{ width: 150, height: 34 }} value={v} aria-label={isNew ? "Time for a new entry" : "Entry time (IST)"} onChange={(e) => setV(e.target.value)} />
-      <button type="button" className="fl-btn" style={{ height: 32, fontSize: 13 }} disabled={pending || !changed} onClick={() => onSave(v)}>{isNew ? "Add" : "Save"}</button>
-      {onDelete && <button type="button" className="fp-link-btn danger" disabled={pending} onClick={onDelete}>Delete</button>}
+      <span className="rda-soft" style={{ width: 64, fontSize: 13 }}>{label}</span>
+      <input type="time" className="rda-input rda-time" value={v} aria-label={isNew ? "Time for a new entry" : "Entry time (IST)"} onChange={(e) => setV(e.target.value)} />
+      <button type="button" className="pg-btn primary" disabled={pending || !changed} onClick={() => onSave(v)}>{isNew ? "Add" : "Save"}</button>
+      {onDelete && <button type="button" className="rda-lnk is-danger" disabled={pending} onClick={onDelete}>Delete</button>}
     </div>
   );
 }
@@ -404,6 +409,7 @@ function EntryModal({
         </>
       }
     >
+      <span className="rda-mod" hidden />
       {localError && <div className="fp-error" role="alert">{localError}</div>}
       {!onDelete && (
         <Field label="Person">
@@ -435,17 +441,17 @@ function UnverifiedRow({
   const [other, setOther] = useState<string | null>(null);
   const label = (id: string | null) => people.find((p) => p.id === id)?.label ?? "";
   return (
-    <div className="fp-row top wrap" style={{ margin: 0, flexDirection: "column", alignItems: "stretch" }}>
-      <div className="fp-row-main" style={{ flex: "none" }}>
-        <span className="fp-row-title">
+    <div className="rda-unv">
+      <div className="rda-row-main">
+        <span className="rda-row-title">
           &ldquo;{group.name || "(no name)"}&rdquo;
-          {group.email && <span className="fl-muted" style={{ fontWeight: 400 }}> · {group.email}</span>}
+          {group.email && <span className="rda-soft" style={{ fontWeight: 400 }}> · {group.email}</span>}
         </span>
-        <span className="fp-row-meta">{group.count} swipe{group.count === 1 ? "" : "s"} · {fmtDay(group.from)}{group.from === group.to ? "" : ` to ${fmtDay(group.to)}`}</span>
+        <span className="rda-row-sub">{group.count} swipe{group.count === 1 ? "" : "s"} · {fmtDay(group.from)}{group.from === group.to ? "" : ` to ${fmtDay(group.to)}`}</span>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+      <div className="rda-unv-btns">
         {group.suggestions.map((s) => (
-          <button key={s.id} type="button" className="fl-btn" style={{ height: 34, fontSize: 13.5 }} disabled={pending} onClick={() => onVerify(s.id, s.label)}>
+          <button key={s.id} type="button" className="pg-btn primary" disabled={pending} onClick={() => onVerify(s.id, s.label)}>
             Yes, this is {s.label}
           </button>
         ))}
@@ -453,11 +459,11 @@ function UnverifiedRow({
           <PersonSelect people={people} value={other} onChange={setOther} placeholder={group.suggestions.length ? "Someone else…" : "Who is this?"} ariaLabel={`Who is ${group.name}?`} />
         </div>
         {other && (
-          <button type="button" className="fl-btn ghost" style={{ height: 34, fontSize: 13.5 }} disabled={pending} onClick={() => onVerify(other, label(other))}>
+          <button type="button" className="pg-btn" disabled={pending} onClick={() => onVerify(other, label(other))}>
             Confirm
           </button>
         )}
-        <button type="button" className="fp-link-btn danger" disabled={pending} onClick={onIgnore}>Not staff, ignore</button>
+        <button type="button" className="rda-lnk is-danger" disabled={pending} onClick={onIgnore}>Not staff, ignore</button>
       </div>
     </div>
   );
