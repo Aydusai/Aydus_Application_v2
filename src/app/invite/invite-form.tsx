@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { acceptInviteAction } from "@/app/actions";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { DobInput } from "@/app/(portal)/admin/admin-client";
+import { AuthBanner, PasswordInput } from "@/app/login/auth-ui";
 
 export function InviteForm({ token, email }: { token: string; email: string }) {
   const router = useRouter();
@@ -38,65 +39,55 @@ export function InviteForm({ token, email }: { token: string; email: string }) {
   }
 
   return (
-    <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {err && <div className="badge-err" style={banner}>{err}</div>}
-      {ok && <div className="badge-ok" style={banner}>{ok}</div>}
+    <form onSubmit={submit} className="rda-auth-form">
+      {err && <AuthBanner kind="err">{err}</AuthBanner>}
+      {ok && <AuthBanner kind="ok">{ok}</AuthBanner>}
 
-      <div>
-        <label style={labelStyle}>Work email</label>
-        <input value={email} readOnly style={{ ...inputStyle, color: "var(--soft)" }} />
+      <label className="rda-field">
+        Work email
+        <input value={email} readOnly className="rda-input" style={{ color: "#64748B", background: "#F8FAFC" }} />
+      </label>
+      <label className="rda-field">
+        Full name
+        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" className="rda-input" autoComplete="name" />
+      </label>
+      <label className="rda-field">
+        Personal email
+        <input required type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" className="rda-input" autoComplete="email" />
+      </label>
+      <div className="rda-field">
+        <span>Date of birth</span>
+        <DobInput value={dateOfBirth} onChange={setDateOfBirth} selectStyle={DOB_SELECT} />
       </div>
-      <div>
-        <label style={labelStyle}>Full name</label>
-        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Doe" style={inputStyle} autoComplete="name" />
-      </div>
-      <div>
-        <label style={labelStyle}>Personal email</label>
-        <input required type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="jane@gmail.com" style={inputStyle} autoComplete="email" />
-      </div>
-      <div>
-        <label style={labelStyle}>Date of birth</label>
-        <DobInput value={dateOfBirth} onChange={setDateOfBirth} selectStyle={inputStyle} />
-      </div>
-      <div>
-        <label style={labelStyle}>Gender</label>
-        <select required value={gender} onChange={(e) => setGender(e.target.value as typeof gender)} style={inputStyle}>
-          <option value="">- Select -</option>
+      <label className="rda-field">
+        Gender
+        <select required value={gender} onChange={(e) => setGender(e.target.value as typeof gender)} className="rda-input rda-select">
+          <option value="">Select</option>
           <option value="FEMALE">Female</option>
           <option value="MALE">Male</option>
         </select>
+      </label>
+      <div className="rda-field">
+        <span>Joining date</span>
+        <DatePicker flow value={joinDate} onChange={setJoinDate} placeholder="Day / Month / Year" />
       </div>
-      <div>
-        <label style={labelStyle}>Joining date</label>
-        <DatePicker value={joinDate} onChange={setJoinDate} />
+      <div className="rda-field">
+        <label htmlFor="rda-inv-pw">Choose a password</label>
+        <PasswordInput id="rda-inv-pw" required autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="At least 8 characters" />
       </div>
-      <div>
-        <label style={labelStyle}>Choose a password</label>
-        <input required type="password" autoComplete="new-password" value={pw}
-          onChange={(e) => setPw(e.target.value)} placeholder="At least 8 characters" style={inputStyle} />
-      </div>
-      <div>
-        <label style={labelStyle}>Confirm password</label>
-        <input required type="password" autoComplete="new-password" value={confirm}
-          onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat it" style={inputStyle} />
+      <div className="rda-field">
+        <label htmlFor="rda-inv-confirm">Confirm password</label>
+        <PasswordInput id="rda-inv-confirm" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat it" />
       </div>
 
-      <button type="submit" className="btn" style={{ width: "100%", padding: "14px", marginTop: 6 }} disabled={pending || !!ok}>
+      <button type="submit" className="pg-btn primary rda-auth-btn" disabled={pending || !!ok}>
         {pending ? "Setting up…" : "Create my account"}
       </button>
     </form>
   );
 }
 
-const labelStyle: React.CSSProperties = {
-  display: "block", fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase",
-  fontWeight: 600, color: "var(--soft)", marginBottom: 6,
-};
-const inputStyle: React.CSSProperties = {
-  width: "100%", fontFamily: "var(--font-sans)", fontSize: 14.5, color: "var(--ink)",
-  background: "var(--paper)", border: "1px solid var(--line)", borderRadius: 8, padding: "10px 12px", outline: "none",
-};
-const banner: React.CSSProperties = {
-  display: "block", padding: "9px 12px", borderRadius: 8, fontSize: 12.5,
-  textTransform: "none", letterSpacing: 0, fontWeight: 400,
+const DOB_SELECT: React.CSSProperties = {
+  height: 36, boxSizing: "border-box", padding: "0 8px", border: "1px solid #E2E8F0", borderRadius: 6, background: "#fff",
+  font: "400 13.5px var(--font-text)", color: "#0F172A", outline: "none",
 };

@@ -129,3 +129,56 @@
 .rda-menu button.is-danger:hover { background: #FEF3F2; }
 .pg-card.rda-ovf { overflow: visible; }
 .pg-card.rda-ovf > .rda-row-item:last-child { border-radius: 0 0 10px 10px; }
+
+/* ── Signed-out pages: sign in, passwords, joining ── */
+.rda-auth { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 48px 16px; background: #FAFAFA; color: #0F172A; font-family: var(--font-text); }
+.rda-auth-logo { display: block; height: 26px; width: auto; }
+.rda-auth-card { width: 100%; max-width: 400px; box-sizing: border-box; padding: 28px; background: #fff; border: 1px solid #E5E5E5; border-radius: 12px; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+.rda-auth-card.is-wide { max-width: 640px; }
+.rda-auth-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.3; color: #0F172A; }
+.rda-auth-sub { margin: 6px 0 22px; font-size: 13.5px; line-height: 1.5; color: #64748B; }
+.rda-auth-form { display: flex; flex-direction: column; gap: 14px; }
+.rda-auth-gap { margin-bottom: 14px; }
+.rda-auth-input { height: 40px; }
+.rda-auth-btn { height: 40px; justify-content: center; font-size: 13.5px; }
+.rda-auth-btn:disabled { opacity: .6; cursor: default; }
+.rda-auth-google { width: 100%; color: #0F172A; }
+.rda-auth-or { display: flex; align-items: center; gap: 10px; margin: 18px 0; color: #94A3B8; font-size: 12px; }
+.rda-auth-or span { flex: 1; height: 1px; background: #E5E5E5; }
+.rda-auth-labelrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rda-auth-two { display: flex; gap: 10px; }
+.rda-auth-two > * { flex: 1; }
+.rda-pw { position: relative; display: block; }
+.rda-pw .rda-input { padding-right: 44px; }
+.rda-pw-eye { position: absolute; top: 0; right: 0; width: 40px; height: 40px; border: 0; background: none; padding: 0; color: #64748B; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.rda-pw-eye:hover { color: #0F172A; }
+@media (max-width: 480px) {
+  .rda-auth { padding: 32px 16px; }
+  .rda-auth-card { padding: 22px 18px; }
+}
+
+/* Joining form */
+.rda-join { display: flex; flex-direction: column; gap: 20px; }
+.rda-join-sec { display: flex; flex-direction: column; gap: 14px; padding-top: 20px; border-top: 1px solid #F1F5F9; }
+.rda-join-h { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: 0; color: #0F172A; }
+.rda-join-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; align-items: start; }
+.rda-join-hint { margin: 0; }
+.rda-join-err { margin: 0; font-size: 12px; font-weight: 500; color: #B42318; }
+.rda-input.is-bad, .rda-date-bad .fp-date { border-color: #F04438; }
+.rda-auth-card .fp-date { height: 36px; border-color: #E2E8F0; border-radius: 6px; font: 400 13.5px var(--font-text); }
+.rda-auth-card .ops-dob { display: flex; gap: 8px; }
+.rda-phone { display: grid; grid-template-columns: minmax(0, 120px) minmax(0, 1fr); gap: 8px; }
+.rda-drop { position: relative; height: 64px; box-sizing: border-box; padding: 0 12px; border: 1px dashed #DDD6FE; border-radius: 8px; background: #FCFAFF; color: #6941C6; font: 500 13px var(--font-text); display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; min-width: 0; }
+.rda-drop:hover { background: #F9F5FF; }
+.rda-drop:focus-within { border-color: var(--c-violet); }
+.rda-drop.is-bad { border-color: #F04438; background: #FEF3F2; color: #B42318; }
+.rda-drop.has-file { justify-content: space-between; color: #0F172A; }
+.rda-drop-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.rda-drop-change { flex: none; color: #6941C6; }
+.rda-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.rda-join-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; border-top: 1px solid #F1F5F9; }
+.rda-join-done { text-align: center; }
+.rda-join-done .rda-auth-sub { margin-bottom: 0; }
+@media (max-width: 560px) {
+  .rda-join-grid { grid-template-columns: minmax(0, 1fr); }
+}
