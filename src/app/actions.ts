@@ -1245,7 +1245,6 @@ export async function acceptJoiningRequestAction(userId: string): Promise<Result
   await applyJoiningCredit(userId).catch((e) => console.error("applyJoiningCredit failed:", e));
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.joining_request_accepted", target: u?.email ?? userId });
   revalidatePath("/admin", "layout");
-  revalidatePath("/access", "layout");
   return { ok: true };
 }
 

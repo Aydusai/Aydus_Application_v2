@@ -1,22 +1,20 @@
 "use client";
 
-// Drives a run: while it's RUNNING, ask the server to do the next step, show
-// the result, repeat. Closing the tab just pauses it; reopening resumes.
+// A person's latest (or a picked) onboarding/offboarding run, on their
+// Administration page (the Runs tab and run page are gone). While it's RUNNING
+// this drives it: ask the server to do the next step, show the result, repeat.
+// Closing the tab just pauses it; reopening resumes.
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { advanceRunAction, resolveStepAction, retryStepAction, cancelRunAction, revealSecretAction, approveRunAction, rejectRunAction } from "@/app/(portal)/access/actions";
 import type { RunSnapshot, RunStepView } from "@/lib/access/queries";
 import { PHASE_LABEL } from "@/lib/access/types";
-import { Banner, CardHead, Icon, Pill, StatusPill, fmtAfter, fmtAt } from "@/app/(portal)/access/ui";
-import { AccessHead } from "@/app/(portal)/access/access-nav";
-
-const PHASE_ICON: Record<number, React.ReactNode> = { 1: Icon.person, 2: Icon.key, 3: Icon.check };
+import { Banner, CardHead, Icon, Pill, StatusPill, fmtAfter, fmtAt, fmtDay } from "@/app/(portal)/access/ui";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type ActRes = { ok: boolean; message?: string; run?: RunSnapshot };
 
-export function RunView({ initial, mayDecide = false }: { initial: RunSnapshot; mayDecide?: boolean }) {
+export function RunPanel({ initial, mayDecide = false, latest = true }: { initial: RunSnapshot; mayDecide?: boolean; latest?: boolean }) {
   const router = useRouter();
   const [run, setRun] = useState(initial);
   useEffect(() => { setRun(initial); }, [initial]);
@@ -47,7 +45,11 @@ export function RunView({ initial, mayDecide = false }: { initial: RunSnapshot; 
         await sleep(retrying ? 2500 : 250);
         const res = await advanceRunAction(run.id);
         if (!mounted.current) return;
-        if (res.ok && res.run) setRun(res.run);
+        if (res.ok && res.run) {
+          setRun(res.run);
+          // Finished: reload the page around it so the Tools list shows the result.
+          if (res.run.status !== "RUNNING") router.refresh();
+        }
         else { setError(res.message ?? "Couldn't continue the run."); setPaused(true); }
       } catch {
         if (mounted.current) { setError("Lost contact with the server. The run is paused, not lost."); setPaused(true); }
@@ -55,7 +57,7 @@ export function RunView({ initial, mayDecide = false }: { initial: RunSnapshot; 
         ticking.current = false;
       }
     })();
-  }, [run, paused]);
+  }, [run, paused, router]);
 
   const act = (fn: () => Promise<ActRes>) =>
     startT(async () => {
@@ -63,6 +65,7 @@ export function RunView({ initial, mayDecide = false }: { initial: RunSnapshot; 
       const res = await fn();
       if (!res.ok) { setError(res.message ?? "That didn't work."); return; }
       if (res.run) { setRun(res.run); setPaused(false); }
+      router.refresh();
     });
 
   const reveal = (id: string) =>
@@ -93,95 +96,87 @@ export function RunView({ initial, mayDecide = false }: { initial: RunSnapshot; 
       router.refresh();
     });
 
-  const first = run.person.name.split(/\s+/)[0] || run.person.name;
   const pct = run.steps.length ? Math.round((done / run.steps.length) * 100) : 0;
+  const failedNames = Array.from(new Set(run.steps.filter((s) => s.status === "FAILED").map((s) => s.appName)));
+  // "Offboarding 19 Dec: 4 of 5 done, Slack failed"
+  const line = `${run.kind === "ONBOARD" ? "Onboarding" : "Offboarding"} ${fmtDay(run.startedAt)}: ${done} of ${run.steps.length} done${failedNames.length ? `, ${failedNames.join(", ")} failed` : ""}${run.status === "RUNNING" ? " so far" : ""}`;
 
   return (
-    <>
-      <AccessHead
-        title={`${run.kind === "ONBOARD" ? "Onboarding" : "Offboarding"} ${run.person.name}`}
-        subtitle={run.person.email}
-        back={{ href: `/access/people/${run.person.id}`, label: `Back to ${first}` }}
-        actions={open ? (
+    <section className="pg-card" id="last-run" style={{ scrollMarginTop: 16 }}>
+      <CardHead icon={Icon.play} title={latest ? "Last run" : "Run"} sub={line}>
+        {open && (
           <button type="button" className="pg-btn ax-danger" disabled={pending}
             onClick={() => { if (confirm("Cancel this run? Steps that haven't run are skipped; finished ones stay as they are.")) act(() => cancelRunAction(run.id)); }}>
             Cancel run
           </button>
-        ) : undefined}
-      />
-      <div className="pg-body">
-        {error && (
+        )}
+      </CardHead>
+      {error && (
+        <div className="ax-run-err">
           <Banner kind="err">
             {error}
             {paused && <button type="button" className="ax-lnk" style={{ marginLeft: 10 }} onClick={() => { setError(""); setPaused(false); }}>Resume</button>}
           </Banner>
-        )}
+        </div>
+      )}
 
-        {run.status === "AWAITING_APPROVAL" && (
-          <section className="pg-card">
-            <div className="ax-wk" style={{ borderTop: 0 }}>
-              <span className="ax-wk-main">
-                <span className="ax-wk-title">Waiting for approval</span>
-                <span className="ax-soft">{run.person.name}&apos;s manager or an access admin needs to approve this. Nothing has been created yet.</span>
-              </span>
-              {mayDecide && (
-                <span className="ax-wk-btns">
-                  <button type="button" className="pg-btn" disabled={pending} onClick={() => decide(false)}>Turn down</button>
-                  <button type="button" className="pg-btn primary" disabled={pending} onClick={() => decide(true)}>Approve</button>
-                </span>
-              )}
-            </div>
-          </section>
-        )}
-
-        <section className="pg-card">
-          <div className="ax-sum">
-            <div className="ax-sum-main">
-              <span className="ax-sum-top">
-                <StatusPill status={run.status} />
-                {run.dryRun && <Pill tone="amber">Dry run: nothing was changed</Pill>}
-                <span className="ax-soft">
-                  Started {fmtAt(run.startedAt)}{run.startedByEmail ? ` by ${run.startedByEmail}` : ""}{run.finishedAt ? ` · finished ${fmtAfter(run.finishedAt, run.startedAt)}` : ""}
-                </span>
-              </span>
-              <span className="ax-sum-counts">
-                <span><b>{done} of {run.steps.length}</b> done</span>
-                <span>{manual} task{manual === 1 ? "" : "s"} open</span>
-                <span className={failed ? "ax-err-text" : undefined}>{failed} failed</span>
-              </span>
-              {run.decidedByEmail && run.status !== "AWAITING_APPROVAL" && (
-                <span className="ax-soft">
-                  {run.status === "REJECTED" ? "Turned down" : "Approved"} by {run.decidedByEmail}{run.decidedAt ? ` · ${fmtAt(run.decidedAt)}` : ""}{run.decisionNote ? ` · "${run.decisionNote}"` : ""}
-                </span>
-              )}
-            </div>
-            <span className="ax-bar-wrap">
-              <span className="ax-bar"><span style={{ width: `${pct}%` }} /></span>
-              <b>{pct}%</b>
+      {run.status === "AWAITING_APPROVAL" && (
+        <div className="ax-wk">
+          <span className="ax-wk-main">
+            <span className="ax-wk-title">Waiting for approval</span>
+            <span className="ax-soft">{run.person.name}&apos;s manager or an access admin needs to approve this. Nothing has been created yet.</span>
+          </span>
+          {mayDecide && (
+            <span className="ax-wk-btns">
+              <button type="button" className="pg-btn" disabled={pending} onClick={() => decide(false)}>Turn down</button>
+              <button type="button" className="pg-btn primary" disabled={pending} onClick={() => decide(true)}>Approve</button>
             </span>
-          </div>
-        </section>
+          )}
+        </div>
+      )}
 
-        {phases.map((ph) => (
-          <section key={ph} className="pg-card">
-            <CardHead icon={PHASE_ICON[ph] ?? Icon.check} title={PHASE_LABEL[ph] ?? `Phase ${ph}`} />
-            {run.steps.filter((s) => s.phase === ph).map((s) => (
-              <StepRow
-                key={s.id} step={s} pending={pending} secret={secrets[s.id]}
-                onDone={() => act(() => resolveStepAction(s.id, "DONE"))}
-                onWaive={() => act(() => resolveStepAction(s.id, "WAIVED"))}
-                onRetry={() => act(() => retryStepAction(s.id))}
-                onReveal={() => reveal(s.id)}
-              />
-            ))}
-          </section>
-        ))}
-
-        <p className="ax-note">
-          Every step is also written to the audit log. <Link href={`/access/people/${run.person.id}`} className="ax-lnk">Back to {first}</Link>
-        </p>
+      <div className="ax-sum ax-run-sum">
+        <div className="ax-sum-main">
+          <span className="ax-sum-top">
+            <StatusPill status={run.status} />
+            {run.dryRun && <Pill tone="amber">Dry run: nothing was changed</Pill>}
+            <span className="ax-soft">
+              Started {fmtAt(run.startedAt)}{run.startedByEmail ? ` by ${run.startedByEmail}` : ""}{run.finishedAt ? ` · finished ${fmtAfter(run.finishedAt, run.startedAt)}` : ""}
+            </span>
+          </span>
+          <span className="ax-sum-counts">
+            <span><b>{done} of {run.steps.length}</b> done</span>
+            <span>{manual} task{manual === 1 ? "" : "s"} open</span>
+            <span className={failed ? "ax-err-text" : undefined}>{failed} failed</span>
+          </span>
+          {run.decidedByEmail && run.status !== "AWAITING_APPROVAL" && (
+            <span className="ax-soft">
+              {run.status === "REJECTED" ? "Turned down" : "Approved"} by {run.decidedByEmail}{run.decidedAt ? ` · ${fmtAt(run.decidedAt)}` : ""}{run.decisionNote ? ` · "${run.decisionNote}"` : ""}
+            </span>
+          )}
+        </div>
+        <span className="ax-bar-wrap">
+          <span className="ax-bar"><span style={{ width: `${pct}%` }} /></span>
+          <b>{pct}%</b>
+        </span>
       </div>
-    </>
+
+      {phases.map((ph) => (
+        <div key={ph}>
+          <div className="ax-grp ax-run-grp">{PHASE_LABEL[ph] ?? `Phase ${ph}`}</div>
+          {run.steps.filter((s) => s.phase === ph).map((s) => (
+            <StepRow
+              key={s.id} step={s} pending={pending} secret={secrets[s.id]}
+              onDone={() => act(() => resolveStepAction(s.id, "DONE"))}
+              onWaive={() => act(() => resolveStepAction(s.id, "WAIVED"))}
+              onRetry={() => act(() => retryStepAction(s.id))}
+              onReveal={() => reveal(s.id)}
+            />
+          ))}
+        </div>
+      ))}
+      <div className="ax-foot">Every step is also written to the audit log.</div>
+    </section>
   );
 }
 

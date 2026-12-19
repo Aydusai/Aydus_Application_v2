@@ -93,7 +93,7 @@ export default async function DashboardPage() {
       out.push({
         key: `appr-${a.runId}`, icon: "key", tone: "violet", title: `Tool access for ${a.person.name}`,
         sub: `${a.tools.length} ${a.tools.length === 1 ? "tool" : "tools"}${by ? ` · asked by ${by}` : ""}`,
-        href: "/access/approvals", action: "Review", primary: true,
+        href: "/admin/approvals", action: "Review", primary: true,
       });
     }
     if (can(user, "users.manage") && isAdminAccess(user)) {
@@ -120,7 +120,7 @@ export default async function DashboardPage() {
         },
         orderBy: { startedAt: "desc" },
         take: 10,
-        select: { id: true, kind: true, status: true, user: { select: { name: true, email: true } }, steps: { select: { status: true } } },
+        select: { id: true, kind: true, status: true, userId: true, user: { select: { name: true, email: true } }, steps: { select: { status: true } } },
       });
       for (const r of runs) {
         const failed = r.steps.filter((x) => x.status === "FAILED").length;
@@ -130,7 +130,7 @@ export default async function DashboardPage() {
         out.push({
           key: `run-${r.id}`, icon: failed ? "alert" : "clock", tone: failed ? "red" : "amber",
           title: `${who}'s ${r.kind === "ONBOARD" ? "onboarding" : "offboarding"}`, sub, subTone: failed ? "red" : undefined,
-          href: `/access/runs/${r.id}`, action: "Open", link: true,
+          href: `/admin/employees/${r.userId}?run=${r.id}#last-run`, action: "Open", link: true,
         });
       }
     }

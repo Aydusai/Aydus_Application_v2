@@ -12,7 +12,7 @@ import { audit, notify } from "@/lib/core";
 import { canManageAccess } from "./guard";
 import { advanceRun, applyStartGrants, type Actor } from "./engine";
 
-export const APPROVALS_HREF = "/access/approvals";
+export const APPROVALS_HREF = "/admin/approvals";
 
 /** Active people who manage access: the Super Admin, every Admin, and anyone
  *  holding access.manage - the same rule as canManageAccess. */
@@ -116,7 +116,7 @@ export async function approveRun(runId: string, actor: Actor, opts: { auto?: boo
 
   await audit({ actorId: actor.id, actorEmail: actor.email, action: opts.auto ? "access.approval_auto_approved" : "access.approved", target: run.user.email, meta: { runId } });
   if (!opts.auto) {
-    await notify([run.startedById], `${actor.email ?? "An approver"} approved tool access for ${personLabel(run.user)}. Setting it up now.`, { href: `/access/runs/${runId}`, exceptUserId: actor.id });
+    await notify([run.startedById], `${actor.email ?? "An approver"} approved tool access for ${personLabel(run.user)}. Setting it up now.`, { href: `/admin/employees/${run.userId}?run=${runId}#last-run`, exceptUserId: actor.id });
   }
   driveRunInBackground(runId, actor);
   return { ok: true };
@@ -145,7 +145,7 @@ export async function rejectRun(runId: string, actor: Actor, note: string): Prom
   await notify(
     [run.startedById],
     `${actor.email ?? "An approver"} turned down tool access for ${personLabel(run.user)}${note.trim() ? `: “${note.trim()}”` : "."}`,
-    { href: `/access/runs/${runId}`, exceptUserId: actor.id },
+    { href: `/admin/employees/${run.userId}?run=${runId}#last-run`, exceptUserId: actor.id },
   );
   return { ok: true };
 }

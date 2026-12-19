@@ -4,18 +4,28 @@ import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
 import Link from "next/link";
 import { canManageAccess } from "@/lib/access/guard";
-import { getPersonAccess } from "@/lib/access/queries";
-import { PersonAccess } from "@/app/(portal)/access/people/[id]/person-client";
+import { getPersonAccess, getRunSnapshot } from "@/lib/access/queries";
+import { canDecide } from "@/lib/access/approvals";
+import { PersonAccess, type ShownRun } from "@/app/(portal)/access/people/[id]/person-client";
 import { AccessPermissionToggle } from "./access-permission-toggle";
 import { KycCard } from "./kyc-card";
 
-export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export default async function EditEmployeePage({ params, searchParams }: {
+  params: Promise<{ id: string }>; searchParams: Promise<{ run?: string | string[] }>;
+}) {
   const user = await requireUser();
   const canManage = can(user, "users.manage");
   const canPermissions = can(user, "permissions.manage");
-  if ((!canManage && !canPermissions) || !isAdminAccess(user)) redirect("/?denied=1");
+  // Tool access moved here from its own page, so whoever may manage access can
+  // open a person too, and sees only the Access part below.
+  const canAccess = canManageAccess(user);
+  if (!(((canManage || canPermissions) && isAdminAccess(user)) || canAccess)) redirect("/?denied=1");
 
   const { id } = await params;
+  const pickedRun = (await searchParams).run;
   const [employee, roles, accessData] = await Promise.all([
     prisma.user.findUnique({
       where: { id },
@@ -30,7 +40,19 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   if (!employee) notFound();
   // A joining request isn't on the team yet: its tools wait until someone presses Onboard.
   const isRequest = employee.status === "REQUESTED";
-  const showAccess = canManageAccess(user) && employee.role.name !== "SUPER_ADMIN" && !!accessData && !isRequest;
+  const showAccess = canAccess && employee.role.name !== "SUPER_ADMIN" && !!accessData && !isRequest;
+  // Their latest run (or one picked from the earlier list), shown live on this page now the Runs tab is gone.
+  let shownRun: ShownRun | null = null;
+  if (showAccess && accessData) {
+    const latest = accessData.runs.find((r) => !r.dryRun) ?? accessData.runs[0];
+    const wanted = typeof pickedRun === "string" && accessData.runs.some((r) => r.id === pickedRun) ? pickedRun : latest?.id;
+    const snapshot = wanted ? await getRunSnapshot(wanted) : null;
+    if (snapshot) {
+      const raw = await prisma.accessRun.findUnique({ where: { id: snapshot.id }, select: { userId: true, startedById: true } });
+      const mayDecide = snapshot.status === "AWAITING_APPROVAL" && !!raw && (await canDecide(user.id, raw));
+      shownRun = { snapshot, mayDecide, latest: snapshot.id === latest?.id };
+    }
+  }
   // Whoever can toggle permissions can also hand out Tool access, even before they have it themselves
   // (otherwise only the Super Admin could ever switch it on for the first person).
   const showAccessToggle = canPermissions && employee.role.name !== "SUPER_ADMIN" && !isRequest;
@@ -138,7 +160,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
               <AccessPermissionToggle userId={employee.id} initialOn={grants[employee.id].includes("access.manage")} viaAdmin={accessOf(grants[employee.id]) === "ADMIN"} />
             </section>
           )}
-          {showAccess && accessData && <PersonAccess data={accessData} />}
+          {showAccess && accessData && <PersonAccess data={accessData} run={shownRun} />}
         </div>
       )}
 

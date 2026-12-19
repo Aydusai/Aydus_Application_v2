@@ -23,6 +23,8 @@ export type PersonRow = {
   birthday: string | null;
   left: string | null;
   exited: boolean;
+  /** Exited but still holding this many tools ("Exited, access left"); 0 otherwise. */
+  toolsLeft?: number;
   access: Access;
   /** Who approves their Leave / WFH requests. */
   managerIds: string[];
@@ -33,6 +35,8 @@ export type ManagerOption = { id: string; name: string; email: string };
 
 export const TYPE_LABEL: Record<string, string> = { FULL_TIME: "Full time", INTERNSHIP: "Internship", FREELANCE: "Freelance" };
 
+const ACCESS_LEFT = "accessLeft";
+const WARN_ICON = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4M12 17h.01" /></svg>;
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || n;
 
 const PEOPLE_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5" /></svg>;
@@ -74,11 +78,17 @@ export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, m
   const [editing, setEditing] = useState<PersonRow | null>(null);
   const active = people.filter((p) => !p.exited);
   const exited = people.filter((p) => p.exited);
+  const accessLeft = exited.filter((p) => (p.toolsLeft ?? 0) > 0);
+  const onAccessLeft = type === ACCESS_LEFT;
   const query = q.trim().toLowerCase();
-  const match = (p: PersonRow) =>
-    (type === "all" || p.type === type) &&
-    (!query || `${p.name} ${p.email} ${p.personalEmail ?? ""} ${p.role ?? ""}`.toLowerCase().includes(query));
-  const chips = [["all", "All", active.length] as const, ...Object.keys(TYPE_LABEL).map((k) => [k, TYPE_LABEL[k], active.filter((p) => p.type === k).length] as const)];
+  const matchQuery = (p: PersonRow) => !query || `${p.name} ${p.email} ${p.personalEmail ?? ""} ${p.role ?? ""}`.toLowerCase().includes(query);
+  const match = (p: PersonRow) => (type === "all" || onAccessLeft || p.type === type) && matchQuery(p);
+  const chips = [
+    ["all", "All", active.length] as const,
+    ...Object.keys(TYPE_LABEL).map((k) => [k, TYPE_LABEL[k], active.filter((p) => p.type === k).length] as const),
+    // People who've left but still hold tools: offboard them from their page.
+    ...(accessLeft.length > 0 ? [[ACCESS_LEFT, "Exited, access left", accessLeft.length] as const] : []),
+  ];
 
   return (
     <section className="pg-card" aria-labelledby="emp-h">
@@ -97,20 +107,27 @@ export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, m
       <div className="adm2-segs-wrap">
         <div className="adm2-segs" role="group" aria-label="Employment type">
           {chips.map(([k, label, n]) => (
-            <button key={k} type="button" className={`adm2-seg${type === k ? " on" : ""}`} aria-pressed={type === k} onClick={() => setType(type === k && k !== "all" ? "all" : k)}>
+            <button key={k} type="button" className={`adm2-seg${type === k ? " on" : ""}${k === ACCESS_LEFT ? " is-warn" : ""}`} aria-pressed={type === k} onClick={() => setType(type === k && k !== "all" ? "all" : k)}>
               {label}<i>{n}</i>
             </button>
           ))}
         </div>
       </div>
-      <Table rows={active.filter(match)} canOpen={canOpen} managerNames={managerNames} onManagers={canSetManagers ? setEditing : undefined}
-        canSetAccess={canSetAccess} last="birthday" empty={query || type !== "all" ? "No one matches." : "No one here yet."} />
-      {exited.length > 0 && (
+      {onAccessLeft
+        ? <Table rows={accessLeft.filter(matchQuery)} canOpen={canOpen} managerNames={managerNames} canSetAccess={false} last="left" empty="No one matches." />
+        : <Table rows={active.filter(match)} canOpen={canOpen} managerNames={managerNames} onManagers={canSetManagers ? setEditing : undefined}
+            canSetAccess={canSetAccess} last="birthday" empty={query || type !== "all" ? "No one matches." : "No one here yet."} />}
+      {exited.length > 0 && !onAccessLeft && (
         <>
           <div className="adm2-fold-foot">
             <button type="button" className="adm2-fold" aria-expanded={showExited} onClick={() => setShowExited((v) => !v)}>
               {CHEV_RIGHT}Exited <span>{exited.length}</span>
             </button>
+            {accessLeft.length > 0 && (
+              <button type="button" className="adm2-left-badge" onClick={() => setType(ACCESS_LEFT)} title="Show people who've left but still have tools">
+                {WARN_ICON}{accessLeft.length} still {accessLeft.length === 1 ? "has" : "have"} tools
+              </button>
+            )}
           </div>
           {showExited && (
             <div className="adm2-exited">
@@ -156,6 +173,11 @@ function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManag
                     <span className="adm2-who-txt">
                       <span className="adm2-who-name">{p.name}{p.isMe && <em> · you</em>}</span>
                       {sub && <span className="adm2-who-sub">{sub}</span>}
+                      {(p.toolsLeft ?? 0) > 0 && (
+                        <span className="adm2-left-pill" title={`Left, but still has ${p.toolsLeft} ${p.toolsLeft === 1 ? "tool" : "tools"}. Open them to offboard.`}>
+                          {WARN_ICON}Exited, access left
+                        </span>
+                      )}
                     </span>
                   </span>
                 </td>

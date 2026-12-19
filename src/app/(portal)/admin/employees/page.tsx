@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { AddPersonButton, PendingInvites, AdminHead } from "../admin-client";
 import { PeopleSection, type PersonRow, type ManagerOption } from "../people-table";
 import { ExternalLogins, type ExternalRow } from "./external-logins";
+import { canManageAccess } from "@/lib/access/guard";
+import { LIVE_GRANT_STATUSES, stageOf } from "@/lib/access/plan";
+import { adminTabsFor } from "../tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -18,14 +21,17 @@ export default async function EmployeesPage() {
   const canManage = can(user, "users.manage");
   const canPermissions = can(user, "permissions.manage");
   const canView = canManage || canPermissions || can(user, "users.view");
-  if (!canView || !isAdminAccess(user)) redirect("/?denied=1");
-  // ⋯ opens a person's page: details and password (manage), permissions (toggle permissions).
-  const canOpen = canManage || canPermissions;
+  // Tool access moved into Administration: whoever may manage access sees this
+  // list too (it replaced Tool access › People), and opens people for their tools.
+  const canAccess = canManageAccess(user);
+  if (!((canView && isAdminAccess(user)) || canAccess)) redirect("/?denied=1");
+  // ⋯ opens a person's page: details and password (manage), permissions (toggle permissions), tools (access).
+  const canOpen = canManage || canPermissions || canAccess;
   // Who approves whose Leave / WFH (was the Managers tab): the same check as
   // setEmployeeManagersAction, which every Administration viewer passes.
   const canSetManagers = isAdminAccess(user);
 
-  const [users, roles, invites, onboardingInvites, forms] = await Promise.all([
+  const [users, roles, invites, onboardingInvites, forms, tabs] = await Promise.all([
     // The Super Admin is the portal's own account, not a member of staff - it
     // has no real join date, no exit date and no meaningful Active/Exited
     // status, so listing it among people just invited confusion.
@@ -37,6 +43,8 @@ export default async function EmployeesPage() {
         userPermissions: { select: { permission: { select: { key: true } } } },
         jobRole: { select: { name: true } },
         managers: { select: { managerId: true }, orderBy: { createdAt: "asc" } },
+        // For "Exited, access left": people who've left but still hold tools.
+        accessGrants: { where: { status: { in: LIVE_GRANT_STATUSES } }, select: { status: true } },
       },
     }),
     prisma.role.findMany({ orderBy: { name: "asc" } }),
@@ -53,6 +61,7 @@ export default async function EmployeesPage() {
           select: { id: true, name: true, email: true, personalEmail: true, employmentType: true, createdAt: true, userPermissions: { select: { permission: { select: { key: true } } } } },
         })
       : Promise.resolve([]),
+    adminTabsFor(user),
   ]);
   const now = new Date();
   const pendingInvites = invites.map((i) => ({
@@ -86,6 +95,8 @@ export default async function EmployeesPage() {
     birthday: u.dateOfBirth ? dayMonth(u.dateOfBirth) : null,
     left: u.status === "EXITED" && u.exitDate ? fmtDate(u.exitDate) : null,
     exited: u.status === "EXITED",
+    // Same rule as the old Tool access › People "Exited, access left" stage.
+    toolsLeft: stageOf(u, u.accessGrants) === "ACCESS_LEFT" ? u.accessGrants.length : 0,
     access: accessOf(u.userPermissions.map((g) => g.permission.key)),
     managerIds: managerIdsOf(u),
     isMe: u.id === user.id,
@@ -107,7 +118,7 @@ export default async function EmployeesPage() {
 
   return (
     <div className="pg">
-      <AdminHead userPermissions={user.permissions}>
+      <AdminHead userPermissions={user.permissions} {...tabs}>
         {/* Attendance upload/export, leave balances and public holidays live on the Attendance screen, for admins. */}
         {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
       </AdminHead>

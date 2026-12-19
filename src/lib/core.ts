@@ -1289,10 +1289,10 @@ export async function sendIntakeSubmittedEmail(p: {
     detailRow("Joining", joining) +
     detailRow("Type", TYPE_NAMES[p.employmentType] ?? p.employmentType) +
     detailRow("Personal email", p.personalEmail) +
-    detailRow("Work email", p.workEmail, "Created when you onboard them in Tool access");
+    detailRow("Work email", p.workEmail, "Created when you onboard them in Administration");
   const html = emailShell(
     `${p.name} filled in their joining form`,
-    `<p style="${EP}">${esc(p.name)} has submitted their details, KYC documents and bank details. Check them in the portal, then onboard them from Tool access.</p>` +
+    `<p style="${EP}">${esc(p.name)} has submitted their details, KYC documents and bank details. Check them in the portal, then onboard them from Administration.</p>` +
     detailTable(rows) +
     `${ctaButton(esc(url), `Open ${esc(p.name.split(" ")[0] || p.name)}'s profile`)}` +
     `<p style="${EP_NOTE}">KYC numbers and documents aren't included in this email. Only admins can see them in the portal.</p>`,
