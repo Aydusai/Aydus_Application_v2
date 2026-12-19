@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { RangePanel } from "../date-range";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -312,7 +313,8 @@ function Menu({ children, onClose, at, right = false }: { children: React.ReactN
 }
 
 function DateCell({ iso, edit, late = false, label, onPick }: { iso: string | null; edit: boolean; late?: boolean; label: string; onPick: (v: string) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const text = short(iso);
   const body = text
     ? <span className={late ? "sb-late" : undefined}>{late && <span className="sb-late-dot" />}{text}</span>
@@ -320,11 +322,14 @@ function DateCell({ iso, edit, late = false, label, onPick }: { iso: string | nu
   if (!edit) return body;
   return (
     <span className="sb-date">
-      <button type="button" className="sb-date-btn" aria-label={`${label}: ${text ?? "none"}`}
-        onClick={() => { const el = ref.current; if (!el) return; try { el.showPicker(); } catch { el.focus(); } }}>
+      <button ref={ref} type="button" className="sb-date-btn" aria-label={`${label}: ${text ?? "none"}`} aria-expanded={open}
+        onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
         {body}
       </button>
-      <input ref={ref} type="date" className="sb-date-input" tabIndex={-1} aria-hidden="true" value={iso ?? ""} onChange={(e) => onPick(e.target.value)} />
+      {open && (
+        <RangePanel anchor={ref.current} side="end" single start="" end={iso ?? ""}
+          onClose={(_s, v) => { setOpen(false); if (v !== (iso ?? "")) onPick(v); }} />
+      )}
     </span>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
+import { CalMonth, CalFoot, QuickPicks, CalIcon, calFmt } from "../calendar-ui";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { submitLeaveAction, decideLeaveAction, deleteLeaveRecordAction } from "@/app/actions";
@@ -42,13 +43,8 @@ export function TimeOffNav({ canRequest, canViewRecords }: { canRequest: boolean
 // 1. DatePicker Component
 // ==========================================
 
-const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DOW = ["S", "M", "T", "W", "T", "F", "S"];
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-const iso = (y: number, m: number, d: number) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
-const key = (y: number, m: number, d: number) => y * 10000 + (m + 1) * 100 + d;
 
 function parse(s: string) {
   if (!s) return null;
@@ -75,6 +71,7 @@ export function DatePicker({
   flow = false,
   placeholder = "Select a date",
   id,
+  quick = true,
 }: {
   value: string;
   min?: string;
@@ -104,6 +101,8 @@ export function DatePicker({
   placeholder?: string;
   /** For a <label htmlFor>. */
   id?: string;
+  /** Offer Today / Tomorrow / This Friday / Next week above the month (off for leave dates). */
+  quick?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -136,7 +135,7 @@ export function DatePicker({
   // and a calendar positioned relative to a cell inside it gets clipped by
   // the table's own scroll box; drawn on <body> instead, it can't be.
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  const PANEL_WIDTH = 288;
+  const PANEL_WIDTH = 320;
   useLayoutEffect(() => {
     if (!open) { setPos(null); return; }
     const place = () => {
@@ -146,7 +145,7 @@ export function DatePicker({
       const left = align === "right" ? r.right - PANEL_WIDTH : r.left;
       // Below the field when it fits; otherwise above it; otherwise as low as
       // the window allows, so the whole month is always on screen.
-      const h = panelRef.current?.offsetHeight || 380;
+      const h = panelRef.current?.offsetHeight || 440;
       const below = r.bottom + 8, above = r.top - 8 - h;
       const top = below + h <= window.innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, window.innerHeight - 8 - h);
       setPos({
@@ -165,19 +164,8 @@ export function DatePicker({
     };
   }, [open, align]);
 
-  const minP = parse(min || "");
-  const minKey = minP ? key(minP.y, minP.m, minP.d) : -Infinity;
-  const maxP = parse(max || "");
-  const maxKey = maxP ? key(maxP.y, maxP.m, maxP.d) : Infinity;
-  const sel = parse(value);
-  const todayKey = key(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-
-  const firstDow = new Date(Date.UTC(view.y, view.m, 1)).getUTCDay();
-  const days = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
-
-  const cells: (number | null)[] = [];
-  for (let i = 0; i < firstDow; i++) cells.push(null);
-  for (let d = 1; d <= days; d++) cells.push(d);
+  // A day can be picked when it's inside min..max and the caller's rule allows it.
+  const allowed = (d: string) => (!min || d >= min) && (!max || d <= max) && !isDisabled?.(d);
 
   const shift = (delta: number) => {
     const nm = view.m + delta;
@@ -186,19 +174,17 @@ export function DatePicker({
 
   return (
     <div ref={wrapRef} style={{ position: "relative" }}>
-      {flow ? (
+      {flow || (!line && !plain) ? (
         <button
           type="button"
           id={id}
           onClick={() => setOpen((o) => !o)}
           disabled={disabled}
           aria-expanded={open}
-          className={`fp-date${value ? "" : " is-empty"}${open ? " is-open" : ""}`}
+          className={`rds-date${compact ? " is-compact" : ""}${value ? "" : " is-empty"}${open ? " is-open" : ""}`}
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" />
-          </svg>
-          {value ? fmtNice(value) : placeholder}
+          <CalIcon />
+          <span className="rds-date-text">{value ? (compact ? fmtNice(value) : calFmt(value)) : compact ? "-" : flow ? placeholder : "Select a date"}</span>
         </button>
       ) : (
       <button
@@ -214,32 +200,18 @@ export function DatePicker({
                 borderBottom: `1px solid ${open ? "var(--soft)" : "var(--line)"}`, borderRadius: 0,
                 padding: "6px 30px 11px 2px", cursor: disabled ? "default" : "pointer", position: "relative",
               }
-            : plain
-            ? {
+            : {
                 textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 13.5, lineHeight: 1.5,
                 color: value ? "var(--ink)" : "var(--faint)", background: "none", border: 0,
                 // The whole cell is the target, not just the text or "-".
                 display: "block", width: "100%", padding: "10px 0", margin: "-9px 0",
                 cursor: disabled ? "default" : "pointer",
               }
-            : compact
-            ? {
-                width: "100%", textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 13,
-                color: value ? "var(--ink)" : "var(--faint)", background: "var(--paper)",
-                border: `1px solid ${open ? "var(--soft)" : "var(--line)"}`, borderRadius: 7,
-                padding: "6px 22px 6px 7px", cursor: "pointer", position: "relative", minWidth: 0,
-              }
-            : {
-                width: "100%", textAlign: "left", fontFamily: "var(--font-sans)", fontSize: 14.5,
-                color: value ? "var(--ink)" : "var(--faint)", background: "var(--paper)",
-                border: `1px solid ${open ? "var(--soft)" : "var(--line)"}`, borderRadius: 12,
-                minHeight: 42, padding: "9px 34px 9px 13px", cursor: "pointer", position: "relative",
-              }
         }
       >
-        {value ? fmtNice(value) : compact || plain ? "-" : "Select a date"}
-        {!plain && (
-          <span style={{ position: "absolute", right: line ? 4 : compact ? 6 : 12, top: line ? 12 : compact ? 7 : 13, color: "var(--soft)" }}>
+        {value ? fmtNice(value) : plain ? "-" : "Select a date"}
+        {line && (
+          <span style={{ position: "absolute", right: 4, top: 12, color: "var(--soft)" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" />
             </svg>
@@ -249,63 +221,15 @@ export function DatePicker({
       )}
 
       {open && pos && typeof document !== "undefined" && createPortal(
-        <div
-          ref={panelRef}
-          data-datepicker-panel=""
-          style={{
-            position: "fixed", zIndex: 80, top: pos.top, left: pos.left,
-            width: PANEL_WIDTH, maxWidth: "90vw",
-            background: "#fff", borderRadius: 22, padding: 16, boxSizing: "border-box", fontFamily: "var(--font-studio)", color: "var(--studio-ink)",
-            boxShadow: "0 24px 60px -18px rgba(20,22,31,.28), 0 0 0 1px rgba(20,22,31,.05)", animation: "ui-pop-in .18s var(--ease-out)", transformOrigin: "top center",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-            <div style={flow ? { fontSize: 16, fontWeight: 600, paddingLeft: 4 } : { fontFamily: "var(--font-studio-display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.01em", paddingLeft: 4 }}>{MONTHS_FULL[view.m]} {view.y}</div>
-            <div style={{ display: "flex", gap: 6 }}>
-              <NavBtn onClick={() => shift(-1)}>‹</NavBtn>
-              <NavBtn onClick={() => shift(1)}>›</NavBtn>
-            </div>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 2 }}>
-            {DOW.map((d, i) => (
-              <div key={i} style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--studio-faint)", textAlign: "center", padding: "6px 0 8px" }}>{d}</div>
-            ))}
-            {cells.map((d, i) => {
-              if (d === null) return <div key={i} />;
-              const k = key(view.y, view.m, d);
-              const disabled = k < minKey || k > maxKey || !!isDisabled?.(iso(view.y, view.m, d));
-              const isSel = !!sel && key(sel.y, sel.m, sel.d) === k;
-              const isToday = k === todayKey;
-              const isWknd = new Date(Date.UTC(view.y, view.m, d)).getUTCDay() % 6 === 0;
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => { onChange(iso(view.y, view.m, d)); setOpen(false); }}
-                  style={{
-                    fontFamily: "var(--font-studio)", fontSize: 14, fontWeight: isSel || isToday ? 700 : 500, height: 36, border: 0, borderRadius: 999,
-                    cursor: disabled ? "default" : "pointer",
-                    background: isSel ? (flow ? "#0F172A" : "var(--studio-blue)") : isToday ? (flow ? "#F1F5F9" : "var(--studio-blue-tint)") : "transparent",
-                    color: disabled ? "#CBD5E1" : isSel ? "#fff" : isToday ? (flow ? "#0F172A" : "var(--studio-blue-ink)") : isWknd ? "var(--studio-faint)" : "var(--studio-ink)",
-                  }}
-                >
-                  {d}
-                </button>
-              );
-            })}
-          </div>
-          {clearable && value && (
-            <div style={{ marginTop: 10, textAlign: "right" }}>
-              <button
-                type="button"
-                onClick={() => { onChange(""); setOpen(false); }}
-                style={{ minHeight: 32, padding: "0 13px", border: 0, borderRadius: 999, background: "var(--studio-ground)", cursor: "pointer", fontFamily: "var(--font-studio)", fontSize: 13, fontWeight: 600, color: "var(--studio-ink)" }}
-              >
-                Clear date
-              </button>
-            </div>
-          )}
+        <div ref={panelRef} data-datepicker-panel="" className="rds-cal is-fixed" style={{ top: pos.top, left: pos.left, width: PANEL_WIDTH }}>
+          {quick && <QuickPicks allowed={(d) => allowed(d)} onPick={(d) => { onChange(d); setOpen(false); }} />}
+          <CalMonth
+            view={view}
+            onShift={shift}
+            onPick={(d) => { onChange(d); setOpen(false); }}
+            dayState={(d) => ({ chosen: d === value, disabled: !allowed(d) })}
+          />
+          <CalFoot onClear={clearable && value ? () => { onChange(""); setOpen(false); } : undefined} onDone={() => setOpen(false)} />
         </div>,
         document.body
       )}
@@ -313,20 +237,6 @@ export function DatePicker({
   );
 }
 
-function NavBtn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        width: 34, height: 34, border: 0, background: "var(--studio-ground)", borderRadius: "50%",
-        cursor: "pointer", color: "var(--studio-ink)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, fontWeight: 700,
-      }}
-    >
-      {children}
-    </button>
-  );
-}
 
 
 
@@ -570,11 +480,11 @@ export function LeaveForm({ balance }: { balance: Balance }) {
         <div className="fp-fields">
           <div>
             <label className="fp-label" htmlFor="fp-first-day">First day off</label>
-            <DatePicker flow id="fp-first-day" value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
+            <DatePicker flow quick={false} id="fp-first-day" value={start} onChange={(v) => { setStart(v); if (!end || end < v) setEnd(v); }} />
           </div>
           <div>
             <label className="fp-label" htmlFor="fp-last-day">Last day off</label>
-            <DatePicker flow id="fp-last-day" value={end} min={start || undefined} onChange={setEnd} align="right" />
+            <DatePicker flow quick={false} id="fp-last-day" value={end} min={start || undefined} onChange={setEnd} align="right" />
           </div>
         </div>
 

@@ -38,3 +38,42 @@ a.rds-notif-text:hover .rds-notif-msg { color: #53389E; }
 .rds-notif-empty-ico { width: 36px; height: 36px; border-radius: 50%; background: #fff; border: 1px solid #E9D7FE; color: #7F56D9; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
 .rds-notif-empty-title { font-size: 14px; font-weight: 500; }
 .rds-notif-empty-sub { font-size: 12px; color: #64748B; }
+
+/* ---------- Date pickers (calendar popover, range picker, input) ---------- */
+.rds-date { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; box-sizing: border-box; height: 36px; padding: 0 12px; border: 1px solid #E2E8F0; border-radius: 6px; background: #fff; color: #0F172A; font: 400 13.5px var(--font-sans, Geist), sans-serif; text-align: left; cursor: pointer; outline: none; }
+.rds-date .rds-date-ico { flex: none; color: #64748B; }
+.rds-date-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rds-date.is-empty { color: #94A3B8; }
+.rds-date:hover { border-color: #CBD5E1; }
+.rds-date.is-open, .rds-date:focus-visible { border-color: #7F56D9; box-shadow: 0 0 0 3px #F4EBFF; }
+.rds-date:disabled { background: #FAFAFA; color: #64748B; cursor: default; border-color: #E2E8F0; box-shadow: none; }
+.rds-date.is-compact { height: 32px; gap: 6px; padding: 0 8px; font-size: 13px; }
+.rds-date.is-compact .rds-date-ico { width: 13px; height: 13px; }
+
+.rds-cal { box-sizing: border-box; max-width: calc(100vw - 16px); background: #fff; border: 1px solid #E5E5E5; border-radius: 12px; box-shadow: 0 20px 48px rgba(15,23,42,.14); padding: 14px; display: flex; flex-direction: column; gap: 12px; color: #0F172A; font-family: var(--font-sans, Geist), sans-serif; text-align: left; animation: ui-pop-in .18s var(--ease-out); }
+.rds-cal.is-fixed { position: fixed; z-index: 80; }
+.rds-cal-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 3px; background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 8px; }
+.rds-cal-tabs button { border: 0; border-radius: 6px; background: none; padding: 6px 10px; text-align: left; cursor: pointer; font-family: inherit; color: #0F172A; min-width: 0; }
+.rds-cal-tabs button span { display: block; font-size: 11px; color: #64748B; }
+.rds-cal-tabs button strong { font-size: 13px; font-weight: 500; color: #0F172A; white-space: nowrap; }
+.rds-cal-tabs button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+.rds-cal-tabs button[aria-pressed="true"] strong { font-weight: 600; }
+.rds-cal-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.rds-cal-qchip { height: 26px; padding: 0 9px; font-size: 12px; }
+.rds-cal-month { display: flex; flex-direction: column; gap: 6px; }
+.rds-cal-nav { display: flex; align-items: center; justify-content: space-between; }
+.rds-cal-arrow { width: 30px; height: 30px; padding: 0; }
+.rds-cal-title { font-size: 13.5px; font-weight: 600; }
+.rds-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px 0; }
+.rds-cal-dow { height: 28px; display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 500; color: #94A3B8; }
+.rds-cal-day { height: 34px; display: flex; align-items: center; justify-content: center; padding: 0; font: 400 13px var(--font-sans, Geist), sans-serif; border: 0; background: none; color: #0F172A; cursor: pointer; border-radius: 8px; }
+.rds-cal-day:hover:not(:disabled):not(.is-chosen) { background: #F8FAFC; }
+.rds-cal-day.is-sun { color: #94A3B8; }
+.rds-cal-day.is-between, .rds-cal-day.is-between:hover:not(:disabled) { background: #F4EBFF; border-radius: 0; color: #53389E; }
+.rds-cal-day.is-today { box-shadow: inset 0 0 0 1px #7F56D9; color: #6941C6; font-weight: 600; }
+.rds-cal-day.is-chosen { background: #7F56D9; color: #fff; font-weight: 600; box-shadow: none; }
+.rds-cal-day:disabled { color: #CBD5E1; cursor: default; background: none; box-shadow: none; font-weight: 400; }
+.rds-cal-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid #F1F5F9; }
+.rds-cal-clear { border: 0; background: none; padding: 0; font: 500 13px var(--font-sans, Geist), sans-serif; color: #64748B; cursor: pointer; }
+.rds-cal-clear:hover { color: #0F172A; }
+.rds-cal-done { height: 32px; }

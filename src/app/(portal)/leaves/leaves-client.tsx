@@ -215,7 +215,7 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
         <div>
           <label className="fp-label" htmlFor="fp-lv-from">{isComp ? "Day you worked" : "From"}</label>
           <DatePicker
-            flow id="fp-lv-from" value={startDate}
+            flow quick={false} id="fp-lv-from" value={startDate}
             max={isComp ? todayISO() : undefined}
             isDisabled={isComp ? (iso) => !isNonWorking(iso) : undefined}
             onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(v); }}
@@ -224,7 +224,7 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
         {!isComp && (
           <div>
             <label className="fp-label" htmlFor="fp-lv-to">To</label>
-            <DatePicker flow id="fp-lv-to" value={endDate} min={startDate} align="right" onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
+            <DatePicker flow quick={false} id="fp-lv-to" value={endDate} min={startDate} align="right" onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
           </div>
         )}
       </div>

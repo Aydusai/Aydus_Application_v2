@@ -95,7 +95,7 @@ function TicketModal({ onClose }: { onClose: () => void }) {
           </label>
           <div>
             <span className="ops-label">Deadline <span className="opt">(optional)</span></span>
-            <DatePicker value={deadline} onChange={setDeadline} />
+            <DatePicker clearable value={deadline} onChange={setDeadline} />
           </div>
         </div>
 
