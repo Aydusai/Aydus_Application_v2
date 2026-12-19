@@ -1285,12 +1285,13 @@ export async function sendIntakeSubmittedEmail(p: {
 
 /** Invite to join the portal, with a one-time, expiring link. */
 export async function sendInviteEmail(to: string, inviteUrl: string, invitedBy: string, days: number) {
+  void invitedBy; // The canvas copy doesn't name who invited them.
   const html = emailShell(
-    `You're invited to Team ${COMPANY}`,
+    `Welcome to ${COMPANY}`,
     `<p style="${EP}">Hi,</p>` +
-    `<p style="${EP}">${esc(invitedBy)} has invited you to Team ${COMPANY}. Click below to fill in your details and choose a password. The link works once and expires in ${days} days.</p>` +
+    `<p style="${EP}">You've been invited to the ${COMPANY} team portal. Fill in your details and choose a password to set up your account. The link works for ${days} days.</p>` +
     `${ctaButton(inviteUrl, `Set up my account`)}` +
-    `<p style="${EP_NOTE}">If you weren't expecting this, you can ignore it.</p>`
+    `<p style="${EP_NOTE}">If you weren't expecting this, you can ignore this email.</p>`
   );
   await sendMail({ to, subject: `You're invited to Team ${COMPANY}`, html });
 }
@@ -1382,8 +1383,7 @@ export async function sendOnboardingToolsEmail(to: string, name: string, workEma
   const of = (k: ToolHowTo["kind"]) => tools.filter((t) => t.kind === k);
   let body =
     P(`Hi ${esc(name.split(" ")[0] || name)},`) +
-    P(`Welcome to ${COMPANY}! Here are the tools you now have, and what to do to get into each one.`) +
-    UL(tools.map((t) => LI(b(t.name))));
+    P(`Welcome aboard! Here's how to get into each tool.`);
 
   const ws = of("workspace");
   if (ws.length) {
@@ -1404,7 +1404,7 @@ export async function sendOnboardingToolsEmail(to: string, name: string, workEma
   const sso = [...of("group"), ...of("google")];
   if (sso.length) {
     body += H("Sign in with your Aydus Google account") +
-      UL(sso.map((t) => LI(`${b(t.name)}: ${t.url ? `go to ${link(t.url)} and ` : ""}choose <b>Continue with Google</b> (or <b>Continue with SSO</b>), using ${acct}.`)));
+      UL(sso.map((t) => LI(`${b(t.name)}: ${t.url ? `go to ${link(t.url)} and ` : ""}choose <b>Continue with Google</b>`)));
   }
   const inv = of("invite");
   if (inv.length) {
@@ -1414,7 +1414,7 @@ export async function sendOnboardingToolsEmail(to: string, name: string, workEma
   const man = of("manual");
   if (man.length) {
     body += H("Being set up by the team") +
-      UL(man.map((t) => LI(`${b(t.name)}: we're adding you by hand. An invite will reach ${b(inviteInbox)} shortly.`)));
+      UL(man.map((t) => LI(`${b(t.name)}: an invite will reach ${b(inviteInbox)} shortly`)));
   }
   body += `<p style="${EP_NOTE}">Stuck on any of these? Just reply to this email.</p>`;
 
@@ -1441,7 +1441,7 @@ export async function sendPasswordResetEmail(to: string, name: string, resetUrl:
     `<p style="${EP}">Hi ${esc(name.split(" ")[0])},</p>` +
     `<p style="${EP}">We received a request to reset your ${COMPANY} portal password. Click below to choose a new one. This link expires in 1 hour and can be used once.</p>` +
     `${ctaButton(resetUrl, `Reset password`)}` +
-    `<p style="${EP_NOTE}">If you didn’t request this, ignore this email - your password won’t change.</p>`
+    `<p style="${EP_NOTE}">If you didn't request this, ignore this email. Your password won't change.</p>`
   );
   await sendMail({ to, subject: `Reset your ${COMPANY} password`, html });
 }
@@ -1522,7 +1522,6 @@ export async function sendLeaveWfhDecisionEmail(opts: {
   const html = emailShell(
     `Your ${opts.type} request was ${verdict}`,
     greetingFor(opts.name, opts.to) +
-    `<p style="${EP}">Your ${esc(opts.type)} request was ${verdict}.</p>` +
     detailTable(rows) +
     ctaButton(`${BASE_URL}/attendance?tab=apply`, "Open Attendance"),
     "Attendance"
@@ -1547,7 +1546,7 @@ export async function sendTaskAssignedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} assigned a task to you`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="${EP}">It's on your personal Kanban board.</p>` +
+    `<p style="${EP}">It's on your board.</p>` +
     detailTable(rows) +
     ctaButton(`${BASE_URL}/kanban`, "Open your board"),
     "Kanban"
@@ -1626,9 +1625,8 @@ export async function sendTicketAssignedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} assigned a ticket to you`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="${EP}">The below ticket has been opened.</p>` +
     detailTable(rows) +
-    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    ctaButton(`${BASE_URL}/tickets`, "Open Tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} assigned a ticket to you - ${opts.title}`, html });
@@ -1646,17 +1644,14 @@ export async function sendTicketClosedEmail(opts: {
 }) {
   const rows =
     detailRow("Ticket", opts.title) +
-    detailRow("Raised by", opts.raisedBy) +
-    detailRow("Assigned to", opts.assignees || "Nobody") +
     detailRow("Resolution", opts.resolution) +
     detailRow("Closed by", opts.actorName);
 
   const html = emailShell(
     `${opts.actorName} closed a ticket`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="${EP}">The below ticket has been closed.</p>` +
     detailTable(rows) +
-    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    ctaButton(`${BASE_URL}/tickets`, "Open Tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} closed a ticket - ${opts.title}`, html });
@@ -1680,9 +1675,8 @@ export async function sendTicketReopenedEmail(opts: {
   const html = emailShell(
     `${opts.actorName} reopened a ticket`,
     greetingFor(opts.recipientName, opts.to) +
-    `<p style="${EP}">The below ticket has been reopened.</p>` +
     detailTable(rows) +
-    ctaButton(`${BASE_URL}/tickets`, "Open tickets"),
+    ctaButton(`${BASE_URL}/tickets`, "Open Tickets"),
     "Tickets"
   );
   await sendMail({ to: opts.to, subject: `${opts.actorName} reopened a ticket - ${opts.title}`, html });
