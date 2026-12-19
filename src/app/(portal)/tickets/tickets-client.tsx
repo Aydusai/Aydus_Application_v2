@@ -231,20 +231,49 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
 
       {expanded && (
         <div onClick={(e) => { e.stopPropagation(); setExpanded(false); }} className="ops-scrim">
-          <div role="dialog" aria-modal="true" aria-labelledby={`dlg-detail-${ticket.id}`} onClick={(e) => e.stopPropagation()} className="ops-dialog">
-            <DialogHead id={`dlg-detail-${ticket.id}`} title={ticket.title} onClose={() => setExpanded(false)} gap={6} />
-            {ticket.description && (
-              <p style={{ margin: "0 0 8px", color: "#475569", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{ticket.description}</p>
-            )}
-            <div style={{ fontSize: 12.5, color: "#64748B" }}>
-              Raised by {ticket.raisedBy} · {ticket.raisedOn}
-              {ticket.deadline && <> · <span style={ticket.overdue ? { color: "#C2392F" } : undefined}>Due {ticket.deadline}</span></>}
-              {resolved ? " · Resolved" : ""}
+          <div role="dialog" aria-modal="true" aria-labelledby={`dlg-detail-${ticket.id}`} onClick={(e) => e.stopPropagation()} className="ops-dialog tk-dlg">
+            <div className="tk-dlg-head">
+              {ticket.canChange ? (
+                <button type="button" onClick={toggleStatus} disabled={pending}
+                  className={`ops-tk-check${resolved ? " done" : ""}`}
+                  aria-label={`${resolved ? "Reopen" : "Resolve"} ${ticket.title}`} title={resolved ? "Reopen" : "Resolve"}>
+                  {resolved && CHECK_ICON}
+                </button>
+              ) : (
+                <span className={`ops-tk-check${resolved ? " done" : ""}`} aria-hidden="true">{resolved && CHECK_ICON}</span>
+              )}
+              <div className="tk-dlg-main">
+                <h3 id={`dlg-detail-${ticket.id}`} className="tk-dlg-title">{ticket.title}</h3>
+                <div className="tk-dlg-meta">
+                  Raised by {ticket.raisedBy} · {ticket.raisedOn}
+                  {resolved
+                    ? <span className="tk-due is-done">Resolved</span>
+                    : ticket.deadline && (
+                      <span className={`tk-due${ticket.overdue ? " is-late" : ""}`}>
+                        {ticket.overdue ? `Overdue · ${ticket.deadlineShort}` : `Due ${ticket.deadlineShort}`}
+                      </span>
+                    )}
+                </div>
+                {ticket.description && <p className="tk-dlg-desc">{ticket.description}</p>}
+                {resolved && ticket.resolution && <div className="tk-res tk-dlg-res">Resolution · {ticket.resolution}</div>}
+              </div>
+              <button type="button" className="tk-dlg-x" onClick={() => setExpanded(false)} aria-label="Close">{X_ICON}</button>
             </div>
-            {resolved && ticket.resolution && (
-              <div className="ops-res" style={{ marginTop: 12 }}><b>Resolution</b> · {ticket.resolution}</div>
-            )}
-            <TicketComments ticketId={ticket.id} comments={ticket.comments} canComment={ticket.canChange} />
+            <TicketComments
+              ticketId={ticket.id}
+              comments={ticket.comments}
+              canComment={ticket.canChange}
+              side={ticket.canChange ? (
+                <button type="button" className="pg-btn" onClick={toggleStatus} disabled={pending}>
+                  {resolved ? "Reopen" : (
+                    <>
+                      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
+                      Resolve…
+                    </>
+                  )}
+                </button>
+              ) : null}
+            />
           </div>
         </div>
       )}
@@ -255,11 +284,13 @@ export function TicketRow({ ticket, highlighted = false }: { ticket: TicketItem;
 }
 
 function TicketComments({
-  ticketId, comments, canComment,
+  ticketId, comments, canComment, side,
 }: {
   ticketId: string;
   comments: TicketItem["comments"];
   canComment: boolean;
+  /** Shown at the left of the Post row, e.g. Resolve. */
+  side?: React.ReactNode;
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -278,12 +309,12 @@ function TicketComments({
   }
 
   return (
-    <div onClick={(e) => e.stopPropagation()} className="ops-comments">
-      <h4 className="ops-h4">Comments</h4>
-      {comments.length === 0 && <p style={{ fontSize: 14, color: "#64748B", margin: "0 0 4px" }}>No comments yet.</p>}
+    <div onClick={(e) => e.stopPropagation()} className="tk-dlg-body">
+      <h4 className="tk-dlg-h">Comments</h4>
+      {comments.length === 0 && <p className="tk-dlg-none">No comments yet.</p>}
       {comments.map((c) => (
-        <div key={c.id} className="ops-comment">
-          <span aria-hidden="true" className="ops-initial">{(c.author.trim()[0] ?? "?").toUpperCase()}</span>
+        <div key={c.id} className="tk-cmt">
+          <PersonAvatar name={c.author} size={26} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="ops-comment-who"><b>{c.author}</b> <span>· {c.when}</span></span>
             <span className="ops-comment-body">{c.body}</span>
@@ -291,24 +322,31 @@ function TicketComments({
         </div>
       ))}
       {canComment && (
-        <div className="ops-compose">
+        <label className="tk-dlg-compose">
+          <span className="tk-dlg-hint">Add a comment</span>
           <textarea
             autoFocus
             className="fl-input"
-            aria-label="Add a comment"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }}
             placeholder="Add a comment… (Enter to post, Shift+Enter for a new line)"
-            rows={2}
+            rows={3}
             disabled={pending}
           />
-          <button type="button" className="fl-btn" onClick={post} disabled={pending || !text.trim()}>
-            {pending ? "Posting…" : "Post"}
-          </button>
+        </label>
+      )}
+      {err && <div className="fl-error">{err}</div>}
+      {(canComment || side) && (
+        <div className="tk-dlg-foot">
+          <span>{side}</span>
+          {canComment && (
+            <button type="button" className="pg-btn primary" onClick={post} disabled={pending || !text.trim()}>
+              {pending ? "Posting…" : "Post"}
+            </button>
+          )}
         </div>
       )}
-      {err && <div className="fl-error" style={{ marginTop: 6 }}>{err}</div>}
     </div>
   );
 }

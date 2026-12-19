@@ -424,3 +424,30 @@ h1, h2, h3 { font-family: var(--font-text); font-weight: 600; letter-spacing: -0
 @media (max-width: 868px) {
   .hm2 .hm-row, .hm2 .hm-group-head, .hm-need, .hm-nrow, .hm2 .hm-later { padding-left: 16px; padding-right: 16px; }
 }
+
+/* Ticket, opened */
+.ops-dialog.tk-dlg { max-width: 560px; padding: 0; border-radius: 12px; box-shadow: 0 20px 48px rgba(15,23,42,.18), 0 0 0 1px var(--c-line); }
+.tk-dlg-head { display: flex; gap: 12px; padding: 20px 20px 16px; border-bottom: 1px solid #F1F5F9; }
+.tk-dlg-head .ops-tk-check { width: 18px; height: 18px; margin-top: 3px; border: 2px solid #94A3B8; }
+.tk-dlg-head .ops-tk-check.done { border: 0; background: #16A34A; }
+.tk-dlg-main { flex: 1; min-width: 0; }
+.tk-dlg .tk-dlg-title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.tk-dlg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; font-size: 12.5px; color: var(--c-soft); }
+.tk-dlg-meta .tk-due { height: 22px; padding: 0 9px; }
+.tk-due.is-done { background: #F0FDF4; color: #166534; }
+.tk-dlg-desc { margin: 10px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--c-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-dlg-res { display: block; max-width: none; margin-top: 10px; }
+.tk-dlg-x { width: 32px; height: 32px; margin: -6px -6px 0 0; padding: 0; flex: none; border: 0; border-radius: 6px; background: none; color: var(--c-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.tk-dlg-x:hover { background: var(--c-hover); color: var(--c-ink); }
+.tk-dlg-body { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 20px; }
+.tk-dlg .tk-dlg-h { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--c-ink); }
+.tk-dlg-none { margin: 0; font-size: 13.5px; color: var(--c-soft); }
+.tk-cmt { display: flex; gap: 10px; font-size: 13.5px; }
+.tk-dlg-compose { display: flex; flex-direction: column; gap: 8px; }
+.tk-dlg-hint { font-size: 12px; color: var(--c-soft); }
+.tk-dlg-compose textarea.fl-input { min-height: 76px; padding: 10px 12px; border-radius: 6px; font-size: 13.5px; resize: vertical; box-shadow: none; }
+.tk-dlg-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+@media (max-width: 868px) {
+  .tk-dlg-head { padding: 16px 16px 14px; }
+  .tk-dlg-body { padding: 14px 16px 16px; }
+}
