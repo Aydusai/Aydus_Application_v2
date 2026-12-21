@@ -72,6 +72,8 @@ export type AttendanceEventRow = {
   name: string;
   email: string;
   company: string;
+  /** Added afterwards by the person (a forgotten clock out), not tapped live. */
+  addedLater?: boolean;
 };
 
 /**
@@ -97,7 +99,7 @@ export async function myAttendanceAction(monthStart: string): Promise<
   const name = user.name?.trim() || user.email || "";
   return {
     ok: true,
-    rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), time: r.time.toISOString(), name, email: user.email ?? "", company: COMPANY })),
+    rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), time: r.time.toISOString(), name, email: user.email ?? "", company: COMPANY, addedLater: r.addedById != null })),
     canClockIn: gate.allowed,
     blockedReason: gate.reason ?? null,
   };
@@ -125,6 +127,41 @@ export async function clockOutAction(): Promise<Result> {
   if (!gate.allowed) return { ok: false, message: gate.reason ?? "You can't clock out online right now." };
 
   await prisma.attendanceEvent.create({ data: { userId: user.id, date: today(), time: new Date() } });
+  revalidatePath("/attendance");
+  return { ok: true };
+}
+
+/**
+ * A forgotten clock out on a past day: the day has a clock in with no clock
+ * out after it (an odd number of entries), and the person adds the time they
+ * left. Allowed for any past day, no approval. The time has to fall on that
+ * day, after the day's last entry, and not in the future. Saved as a normal
+ * entry, marked with who added it and when so admins can tell it apart.
+ */
+export async function addMissingClockOutAction(input: { date: string; time: string }): Promise<Result> {
+  const user = await requireUser();
+  if (!canUseModule(user)) return { ok: false, message: "Attendance isn't available on this account." };
+  const day = parseISODate(input.date);
+  if (!day) return { ok: false, message: "Choose a valid day." };
+  if (day.getTime() >= today().getTime()) return { ok: false, message: "You can only add a clock out for a day that has ended." };
+  const at = istInstant(input.date, input.time);
+  if (!at) return { ok: false, message: "Pick a valid time." };
+
+  const entries = await prisma.attendanceEvent.findMany({ where: { userId: user.id, date: day }, select: { time: true }, orderBy: { time: "asc" } });
+  if (entries.length === 0) return { ok: false, message: "There's no clock in on that day." };
+  if (entries.length % 2 === 0) return { ok: false, message: "That day already has a clock out." };
+  const lastIn = entries[entries.length - 1].time;
+  if (at.time.getTime() <= lastIn.getTime()) return { ok: false, message: "The clock out has to be after your last clock in." };
+  if (at.time.getTime() > Date.now()) return { ok: false, message: "The clock out can't be in the future." };
+
+  try {
+    await prisma.attendanceEvent.create({
+      data: { userId: user.id, date: at.date, time: at.time, source: "ONLINE", addedById: user.id, addedAt: new Date() },
+    });
+  } catch {
+    return { ok: false, message: "There's already an entry at that exact time." };
+  }
+  await audit({ actorId: user.id, actorEmail: user.email, action: "attendance.add_missing_clock_out", target: user.email, meta: { date: input.date, time: input.time } });
   revalidatePath("/attendance");
   return { ok: true };
 }
@@ -912,17 +949,20 @@ export async function importLegacyLeaveAction(): Promise<Result> {
 
 export type HolidayRow = { id: string; date: string; label: string };
 
+/** Removed holidays stay in the table (soft delete) and are skipped everywhere. */
+const LIVE_HOLIDAY = { deletedAt: null };
+
 export async function listHolidaysAction(): Promise<{ ok: true; rows: HolidayRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
   if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
-  const rows = await prisma.publicHoliday.findMany({ orderBy: { date: "asc" } });
+  const rows = await prisma.publicHoliday.findMany({ where: LIVE_HOLIDAY, orderBy: { date: "asc" } });
   return { ok: true, rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), label: r.label })) };
 }
 
-/** The holiday calendar, read-only, for everyone (the Attendance page's Holidays view). */
+/** The holiday calendar, read-only, for everyone (the Attendance page's Holidays popup). */
 export async function holidayCalendarAction(): Promise<{ ok: true; rows: HolidayRow[] } | { ok: false; message: string }> {
   await requireUser();
-  const rows = await prisma.publicHoliday.findMany({ orderBy: { date: "asc" } });
+  const rows = await prisma.publicHoliday.findMany({ where: LIVE_HOLIDAY, orderBy: { date: "asc" } });
   return { ok: true, rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), label: r.label })) };
 }
 
@@ -931,24 +971,77 @@ export async function addHolidayAction(date: string, label: string): Promise<Res
   if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
   const d = parseISODate(date);
   if (!d) return { ok: false, message: "Pick a valid date." };
-  const cleanLabel = label.trim();
+  const cleanLabel = label.trim().slice(0, 80);
   if (!cleanLabel) return { ok: false, message: "Give the holiday a name." };
 
+  const existing = await prisma.publicHoliday.findUnique({ where: { date: d } });
+  if (existing && !existing.deletedAt) return { ok: false, message: "That date is already on the calendar." };
   try {
-    await prisma.publicHoliday.create({ data: { date: d, label: cleanLabel } });
+    if (existing) {
+      // A removed holiday on that date: bring the row back under the new name (the date is unique).
+      await prisma.publicHoliday.update({ where: { id: existing.id }, data: { label: cleanLabel, deletedAt: null, deletedById: null } });
+    } else {
+      await prisma.publicHoliday.create({ data: { date: d, label: cleanLabel } });
+    }
   } catch {
     return { ok: false, message: "That date is already on the calendar." };
   }
-  await audit({ actorId: user.id, actorEmail: user.email, action: "leave.holiday_add", target: date, meta: { label: cleanLabel } });
+  await audit({
+    actorId: user.id, actorEmail: user.email, action: "leave.holiday_add", target: date,
+    meta: existing ? { label: cleanLabel, restored: existing.id, previousLabel: existing.label } : { label: cleanLabel },
+  });
   revalidatePath("/attendance");
   return { ok: true };
 }
 
+/** Rename a holiday or move it to another date. Admin only. */
+export async function updateHolidayAction(input: { id: string; date: string; label: string }): Promise<Result> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  const d = parseISODate(input.date);
+  if (!d) return { ok: false, message: "Pick a valid date." };
+  const cleanLabel = input.label.trim().slice(0, 80);
+  if (!cleanLabel) return { ok: false, message: "Give the holiday a name." };
+  const current = await prisma.publicHoliday.findUnique({ where: { id: input.id } });
+  if (!current || current.deletedAt) return { ok: false, message: "That holiday is no longer on the calendar." };
+
+  const sameDay = current.date.getTime() === d.getTime();
+  if (sameDay) {
+    if (current.label !== cleanLabel) await prisma.publicHoliday.update({ where: { id: current.id }, data: { label: cleanLabel } });
+  } else {
+    const there = await prisma.publicHoliday.findUnique({ where: { date: d } });
+    if (there && !there.deletedAt) return { ok: false, message: "That date is already on the calendar." };
+    try {
+      if (there) {
+        // The new date holds a removed holiday: bring that row back with this name and
+        // remove this one, so no row is ever deleted (the date is unique).
+        await prisma.$transaction([
+          prisma.publicHoliday.update({ where: { id: current.id }, data: { deletedAt: new Date(), deletedById: user.id } }),
+          prisma.publicHoliday.update({ where: { id: there.id }, data: { label: cleanLabel, deletedAt: null, deletedById: null } }),
+        ]);
+      } else {
+        await prisma.publicHoliday.update({ where: { id: current.id }, data: { date: d, label: cleanLabel } });
+      }
+    } catch {
+      return { ok: false, message: "That date is already on the calendar." };
+    }
+  }
+  await audit({
+    actorId: user.id, actorEmail: user.email, action: "leave.holiday_update", target: input.date,
+    meta: { id: current.id, fromDate: toISODate(current.date), fromLabel: current.label, toLabel: cleanLabel },
+  });
+  revalidatePath("/attendance");
+  return { ok: true };
+}
+
+/** Take a holiday off the calendar. Soft: the row stays, marked removed (who and when). */
 export async function removeHolidayAction(id: string): Promise<Result> {
   const user = await requireUser();
   if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
-  await prisma.publicHoliday.delete({ where: { id } }).catch(() => {});
-  await audit({ actorId: user.id, actorEmail: user.email, action: "leave.holiday_remove", target: id });
+  const current = await prisma.publicHoliday.findUnique({ where: { id } });
+  if (!current || current.deletedAt) return { ok: true }; // already gone
+  await prisma.publicHoliday.update({ where: { id }, data: { deletedAt: new Date(), deletedById: user.id } });
+  await audit({ actorId: user.id, actorEmail: user.email, action: "leave.holiday_remove", target: id, meta: { date: toISODate(current.date), label: current.label } });
   revalidatePath("/attendance");
   return { ok: true };
 }

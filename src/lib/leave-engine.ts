@@ -37,7 +37,7 @@ export const round1 = (n: number): number => Math.round(n * 10) / 10;
 // ==========================================
 
 export async function publicHolidaySet(): Promise<Set<string>> {
-  const rows = await prisma.publicHoliday.findMany({ select: { date: true } });
+  const rows = await prisma.publicHoliday.findMany({ where: { deletedAt: null }, select: { date: true } });
   return new Set(rows.map((r) => toISODate(r.date)));
 }
 

@@ -10,11 +10,12 @@ import { AttendanceClient, type AttendanceTab, type TeamView } from "./attendanc
  *   leave, WFH and holiday labels), with Clock in / Clock out on today's row
  *   for someone working from home.
  * - Team (top right, admins only): everyone's attendance, leave balances and leave records.
- * - Holidays (top right): the calendar for everyone; admins add and remove days.
+ * - Holidays (top right): a popup with the calendar for everyone; admins press
+ *   Edit there to add, rename, move and remove days.
  * Requests waiting on a manager sit at the top. Every action behind the admin
  * and approver parts refuses anyone else on the server too.
  */
-export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string }> }) {
+export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ tab?: string; view?: string; holidays?: string }> }) {
   const user = await requireUser();
   if (user.userType === "EXTERNAL") redirect("/");
 
@@ -23,16 +24,18 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const reportCount = isSuper ? 0 : await prisma.user.count({ where: { OR: [{ managerId: user.id }, { managers: { some: { managerId: user.id } } }] } });
   const isApprover = isSuper || reportCount > 0;
 
-  const { tab, view } = await searchParams;
+  const { tab, view, holidays } = await searchParams;
   // Apply opens by default; ?tab=me (or ?tab=attendance) is the Attendance tab,
-  // and the older ?tab=apply / team / holidays links still land where they did.
+  // and the older ?tab=apply / team links still land where they did. Holidays is a
+  // popup now: ?holidays=1 (or the older ?tab=holidays) opens it over Apply.
   const initialTab: AttendanceTab =
-    tab === "me" || tab === "attendance" ? "me" : tab === "holidays" ? "holidays" : tab === "team" && isAdmin ? "team" : "apply";
+    tab === "me" || tab === "attendance" ? "me" : tab === "team" && isAdmin ? "team" : "apply";
+  const initialHolidays = holidays === "1" || tab === "holidays";
   const initialTeamView: TeamView = view === "balances" ? "balances" : view === "records" ? "records" : "attendance";
 
   return (
     <div className="pg fl-page fp-page">
-      <AttendanceClient isAdmin={isAdmin} isApprover={isApprover} initialTab={initialTab} initialTeamView={initialTeamView} />
+      <AttendanceClient isAdmin={isAdmin} isApprover={isApprover} initialTab={initialTab} initialTeamView={initialTeamView} initialHolidays={initialHolidays} />
     </div>
   );
 }

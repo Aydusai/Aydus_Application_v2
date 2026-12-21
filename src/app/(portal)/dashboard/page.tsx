@@ -79,7 +79,7 @@ export default async function DashboardPage() {
 
   // Public holidays from today to the end of the month, for Notices.
   const monthHolidays = await prisma.publicHoliday.findMany({
-    where: { date: { gte: todayDate, lte: monthEnd } },
+    where: { date: { gte: todayDate, lte: monthEnd }, deletedAt: null },
     orderBy: { date: "asc" },
     select: { id: true, date: true, label: true },
   });

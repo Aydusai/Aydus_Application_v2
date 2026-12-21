@@ -942,6 +942,12 @@ model AttendanceEvent {
   // (the unique constraint below) and the admin view can tell the two apart.
   source String @default("ONLINE")
 
+  // Set when the person added this entry afterwards (a forgotten clock out
+  // on a past day) rather than tapping Clock out at the moment: who added it
+  // and when. Null for every live tap and every office swipe.
+  addedById String?
+  addedAt   DateTime?
+
   createdAt DateTime @default(now())
 
   @@unique([userId, time, source])
@@ -1012,6 +1018,10 @@ model PublicHoliday {
   date      DateTime @unique
   label     String
   createdAt DateTime @default(now())
+  // Removed from the calendar (soft delete): hidden everywhere, row kept.
+  // Adding the same date again brings this row back with the new name.
+  deletedAt   DateTime?
+  deletedById String?
 
   @@index([date])
 }
