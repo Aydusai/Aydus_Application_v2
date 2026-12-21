@@ -186,7 +186,7 @@ export function BoardView({
       <div style={{ display: "flex", gap: 0, marginBottom: 24, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
         {[
           { label: "Not started", count: nsCount, dot: "var(--soft)" },
-          { label: "In Progress",  count: ipCount, dot: "var(--accent, #7F56D9)" },
+          { label: "In Progress",  count: ipCount, dot: "var(--accent, #18181B)" },
           { label: "Complete",     count: doneCount, dot: "var(--ok, #2f9e6b)" },
         ].map((s, i) => (
           <div key={s.label} style={{ flex: 1, padding: "14px 20px", textAlign: "center", borderLeft: i > 0 ? "1px solid var(--line)" : "none" }}>
@@ -324,7 +324,7 @@ export function TaskDetailModal({
           {canEdit
             ? <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ flex: 1, fontSize: 20, fontWeight: 700, fontFamily: "var(--font-sans)", background: "none", border: "none", borderBottom: "1.5px solid var(--line)", padding: "2px 0 4px", color: "var(--ink)", outline: "none" }} />
             : <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, flex: 1 }}>{task.title}</h2>}
-          {task.isWeeklyGoal && <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: "var(--accent, #7F56D9)", color: "#fff" }}>Weekly Goal</span>}
+          {task.isWeeklyGoal && <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 999, background: "var(--accent, #18181B)", color: "#fff" }}>Weekly Goal</span>}
         </div>
         <label style={labelStyle}>Description</label>
         <textarea value={desc} onChange={(e) => setDesc(e.target.value)} disabled={!canEdit || pending}

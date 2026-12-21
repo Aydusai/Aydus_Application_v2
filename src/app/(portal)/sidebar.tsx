@@ -233,9 +233,9 @@ function AydusLogo({ height, width }: { height?: number; width?: number }) {
 }
 
 /** A steady colour per space or person, so each one reads the same everywhere. */
-const SPACE_DOTS = ["#7F56D9", "#FF7A2F", "#1E9E63", "#7A2F8A", "#D9362B", "#1F8A99", "#8C92A6"];
+const SPACE_DOTS = ["#18181B", "#FF7A2F", "#1E9E63", "#7A2F8A", "#D9362B", "#1F8A99", "#8C92A6"];
 const AVATAR_TINTS = [
-  { bg: "#F4EBFF", fg: "#6941C6" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
+  { bg: "#F4F4F5", fg: "#27272A" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
   { bg: "#F3E3F7", fg: "#7A2F8A" }, { bg: "#FDE3E1", fg: "#9A2B22" }, { bg: "#DCF0F0", fg: "#1F6B6B" },
 ];
 function hashOf(s: string): number {

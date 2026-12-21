@@ -39,7 +39,7 @@
 .adm2-mails > span { overflow-wrap: anywhere; }
 .adm2-mails .soft { font-size: 12.5px; color: #64748B; }
 .adm2-cp { border: 0; background: none; padding: 2px; margin-left: 4px; color: #94A3B8; cursor: pointer; display: inline-flex; vertical-align: middle; border-radius: 4px; }
-.adm2-cp:hover, .adm2-cp.is-done { color: #6941C6; background: #F1F5F9; }
+.adm2-cp:hover, .adm2-cp.is-done { color: #27272A; background: #F1F5F9; }
 .adm2-more { width: 32px; height: 32px; box-sizing: border-box; border: 0; background: none; color: #64748B; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; flex: none; }
 .adm2-more svg { width: 18px; height: 18px; }
 .adm2-more:hover, .adm2-more[aria-expanded="true"] { background: #F1F5F9; color: var(--c-ink); }
@@ -54,28 +54,28 @@
 /* Access badge: Admin / Employee, always the same width */
 .adm2-acc { display: inline-flex; align-items: center; gap: 5px; height: 24px; min-width: 112px; box-sizing: border-box; padding: 0 9px; border-radius: 6px; border: 1px solid #E2E8F0; background: #fff; color: #475569; font: 500 12px var(--font-text); white-space: nowrap; }
 .adm2-acc > span { flex: 1; text-align: left; }
-.adm2-acc.admin { border-color: #E9D7FE; background: #F9F5FF; color: #6941C6; }
+.adm2-acc.admin { border-color: #E4E4E7; background: #F4F4F5; color: #27272A; }
 .adm2-acc.is-btn { cursor: pointer; }
 .adm2-acc.is-btn:hover { border-color: #CBD5E1; }
-.adm2-acc.admin.is-btn:hover { border-color: #D6BBFB; }
+.adm2-acc.admin.is-btn:hover { border-color: #D4D4D8; }
 
 /* Managers cell */
-.adm2-lnk { border: 0; background: none; padding: 0; cursor: pointer; font: 500 13px var(--font-text); color: #6941C6; }
-.adm2-lnk:hover { color: #53389E; }
+.adm2-lnk { border: 0; background: none; padding: 0; cursor: pointer; font: 500 13px var(--font-text); color: #27272A; }
+.adm2-lnk:hover { color: #18181B; }
 .adm2-mgrs { display: flex; flex-wrap: wrap; gap: 6px; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .adm2-mgrs:disabled { cursor: default; }
 .adm2-mgr { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; background: #F1F5F9; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
-.adm2-mgrs:not(:disabled):hover .adm2-mgr { background: #E9D7FE; }
+.adm2-mgrs:not(:disabled):hover .adm2-mgr { background: #E4E4E7; }
 
 /* Card rows (pending invites, permissions, checks) */
 .adm2-wk { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-top: 1px solid #F1F5F9; }
-.adm2-wk:hover { background: #FCFAFF; }
+.adm2-wk:hover { background: #FAFAFA; }
 .adm2-wk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .adm2-wk-title { font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
 .adm2-wk-sub { font-size: 12.5px; color: #64748B; overflow-wrap: anywhere; }
 .adm2-sw { width: 32px; height: 18px; border-radius: 99px; background: #E2E8F0; position: relative; flex: none; border: 0; padding: 0; cursor: pointer; transition: background .15s; }
 .adm2-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(15,23,42,.2); transition: left .15s; }
-.adm2-sw.on { background: #7F56D9; }
+.adm2-sw.on { background: #18181B; }
 .adm2-sw.on::after { left: 16px; }
 .adm2-sw:disabled { opacity: .55; cursor: default; }
 .adm2-err { margin: 0; padding: 10px 20px; border-top: 1px solid #F1F5F9; color: #B42318; font-size: 13px; }
@@ -95,9 +95,9 @@
 .adm2-dlg-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid #F1F5F9; }
 .adm2-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
 .adm2-mode { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid #E2E8F0; border-radius: 8px; background: #fff; text-align: left; cursor: pointer; font-family: var(--font-text); min-height: 44px; }
-.adm2-mode[aria-pressed="true"] { border-color: #7F56D9; background: #F9F5FF; }
+.adm2-mode[aria-pressed="true"] { border-color: #18181B; background: #F4F4F5; }
 .adm2-mode-dot { width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; border: 1.5px solid #CBD5E1; background: #fff; box-sizing: border-box; flex: none; }
-.adm2-mode[aria-pressed="true"] .adm2-mode-dot { border: 5px solid #7F56D9; }
+.adm2-mode[aria-pressed="true"] .adm2-mode-dot { border: 5px solid #18181B; }
 .adm2-mode-txt { display: flex; flex-direction: column; gap: 2px; }
 .adm2-mode-txt b { font-size: 13.5px; font-weight: 500; color: var(--c-ink); }
 .adm2-mode[aria-pressed="true"] .adm2-mode-txt b { font-weight: 600; }
@@ -109,16 +109,16 @@
 .adm2-alert.ok { background: #F0FDF4; color: #166534; }
 .adm2-mgr-list { display: flex; flex-direction: column; margin: 0 -20px; }
 .adm2-mgr-opt { display: flex; align-items: center; gap: 10px; padding: 9px 20px; cursor: pointer; font-size: 13.5px; }
-.adm2-mgr-opt:hover { background: #FCFAFF; }
+.adm2-mgr-opt:hover { background: #FAFAFA; }
 .adm2-mgr-opt small { color: #64748B; font-size: 12.5px; margin-left: auto; overflow-wrap: anywhere; text-align: right; }
 
 /* ── Form fields ── */
 .adm2-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--c-ink); min-width: 0; }
 .adm2-input { height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid #E2E8F0; border-radius: 6px; background: #fff; font: 400 13.5px var(--font-text); color: var(--c-ink); width: 100%; outline: 0; }
 .adm2-input::placeholder { color: #94A3B8; }
-.adm2-input:focus { border-color: #7F56D9; }
+.adm2-input:focus { border-color: #18181B; }
 .adm2-field .fp-date { height: 36px; border-color: #E2E8F0; border-radius: 6px; font-size: 13.5px; }
-.adm2-field .fp-date.is-open, .adm2-field .fp-date:focus-visible { border-color: #7F56D9; box-shadow: none; }
+.adm2-field .fp-date.is-open, .adm2-field .fp-date:focus-visible { border-color: #18181B; box-shadow: none; }
 .adm2-field .ops-dob { display: flex; gap: 8px; }
 .adm2-field .ops-dob select { flex: 1; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 8px; border: 1px solid #E2E8F0; border-radius: 6px; background: #fff; font: 400 13.5px var(--font-text); color: var(--c-ink); }
 .adm2-row2 { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -141,10 +141,10 @@
 .adm2-kv span:last-child, .adm2-kv a { font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .adm2-docs { display: flex; flex-wrap: wrap; gap: 12px; }
 .adm2-doc-tile { width: 140px; height: 96px; border: 1px solid #E2E8F0; border-radius: 8px; background: #F8FAFC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: 500 12.5px var(--font-text); color: #475569; cursor: pointer; }
-.adm2-doc-tile:hover { border-color: #D6BBFB; color: #6941C6; }
+.adm2-doc-tile:hover { border-color: #D4D4D8; color: #27272A; }
 .adm2-doc { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid #E2E8F0; border-radius: 8px; font: 400 13px var(--font-text); color: var(--c-ink); background: #fff; cursor: pointer; }
-.adm2-doc:hover { border-color: #D6BBFB; }
-.adm2-doc .lnk { font-size: 13px; font-weight: 500; color: #6941C6; }
+.adm2-doc:hover { border-color: #D4D4D8; }
+.adm2-doc .lnk { font-size: 13px; font-weight: 500; color: #27272A; }
 .adm2-note { margin: 0; padding: 0 20px 20px; font-size: 13px; color: #64748B; }
 @media (max-width: 868px) { .adm2-kyc { padding: 0 16px 16px; } .adm2-note { padding: 0 16px 16px; } }
 
@@ -160,7 +160,7 @@
 .adm2-tool-txt b { font-weight: 500; }
 .adm2-tool.is-off b { color: #475569; }
 .adm2-tools td.is-off { color: #64748B; }
-.adm2-cb { width: 16px; height: 16px; accent-color: #7F56D9; margin: 0; flex: none; cursor: pointer; }
+.adm2-cb { width: 16px; height: 16px; accent-color: #18181B; margin: 0; flex: none; cursor: pointer; }
 .adm2-sel { position: relative; display: inline-flex; align-items: center; width: 100px; max-width: 100%; }
 .adm2-sel select { appearance: none; -webkit-appearance: none; height: 32px; width: 100%; box-sizing: border-box; padding: 0 30px 0 10px; border: 1px solid #E2E8F0; border-radius: 6px; background: #fff; font: 400 13px var(--font-text); color: var(--c-ink); cursor: pointer; }
 .adm2-sel select:disabled { cursor: default; color: #94A3B8; }
@@ -199,23 +199,23 @@
 .adm2-menu-ico { display: inline-flex; color: #64748B; flex: none; }
 .adm2-menu-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .adm2-menu-txt small { font-size: 12px; font-weight: 400; color: #64748B; }
-.adm2-menu-tick { display: inline-flex; color: #7F56D9; flex: none; }
-.adm2-menu [aria-checked="true"] .adm2-menu-ico { color: #7F56D9; }
+.adm2-menu-tick { display: inline-flex; color: #18181B; flex: none; }
+.adm2-menu [aria-checked="true"] .adm2-menu-ico { color: #18181B; }
 /* Any remaining black menu radio reads violet now. */
-[aria-checked="true"] > .ops-radio { box-shadow: inset 0 0 0 5px #7F56D9; }
+[aria-checked="true"] > .ops-radio { box-shadow: inset 0 0 0 5px #18181B; }
 
 /* ── Person page: sections the Employees menu jumps to, lit up for a moment ── */
 .adm2-sec { scroll-margin-top: 16px; border-radius: 10px; }
 @media (max-width: 868px) { .adm2-sec { scroll-margin-top: 72px; } }
 .adm2-sec.is-flash { animation: adm2-flash 1.8s ease-out; }
-@keyframes adm2-flash { 0%, 35% { box-shadow: 0 0 0 3px rgba(127,86,217,.35); } 100% { box-shadow: 0 0 0 3px rgba(127,86,217,0); } }
-@media (prefers-reduced-motion: reduce) { .adm2-sec.is-flash { animation: none; box-shadow: 0 0 0 3px rgba(127,86,217,.3); } }
+@keyframes adm2-flash { 0%, 35% { box-shadow: 0 0 0 3px rgba(24,24,27,.35); } 100% { box-shadow: 0 0 0 3px rgba(24,24,27,0); } }
+@media (prefers-reduced-motion: reduce) { .adm2-sec.is-flash { animation: none; box-shadow: 0 0 0 3px rgba(24,24,27,.3); } }
 
 /* ── Styled dropdowns in admin forms and the joining forms ── */
 .ops-dob.adm2-dob { display: flex; gap: 8px; }
 .ops-dob.adm2-dob > .ui-field { flex: 1 1 0; min-width: 0; }
 .ui-field.adm2-bad, .ui-field.adm2-bad:hover { border-color: #F04438; }
-.adm2-input:focus { box-shadow: 0 0 0 3px rgba(127,86,217,.14); }
+.adm2-input:focus { box-shadow: 0 0 0 3px rgba(24,24,27,.14); }
 /* Slack escalation: the min / hrs unit beside each time */
 .ui-field.esc-unit-sel { width: 86px; flex: none; }
 .ui-field.esc-unit-sel.adm2-bad { border-color: #FDA29B; }

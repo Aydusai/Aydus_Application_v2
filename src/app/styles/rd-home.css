@@ -41,7 +41,7 @@
 .sbp.is-compact { flex-direction: column; gap: 6px; padding: 0; }
 .sbp-av-btn { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; cursor: pointer; font: inherit; transition: box-shadow .12s; }
 .sbp .sbp-av-btn { width: 32px; height: 32px; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; }
-.sbp-av-btn:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #E9D7FE; }
+.sbp-av-btn:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #E4E4E7; }
 .sbp .sb-profile-text { flex: 1; min-width: 0; }
 .sbp-out { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px; background: none; color: #667085; cursor: pointer; transition: background .12s, color .12s; }
 .sbp-out:hover { background: #FEF3F2; color: #D92D20; }
@@ -61,16 +61,16 @@
 /* ── Office or home today (Home bar, WFH popup, admin "Who's in today") ── */
 .wt-head-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 .wt-bar { display: flex; align-items: center; gap: 14px; padding: 14px 16px 14px 18px; border-radius: 12px; background: #fff; border: 1px solid #ECEEF2; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
-.wt-bar.is-ask { border-color: #E9D7FE; }
-.wt-ico { width: 36px; height: 36px; flex: none; border-radius: 9px; background: #F4F0FF; color: #7F56D9; display: grid; place-items: center; }
+.wt-bar.is-ask { border-color: #E4E4E7; }
+.wt-ico { width: 36px; height: 36px; flex: none; border-radius: 9px; background: #F4F4F5; color: #18181B; display: grid; place-items: center; }
 .wt-text { flex: 1; min-width: 0; }
 .wt-title { font-size: 15px; font-weight: 600; color: #0F172A; }
 .wt-sub { font-size: 13px; color: #64748B; margin-top: 2px; }
 .wt-err { font-size: 13px; color: #B42318; margin-top: 4px; }
 .wt-seg { display: inline-flex; gap: 8px; flex: none; }
 .wt-chip { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid #E4E7EC; background: #fff; color: #334155; font: 600 14px var(--font-sans, Geist), sans-serif; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
-.wt-chip:hover { border-color: #D6BBFB; background: #F9F5FF; color: #53389E; }
-.wt-chip.on { border-color: #7F56D9; background: #F9F5FF; color: #53389E; }
+.wt-chip:hover { border-color: #D4D4D8; background: #F4F4F5; color: #18181B; }
+.wt-chip.on { border-color: #18181B; background: #F4F4F5; color: #18181B; }
 @media (max-width: 600px) {
   .wt-bar { flex-wrap: wrap; align-items: flex-start; }
   .wt-text { flex-basis: calc(100% - 50px); }
@@ -86,7 +86,7 @@
 .wt-pop-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
 .wt-lbl { font-size: 14px; font-weight: 500; color: #344054; margin-bottom: 6px; }
 .wt-inp { width: 100%; box-sizing: border-box; height: 40px; border: 1px solid #E4E7EC; border-radius: 8px; display: flex; align-items: center; gap: 8px; padding: 0 12px; font: 400 14px var(--font-sans, Geist), sans-serif; color: #0F172A; background: #fff; outline: none; }
-.wt-inp:focus { border-color: #D6BBFB; box-shadow: 0 0 0 4px #F4EBFF; }
+.wt-inp:focus { border-color: #D4D4D8; box-shadow: 0 0 0 4px #F4F4F5; }
 .wt-inp::placeholder { color: #98A2B3; }
 .wt-inp.is-ro { background: #F9FAFB; color: #475569; }
 .wt-inp.is-ro svg { color: #64748B; }
@@ -114,7 +114,7 @@
 .wt-pp-s { font-size: 12px; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wt-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; flex: none; }
 .wt-pill i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
-.wt-pill.p-wfo { background: #F4F0FF; color: #53389E; } .wt-pill.p-wfo i { background: #7F56D9; }
+.wt-pill.p-wfo { background: #F4F4F5; color: #18181B; } .wt-pill.p-wfo i { background: #18181B; }
 .wt-pill.p-wfh { background: #EFF8FF; color: #175CD3; } .wt-pill.p-wfh i { background: #2E90FA; }
 .wt-pill.p-leave { background: #FFFAEB; color: #B54708; } .wt-pill.p-leave i { background: #F79009; }
 .wt-pill.p-none { background: #F2F4F7; color: #475467; } .wt-pill.p-none i { background: #98A2B3; }

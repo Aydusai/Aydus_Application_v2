@@ -1010,13 +1010,13 @@ type RowActions = {
 /** A status as a small circle: empty (to do), half-filled (in progress), three-quarters (partly done), ticked (done). */
 function StatusIcon({ status, size = 14 }: { status: TaskStatus; size?: number }) {
   if (status === "PARTLY_DONE") return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#7F56D9" strokeWidth="1.3" /><path d="M8 8V1.25a6.75 6.75 0 1 1 -6.75 6.75z" fill="#7F56D9" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#18181B" strokeWidth="1.3" /><path d="M8 8V1.25a6.75 6.75 0 1 1 -6.75 6.75z" fill="#18181B" /></svg>
   );
   if (status === "COMPLETE") return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="7.25" fill="#16A34A" /><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
   );
   if (status === "IN_PROGRESS") return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#7F56D9" strokeWidth="1.3" /><path d="M8 1.25a6.75 6.75 0 0 1 0 13.5z" fill="#7F56D9" /></svg>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#18181B" strokeWidth="1.3" /><path d="M8 1.25a6.75 6.75 0 0 1 0 13.5z" fill="#18181B" /></svg>
   );
   return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#94A3B8" strokeWidth="1.3" /></svg>

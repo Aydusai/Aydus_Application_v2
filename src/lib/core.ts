@@ -857,7 +857,7 @@ const EP = `margin:0 0 14px;font-family:${EM_SANS};font-size:14.5px;line-height:
 /** A small grey line under the buttons ("Or review it in the portal..."). */
 const EP_NOTE = `margin:18px 0 0;font-family:${EM_SANS};font-size:12.5px;line-height:1.5;color:#64748B;`;
 /** A link inside text. */
-const EA = "color:#6941C6;text-decoration:none;";
+const EA = "color:#27272A;text-decoration:none;";
 
 /**
  * Wraps an email body in the Aydus shell.
@@ -875,7 +875,7 @@ export function emailShell(heading: string, body: string, module?: string): stri
     `<tr><td style="padding:0 4px 14px;font-family:${EM_SANS};font-size:20px;font-weight:600;letter-spacing:-0.4px;color:#0F172A;">aydus</td></tr>` +
     "<tr><td>" +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:100%;background:#FFFFFF;border:1px solid #E5E5E5;border-radius:12px;border-collapse:separate;overflow:hidden;">' +
-    '<tr><td height="4" bgcolor="#7F56D9" style="height:4px;line-height:4px;font-size:0;background:#7F56D9;border-radius:12px 12px 0 0;">&nbsp;</td></tr>' +
+    '<tr><td height="4" bgcolor="#18181B" style="height:4px;line-height:4px;font-size:0;background:#18181B;border-radius:12px 12px 0 0;">&nbsp;</td></tr>' +
     `<tr><td style="padding:26px 28px 28px;font-family:${EM_SANS};color:#0F172A;">` +
     `<h1 style="margin:0 0 14px;font-family:${EM_SANS};font-size:20px;font-weight:600;letter-spacing:-0.3px;line-height:1.3;color:#0F172A;">${esc(heading)}</h1>` +
     body +
@@ -922,7 +922,7 @@ export function warnBanner(text: string): string {
 
 /** One button cell. "danger" is the white Deny button. `labelHtml` is already escaped. */
 function buttonCell(url: string, labelHtml: string, kind: "primary" | "danger" = "primary"): string {
-  const [bg, fg, line] = kind === "danger" ? ["#FFFFFF", "#B42318", "#FECDCA"] : ["#7F56D9", "#FFFFFF", "#7F56D9"];
+  const [bg, fg, line] = kind === "danger" ? ["#FFFFFF", "#B42318", "#FECDCA"] : ["#18181B", "#FFFFFF", "#18181B"];
   return (
     `<td bgcolor="${bg}" style="background:${bg};border-radius:8px;">` +
     `<a href="${url}" style="display:inline-block;padding:11px 20px;border:1px solid ${line};border-radius:8px;background:${bg};color:${fg};font-family:${EM_SANS};font-size:14px;font-weight:600;line-height:18px;text-decoration:none;">${labelHtml}</a></td>`

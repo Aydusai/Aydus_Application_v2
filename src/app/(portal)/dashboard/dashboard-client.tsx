@@ -46,7 +46,7 @@ function dueLabel(dueISO: string, todayISO: string): string {
 
 const KIND_DOT: Record<ActionItem["kind"], { color: string; label: string; tint: string; ink: string }> = {
   WG: { color: "#E8691C", label: "Weekly goals", tint: "var(--studio-peach)", ink: "#8A3A0E" },
-  T: { color: "#7F56D9", label: "Tasks", tint: "var(--studio-blue-tint)", ink: "var(--studio-blue-ink)" },
+  T: { color: "#18181B", label: "Tasks", tint: "var(--studio-blue-tint)", ink: "var(--studio-blue-ink)" },
   TK: { color: "#D9362B", label: "Tickets", tint: "var(--studio-red-tint)", ink: "#9A2B22" },
 };
 
@@ -74,7 +74,7 @@ function Initials({ name, size = 38, bg = "#fff", fg = "var(--studio-ink)", user
 }
 
 const AVATAR_TINTS = [
-  { bg: "#F4EBFF", fg: "#6941C6" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
+  { bg: "#F4F4F5", fg: "#27272A" }, { bg: "#FFE8DB", fg: "#8A3A0E" }, { bg: "#DDF3E8", fg: "#16613F" },
   { bg: "#F3E3F7", fg: "#7A2F8A" }, { bg: "#FDE3E1", fg: "#9A2B22" }, { bg: "#DCF0F0", fg: "#1F6B6B" },
 ];
 function tintFor(name: string) {

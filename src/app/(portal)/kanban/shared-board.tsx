@@ -39,10 +39,10 @@ function StateIcon({ status }: { status: TaskStatus }) {
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#16A34A" /><path d="m7.5 12.5 3 3 6-6" fill="none" stroke="#fff" strokeWidth="2" /></svg>
   );
   if (status === "PARTLY_DONE") return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#7F56D9" strokeWidth="2" /><path d="M12 3a9 9 0 1 1-9 9h9z" fill="#7F56D9" /></svg>
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#18181B" strokeWidth="2" /><path d="M12 3a9 9 0 1 1-9 9h9z" fill="#18181B" /></svg>
   );
   if (status === "IN_PROGRESS") return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#7F56D9" strokeWidth="2" /><path d="M12 3a9 9 0 0 1 0 18z" fill="#7F56D9" /></svg>
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#18181B" strokeWidth="2" /><path d="M12 3a9 9 0 0 1 0 18z" fill="#18181B" /></svg>
   );
   return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#94A3B8" strokeWidth="2" /></svg>;
 }
@@ -58,7 +58,7 @@ const byDeadline = (dir: 1 | -1) => (a: BoardTask, b: BoardTask) => {
 /** Grouped view order: what's waiting first, then what's moving, then what's done (newest first). */
 const GROUPS: { key: GroupKey; label: string; dot: string; tint: string; fg: string; match: (t: BoardTask) => boolean; sort: (a: BoardTask, b: BoardTask) => number }[] = [
   { key: "ns", label: "Not started", dot: "#94A3B8", tint: "#F1F5F9", fg: "#334155", match: (t) => t.status === "NOT_STARTED", sort: byDeadline(1) },
-  { key: "ip", label: "In Progress", dot: "#7F56D9", tint: "#F4EBFF", fg: "#53389E", match: (t) => t.status === "IN_PROGRESS" || t.status === "PARTLY_DONE", sort: byDeadline(1) },
+  { key: "ip", label: "In Progress", dot: "#18181B", tint: "#F4F4F5", fg: "#18181B", match: (t) => t.status === "IN_PROGRESS" || t.status === "PARTLY_DONE", sort: byDeadline(1) },
   { key: "done", label: "Complete", dot: "#16A34A", tint: "#ECFDF3", fg: "#067647", match: (t) => t.status === "COMPLETE", sort: byDeadline(-1) },
 ];
 
@@ -261,7 +261,7 @@ function SharedBoardInner({
         <div className="sb-counts">
           {[
             { label: "Not started", n: counts.ns, dot: "#94A3B8" },
-            { label: "In Progress", n: counts.ip, dot: "#7F56D9" },
+            { label: "In Progress", n: counts.ip, dot: "#18181B" },
             { label: "Complete", n: counts.done, dot: "#16A34A" },
           ].map((c, i) => grouped ? (
             <button key={c.label} type="button" className="sb-count sbg-count" title={`Go to ${c.label}`}

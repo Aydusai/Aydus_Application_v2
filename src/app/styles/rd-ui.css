@@ -1,7 +1,7 @@
 /* ==========================================================================
    Shared pickers: src/app/(portal)/ui/ (Select, MonthPicker, TimePicker,
    PersonPicker) + ConfirmDialog (src/app/(portal)/confirm.tsx).
-   New violet system: violet #7F56D9 / dark #6941C6 / tint #F4F0FF,
+   New violet system: violet #18181B / dark #27272A / tint #F4F4F5,
    greys #64748B #94A3B8 #E4E7EC. Classes prefixed "ui-".
    ========================================================================== */
 
@@ -9,7 +9,7 @@
 /* A mouse click never leaves a ring behind... */
 :focus:not(:focus-visible) { outline: none; }
 /* ...and keyboard focus gets a soft violet ring (text fields keep their own). */
-:focus-visible:not(input, textarea, select, [contenteditable="true"]) { outline: 3px solid rgba(127,86,217,.3); outline-offset: 1px; }
+:focus-visible:not(input, textarea, select, [contenteditable="true"]) { outline: 3px solid rgba(24,24,27,.3); outline-offset: 1px; }
 /* Some browsers (Safari; Chrome after a scripted focus) still count a click as
    "visible" focus. FocusModality marks <html> while the mouse/touch is in use. */
 html[data-ui-input="pointer"] :focus:not(input, textarea, select, [contenteditable="true"]) { outline: none !important; }
@@ -28,7 +28,7 @@ html[data-ui-input="pointer"] .kb-card:focus-visible { box-shadow: none; }
 }
 .ui-field.is-sm { height: 32px; font-size: 13px; }
 .ui-field:hover:not(:disabled):not(.is-disabled) { border-color: #CBD5E1; }
-.ui-field.is-open, .ui-field:focus-visible, .ui-field:focus-within { border-color: #7F56D9; box-shadow: 0 0 0 3px rgba(127,86,217,.14); outline: none; }
+.ui-field.is-open, .ui-field:focus-visible, .ui-field:focus-within { border-color: #18181B; box-shadow: 0 0 0 3px rgba(24,24,27,.14); outline: none; }
 html[data-ui-input="pointer"] .ui-field:focus:not(.is-open):not(.ui-tp) { border-color: #E2E8F0; box-shadow: none; }
 .ui-field:disabled, .ui-field.is-disabled { background: #FAFAFA; color: #94A3B8; cursor: default; }
 .ui-field-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -53,7 +53,7 @@ html[data-ui-input="pointer"] .ui-field:focus:not(.is-open):not(.ui-tp) { border
 .ui-opt-main.is-row { flex-direction: row; align-items: baseline; gap: 8px; }
 .ui-opt-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-opt-hint { font-size: 12px; color: #64748B; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-tick { flex: none; color: #7F56D9; }
+.ui-tick { flex: none; color: #18181B; }
 .ui-empty { padding: 10px; font-size: 13px; color: #64748B; }
 
 /* ---------- Square arrow buttons (MonthPicker < >) ---------- */
@@ -73,8 +73,8 @@ html[data-ui-input="pointer"] .ui-field:focus:not(.is-open):not(.ui-tp) { border
 .ui-mp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .ui-mp-cell { height: 36px; border: 1px solid transparent; border-radius: 8px; background: none; color: #0F172A; font: 500 13px var(--font-sans, Geist), sans-serif; cursor: pointer; }
 .ui-mp-cell:hover:not(.is-off):not(.is-on) { background: #F4F5F7; }
-.ui-mp-cell.is-now { border-color: #7F56D9; color: #6941C6; }
-.ui-mp-cell.is-on { background: #7F56D9; border-color: #7F56D9; color: #fff; }
+.ui-mp-cell.is-now { border-color: #18181B; color: #27272A; }
+.ui-mp-cell.is-on { background: #18181B; border-color: #18181B; color: #fff; }
 .ui-mp-cell.is-off { color: #CBD5E1; cursor: default; }
 
 /* ---------- TimePicker ---------- */
@@ -91,7 +91,7 @@ html[data-ui-input="pointer"] .ui-field:focus:not(.is-open):not(.ui-tp) { border
 .ui-tp-col + .ui-tp-col { border-left: 1px solid #F1F2F5; padding-left: 4px; }
 .ui-tp-cell { flex: none; height: 32px; border: 0; border-radius: 6px; background: none; color: #0F172A; font: 500 13px var(--font-sans, Geist), sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
 .ui-tp-cell:hover:not(:disabled):not(.is-on) { background: #F4F5F7; }
-.ui-tp-cell.is-on { background: #7F56D9; color: #fff; }
+.ui-tp-cell.is-on { background: #18181B; color: #fff; }
 .ui-tp-cell:disabled { color: #CBD5E1; cursor: default; }
 
 /* ---------- PersonPicker ---------- */
@@ -105,21 +105,21 @@ html[data-ui-input="pointer"] .ui-field:focus:not(.is-open):not(.ui-tp) { border
 .ui-chip-x:hover { background: #E4E7EC; color: #0F172A; }
 .flt-pop.ui-pp-pop { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .ui-pp-search { display: flex; align-items: center; gap: 8px; margin: 8px 8px 4px; height: 36px; padding: 0 10px; box-sizing: border-box; border: 1px solid #E2E8F0; border-radius: 8px; color: #94A3B8; transition: border-color .12s ease, box-shadow .12s ease; }
-.ui-pp-search:focus-within { border-color: #7F56D9; box-shadow: 0 0 0 3px rgba(127,86,217,.14); }
+.ui-pp-search:focus-within { border-color: #18181B; box-shadow: 0 0 0 3px rgba(24,24,27,.14); }
 .ui-pp-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 0; font: 400 13.5px var(--font-sans, Geist), sans-serif; color: #0F172A; }
 .ui-pp-search input::placeholder { color: #94A3B8; }
 .ui-pp-pop .ui-list { padding: 0 4px 4px; max-height: 280px; }
 .ui-pp-row { gap: 10px; }
-.ui-pp-topico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #F4F0FF; color: #7F56D9; }
+.ui-pp-topico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #F4F4F5; color: #18181B; }
 .ui-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; box-sizing: border-box; border: 1.5px solid #CBD5E1; border-radius: 4px; background: #fff; color: #fff; transition: background .1s ease, border-color .1s ease; }
-.ui-check.is-on { background: #7F56D9; border-color: #7F56D9; }
+.ui-check.is-on { background: #18181B; border-color: #18181B; }
 
 /* ---------- Buttons + ConfirmDialog ---------- */
 .ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; box-sizing: border-box; border: 1px solid #E2E8F0; border-radius: 8px; background: #fff; color: #344054; font: 500 13.5px var(--font-sans, Geist), sans-serif; cursor: pointer; white-space: nowrap; }
 .ui-btn:hover:not(:disabled) { background: #F4F5F7; color: #0F172A; }
 .ui-btn:disabled { opacity: .55; cursor: default; }
-.ui-btn.is-primary { background: #7F56D9; border-color: #7F56D9; color: #fff; }
-.ui-btn.is-primary:hover:not(:disabled) { background: #6941C6; border-color: #6941C6; color: #fff; }
+.ui-btn.is-primary { background: #18181B; border-color: #18181B; color: #fff; }
+.ui-btn.is-primary:hover:not(:disabled) { background: #27272A; border-color: #27272A; color: #fff; }
 .ui-btn.is-danger { background: #D92D20; border-color: #D92D20; color: #fff; }
 .ui-btn.is-danger:hover:not(:disabled) { background: #B42318; border-color: #B42318; color: #fff; }
 .ui-cf-dim { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,.12); animation: ui-scrim-in .2s ease; }

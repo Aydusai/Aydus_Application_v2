@@ -205,7 +205,7 @@ export function HandleLinksCell({ value, onSave }: { value: string; onSave: (v: 
           target="_blank"
           rel="noopener noreferrer"
           title={l}
-          style={{ fontSize: 13, fontWeight: 600, color: "var(--link, #7F56D9)", whiteSpace: "nowrap" }}
+          style={{ fontSize: 13, fontWeight: 600, color: "var(--link, #18181B)", whiteSpace: "nowrap" }}
         >
           {detectPlatform(l)}
         </a>

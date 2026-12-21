@@ -21,7 +21,7 @@
 .pg-btn.ax-danger-solid:hover:not(:disabled) { background: #B42318; color: #fff; }
 .pg-btn:disabled { opacity: .55; cursor: default; }
 .ax-lnk { border: 0; background: none; padding: 0; cursor: pointer; font: 500 13px var(--font-text); color: var(--c-violet-text); text-decoration: none; white-space: nowrap; }
-.ax-lnk:hover { color: #53389E; }
+.ax-lnk:hover { color: #18181B; }
 .ax-lnk.is-red { color: #B42318; }
 .ax-lnk.is-red:hover { color: #912018; }
 .ax-lnk:disabled { opacity: .55; cursor: default; }
@@ -35,7 +35,7 @@
 .ax-pill.t-orange { background: #FFF6ED; color: #C4320A; }
 .ax-pill.t-blue { background: #EFF8FF; color: #175CD3; }
 .ax-pill.t-teal { background: #ECFEFF; color: #0E7490; }
-.ax-pill.t-violet { background: #F9F5FF; color: #6941C6; }
+.ax-pill.t-violet { background: #F4F4F5; color: #27272A; }
 
 /* Banners */
 .ax-banner { padding: 10px 14px; border: 1px solid; border-radius: 8px; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -65,7 +65,7 @@
 .ax-foot { padding: 12px 20px; border-top: 1px solid #F1F5F9; font-size: 12.5px; color: #64748B; }
 .ax-empty { padding: 0 20px 18px; font-size: 13.5px; color: #64748B; }
 .ax-wk { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-top: 1px solid #F1F5F9; color: inherit; text-decoration: none; }
-.ax-wk:hover { background: #FCFAFF; color: inherit; }
+.ax-wk:hover { background: #FAFAFA; color: inherit; }
 .ax-wk.is-top { align-items: flex-start; }
 .ax-wk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ax-wk-title { font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
@@ -106,7 +106,7 @@
 .ax-cell { display: inline-flex; gap: 4px; }
 .ax-input { height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid #E2E8F0; border-radius: 6px; background: #fff; font: 400 13.5px var(--font-text); color: var(--c-ink); width: 100%; min-width: 0; }
 .ax-input::placeholder { color: #94A3B8; }
-.ax-input:focus { outline: none; border-color: var(--c-violet); box-shadow: 0 0 0 3px #F4EBFF; }
+.ax-input:focus { outline: none; border-color: var(--c-violet); box-shadow: 0 0 0 3px #F4F4F5; }
 textarea.ax-input { height: auto; padding: 8px 12px; line-height: 1.5; }
 select.ax-input { padding-right: 28px; appearance: none; -webkit-appearance: none; cursor: pointer;
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center; }

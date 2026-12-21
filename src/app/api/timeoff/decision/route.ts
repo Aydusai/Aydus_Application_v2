@@ -60,7 +60,7 @@ function esc(s: string) {
 }
 
 function page(title: string, message: string, positive: boolean, extra = "") {
-  const accent = positive ? "#7F56D9" : "#8a8578";
+  const accent = positive ? "#18181B" : "#8a8578";
   return (
     "<!doctype html><html><head><meta charset='utf-8'>" +
     "<meta name='viewport' content='width=device-width, initial-scale=1'>" +
