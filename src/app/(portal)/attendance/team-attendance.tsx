@@ -17,9 +17,10 @@ import {
   type UnverifiedGroup,
 } from "@/app/leave-attendance-actions";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { Modal, Field, PersonSelect, PeopleMultiSelect, type PersonOption } from "../people-ui";
+import { Modal } from "../people-ui";
 import { PersonAvatar } from "../avatar";
-import { monthStartISO, todayISOLocal, pad2, fmtTime, fmtDay, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
+import { PersonPicker, MonthPicker, TimePicker, ConfirmDialog, type PickerPerson } from "../ui";
+import { TZ, todayISOLocal, pad2, fmtDay, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
 
 const MAX_DAYS_SHOWN = 600;
 
@@ -44,44 +45,59 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-/** The last two years as months, newest first: the month's first day to its last (or today, for this month). */
-function monthRanges(): { key: string; label: string; from: string; to: string }[] {
-  const now = new Date();
-  const iso = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  const out = [];
-  for (let i = 0; i < 24; i++) {
-    const first = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const last = i === 0 ? now : new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
-    out.push({ key: iso(first).slice(0, 7), label: `${MONTH_FULL[first.getMonth()]} ${first.getFullYear()}`, from: iso(first), to: iso(last) });
-  }
-  return out;
-}
-
 type DayGroup = { key: string; userId: string; name: string; date: string; events: AttendanceBrowseRow[] };
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "21 Dec" from YYYY-MM-DD. */
+function dayMonth(iso: string): string {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${d} ${MON[m - 1]}`;
+}
+/** "9:00 AM" in IST, no seconds. */
+function hm(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true });
+}
+/** The month "YYYY-MM" as a from / to range: its first day to its last (or today, for this month). */
+function monthRange(ym: string): { from: string; to: string } {
+  const [y, m] = ym.split("-").map(Number);
+  const last = `${ym}-${pad2(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
+  const today = todayISOLocal();
+  return { from: `${ym}-01`, to: last > today && ym === today.slice(0, 7) ? today : last };
+}
+const where = (e: AttendanceBrowseRow) => (e.source === "ONLINE" ? "Online" : "Office");
+
+const CHEV = (open: boolean) => (
+  <svg className="att-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={open ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6"} /></svg>
+);
+
+/** A yes / no question in front of something that can't be taken back. */
+type Ask = { title: string; body: string; confirmLabel: string; tone?: "danger" | "primary"; run: () => void };
 
 /** Admin: the whole team's attendance - office swipes and online taps together - with upload, download and corrections. */
 export function TeamAttendance() {
-  const [people, setPeople] = useState<PersonOption[]>([]);
+  const [people, setPeople] = useState<PickerPerson[]>([]);
   // Empty means everyone.
-  const [personIds, setPersonIds] = useState<string[]>([]);
-  const [from, setFrom] = useState(monthStartISO());
-  const [to, setTo] = useState(todayISOLocal());
+  const [personId, setPersonId] = useState("");
+  const [month, setMonth] = useState(todayISOLocal().slice(0, 7));
+  // Set after an upload: exactly the uploaded dates, until a month is picked again.
+  const [custom, setCustom] = useState<{ from: string; to: string } | null>(null);
+  const { from, to } = custom ?? monthRange(month);
   const [rows, setRows] = useState<AttendanceBrowseRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [unverified, setUnverified] = useState<UnverifiedGroup[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const [editing, setEditing] = useState<AttendanceBrowseRow | null>(null);
+  // The one day being edited (its key); every other open day shows its read-only timeline.
+  const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ userId: string; date: string } | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     startTransition(async () => {
       const res = await listExportablePeopleAction();
-      if (res.ok) setPeople(res.rows.map((p) => ({ id: p.id, label: p.name })));
+      if (res.ok) setPeople(res.rows.map((p) => ({ id: p.id, name: p.name })));
       else setError(res.message);
     });
   }, []);
@@ -96,8 +112,13 @@ export function TeamAttendance() {
 
   const toggleOpen = (key: string) =>
     setOpen((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  function toggleEdit(key: string) {
+    if (editing === key) { setEditing(null); return; }
+    setEditing(key);
+    setOpen((prev) => new Set(prev).add(key));
+  }
 
-  const ids = () => (personIds.length ? personIds : ("ALL" as const));
+  const ids = () => (personId ? [personId] : ("ALL" as const));
 
   function load() {
     startTransition(async () => {
@@ -105,7 +126,7 @@ export function TeamAttendance() {
       if (res.ok) { setRows(res.rows); setError(null); } else setError(res.message);
     });
   }
-  useEffect(load, [personIds.join(","), from, to]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [personId, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups: DayGroup[] = useMemo(() => {
     const map = new Map<string, DayGroup>();
@@ -115,13 +136,15 @@ export function TeamAttendance() {
       if (g) g.events.push(r);
       else map.set(key, { key, userId: r.userId, name: r.name, date: r.date, events: [r] });
     }
+    // Each day's entries oldest first, so they read as clock in, clock out, in, out...
+    for (const g of map.values()) g.events.sort((a, b) => a.time.localeCompare(b.time));
     return Array.from(map.values());
   }, [rows]);
 
   function download(who: "selected" | "all") {
     setError(null);
     startTransition(async () => {
-      const res = await exportAttendanceAction({ userIds: who === "selected" && personIds.length ? personIds : "ALL", startDate: from, endDate: to });
+      const res = await exportAttendanceAction({ userIds: who === "selected" && personId ? [personId] : "ALL", startDate: from, endDate: to });
       if (!res.ok) setError(res.message); else downloadBase64(res.base64, res.fileName);
     });
   }
@@ -142,7 +165,7 @@ export function TeamAttendance() {
         if (fileRef.current) fileRef.current.value = "";
         // Show what was just uploaded: move the view to its dates, which also reloads it.
         // (If the dates are already in view the effect won't fire, so reload directly.)
-        if (res.range && (res.range.from !== from || res.range.to !== to)) { setFrom(res.range.from); setTo(res.range.to); }
+        if (res.range && (res.range.from !== from || res.range.to !== to)) setCustom(res.range);
         else load();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Upload failed.");
@@ -150,6 +173,15 @@ export function TeamAttendance() {
     });
   }
 
+  /** Run a change, then reload; errors show at the top. */
+  function change(run: () => Promise<{ ok: boolean; message?: string }>) {
+    startTransition(async () => {
+      const res = await run();
+      if (!res.ok) setError(res.message ?? "Something went wrong."); else { setError(null); load(); }
+    });
+  }
+
+  const shown = groups.slice(0, MAX_DAYS_SHOWN);
   return (
     <>
       {error && <div className="rda-note is-err" role="alert">{error}</div>}
@@ -172,22 +204,26 @@ export function TeamAttendance() {
               group={g}
               people={people}
               pending={pending}
-              onVerify={(userId, label) => {
-                if (!window.confirm(`Add the ${g.count} swipes from "${g.name || g.email}" to ${label}? Future uploads will match this name to them.`)) return;
-                startTransition(async () => {
+              onVerify={(userId, label) => setAsk({
+                title: `Add these swipes to ${label}?`,
+                body: `The ${g.count} swipes from "${g.name || g.email}" go on ${label}'s attendance. Future uploads will match this name to them.`,
+                confirmLabel: "Add swipes", tone: "primary",
+                run: () => startTransition(async () => {
                   const res = await verifyAttendanceNameAction({ name: g.name, email: g.email, userId });
                   if (!res.ok) { setError(res.message); return; }
                   setNotice(res.message ?? "Verified."); loadUnverified(); load();
-                });
-              }}
-              onIgnore={() => {
-                if (!window.confirm(`Ignore "${g.name || g.email}"? Its ${g.count} swipes are dropped, and later uploads skip this name.`)) return;
-                startTransition(async () => {
+                }),
+              })}
+              onIgnore={() => setAsk({
+                title: `Ignore "${g.name || g.email}"?`,
+                body: `Its ${g.count} swipes are dropped, and later uploads skip this name.`,
+                confirmLabel: "Ignore",
+                run: () => startTransition(async () => {
                   const res = await ignoreAttendanceNameAction({ name: g.name, email: g.email });
                   if (!res.ok) { setError(res.message); return; }
                   setNotice(res.message ?? "Ignored."); loadUnverified();
-                });
-              }}
+                }),
+              })}
             />
           ))}
         </section>
@@ -205,115 +241,113 @@ export function TeamAttendance() {
           <div className="rda-bal-acts">
             <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
             <button type="button" className="pg-btn" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
-            <button type="button" className="pg-btn" disabled={pending} onClick={() => setAdding({ userId: personIds.length === 1 ? personIds[0] : "", date: todayISOLocal() })}>Add entry</button>
-            {personIds.length > 0 && (
-              <button type="button" className="pg-btn primary" disabled={pending} onClick={() => download("selected")}>
-                Download selected ({personIds.length})
-              </button>
+            <button type="button" className="pg-btn" disabled={pending} onClick={() => setAdding({ userId: personId, date: todayISOLocal() })}>Add entry</button>
+            {personId && (
+              <button type="button" className="pg-btn primary" disabled={pending} onClick={() => download("selected")}>Download selected</button>
             )}
-            <button type="button" className={personIds.length > 0 ? "pg-btn" : "pg-btn primary"} disabled={pending} onClick={() => download("all")}>
+            <button type="button" className={personId ? "pg-btn" : "pg-btn primary"} disabled={pending} onClick={() => download("all")}>
               Download all
             </button>
           </div>
         </div>
 
         <div className="rda-tools">
-          <div style={{ flex: "0 1 260px", minWidth: 200 }}><PeopleMultiSelect people={people} selected={personIds} onChange={setPersonIds} ariaLabel="Choose people to view" /></div>
-          {(() => {
-            const months = monthRanges();
-            const hit = months.find((mo) => mo.from === from && mo.to === to);
-            return (
-              <select className="att-select" style={{ width: 180 }} aria-label="Month" value={hit ? hit.key : "custom"}
-                onChange={(e) => { const mo = months.find((x) => x.key === e.target.value); if (mo) { setFrom(mo.from); setTo(mo.to); } }}>
-                {!hit && <option value="custom">{fmtDay(from)} - {fmtDay(to)}</option>}
-                {months.map((mo) => <option key={mo.key} value={mo.key}>{mo.label}</option>)}
-              </select>
-            );
-          })()}
+          <PersonPicker
+            className="rdr-who" size="sm" people={people} value={personId} onChange={setPersonId}
+            topOption={{ value: "", label: "All employees" }} placeholder="All employees" searchPlaceholder="Search people" aria-label="Employee"
+          />
+          <MonthPicker value={custom ? custom.to.slice(0, 7) : month} max={todayISOLocal().slice(0, 7)} showArrows aria-label="Month"
+            onChange={(m) => { setCustom(null); setMonth(m); }} />
+          {custom && (
+            <span className="rdr-range">
+              {fmtDay(custom.from)} - {fmtDay(custom.to)}
+              <button type="button" className="rda-lnk" onClick={() => { setMonth(custom.to.slice(0, 7)); setCustom(null); }}>Show the whole month</button>
+            </span>
+          )}
         </div>
 
         {!rows ? (
           <p className="pg-empty">Loading…</p>
         ) : groups.length === 0 ? (
-          <p className="pg-empty">Nothing recorded for these people in these dates. Upload the office sheet, or widen the dates.</p>
+          <p className="pg-empty">Nothing recorded for {personId ? "this person" : "anyone"} in these dates. Upload the office sheet, or pick another month.</p>
         ) : (
           <>
             <div className="sb-scroll">
-              <table className="sb-t rda-ta-t">
+              <table className="sb-t att-t rdr-ta-t">
                 <thead>
-                  <tr><th scope="col" aria-label="Expand" style={{ width: 24, paddingRight: 0 }} /><th scope="col">Person</th><th scope="col">Date</th><th scope="col">First</th><th scope="col">Last</th><th scope="col">Total</th><th scope="col">Entries</th><th scope="col">From</th><th scope="col" aria-label="Actions" /></tr>
+                  <tr>
+                    <th scope="col" style={{ width: "30%" }}>Person</th>
+                    <th scope="col" style={{ width: "18%" }}>Date</th>
+                    <th scope="col" style={{ width: "32%" }}>First and last entry</th>
+                    <th scope="col" style={{ width: "12%" }}>Total</th>
+                    <th scope="col" aria-label="Actions" />
+                  </tr>
                 </thead>
                 <tbody>
-                  {groups.slice(0, MAX_DAYS_SHOWN).map((g) => {
+                  {shown.map((g) => {
                     const times = g.events.map((e) => e.time);
-                    const ms = times.map((t) => new Date(t).getTime());
                     const span = spanLabel(times);
-                    const sources = new Set(g.events.map((e) => e.source));
-                    const isOpen = open.has(g.key);
+                    const first = hm(times[0]);
+                    const last = times.length > 1 ? hm(times[times.length - 1]) : null;
+                    const isEditing = editing === g.key;
+                    const isOpen = open.has(g.key) || isEditing;
                     return (
                       <Fragment key={g.key}>
-                        <tr className="is-click" onClick={() => toggleOpen(g.key)}>
-                          <td style={{ paddingRight: 0 }}>
-                            <button type="button" className="att-toggle" aria-expanded={isOpen} aria-label={isOpen ? "Hide entries" : "Show every entry"} onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
-                            </button>
+                        <tr className="att-tr has-times" onClick={() => { if (!isEditing) toggleOpen(g.key); }} aria-expanded={isOpen}>
+                          <td>
+                            <span className="rda-person">
+                              <button type="button" className="att-toggle rdr-toggle" aria-label={`${isOpen ? "Hide" : "Show"} every entry for ${g.name} on ${dayMonth(g.date)}`}
+                                disabled={isEditing} onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>{CHEV(isOpen)}</button>
+                              <PersonAvatar name={g.name} userId={g.userId} size={28} decorative />
+                              <span className="rda-person-name">{g.name}</span>
+                            </span>
                           </td>
-                          <td><span className="rda-person"><PersonAvatar name={g.name} userId={g.userId} size={28} /><span className="rda-person-name">{g.name}</span></span></td>
-                          <td style={{ whiteSpace: "nowrap" }}>{fmtDay(g.date)}<div className="rda-row-sub">{fmtWeekday(g.date)}</div></td>
-                          <td className="num" style={{ whiteSpace: "nowrap" }}>{fmtTime(new Date(Math.min(...ms)).toISOString())}</td>
-                          <td className="num" style={{ whiteSpace: "nowrap" }}>{ms.length > 1 ? fmtTime(new Date(Math.max(...ms)).toISOString()) : "-"}</td>
-                          <td className="num" style={{ fontWeight: 500 }}>{span ?? "-"}</td>
-                          <td className="num rda-soft">{g.events.length}</td>
-                          <td className="rda-soft">{sources.size > 1 ? "Office + online" : sources.has("ONLINE") ? "Online" : "Office"}</td>
+                          <td className="rda-nowrap">
+                            <span className="att-dnum">{dayMonth(g.date)}</span> <span className="att-dwk">{fmtWeekday(g.date).slice(0, 3)}</span>
+                          </td>
+                          <td className="rda-nowrap">
+                            {first}{last ? ` - ${last}` : ""} <span className="att-dwk">· {times.length} entr{times.length === 1 ? "y" : "ies"}</span>
+                          </td>
+                          <td className="rda-nowrap">{span ?? <span className="att-dwk">-</span>}</td>
                           <td style={{ textAlign: "right" }}>
-                            <button type="button" className="rda-lnk" onClick={(e) => { e.stopPropagation(); toggleOpen(g.key); }}>{isOpen ? "Done" : "Edit"}</button>
+                            <button type="button" className="rda-lnk" aria-pressed={isEditing} onClick={(e) => { e.stopPropagation(); toggleEdit(g.key); }}>{isEditing ? "Done" : "Edit"}</button>
                           </td>
                         </tr>
                         {isOpen && (
-                          <tr className="rda-expand">
-                            <td />
-                            <td colSpan={8}>
-                              <div className="rda-hint" style={{ marginBottom: 8 }}>Change a time and press Save, or delete an entry. Everything is saved straight to the attendance record.</div>
-                              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                {[...g.events].reverse().map((e) => (
-                                  <InlineEntry
-                                    key={e.id}
-                                    time={hhmmIST(e.time)}
-                                    label={e.source === "ONLINE" ? "Online" : "Office"}
-                                    pending={pending}
-                                    onSave={(t) => startTransition(async () => {
-                                      const res = await updateAttendanceEventAction({ id: e.id, date: e.date, time: t });
-                                      if (!res.ok) setError(res.message); else { setError(null); load(); }
-                                    })}
-                                    onDelete={() => {
-                                      if (!window.confirm("Delete this attendance entry?")) return;
-                                      startTransition(async () => {
-                                        const res = await deleteAttendanceEventAction(e.id);
-                                        if (!res.ok) setError(res.message); else { setError(null); load(); }
-                                      });
-                                    }}
-                                  />
-                                ))}
-                                <div>
-                                  <button type="button" className="rda-lnk is-danger" disabled={pending} onClick={() => {
-                                    if (!window.confirm(`Delete all ${g.events.length} entr${g.events.length === 1 ? "y" : "ies"} for ${g.name} on ${fmtDay(g.date)}?`)) return;
-                                    startTransition(async () => {
-                                      const res = await deleteAttendanceDayAction({ userId: g.events[0].userId, date: g.date });
-                                      if (!res.ok) setError(res.message); else { setError(null); load(); }
-                                    });
-                                  }}>Delete the whole day</button>
-                                </div>
-                                <InlineEntry
-                                  time=""
-                                  label="New entry"
-                                  isNew
+                          <tr className="att-times-tr rdr-times-tr">
+                            <td colSpan={5}>
+                              {isEditing ? (
+                                <DayEditor
+                                  group={g}
                                   pending={pending}
-                                  onSave={(t) => startTransition(async () => {
-                                    const res = await addAttendanceEventAction({ userId: g.events[0].userId, date: g.date, time: t });
-                                    if (!res.ok) setError(res.message); else { setError(null); load(); }
+                                  onSave={(e, t) => change(() => updateAttendanceEventAction({ id: e.id, date: e.date, time: t }))}
+                                  onDelete={(e, label) => setAsk({
+                                    title: "Delete this entry?",
+                                    body: `${label} at ${hm(e.time)} for ${g.name} on ${dayMonth(g.date)}. It's taken off their attendance and totals, and kept in the record.`,
+                                    confirmLabel: "Delete entry",
+                                    run: () => change(() => deleteAttendanceEventAction(e.id)),
                                   })}
+                                  onDeleteDay={() => setAsk({
+                                    title: "Delete the whole day?",
+                                    body: `All ${g.events.length} entr${g.events.length === 1 ? "y" : "ies"} for ${g.name} on ${dayMonth(g.date)} ${fmtWeekday(g.date).slice(0, 3)} are taken off their attendance and totals, and kept in the record.`,
+                                    confirmLabel: "Delete day",
+                                    run: () => { setEditing(null); change(() => deleteAttendanceDayAction({ userId: g.userId, date: g.date })); },
+                                  })}
+                                  onAdd={(t) => change(() => addAttendanceEventAction({ userId: g.userId, date: g.date, time: t }))}
                                 />
-                              </div>
+                              ) : (
+                                <div className="rdr-line" aria-label={`Every entry for ${g.name} on ${dayMonth(g.date)}`}>
+                                  {g.events.map((e, i) => (
+                                    <div key={e.id} className="rdr-ev">
+                                      <span className={`rdr-ev-dot${i % 2 ? " is-out" : ""}`} aria-hidden="true" />
+                                      <span className="rdr-ev-time">{hm(e.time)}</span>
+                                      <span className="rdr-ev-what">{i % 2 ? "Clock out" : "Clock in"}</span>
+                                      <span className="rdr-ev-src">{where(e)}</span>
+                                      {e.addedLater && <span className="rdr-ev-src is-later" title="Added afterwards by them">added later</span>}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </td>
                           </tr>
                         )}
@@ -323,14 +357,13 @@ export function TeamAttendance() {
                 </tbody>
               </table>
             </div>
-            {groups.length > MAX_DAYS_SHOWN && <p className="pg-empty">Showing the newest {MAX_DAYS_SHOWN} days. Narrow the dates or pick a person to see the rest.</p>}
+            {groups.length > MAX_DAYS_SHOWN && <p className="pg-empty">Showing the newest {MAX_DAYS_SHOWN} days. Pick a person or another month to see the rest.</p>}
           </>
         )}
       </section>
 
       {adding && (
         <EntryModal
-          title="Add an attendance entry"
           initial={{ userId: adding.userId, date: adding.date, time: "09:00" }}
           people={people}
           pending={pending}
@@ -343,44 +376,83 @@ export function TeamAttendance() {
           }}
         />
       )}
+      {ask && (
+        <ConfirmDialog
+          title={ask.title}
+          body={ask.body}
+          confirmLabel={ask.confirmLabel}
+          tone={ask.tone ?? "danger"}
+          pending={pending}
+          onConfirm={() => { const run = ask.run; setAsk(null); run(); }}
+          onCancel={() => setAsk(null)}
+        />
+      )}
     </>
   );
 }
 
-/** One entry edited in place: a time box, Save once it differs, and Delete. */
-function InlineEntry({ time, label, isNew, pending, onSave, onDelete }: {
-  time: string; label: string; isNew?: boolean; pending: boolean; onSave: (time: string) => void; onDelete?: () => void;
+/**
+ * One day opened with Edit: each entry's time with Save once it differs and
+ * Delete, Delete the whole day, and a new entry. Every change is saved
+ * straight to the record (deletes are soft: hidden, kept).
+ */
+function DayEditor({ group, pending, onSave, onDelete, onDeleteDay, onAdd }: {
+  group: DayGroup;
+  pending: boolean;
+  onSave: (e: AttendanceBrowseRow, time: string) => void;
+  onDelete: (e: AttendanceBrowseRow, label: string) => void;
+  onDeleteDay: () => void;
+  onAdd: (time: string) => void;
+}) {
+  return (
+    <div className="rdr-edit">
+      <div className="rdr-edit-hint">Change a time and press Save, or delete an entry. Times are IST.</div>
+      {group.events.map((e, i) => {
+        const label = i % 2 ? "Clock out" : "Clock in";
+        return (
+          <InlineEntry key={e.id} time={hhmmIST(e.time)} label={label} sub={where(e)} pending={pending}
+            onSave={(t) => onSave(e, t)} onDelete={() => onDelete(e, label)} later={e.addedLater} />
+        );
+      })}
+      <InlineEntry time="" label="New entry" isNew pending={pending} onSave={onAdd} />
+      <div className="rdr-edit-foot">
+        <button type="button" className="rda-lnk is-danger" disabled={pending} onClick={onDeleteDay}>Delete the whole day</button>
+      </div>
+    </div>
+  );
+}
+
+/** One entry edited in place: our time picker, Save (or Add) once it differs, and Delete. */
+function InlineEntry({ time, label, sub, later, isNew, pending, onSave, onDelete }: {
+  time: string; label: string; sub?: string; later?: boolean; isNew?: boolean; pending: boolean; onSave: (time: string) => void; onDelete?: () => void;
 }) {
   const [v, setV] = useState(time);
   useEffect(() => setV(time), [time]);
   const changed = v !== time && v !== "";
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-      <span className="rda-soft" style={{ width: 64, fontSize: 13 }}>{label}</span>
-      <input type="time" className="rda-input rda-time" value={v} aria-label={isNew ? "Time for a new entry" : "Entry time (IST)"} onChange={(e) => setV(e.target.value)} />
-      <button type="button" className="pg-btn primary" disabled={pending || !changed} onClick={() => onSave(v)}>{isNew ? "Add" : "Save"}</button>
+    <div className={`rdr-entry${isNew ? " is-new" : ""}`}>
+      <span className="rdr-entry-label">{label}{sub && <span className="rdr-entry-sub">{sub}{later ? " · added later" : ""}</span>}</span>
+      <TimePicker className="rdr-entry-time" size="sm" value={v} onChange={setV} placeholder={isNew ? "Add a time" : "Select time"}
+        aria-label={isNew ? "Time for a new entry (IST)" : `${label} time (IST)`} />
+      <button type="button" className="pg-btn primary" disabled={pending || !changed} onClick={() => { onSave(v); if (isNew) setV(""); }}>{isNew ? "Add" : "Save"}</button>
       {onDelete && <button type="button" className="rda-lnk is-danger" disabled={pending} onClick={onDelete}>Delete</button>}
     </div>
   );
 }
 
-/** Add one entry. With `onDelete` it's an edit: the person is fixed and Delete shows. */
+/** Add one entry for anyone, on any day. */
 function EntryModal({
-  title,
   initial,
   people,
   pending,
   onClose,
   onSave,
-  onDelete,
 }: {
-  title: string;
   initial: { userId: string; date: string; time: string };
-  people: PersonOption[];
+  people: PickerPerson[];
   pending: boolean;
   onClose: () => void;
   onSave: (v: { userId: string; date: string; time: string }) => void;
-  onDelete?: () => void;
 }) {
   const [userId, setUserId] = useState(initial.userId);
   const [date, setDate] = useState(initial.date);
@@ -388,11 +460,10 @@ function EntryModal({
   const [localError, setLocalError] = useState<string | null>(null);
   return (
     <Modal
-      title={title}
+      title="Add an attendance entry"
       onClose={onClose}
       footer={
         <>
-          {onDelete && <button type="button" className="fp-link-btn danger" style={{ marginRight: "auto" }} disabled={pending} onClick={onDelete}>Delete entry</button>}
           <button type="button" className="fl-btn ghost" onClick={onClose}>Cancel</button>
           <button
             type="button"
@@ -409,16 +480,21 @@ function EntryModal({
         </>
       }
     >
-      <span className="rda-mod" hidden />
-      {localError && <div className="fp-error" role="alert">{localError}</div>}
-      {!onDelete && (
-        <Field label="Person">
-          <PersonSelect people={people} value={userId || null} onChange={(id) => setUserId(id ?? "")} placeholder="Choose a person" />
-        </Field>
-      )}
+      <span className="rda-mod rdr-mod" hidden />
+      {localError && <div className="rda-note is-err" role="alert">{localError}</div>}
+      <div>
+        <span className="fp-label" id="rdr-add-person">Person</span>
+        <PersonPicker people={people} value={userId} onChange={setUserId} placeholder="Choose a person" aria-labelledby="rdr-add-person" />
+      </div>
       <div className="fp-fields">
-        <Field label="Date"><DatePicker flow value={date} onChange={setDate} /></Field>
-        <Field label="Time (IST)"><input type="time" className="fl-input" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+        <div>
+          <label className="fp-label" htmlFor="rdr-add-date">Date</label>
+          <DatePicker flow id="rdr-add-date" value={date} max={todayISOLocal()} onChange={setDate} />
+        </div>
+        <div>
+          <label className="fp-label" htmlFor="rdr-add-time">Time (IST)</label>
+          <TimePicker id="rdr-add-time" value={time} onChange={setTime} />
+        </div>
       </div>
     </Modal>
   );
@@ -433,13 +509,13 @@ function UnverifiedRow({
   onIgnore,
 }: {
   group: UnverifiedGroup;
-  people: PersonOption[];
+  people: PickerPerson[];
   pending: boolean;
   onVerify: (userId: string, label: string) => void;
   onIgnore: () => void;
 }) {
-  const [other, setOther] = useState<string | null>(null);
-  const label = (id: string | null) => people.find((p) => p.id === id)?.label ?? "";
+  const [other, setOther] = useState("");
+  const label = (id: string) => people.find((p) => p.id === id)?.name ?? "";
   return (
     <div className="rda-unv">
       <div className="rda-row-main">
@@ -456,7 +532,7 @@ function UnverifiedRow({
           </button>
         ))}
         <div style={{ width: 230, maxWidth: "100%" }}>
-          <PersonSelect people={people} value={other} onChange={setOther} placeholder={group.suggestions.length ? "Someone else…" : "Who is this?"} ariaLabel={`Who is ${group.name}?`} />
+          <PersonPicker size="sm" people={people} value={other} onChange={setOther} placeholder={group.suggestions.length ? "Someone else…" : "Who is this?"} aria-label={`Who is ${group.name}?`} />
         </div>
         {other && (
           <button type="button" className="pg-btn" disabled={pending} onClick={() => onVerify(other, label(other))}>

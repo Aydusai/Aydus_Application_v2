@@ -953,6 +953,12 @@ model AttendanceEvent {
 
   createdAt DateTime @default(now())
 
+  // Soft delete: an admin's "Delete entry" / "Delete the whole day" sets these
+  // instead of removing the row. Deleted entries are hidden from every view,
+  // total and export, and kept for the record.
+  deletedAt   DateTime?
+  deletedById String?
+
   @@unique([userId, time, source])
   @@index([userId, date])
 }
@@ -1004,6 +1010,13 @@ model LeaveWfhRequest {
   // the 30-day cap was already reached). Never counted as leave taken.
   creditDays  Float @default(0)
 
+  // Who cancelled it and when: the employee themselves (within 24 hours of
+  // asking) or an admin (any time). Empty on requests cancelled before these
+  // were recorded.
+  cancelledAt     DateTime?
+  cancelledById   String?
+  cancelledByName String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1037,7 +1050,7 @@ model LeaveAdjustment {
   id            String   @id @default(cuid())
   userId        String
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type          String // "EL" | "SL"
+  type          String // "EL" | "SL" | "ML" (ML: this month only)
   days          Float // positive adds, negative removes
   reason        String   @db.Text
   createdById   String

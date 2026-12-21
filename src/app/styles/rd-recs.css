@@ -1,0 +1,64 @@
+/* Team Records (Attendance > Team Records) and the Apply tab's request list: rdr- classes. */
+
+/* ── Leave records header: month control beside the filter button ── */
+.rdr-rec-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; min-width: 0; }
+.rdr-rec-tools .rda-filter-btn { margin-left: 0; }
+
+/* ── Team attendance ── */
+.rda-tools .ui-field.rdr-who { width: 240px; max-width: 100%; flex: 0 1 240px; }
+.rdr-range { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: #475569; }
+.rdr-ta-t { min-width: 680px; }
+.rdr-toggle { flex: none; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 6px; }
+.rdr-toggle:hover:not(:disabled) { background: #F2F4F7; color: #0F172A; }
+.rdr-toggle:disabled { opacity: .4; cursor: default; }
+.sb-t tbody tr.rdr-times-tr td, .sb-t tbody tr.rdr-times-tr:hover td { padding: 4px 20px 16px 50px; background: #FCFAFF; }
+
+/* Read-only timeline: each dot sits centred on the line; the line runs from the first dot to the last. */
+.rdr-line { display: flex; flex-direction: column; max-width: 460px; }
+.rdr-ev { position: relative; display: flex; align-items: center; gap: 12px; min-height: 30px; padding-left: 22px; }
+.rdr-ev::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: #E9D7FE; }
+.rdr-ev:first-child::before { top: 50%; }
+.rdr-ev:last-child::before { bottom: 50%; }
+.rdr-ev:only-child::before { display: none; }
+.rdr-ev-dot { position: absolute; left: 1px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--c-violet, #7F56D9); box-sizing: border-box; }
+.rdr-ev-dot.is-out { background: #fff; border: 2px solid var(--c-violet, #7F56D9); }
+.rdr-ev-time { width: 72px; flex: none; font-size: 13px; font-weight: 500; color: #0F172A; }
+.rdr-ev-what { font-size: 13px; color: #475569; }
+.rdr-ev-src { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: #F2F4F7; color: #475569; font-size: 12px; font-weight: 500; white-space: nowrap; }
+
+/* Edit panel for one day (after "Edit"). */
+.rdr-edit { display: flex; flex-direction: column; gap: 10px; max-width: 560px; padding-top: 4px; }
+.rdr-edit-hint { font-size: 12.5px; color: #64748B; }
+.rdr-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rdr-entry-label { width: 140px; flex: none; display: flex; flex-direction: column; font-size: 13px; font-weight: 500; color: #0F172A; }
+.rdr-entry-sub { font-size: 12px; font-weight: 400; color: #64748B; }
+.rdr-entry .ui-field.rdr-entry-time { width: 140px; flex: none; }
+.rdr-entry.is-new { margin-top: 2px; padding-top: 12px; border-top: 1px dashed #E9D7FE; }
+.rdr-entry .pg-btn { height: 32px; }
+.rdr-entry .pg-btn:disabled { opacity: .55; cursor: default; }
+.rdr-edit-foot { padding-top: 2px; }
+
+/* ── Popups from these screens (Adjust, Add an attendance entry): the new system ── */
+.fp-modal:has(.rdr-mod) .fp-label { margin: 0 0 6px; font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: #344054; }
+.fp-modal:has(.rdr-mod) .fp-seg button { height: 34px; border-color: #E4E7EC; color: #344054; }
+.fp-modal:has(.rdr-mod) .fp-seg button:hover { background: #F9FAFB; }
+.fp-modal:has(.rdr-mod) .fp-seg button[aria-pressed="true"] { border-color: #7F56D9; background: #F4F0FF; color: #6941C6; }
+.fp-modal:has(.rdr-mod) .fl-input { border-color: #E4E7EC; }
+.fp-modal:has(.rdr-mod) .fl-input:focus { border-color: #7F56D9; box-shadow: 0 0 0 3px #F4EBFF; outline: 0; }
+.fp-modal:has(.rdr-mod) .fp-date { height: 36px; }
+.fp-modal:has(.rdr-mod) .fp-fields > * { flex: 1 1 160px; }
+.rdr-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rdr-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; background: #F2F4F7; color: #475569; font-size: 12.5px; white-space: nowrap; }
+.rdr-chip b { font-weight: 600; color: #0F172A; }
+.rdr-left-word { font-size: 12.5px; color: #64748B; }
+.rdr-help { margin: 8px 0 0; font-size: 12.5px; color: #64748B; }
+
+@media (max-width: 640px) {
+  /* The table scrolls sideways on a phone; keep an open day's timeline / editor in view at the left. */
+  .rdr-line, .rdr-edit { position: sticky; left: 16px; max-width: calc(100vw - 96px); }
+  .rdr-entry-label { width: 100%; flex-direction: row; gap: 6px; align-items: baseline; }
+  .rdr-rec-tools { margin-left: 0; flex: 1 1 100%; justify-content: flex-start; }
+  .rda-tools .ui-field.rdr-who { flex: 1 1 100%; width: auto; }
+  .sb-t tbody tr.rdr-times-tr td, .sb-t tbody tr.rdr-times-tr:hover td { padding-left: 20px; }
+}
+.rdr-ev-src.is-later { background: #FFFAEB; color: #B54708; }

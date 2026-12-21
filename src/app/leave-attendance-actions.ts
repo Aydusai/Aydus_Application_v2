@@ -36,6 +36,7 @@ import {
   getLeaveSummary,
   buildCreditHistory,
   publicHolidaySet,
+  countWorkingDays,
   type LeaveType,
   type LeaveSummary,
   type CreditHistoryRow,
@@ -91,7 +92,7 @@ export async function myAttendanceAction(monthStart: string): Promise<
   const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
   const [rows, gate] = await Promise.all([
     prisma.attendanceEvent.findMany({
-      where: { userId: user.id, date: { gte: start, lte: end } },
+      where: { userId: user.id, date: { gte: start, lte: end }, deletedAt: null },
       orderBy: { time: "desc" },
     }),
     canClockInToday(user.id),
@@ -187,6 +188,14 @@ export type LeaveWfhRow = {
   lopDays: number;
   /** Comp off only: Earned Leave days credited on approval. */
   creditDays: number;
+  /** Days the request covers, for display: the decided count, or (while pending, or when cancelled first) the working days in its dates. */
+  days: number;
+  /** Cancelled: who did it and when (empty on requests cancelled before this was recorded). */
+  cancelledAt: string | null;
+  cancelledById: string | null;
+  cancelledByName: string | null;
+  /** True when the person cancelled it themselves. */
+  cancelledBySelf: boolean;
   // Only populated on rows returned to an approver.
   requesterName?: string;
   requesterEmail?: string;
@@ -200,13 +209,26 @@ function cleanNote(n: string | null): string | null {
   return n ? n.replace(" · counted as Earned Leave", "") || null : null;
 }
 
+/**
+ * The day count to show on a request. Decided requests carry their own count;
+ * a pending one (or one cancelled before a decision) doesn't yet, so count
+ * its working days (Sundays and public holidays left out). A comp off is the
+ * one day worked.
+ */
+function displayDays(r: { type: string; startDate: Date; endDate: Date; workingDays: number }, holidays: Set<string>): number {
+  if (r.workingDays > 0) return r.workingDays;
+  if (r.type === "COMPOFF") return Math.round((r.endDate.getTime() - r.startDate.getTime()) / 86_400_000) + 1;
+  return countWorkingDays(r.startDate, r.endDate, holidays);
+}
+
 function toRow(r: {
   id: string; type: string; startDate: Date; endDate: Date; reason: string | null;
   status: string; decisionNote: string | null; decidedAt: Date | null; createdAt: Date;
   workingDays: number; elDays: number; slDays: number; mlDays: number; lopDays: number; creditDays: number;
+  cancelledAt: Date | null; cancelledById: string | null; cancelledByName: string | null;
   userId?: string;
   user?: { name: string | null; email: string };
-}): LeaveWfhRow {
+}, holidays: Set<string>): LeaveWfhRow {
   return {
     id: r.id,
     type: r.type as LeaveType,
@@ -218,6 +240,11 @@ function toRow(r: {
     decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
     workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays, creditDays: r.creditDays,
+    days: displayDays(r, holidays),
+    cancelledAt: r.cancelledAt ? r.cancelledAt.toISOString() : null,
+    cancelledById: r.cancelledById,
+    cancelledByName: r.cancelledByName,
+    cancelledBySelf: !!r.cancelledById && r.cancelledById === r.userId,
     ...(r.user ? { requesterName: r.user.name?.trim() || r.user.email, requesterEmail: r.user.email, ...(r.userId ? { requesterId: r.userId } : {}) } : {}),
   };
 }
@@ -256,7 +283,7 @@ export async function applyLeaveWfhAction(input: {
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true, email: true } });
   const managerIds = await managerIdsOf(user.id);
   if (!me || managerIds.length === 0) {
-    return { ok: false, message: "You don't have a manager set yet — ask an admin to set one before applying." };
+    return { ok: false, message: "You don't have a manager set yet. Ask an admin to set one before applying." };
   }
 
   const check = await validateLeaveApplication({ userId: user.id, type: input.type, start, end });
@@ -302,8 +329,11 @@ export async function publicHolidayDatesAction(): Promise<{ ok: true; dates: str
 /** The signed-in person's own requests, newest first. */
 export async function myLeaveWfhRequestsAction(): Promise<{ ok: true; rows: LeaveWfhRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
-  const rows = await prisma.leaveWfhRequest.findMany({ where: { userId: user.id, status: { not: "DELETED" } }, orderBy: { createdAt: "desc" } });
-  return { ok: true, rows: rows.map(toRow) };
+  const [rows, holidays] = await Promise.all([
+    prisma.leaveWfhRequest.findMany({ where: { userId: user.id, status: { not: "DELETED" } }, orderBy: { createdAt: "desc" } }),
+    publicHolidaySet(),
+  ]);
+  return { ok: true, rows: rows.map((r) => toRow(r, holidays)) };
 }
 
 /** Requests waiting on the signed-in person as approver (their direct reports). Super Admin sees every pending request, as a safety net. */
@@ -324,7 +354,8 @@ export async function requestsToApproveAction(): Promise<{ ok: true; rows: Leave
     orderBy: { createdAt: "asc" },
     include: { user: { select: { name: true, email: true } } },
   });
-  return { ok: true, rows: rows.map(toRow) };
+  const holidays = await publicHolidaySet();
+  return { ok: true, rows: rows.map((r) => toRow(r, holidays)) };
 }
 
 /**
@@ -359,17 +390,7 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
 
   await prisma.$transaction(async (tx) => {
     const marked = await tx.leaveWfhRequest.updateMany({ where: { id, status: req.status }, data: { status: "DELETED" } });
-    if (marked.count !== 1 || req.status !== "APPROVED") return;
-    if (req.type === "COMPOFF") {
-      if (req.creditDays > 0) await tx.user.update({ where: { id: req.userId }, data: { elBalance: { decrement: req.creditDays }, elAccrued: { decrement: req.creditDays } } });
-      return;
-    }
-    if (req.elDays > 0 || req.slDays > 0 || req.mlDays > 0) {
-      await tx.user.update({
-        where: { id: req.userId },
-        data: { elBalance: { increment: req.elDays }, slBalance: { increment: req.slDays }, mlBalance: { increment: req.mlDays } },
-      });
-    }
+    if (marked.count === 1 && req.status === "APPROVED") await undoApprovalEffects(tx, req);
   });
 
   await audit({
@@ -391,16 +412,90 @@ export async function emailManagerAboutRequestAction(id: string): Promise<Result
     : { ok: false, message: "No email sent: the request isn't pending, or the person has no active manager." };
 }
 
-/** Cancel one's own request while it's still pending. */
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/**
+ * Put back what an approved request took from (or gave to) a balance:
+ * approved leave returns its Earned / Sick / Menstrual days, and an approved
+ * comp off takes back the Earned Leave it credited.
+ */
+async function undoApprovalEffects(tx: Tx, req: { userId: string; type: string; elDays: number; slDays: number; mlDays: number; creditDays: number }): Promise<void> {
+  if (req.type === "COMPOFF") {
+    if (req.creditDays > 0) await tx.user.update({ where: { id: req.userId }, data: { elBalance: { decrement: req.creditDays }, elAccrued: { decrement: req.creditDays } } });
+    return;
+  }
+  if (req.elDays > 0 || req.slDays > 0 || req.mlDays > 0) {
+    await tx.user.update({
+      where: { id: req.userId },
+      data: { elBalance: { increment: req.elDays }, slBalance: { increment: req.slDays }, mlBalance: { increment: req.mlDays } },
+    });
+  }
+}
+
+/** How long after asking an employee can still cancel their own request. After that only an admin can. */
+const SELF_CANCEL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Cancel a request: it stays on record as CANCELLED with who did it and when
+ * (never removed), and anything an approved request took from a balance goes
+ * back. Shared by the employee's own Cancel and an admin's.
+ */
+async function cancelRequest(
+  req: { id: string; userId: string; type: string; status: string; startDate: Date; endDate: Date; elDays: number; slDays: number; mlDays: number; creditDays: number },
+  actor: { id: string; email?: string | null; name?: string | null },
+  byAdmin: boolean
+): Promise<Result> {
+  const byName = actor.name?.trim() || actor.email || "Admin";
+  const done = await prisma.$transaction(async (tx) => {
+    const marked = await tx.leaveWfhRequest.updateMany({
+      where: { id: req.id, status: req.status },
+      data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: actor.id, cancelledByName: byName },
+    });
+    if (marked.count !== 1) return false;
+    if (req.status === "APPROVED") await undoApprovalEffects(tx, req);
+    return true;
+  });
+  if (!done) return { ok: false, message: "That request changed in the meantime. Reload and try again." };
+
+  await audit({
+    actorId: actor.id, actorEmail: actor.email, action: byAdmin ? "leavewfh.admin_cancel" : "leavewfh.cancel", target: req.id,
+    meta: { userId: req.userId, type: req.type, status: req.status, startDate: toISODate(req.startDate), endDate: toISODate(req.endDate), elDays: req.elDays, slDays: req.slDays, mlDays: req.mlDays, creditDays: req.creditDays },
+  });
+  const range = req.startDate.getTime() === req.endDate.getTime() ? toISODate(req.startDate) : `${toISODate(req.startDate)} to ${toISODate(req.endDate)}`;
+  if (byAdmin && req.userId !== actor.id) {
+    await notify([req.userId], `${byName} cancelled your ${TYPE_LABEL[req.type as LeaveType] ?? "request"} (${range}).`, { href: "/attendance" });
+  } else if (req.status === "APPROVED") {
+    // Their manager already said yes; let them know it's off.
+    const managerIds = await managerIdsOf(req.userId);
+    if (managerIds.length) await notify(managerIds, `${byName} cancelled their ${TYPE_LABEL[req.type as LeaveType] ?? "request"} (${range}).`, { href: "/attendance" });
+  }
+  revalidatePath("/attendance");
+  return { ok: true, message: req.status === "APPROVED" ? "Cancelled. Its days are back on the balance." : "Cancelled." };
+}
+
+/**
+ * Cancel one's own request (pending or approved) within 24 hours of asking.
+ * After that only an admin can cancel it, from Team Records.
+ */
 export async function cancelLeaveWfhAction(requestId: string): Promise<Result> {
   const user = await requireUser();
   const req = await prisma.leaveWfhRequest.findUnique({ where: { id: requestId } });
-  if (!req || req.userId !== user.id) return { ok: false, message: "That request isn't yours." };
-  if (req.status !== "PENDING") return { ok: false, message: "That request was already decided." };
+  if (!req || req.userId !== user.id || req.status === "DELETED") return { ok: false, message: "That request isn't yours." };
+  if (req.status !== "PENDING" && req.status !== "APPROVED") return { ok: false, message: "That request can't be cancelled any more." };
+  if (Date.now() - req.createdAt.getTime() > SELF_CANCEL_MS) {
+    return { ok: false, message: "It's been more than 24 hours since you asked, so only an admin can cancel this now." };
+  }
+  return cancelRequest(req, user, false);
+}
 
-  await prisma.leaveWfhRequest.update({ where: { id: requestId }, data: { status: "CANCELLED" } });
-  revalidatePath("/attendance");
-  return { ok: true };
+/** Admin: cancel anyone's pending or approved request, any time. Kept on record as cancelled, by whom and when. */
+export async function adminCancelLeaveRecordAction(id: string): Promise<Result> {
+  const user = await requireUser();
+  if (!isAdmin(user)) return { ok: false, message: "You can't cancel other people's requests." };
+  const req = await prisma.leaveWfhRequest.findUnique({ where: { id } });
+  if (!req || req.status === "DELETED") return { ok: false, message: "That record no longer exists." };
+  if (req.status !== "PENDING" && req.status !== "APPROVED") return { ok: false, message: "Only pending or approved requests can be cancelled." };
+  return cancelRequest(req, user, true);
 }
 
 // ==========================================
@@ -598,10 +693,17 @@ export async function addAttendanceEventAction(input: { userId: string; date: st
   const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
   if (!person) return { ok: false, message: "That person no longer exists." };
 
-  try {
-    await prisma.attendanceEvent.create({ data: { userId: input.userId, date: at.date, time: at.time, source: "OFFLINE" } });
-  } catch {
-    return { ok: false, message: "There's already an entry at that exact time." };
+  // An entry deleted earlier at this exact time comes back rather than clashing with the new one.
+  const restored = await prisma.attendanceEvent.updateMany({
+    where: { userId: input.userId, time: at.time, source: "OFFLINE", deletedAt: { not: null } },
+    data: { deletedAt: null, deletedById: null, date: at.date },
+  });
+  if (restored.count === 0) {
+    try {
+      await prisma.attendanceEvent.create({ data: { userId: input.userId, date: at.date, time: at.time, source: "OFFLINE" } });
+    } catch {
+      return { ok: false, message: "There's already an entry at that exact time." };
+    }
   }
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "attendance.add", target: person.email, meta: { date: input.date, time: input.time } });
   revalidatePath("/attendance");
@@ -614,7 +716,7 @@ export async function updateAttendanceEventAction(input: { id: string; date: str
   const at = istInstant(input.date, input.time);
   if (!at) return { ok: false, message: "Enter a valid date and time." };
   const current = await prisma.attendanceEvent.findUnique({ where: { id: input.id }, include: { user: { select: { email: true } } } });
-  if (!current) return { ok: false, message: "That entry no longer exists." };
+  if (!current || current.deletedAt) return { ok: false, message: "That entry no longer exists." };
 
   try {
     await prisma.attendanceEvent.update({ where: { id: input.id }, data: { date: at.date, time: at.time } });
@@ -633,8 +735,9 @@ export async function deleteAttendanceEventAction(id: string): Promise<Result> {
   const actor = await requireUser();
   if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
   const current = await prisma.attendanceEvent.findUnique({ where: { id }, include: { user: { select: { email: true } } } });
-  if (!current) return { ok: true }; // already gone
-  await prisma.attendanceEvent.delete({ where: { id } });
+  if (!current || current.deletedAt) return { ok: true }; // already gone
+  // Soft delete: hidden from every view, total and export, kept in the record.
+  await prisma.attendanceEvent.update({ where: { id }, data: { deletedAt: new Date(), deletedById: actor.id } });
   await audit({
     actorId: actor.id, actorEmail: actor.email, action: "attendance.delete", target: current.user.email,
     meta: { time: current.time.toISOString(), source: current.source },
@@ -652,7 +755,8 @@ export async function deleteAttendanceDayAction(input: { userId: string; date: s
   const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
   if (!person) return { ok: false, message: "That person no longer exists." };
 
-  const res = await prisma.attendanceEvent.deleteMany({ where: { userId: input.userId, date: day } });
+  // Soft delete, like a single entry: hidden everywhere, kept in the record.
+  const res = await prisma.attendanceEvent.updateMany({ where: { userId: input.userId, date: day, deletedAt: null }, data: { deletedAt: new Date(), deletedById: actor.id } });
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "attendance.delete_day", target: person.email, meta: { date: input.date, removed: res.count } });
   revalidatePath("/attendance");
   return { ok: true };
@@ -744,44 +848,55 @@ export async function fixLeaveBalancesAction(userIds: string[]): Promise<Result>
   return { ok: true, message: fixed === 0 ? "Every balance already adds up." : `Fixed ${fixed} balance${fixed === 1 ? "" : "s"}.` };
 }
 
-const ADJUSTABLE_LABEL = { EL: "Earned Leave", SL: "Sick Leave" } as const;
+const ADJUSTABLE_LABEL = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave" } as const;
 
 /**
  * Add days to (or, to correct a mistake, take days off) someone's Earned or
  * Sick Leave. Admin only; a reason is required. The balance and its
  * "accrued" counter move together, so accrued - used = left still holds,
- * and the change is recorded with who made it. Menstrual Leave isn't
- * adjustable: it resets to 1 each month, so an extra grant wouldn't last.
+ * and the change is recorded with who made it. Menstrual Leave (only for
+ * people eligible for it) can be adjusted too, for the current month only:
+ * it still resets to 1 on the 1st.
  */
 export async function adjustLeaveBalanceAction(input: {
   userId: string;
-  type: "EL" | "SL";
+  type: "EL" | "SL" | "ML";
   days: number;
   reason: string;
 }): Promise<Result> {
   const actor = await requireUser();
   if (!isAdmin(actor)) return { ok: false, message: "You can't change leave balances." };
-  if (input.type !== "EL" && input.type !== "SL") return { ok: false, message: "Choose Earned or Sick Leave." };
+  if (input.type !== "EL" && input.type !== "SL" && input.type !== "ML") return { ok: false, message: "Choose Earned, Sick or Menstrual Leave." };
 
   const days = Math.round(Number(input.days) * 10) / 10;
   if (!Number.isFinite(days) || days === 0) return { ok: false, message: "Enter the number of days to add (or a negative number to remove)." };
   if (!Number.isInteger(days * 2)) return { ok: false, message: "Use whole or half days, like 1, 1.5 or -0.5." };
-  if (Math.abs(days) > 60) return { ok: false, message: "That's more than 60 days at once — check the number." };
+  if (Math.abs(days) > 60) return { ok: false, message: "That's more than 60 days at once. Check the number." };
   const reason = input.reason.trim();
   if (reason.length < 3) return { ok: false, message: "Give a reason, so the change can be explained later." };
 
   await catchUpLeaveAccount(input.userId); // so the adjustment lands on a current, set-up account
   const target = await prisma.user.findUnique({
     where: { id: input.userId },
-    select: { name: true, email: true, employmentType: true, elBalance: true, slBalance: true },
+    select: { name: true, email: true, employmentType: true, gender: true, elBalance: true, slBalance: true, mlBalance: true },
   });
   if (!target) return { ok: false, message: "That person no longer exists." };
   if (target.employmentType !== "FULL_TIME") return { ok: false, message: "Only full-time employees have a leave account." };
+  // Same eligibility rule as the balances table and applying for it.
+  if (input.type === "ML" && target.gender !== "FEMALE") return { ok: false, message: "Menstrual Leave isn't available for this person." };
 
-  const current = input.type === "EL" ? target.elBalance : target.slBalance;
-  if (current + days < 0) return { ok: false, message: `They only have ${current} ${ADJUSTABLE_LABEL[input.type]} day(s) — that would take it below zero.` };
+  const current = input.type === "EL" ? target.elBalance : input.type === "SL" ? target.slBalance : target.mlBalance;
+  if (current + days < 0) return { ok: false, message: `They only have ${current} ${ADJUSTABLE_LABEL[input.type]} day(s), so that would take it below zero.` };
 
-  await prisma.$transaction([
+  if (input.type === "ML") {
+    // The ledger entry is the source: the monthly balance is worked out from
+    // it (1 + this month's adjustments - taken), so it can't drift, and the
+    // 1st of next month resets it to 1 as usual.
+    await prisma.leaveAdjustment.create({
+      data: { userId: input.userId, type: "ML", days, reason, createdById: actor.id, createdByName: actor.name?.trim() || actor.email || "Admin" },
+    });
+    await catchUpLeaveAccount(input.userId);
+  } else await prisma.$transaction([
     prisma.user.update({
       where: { id: input.userId },
       data: input.type === "EL"
@@ -808,7 +923,7 @@ export async function adjustLeaveBalanceAction(input: {
   return { ok: true, message: `${days > 0 ? "Added" : "Removed"} ${Math.abs(days)} day(s) ${days > 0 ? "to" : "from"} ${target.name?.trim() || target.email}.` };
 }
 
-export type LeaveAdjustmentRow = { id: string; userId: string; person: string; type: "EL" | "SL"; days: number; reason: string; by: string; at: string };
+export type LeaveAdjustmentRow = { id: string; userId: string; person: string; type: "EL" | "SL" | "ML"; days: number; reason: string; by: string; at: string };
 
 /** The latest admin adjustments, newest first, so there's a visible trail. */
 export async function listLeaveAdjustmentsAction(): Promise<{ ok: true; rows: LeaveAdjustmentRow[] } | { ok: false; message: string }> {
@@ -825,7 +940,7 @@ export async function listLeaveAdjustmentsAction(): Promise<{ ok: true; rows: Le
       id: r.id,
       userId: r.userId,
       person: r.user.name?.trim() || r.user.email,
-      type: r.type as "EL" | "SL",
+      type: r.type as "EL" | "SL" | "ML",
       days: r.days,
       reason: r.reason,
       by: r.createdByName,
@@ -868,6 +983,12 @@ export type LeaveRecordRow = {
   mlDays: number;
   lopDays: number;
   creditDays: number;
+  /** Days the request covers, for display (see displayDays). */
+  days: number;
+  cancelledAt: string | null;
+  cancelledByName: string | null;
+  /** True when the person cancelled it themselves. */
+  cancelledBySelf: boolean;
 };
 
 /**
@@ -892,6 +1013,7 @@ export async function listLeaveRecordsAction(input: {
   if (from && to && to < from) return { ok: false, message: "The last day can't be before the first." };
 
   const LIMIT = 500;
+  const holidays = await publicHolidaySet();
   const rows = await prisma.leaveWfhRequest.findMany({
     where: {
       ...(input.userId ? { userId: input.userId } : {}),
@@ -922,6 +1044,10 @@ export async function listLeaveRecordsAction(input: {
       createdAt: r.createdAt.toISOString(),
       approverName: r.approver ? r.approver.name?.trim() || r.approver.email : null,
       workingDays: r.workingDays, elDays: r.elDays, slDays: r.slDays, mlDays: r.mlDays, lopDays: r.lopDays, creditDays: r.creditDays,
+      days: displayDays(r, holidays),
+      cancelledAt: r.cancelledAt ? r.cancelledAt.toISOString() : null,
+      cancelledByName: r.cancelledByName,
+      cancelledBySelf: !!r.cancelledById && r.cancelledById === r.userId,
     })),
   };
 }

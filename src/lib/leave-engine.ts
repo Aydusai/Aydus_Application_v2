@@ -169,11 +169,18 @@ async function usageSums(userId: string, join: Date, ref: Date) {
   const monthStart = firstOfMonth(ref.getUTCFullYear(), ref.getUTCMonth());
   const nextMonth = firstOfMonth(ref.getUTCFullYear(), ref.getUTCMonth() + 1);
   const base = { userId, status: "APPROVED" };
-  const [el, sl, ml, lop] = await Promise.all([
+  // Admin Menstrual Leave adjustments count for the month they were made in
+  // (IST), and only that month: the 1st resets it to 1 again.
+  const istShift = 330 * 60_000;
+  const [el, sl, ml, lop, mlAdj] = await Promise.all([
     prisma.leaveWfhRequest.aggregate({ where: base, _sum: { elDays: true } }),
     prisma.leaveWfhRequest.aggregate({ where: { ...base, startDate: { gte: yearStart, lt: nextYear } }, _sum: { slDays: true } }),
     prisma.leaveWfhRequest.aggregate({ where: { ...base, startDate: { gte: monthStart, lt: nextMonth } }, _sum: { mlDays: true } }),
     prisma.leaveWfhRequest.aggregate({ where: { ...base, startDate: { gte: yearStart, lt: nextYear } }, _sum: { lopDays: true } }),
+    prisma.leaveAdjustment.aggregate({
+      where: { userId, type: "ML", createdAt: { gte: new Date(monthStart.getTime() - istShift), lt: new Date(nextMonth.getTime() - istShift) } },
+      _sum: { days: true },
+    }),
   ]);
   return {
     yearStart,
@@ -181,6 +188,7 @@ async function usageSums(userId: string, join: Date, ref: Date) {
     elAll: el._sum.elDays ?? 0,
     slYear: sl._sum.slDays ?? 0,
     mlMonth: ml._sum.mlDays ?? 0,
+    mlAdjMonth: mlAdj._sum.days ?? 0,
     lopYear: lop._sum.lopDays ?? 0,
   };
 }
@@ -211,8 +219,9 @@ async function catchUpCredits(userId: string, ref: Date): Promise<void> {
   const female = u.gender === "FEMALE";
   const target = monthKey(ref);
   const usage = await usageSums(userId, join, ref);
-  // ML is 1 a month for eligible people, less whatever they've already taken this month.
-  const mlExpected = female ? Math.max(0, 1 - usage.mlMonth) : 0;
+  // ML is 1 a month for eligible people, plus or minus an admin's adjustment
+  // this month, less whatever they've already taken this month.
+  const mlExpected = female ? Math.max(0, round1(1 + usage.mlAdjMonth - usage.mlMonth)) : 0;
 
   if (u.leaveCreditedMonth === target) {
     // Nothing to credit; just keep ML in step if gender was set or changed mid-month.
@@ -370,7 +379,7 @@ export async function getLeaveSummary(userId: string, ref: Date = today()): Prom
     monthsWorked: u.monthsWorked,
     el: { accrued: u.elAccrued, used: round1(usage.elAll), lapsed: u.elLapsed, adjusted: round1(elAdj._sum.days ?? 0), compOff: round1(compOff._sum.creditDays ?? 0), available: u.elBalance },
     sl: { accrued: u.slAccrued, used: round1(usage.slYear), adjusted: round1(slAdj._sum.days ?? 0), available: u.slBalance },
-    ml: { accrued: mlEligible ? 1 : 0, used: round1(usage.mlMonth), available: u.mlBalance },
+    ml: { accrued: mlEligible ? Math.max(0, round1(1 + usage.mlAdjMonth)) : 0, used: round1(usage.mlMonth), available: u.mlBalance },
     lopYear: round1(usage.lopYear),
   };
 }
@@ -461,6 +470,8 @@ export async function buildCreditHistory(userId: string, ref: Date = today()): P
   }
 
   for (const a of adjustments) {
+    // Menstrual Leave adjustments are this month only and never touch Earned or Sick Leave.
+    if (a.type !== "EL" && a.type !== "SL") continue;
     events.push({
       t: a.createdAt.getTime(), order: 1,
       run: () => {

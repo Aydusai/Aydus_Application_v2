@@ -31,7 +31,8 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const initialTab: AttendanceTab =
     tab === "me" || tab === "attendance" ? "me" : tab === "team" && isAdmin ? "team" : "apply";
   const initialHolidays = holidays === "1" || tab === "holidays";
-  const initialTeamView: TeamView = view === "balances" ? "balances" : view === "records" ? "records" : "attendance";
+  // Team Records opens on Leave records; ?view=balances / ?view=attendance open those tabs.
+  const initialTeamView: TeamView = view === "balances" ? "balances" : view === "attendance" ? "attendance" : "records";
 
   return (
     <div className="pg fl-page fp-page">

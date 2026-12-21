@@ -10,6 +10,7 @@ import "./styles/campaigns.css";
 import "./styles/rd-access.css";
 import "./styles/rd-admin.css";
 import "./styles/rd-attendance.css";
+import "./styles/rd-recs.css";
 import "./styles/rd-system.css";
 import "./styles/rd-ui.css";
 import "./styles/rd-home.css";
