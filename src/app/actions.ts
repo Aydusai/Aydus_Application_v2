@@ -385,6 +385,9 @@ const employeeSchema = z.object({
   // gates is Menstrual Leave eligibility (src/lib/leave-engine.ts). "" means
   // not recorded.
   gender: z.enum(["", "FEMALE", "MALE"]).default(""),
+  // Job title, e.g. "Creator Manager". Editing it here is optional: left out,
+  // the stored one stays. Blank clears it.
+  designation: z.string().max(200).transform((v) => v.trim().replace(/\s+/g, " ")).pipe(z.string().max(60, "Keep the designation under 60 characters.")).optional(),
   // Only when adding someone: the permissions they start with.
   access: z.enum(["ADMIN", "EMPLOYEE"]).optional(),
 }).superRefine((d, ctx) => {
@@ -750,6 +753,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
       status: current.status === "REQUESTED" ? "REQUESTED" : d.status,
       workMode: d.workMode,
       gender: d.gender || null,
+      ...(d.designation !== undefined ? { designation: d.designation || null } : {}),
       ...(justExited ? { slBalance: 0, mlBalance: 0 } : {}),
       ...hrFields(d),
     },
@@ -766,7 +770,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   return { ok: true };
 }
 
-/** Permanently delete an employee (and their own leave history). */
+/** "Delete employee": a soft delete. The account and all its history stay in the database. */
 export async function deleteEmployeeAction(id: string): Promise<Result> {
   const actor = await requireUser();
   if (!can(actor, "users.manage")) return { ok: false, message: "You can’t manage employees." };
@@ -780,15 +784,22 @@ export async function deleteEmployeeAction(id: string): Promise<Result> {
   const blockedDelete = await guardTargetAccount(actor, id);
   if (blockedDelete) return { ok: false, message: blockedDelete };
 
-  // Detach decisions this person made on others' requests, remove their own
-  // requests, then delete the account. (Memberships / personal board / reset
-  // tokens cascade automatically.)
-  await prisma.$transaction([
-    prisma.leaveRequest.updateMany({ where: { decidedById: id }, data: { decidedById: null } }),
-    prisma.leaveRequest.deleteMany({ where: { userId: id } }),
-    prisma.user.delete({ where: { id } }),
-  ]);
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.delete", target: target.email });
+  if (target.deletedAt) return { ok: true };
+
+  // Soft delete: nothing is removed. They're marked deleted (and Exited, so
+  // they can't sign in), hidden from the Employees list, and every record
+  // they're part of - leave, attendance, tasks, decisions - stays as it was.
+  const now = new Date();
+  await prisma.user.update({
+    where: { id },
+    data: {
+      deletedAt: now,
+      deletedById: actor.id,
+      status: "EXITED",
+      exitDate: target.exitDate ?? (target.status === "ACTIVE" ? now : null),
+    },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.delete", target: target.email, meta: { soft: true } });
   revalidatePath("/admin/employees");
   return { ok: true };
 }

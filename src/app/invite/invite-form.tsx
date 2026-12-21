@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { acceptInviteAction } from "@/app/actions";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { DobInput } from "@/app/(portal)/admin/admin-client";
+import { Select } from "@/app/(portal)/ui";
 import { AuthBanner, PasswordInput } from "@/app/login/auth-ui";
 
 export function InviteForm({ token, email }: { token: string; email: string }) {
@@ -57,16 +58,14 @@ export function InviteForm({ token, email }: { token: string; email: string }) {
       </label>
       <div className="rda-field">
         <span>Date of birth</span>
-        <DobInput value={dateOfBirth} onChange={setDateOfBirth} selectStyle={DOB_SELECT} />
+        <DobInput value={dateOfBirth} onChange={setDateOfBirth} />
       </div>
-      <label className="rda-field">
-        Gender
-        <select required value={gender} onChange={(e) => setGender(e.target.value as typeof gender)} className="rda-input rda-select">
-          <option value="">Select</option>
-          <option value="FEMALE">Female</option>
-          <option value="MALE">Male</option>
-        </select>
-      </label>
+      <div className="rda-field">
+        <span id="inv-gender">Gender</span>
+        <Select aria-labelledby="inv-gender" value={gender} placeholder="Select"
+          options={[{ value: "FEMALE", label: "Female" }, { value: "MALE", label: "Male" }]}
+          onChange={(v) => setGender(v as typeof gender)} />
+      </div>
       <div className="rda-field">
         <span>Joining date</span>
         <DatePicker flow value={joinDate} onChange={setJoinDate} placeholder="Day / Month / Year" />
@@ -87,7 +86,3 @@ export function InviteForm({ token, email }: { token: string; email: string }) {
   );
 }
 
-const DOB_SELECT: React.CSSProperties = {
-  height: 36, boxSizing: "border-box", padding: "0 8px", border: "1px solid #E2E8F0", borderRadius: 6, background: "#fff",
-  font: "400 13.5px var(--font-text)", color: "#0F172A", outline: "none",
-};

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { getEscalationChannelsAction, saveEscalationChannelsAction } from "@/app/actions";
 import type { EscalationChannel, EscalationSnapshot } from "@/lib/slack-relay";
+import { Select } from "@/app/(portal)/ui";
 
 type LoadResult = { ok: true; data: EscalationSnapshot } | { ok: false; message: string };
 type FieldKey = "stage1_email" | "stage2_email" | "stage3_email" | "stage4_email";
@@ -362,6 +363,8 @@ function ChannelCard({
  * "15 [min]" or "3 [hrs]" - edits a stage's timing in whichever unit reads
  * naturally, always handing minutes back up. NaN means "not a number yet".
  */
+const UNIT_OPTIONS = [{ value: "min", label: "min" }, { value: "hrs", label: "hrs" }];
+
 function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: (m: number) => void; invalid: boolean }) {
   const naturalUnit = (m: number): "min" | "hrs" => (m >= 60 && m % 60 === 0 ? "hrs" : "min");
   const [unit, setUnit] = useState<"min" | "hrs">(() => naturalUnit(minutes));
@@ -390,19 +393,18 @@ function TimeField({ minutes, onChange, invalid }: { minutes: number; onChange: 
         aria-label="Time before this escalation"
         className={`esc-input esc-num${err}`}
       />
-      <select
+      <Select
         value={unit}
-        onChange={(e) => {
-          const u = e.target.value as "min" | "hrs";
+        options={UNIT_OPTIONS}
+        menuMinWidth={110}
+        onChange={(v) => {
+          const u = v as "min" | "hrs";
           setUnit(u);
           onChange(toMinutes(draft, u === "hrs" ? 60 : 1));
         }}
         aria-label="Unit"
-        className={`esc-input esc-unit${err}`}
-      >
-        <option value="min">min</option>
-        <option value="hrs">hrs</option>
-      </select>
+        className={`esc-unit-sel${invalid ? " adm2-bad" : ""}`}
+      />
     </>
   );
 }

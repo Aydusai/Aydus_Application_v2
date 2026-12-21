@@ -32,6 +32,8 @@ export type PersonRow = {
   isMe: boolean;
 };
 export type ManagerOption = { id: string; name: string; email: string };
+/** Which row-menu items the viewer gets: each opens the person's page at that section. */
+export type RowMenuRights = { details: boolean; kyc: boolean; permissions: boolean; tools: boolean };
 
 export const TYPE_LABEL: Record<string, string> = { FULL_TIME: "Full time", INTERNSHIP: "Internship", FREELANCE: "Freelance" };
 
@@ -69,7 +71,7 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
  * joined and birthday. People who've left fold away underneath.
  */
 export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, managerOptions, managerNames }: {
-  people: PersonRow[]; canOpen: boolean; canSetAccess: boolean; canSetManagers: boolean;
+  people: PersonRow[]; canOpen: RowMenuRights; canSetAccess: boolean; canSetManagers: boolean;
   managerOptions: ManagerOption[]; managerNames: Record<string, string>;
 }) {
   const [q, setQ] = useState("");
@@ -144,7 +146,7 @@ export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, m
 }
 
 function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManagers }: {
-  rows: PersonRow[]; canOpen: boolean; canSetAccess: boolean; last: "birthday" | "left"; empty: string;
+  rows: PersonRow[]; canOpen: RowMenuRights; canSetAccess: boolean; last: "birthday" | "left"; empty: string;
   managerNames: Record<string, string>; onManagers?: (p: PersonRow) => void;
 }) {
   return (
@@ -193,7 +195,7 @@ function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManag
                 </td>
                 <td>{p.joined ?? "-"}</td>
                 <td>{(last === "left" ? p.left : p.birthday) ?? "-"}</td>
-                <td>{canOpen && <RowMenu id={p.id} name={p.name} />}</td>
+                <td><RowMenu id={p.id} name={p.name} rights={canOpen} /></td>
               </tr>
             );
           })}
@@ -316,19 +318,23 @@ export function AccessChip({ person, canSet, isMe = false }: { person: { id: str
         onClick={(e) => {
           if (menu) { setMenu(null); return; }
           const r = e.currentTarget.getBoundingClientRect();
-          setMenu({ top: r.bottom + 98 > window.innerHeight ? r.top - 98 : r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 188)) });
+          setMenu({ top: r.bottom + 118 > window.innerHeight ? r.top - 118 : r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 228)) });
         }}>
         {inner}{DOWN}
       </button>
       {menu && createPortal(
         <>
           <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-          <div role="menu" className="ops-menu" style={{ top: menu.top, left: menu.left }}>
+          <div role="menu" aria-label="Access" className="adm2-menu" style={{ top: menu.top, left: menu.left, width: 220 }}>
             {(["ADMIN", "EMPLOYEE"] as const).map((k) => (
               <button key={k} type="button" role="menuitemradio" aria-checked={access === k} onClick={() => pick(k)}
                 disabled={isMe && k === "EMPLOYEE" && access === "ADMIN"}>
-                <span className="ops-radio" aria-hidden="true" />
-                {k === "ADMIN" ? "Admin" : "Employee"}
+                <span className="adm2-menu-ico">{k === "ADMIN" ? SHIELD16 : PERSON16}</span>
+                <span className="adm2-menu-txt">
+                  <span>{k === "ADMIN" ? "Admin" : "Employee"}</span>
+                  <small>{k === "ADMIN" ? "Full admin access" : "Standard access"}</small>
+                </span>
+                {access === k && <span className="adm2-menu-tick">{TICK16}</span>}
               </button>
             ))}
           </div>
@@ -339,33 +345,53 @@ export function AccessChip({ person, canSet, isMe = false }: { person: { id: str
   );
 }
 
-function RowMenu({ id, name }: { id: string; name: string }) {
+const SHIELD16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" /></svg>;
+const PERSON16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6" /></svg>;
+const TICK16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>;
+const EDIT16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>;
+const ID16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2.5" /><path d="M14 10h4M14 14h4" /></svg>;
+const TOOLS16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
+
+/** ⋯ on a row: jump to a section of the person's page (only the ones the viewer may use). */
+function RowMenu({ id, name, rights }: { id: string; name: string; rights: RowMenuRights }) {
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+    document.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", esc); };
   }, [menu]);
+  const items = ([
+    ["details", "Edit details", EDIT16, rights.details],
+    ["kyc", "KYC details", ID16, rights.kyc],
+    ["permissions", "Permissions", SHIELD16, rights.permissions],
+    ["tools", "Tools access", TOOLS16, rights.tools],
+  ] as const).filter((i) => i[3]);
+  if (items.length === 0) return null;
+  const h = items.length * 36 + 8 + (items.length - 1) * 2;
   return (
     <>
-      <button type="button" className="adm2-more" aria-label={`Options for ${name}`} aria-haspopup="menu" aria-expanded={!!menu}
+      <button type="button" className="adm2-more" aria-label={`Options for ${name}`} title="Options" aria-haspopup="menu" aria-expanded={!!menu}
         onClick={(e) => {
           if (menu) { setMenu(null); return; }
           const r = e.currentTarget.getBoundingClientRect();
-          setMenu({ top: r.bottom + 54 > window.innerHeight ? r.top - 54 : r.bottom + 6, left: Math.max(8, r.right - 180) });
+          setMenu({ top: r.bottom + h + 6 > window.innerHeight ? r.top - h - 6 : r.bottom + 6, left: Math.max(8, r.right - 200) });
         }}>
         {DOTS}
       </button>
       {menu && createPortal(
         <>
           <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-          <div role="menu" className="ops-menu" style={{ top: menu.top, left: menu.left, width: 180 }}>
-            <Link role="menuitem" href={`/admin/employees/${id}`} onClick={() => setMenu(null)}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-              Edit details
-            </Link>
+          <div role="menu" aria-label={`Options for ${name}`} className="adm2-menu" style={{ top: menu.top, left: menu.left, width: 200 }}>
+            {items.map(([hash, label, icon]) => (
+              <Link key={hash} role="menuitem" href={`/admin/employees/${id}#${hash}`} onClick={() => setMenu(null)}>
+                <span className="adm2-menu-ico">{icon}</span>
+                <span className="adm2-menu-txt"><span>{label}</span></span>
+              </Link>
+            ))}
           </div>
         </>,
         document.body

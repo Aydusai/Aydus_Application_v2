@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { acceptJoiningRequestAction } from "@/app/actions";
 import { setCheckAction, startRunAction } from "@/app/(portal)/access/actions";
 import { AdminHead } from "../../admin-client";
+import { Select } from "@/app/(portal)/ui";
 
 export type ToolPick = {
   appId: string; name: string; category: string; tier: string; identity: boolean; manual: boolean;
@@ -21,7 +22,6 @@ const dayMonth = (iso: string) => {
 
 const CHECK_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg>;
 const TOOLS_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
-const DOWN = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
 
 export function OnboardReview({ userPermissions, person, viewerEmail, canAccess, checks, tools, form }: {
   userPermissions: string[];
@@ -161,13 +161,9 @@ export function OnboardReview({ userPermissions, person, viewerEmail, canAccess,
                           </td>
                           <td className={p.on ? undefined : "is-off"}>{t.tier}</td>
                           <td>
-                            <span className="adm2-sel">
-                              <select aria-label={`${t.name} level`} value={p.level}
-                                onChange={(e) => setPicks((prev) => ({ ...prev, [t.appId]: { ...prev[t.appId], level: e.target.value } }))}>
-                                {t.levels.map((l) => <option key={l} value={l}>{l}</option>)}
-                              </select>
-                              {DOWN}
-                            </span>
+                            <Select size="sm" className="adm2-level" aria-label={`${t.name} level`} value={p.level} menuMinWidth={140}
+                              options={t.levels.map((l) => ({ value: l, label: l }))}
+                              onChange={(v) => setPicks((prev) => ({ ...prev, [t.appId]: { ...prev[t.appId], level: v } }))} />
                           </td>
                         </tr>
                       );

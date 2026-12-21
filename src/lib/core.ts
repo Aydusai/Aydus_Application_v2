@@ -99,7 +99,7 @@ export const PERMISSIONS = [
   // board is trusted to keep it moving too, the same as a shared board's
   // members. Deleting the board itself is still out of reach: only its owner
   // and the Super Admin can do that.
-  { key: "kanban.view_team", label: "Team boards", category: "Team Boards", description: "Open anyone's Board and edit it: their weekly goals and their tasks." },
+  { key: "kanban.view_team", label: "Team boards", category: "Team Boards", description: "Open anyone's board and edit their tasks." },
 
   // Weekly Goals - the page under Dashboard where goals are set for anyone.
   // Covers weekly goals only; other tasks on someone's board stay theirs.
@@ -111,8 +111,10 @@ export const PERMISSIONS = [
   // Comes with "Team boards" now; hidden but kept so existing grants stay.
   { key: "dashboard.alerts", label: "Team alerts", category: "Dashboard", description: "See the Alerts card on the Dashboard: overdue and due-today work across everyone's Boards, and who missed last week's goals." , hidden: true },
 
-  // Tickets - everyone raises and sees their own; this one widens it to all.
-  { key: "tickets.view_all", label: "See all tickets", category: "Tickets", description: "See every ticket anyone raises, and resolve or comment on them. Without it, people see only the tickets they raised. Everyone can raise tickets." },
+  // Tickets - visible only to the raiser and the assignees now (see
+  // ticketVisibleWhere), so this grants nothing any more. Hidden but kept so
+  // the seed doesn't delete existing grants; Admin access still carries it.
+  { key: "tickets.view_all", label: "See all tickets", category: "Tickets", description: "See every ticket anyone raises, and resolve or comment on them. Without it, people see only the tickets they raised. Everyone can raise tickets.", hidden: true },
 
 
 
@@ -140,7 +142,7 @@ export const PERMISSIONS = [
   // Integrations - the escalation ladder lists internal email addresses and
   // decides who hears about client messages, so it's gated like the rest of
   // Administration rather than left open to everyone with tickets.create.
-  { key: "escalation.manage", label: "Slack escalation settings", category: "Integrations", description: "Set who each Slack channel's unanswered-message ladder emails, and when." },
+  { key: "escalation.manage", label: "Slack escalation settings", category: "Integrations", description: "Set who gets emailed about unanswered Slack messages in each channel, and when." },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -157,14 +159,18 @@ export const VISIBLE_PERMISSIONS = PERMISSIONS
  * a visible one took over go with it when someone is set to Employee.
  */
 export type AccessLevel = "ADMIN" | "EMPLOYEE";
-// Access provisioning can create and suspend company accounts, so it is
-// granted on its own rather than bundled into "Admin access".
-export const ADMIN_ACCESS_KEYS: string[] = VISIBLE_PERMISSIONS.filter((p) => p.key !== "access.manage").map((p) => p.key);
+// Admin access is every visible permission, Access provisioning included, plus
+// "See all tickets", which is hidden now but was part of Admin before and still
+// decides who reads as Admin (so hiding it promotes no one).
+export const ADMIN_ACCESS_KEYS: string[] = [...new Set([...VISIBLE_PERMISSIONS.map((p) => p.key as string), "tickets.view_all"])];
+/** What makes someone read as Admin. Access provisioning is left out so people
+ *  made Admin before it was part of Admin still read as Admin. */
+export const ADMIN_CORE_KEYS: string[] = ADMIN_ACCESS_KEYS.filter((k) => k !== "access.manage");
 export const EMPLOYEE_ACCESS_KEYS: string[] = ["timeoff.request", "sheets.manage"];
 export const FOLDED_PERMISSION_KEYS: string[] = ["weeklygoals.manage", "dashboard.alerts", "users.view"];
 /** Admin when they hold every visible permission; anything less reads as Employee. */
 export function accessOf(keys: string[]): AccessLevel {
-  return ADMIN_ACCESS_KEYS.every((k) => keys.includes(k)) ? "ADMIN" : "EMPLOYEE";
+  return ADMIN_CORE_KEYS.every((k) => keys.includes(k)) ? "ADMIN" : "EMPLOYEE";
 }
 
 /**
