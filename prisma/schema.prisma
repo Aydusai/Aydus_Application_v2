@@ -31,6 +31,11 @@ model User {
   // signing in with this one asks for a new password.
   tempPasswordHash   String?
   status             String  @default("ACTIVE") // UserStatus enum workaround for sqlite
+  // Soft delete: "Delete employee" on Administration sets these (and status
+  // EXITED) instead of removing the row, so their history is never lost.
+  // Deleted people are hidden from the Employees list and can't sign in.
+  deletedAt          DateTime?
+  deletedById        String?
   // "EMPLOYEE" (staff, gets a personal board + default perms) or "EXTERNAL"
   // (client/contractor login — no personal board, no permissions until granted).
   userType           String  @default("EMPLOYEE")

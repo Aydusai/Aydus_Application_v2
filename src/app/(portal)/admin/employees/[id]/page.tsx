@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS, accessOf } from "@/lib/core";
+import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS, ADMIN_CORE_KEYS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
 import Link from "next/link";
@@ -7,7 +7,7 @@ import { canManageAccess } from "@/lib/access/guard";
 import { getPersonAccess, getRunSnapshot } from "@/lib/access/queries";
 import { canDecide } from "@/lib/access/approvals";
 import { PersonAccess, type ShownRun } from "@/app/(portal)/access/people/[id]/person-client";
-import { AccessPermissionToggle } from "./access-permission-toggle";
+import { SectionFlash } from "./section-flash";
 import { KycCard } from "./kyc-card";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,7 @@ export default async function EditEmployeePage({ params, searchParams }: {
     prisma.role.findMany({ orderBy: { name: "asc" } }),
     getPersonAccess(id),
   ]);
-  if (!employee) notFound();
+  if (!employee || employee.deletedAt) notFound();
   // A joining request isn't on the team yet: its tools wait until someone presses Onboard.
   const isRequest = employee.status === "REQUESTED";
   const showAccess = canAccess && employee.role.name !== "SUPER_ADMIN" && !!accessData && !isRequest;
@@ -53,9 +53,9 @@ export default async function EditEmployeePage({ params, searchParams }: {
       shownRun = { snapshot, mayDecide, latest: snapshot.id === latest?.id };
     }
   }
-  // Whoever can toggle permissions can also hand out Tool access, even before they have it themselves
-  // (otherwise only the Super Admin could ever switch it on for the first person).
-  const showAccessToggle = canPermissions && employee.role.name !== "SUPER_ADMIN" && !isRequest;
+  // Whoever can toggle permissions can also hand out Access provisioning, even before they have it
+  // themselves (otherwise only the Super Admin could ever switch it on for the first person). It sits
+  // in the Permissions list now; a joining request doesn't get it until they're onboarded.
   // External logins' permissions are the Super Admin's to set, as on the old Permissions page.
   const showPermissions = canPermissions && employee.role.name !== "SUPER_ADMIN" && (user.role === "SUPER_ADMIN" || employee.userType !== "EXTERNAL");
   const grants = {
@@ -74,6 +74,7 @@ export default async function EditEmployeePage({ params, searchParams }: {
 
   return (
     <div className="pg">
+      <SectionFlash />
       <AdminHead
         userPermissions={user.permissions}
         title={employee.name || "Edit employee"}
@@ -95,7 +96,7 @@ export default async function EditEmployeePage({ params, searchParams }: {
         </section>
       )}
       {canManage && (
-      <section className="pg-card" aria-labelledby="details-h">
+      <section className="pg-card adm2-sec" id="details" aria-labelledby="details-h">
         <div className="pg-card-head">
           <span className="pg-ico">{DETAILS_ICON}</span>
           <div className="pg-card-titles"><h2 id="details-h" className="pg-card-title">Details</h2></div>
@@ -121,6 +122,7 @@ export default async function EditEmployeePage({ params, searchParams }: {
             dateOfBirth: employee.dateOfBirth ? toISODate(employee.dateOfBirth) : "",
             workMode: employee.workMode as "OFFICE" | "REMOTE",
             gender: (employee.gender ?? "") as "" | "FEMALE" | "MALE",
+            designation: employee.designation ?? "",
             // Bank details and PAN are no longer part of this form, and the save
             // action never writes them, so the stored values stay as they are.
           }}
@@ -128,10 +130,14 @@ export default async function EditEmployeePage({ params, searchParams }: {
       </section>
       )}
 
-      {canManage && employee.userType === "EMPLOYEE" && <KycCard userId={employee.id} viewer={user} personEmail={employee.email} />}
+      {canManage && employee.userType === "EMPLOYEE" && (
+        <div id="kyc" className="adm2-sec">
+          <KycCard userId={employee.id} viewer={user} personEmail={employee.email} />
+        </div>
+      )}
 
       {showPermissions && (
-        <section className="pg-card" aria-labelledby="perms-h">
+        <section className="pg-card adm2-sec" id="permissions" aria-labelledby="perms-h">
           <div className="pg-card-head">
             <span className="pg-ico">{PERMS_ICON}</span>
             <div className="pg-card-titles">
@@ -142,25 +148,21 @@ export default async function EditEmployeePage({ params, searchParams }: {
           <PermissionMatrix
             single
             employees={[{ id: employee.id, name: employee.name, email: employee.email }]}
-            permissions={VISIBLE_PERMISSIONS.filter((p) => p.key !== "access.manage").map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
+            permissions={VISIBLE_PERMISSIONS.filter((p) => !(isRequest && p.key === "access.manage")).map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
             grants={grants}
+            adminIncluded={{ keys: ["access.manage"], core: ADMIN_CORE_KEYS, note: "Included with Admin access: they can manage tool access and onboard or offboard people." }}
           />
         </section>
       )}
 
       {/* Not on the locked design: tool access (job role, checks, tools, runs) for this person, kept below. */}
-      {(showAccess || showAccessToggle) && (
-        <div className="adm2-legacy">
+      {showAccess && accessData && (
+        <div className="adm2-legacy adm2-sec" id="tools">
           <div id="access" style={{ scrollMarginTop: 16 }}>
             <h2 className="pg-card-title">Access</h2>
             <p className="pg-card-sub" style={{ margin: "2px 0 0" }}>Job role, checks, tool access, and onboarding or offboarding runs.</p>
           </div>
-          {canPermissions && (
-            <section className="studio-card">
-              <AccessPermissionToggle userId={employee.id} initialOn={grants[employee.id].includes("access.manage")} viaAdmin={accessOf(grants[employee.id]) === "ADMIN"} />
-            </section>
-          )}
-          {showAccess && accessData && <PersonAccess data={accessData} run={shownRun} />}
+          <PersonAccess data={accessData} run={shownRun} />
         </div>
       )}
 

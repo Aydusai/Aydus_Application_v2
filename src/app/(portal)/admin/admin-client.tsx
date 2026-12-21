@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { PersonPhoto } from "@/app/(portal)/avatar";
+import { Select, ConfirmDialog } from "@/app/(portal)/ui";
 import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
 import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
 
@@ -130,6 +131,8 @@ export function EmployeeForm({
   // Leave eligibility in the leave engine; never shown to or set by the
   // employee themselves.
   const [gender, setGender] = useState<"" | "FEMALE" | "MALE">((initial?.gender as "" | "FEMALE" | "MALE") ?? "");
+  // Job title, e.g. "Creator Manager". Edit only (the person can also set it from the sidebar).
+  const [designation, setDesignation] = useState(initial?.designation ?? "");
   const [access, setAccess] = useState<Access>("EMPLOYEE");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
@@ -168,6 +171,7 @@ export function EmployeeForm({
       workMode,
       gender,
       ...(isCreate && isEmployee ? { access } : {}),
+      ...(!isCreate ? { designation } : {}),
     };
 
     startT(async () => {
@@ -254,30 +258,31 @@ export function EmployeeForm({
         {dobField}
         {joinField}
         <Field label="Status">
-          <select className="adm2-input" value={status} onChange={(e) => setStatus(e.target.value as "ACTIVE" | "EXITED")}>
-            <option value="ACTIVE">Active</option>
-            <option value="EXITED">Exited</option>
-          </select>
+          <Select aria-label="Status" value={status}
+            options={[{ value: "ACTIVE", label: "Active" }, { value: "EXITED", label: "Exited" }]}
+            onChange={(v) => setStatus(v as "ACTIVE" | "EXITED")} />
         </Field>
         {/* Admin-only: never shown to, or settable by, the employee themselves. */}
         {isEmployee && (
           <Field label="Attendance work mode">
-            <select className="adm2-input" value={workMode} onChange={(e) => setWorkMode(e.target.value as "OFFICE" | "REMOTE")}>
-              <option value="OFFICE">In-office</option>
-              <option value="REMOTE">Remote (WFH)</option>
-            </select>
+            <Select aria-label="Attendance work mode" value={workMode}
+              options={[{ value: "OFFICE", label: "In-office" }, { value: "REMOTE", label: "Remote (WFH)" }]}
+              onChange={(v) => setWorkMode(v as "OFFICE" | "REMOTE")} />
           </Field>
         )}
         {/* Admin-only. Only gates Menstrual Leave eligibility. */}
         {isEmployee && (
           <Field label="Gender">
-            <select className="adm2-input" value={gender} onChange={(e) => setGender(e.target.value as "" | "FEMALE" | "MALE")}>
-              <option value="">Not set</option>
-              <option value="FEMALE">Female</option>
-              <option value="MALE">Male</option>
-            </select>
+            <Select aria-label="Gender" value={gender}
+              options={[{ value: "", label: "Not set" }, { value: "FEMALE", label: "Female" }, { value: "MALE", label: "Male" }]}
+              onChange={(v) => setGender(v as "" | "FEMALE" | "MALE")} />
           </Field>
         )}
+        <label className="adm2-field">
+          <span>Designation</span>
+          <input className="adm2-input" value={designation} maxLength={60} placeholder="e.g. Creator Manager" autoComplete="off"
+            onChange={(e) => setDesignation(e.target.value.replace(/\s{2,}/g, " ").slice(0, 60))} />
+        </label>
         {status === "EXITED" && (
           <Field label="Exit date">
             <DatePicker flow value={exitDate} onChange={setExitDate} placeholder="Choose a date" />
@@ -294,32 +299,44 @@ export function EmployeeForm({
   );
 }
 
+const EMPLOYMENT_OPTIONS = [
+  { value: "FULL_TIME", label: "Full time" },
+  { value: "INTERNSHIP", label: "Internship" },
+  { value: "FREELANCE", label: "Freelance" },
+];
+
 function EmploymentTypeSelect({ value, onChange }: { value: string; onChange: (v: EmployeeInput["employmentType"] & string) => void }) {
   return (
-    <select className="adm2-input" value={value} onChange={(e) => onChange(e.target.value as EmployeeInput["employmentType"] & string)}>
-      <option value="">Select</option>
-      <option value="FULL_TIME">Full time</option>
-      <option value="INTERNSHIP">Internship</option>
-      <option value="FREELANCE">Freelance</option>
-    </select>
+    <Select aria-label="Employment type" value={value} placeholder="Select" options={EMPLOYMENT_OPTIONS}
+      onChange={(v) => onChange(v as EmployeeInput["employmentType"] & string)} />
   );
 }
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
- * Day / Month / Year selects rather than the calendar picker: paging a
+ * Day / Month / Year dropdowns rather than the calendar picker: paging a
  * month-at-a-time calendar back thirty years to someone's birthday is miserable.
+ * Our styled dropdowns (type a number or month to jump). Years stop 14 years
+ * back, so no future date can be picked.
  * Emits "YYYY-MM-DD" once all three are chosen and form a real date, else "".
  */
-export function DobInput({ value, onChange, selectStyle: styleOverride }: { value: string; onChange: (v: string) => void; selectStyle?: React.CSSProperties }) {
+export function DobInput({ value, onChange, invalid = false }: {
+  value: string; onChange: (v: string) => void;
+  /** Red border on all three (a form's "please fill this" state). */
+  invalid?: boolean;
+  /** @deprecated Old inline style for native selects; ignored. */
+  selectStyle?: React.CSSProperties;
+}) {
   const [y0, m0, d0] = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split("-") : ["", "", ""];
   const [y, setY] = useState(y0);
   const [m, setM] = useState(m0);
   const [d, setD] = useState(d0);
 
   const thisYear = new Date().getUTCFullYear();
-  const years = useMemo(() => Array.from({ length: 70 }, (_, i) => String(thisYear - 14 - i)), [thisYear]);
+  const days = useMemo(() => Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1).padStart(2, "0"), label: String(i + 1) })), []);
+  const months = useMemo(() => MONTH_NAMES.map((label, i) => ({ value: String(i + 1).padStart(2, "0"), label })), []);
+  const years = useMemo(() => Array.from({ length: 70 }, (_, i) => { const v = String(thisYear - 14 - i); return { value: v, label: v }; }), [thisYear]);
 
   function emit(ny: string, nm: string, nd: string) {
     if (!ny || !nm || !nd) { onChange(""); return; }
@@ -328,27 +345,12 @@ export function DobInput({ value, onChange, selectStyle: styleOverride }: { valu
     onChange(real ? `${ny}-${nm}-${nd}` : "");
   }
 
-  // With no override, the selects take the Flow input look from .ops-dob.
-  const small: React.CSSProperties | undefined = styleOverride ? { ...styleOverride, width: "auto", flex: 1, minWidth: 0 } : undefined;
-  const cls = styleOverride ? undefined : "fl-input";
+  const cls = invalid ? "adm2-bad" : "";
   return (
-    <div className="ops-dob">
-      <select aria-label="Day" className={cls} style={small} value={d} onChange={(e) => { setD(e.target.value); emit(y, m, e.target.value); }}>
-        <option value="">Day</option>
-        {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((v) => (
-          <option key={v} value={v}>{Number(v)}</option>
-        ))}
-      </select>
-      <select aria-label="Month" className={cls} style={small} value={m} onChange={(e) => { setM(e.target.value); emit(y, e.target.value, d); }}>
-        <option value="">Month</option>
-        {MONTH_NAMES.map((label, i) => (
-          <option key={label} value={String(i + 1).padStart(2, "0")}>{label}</option>
-        ))}
-      </select>
-      <select aria-label="Year" className={cls} style={small} value={y} onChange={(e) => { setY(e.target.value); emit(e.target.value, m, d); }}>
-        <option value="">Year</option>
-        {years.map((v) => <option key={v} value={v}>{v}</option>)}
-      </select>
+    <div className="ops-dob adm2-dob">
+      <Select aria-label="Day" placeholder="Day" className={cls} value={d} options={days} menuMinWidth={96} onChange={(v) => { setD(v); emit(y, m, v); }} />
+      <Select aria-label="Month" placeholder="Month" className={cls} value={m} options={months} menuMinWidth={110} onChange={(v) => { setM(v); emit(y, v, d); }} />
+      <Select aria-label="Year" placeholder="Year" className={cls} value={y} options={years} menuMinWidth={110} onChange={(v) => { setY(v); emit(v, m, d); }} />
     </div>
   );
 }
@@ -357,13 +359,21 @@ const PLUS_ICON = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" st
 
 /**
  * "Add a person" as a top-right action rather than a form permanently occupying
- * the page. Two ways in: HR fills the details now, or sends the new hire a
- * joining link to fill them (with KYC) themselves.
+ * the page. It goes straight to the joining link: HR picks the employment type
+ * and the new hire fills in their own details (with KYC). The old "I'll fill in
+ * their details" path (EmployeeForm mode="create" / createEmployee) is kept in
+ * the code but no longer offered.
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function AddPersonButton({ roles, canGrantAdmin = false }: { roles: RoleOption[]; canGrantAdmin?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"fill" | "link">("fill");
-  const close = () => { setOpen(false); setMode("fill"); };
+  const close = () => setOpen(false);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".ui-pop")) close(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [open]);
   const foot = (primary: React.ReactNode) => (
     <div className="adm2-dlg-foot">
       <button type="button" className="pg-btn" onClick={close}>Cancel</button>
@@ -385,17 +395,7 @@ export function AddPersonButton({ roles, canGrantAdmin = false }: { roles: RoleO
               <button type="button" className="adm2-x" onClick={close} aria-label="Close">{X_ICON}</button>
             </div>
             <div className="adm2-dlg-body">
-              <div role="group" aria-label="How to add them" className="adm2-modes">
-                {([["fill", "I'll fill in their details", "Enter everything here now."], ["link", "Send them a link", "They fill in the joining form themselves."]] as const).map(([m, label, hint]) => (
-                  <button key={m} type="button" className="adm2-mode" aria-pressed={mode === m} onClick={() => setMode(m)}>
-                    <span className="adm2-mode-dot" aria-hidden="true" />
-                    <span className="adm2-mode-txt"><b>{label}</b><span>{hint}</span></span>
-                  </button>
-                ))}
-              </div>
-              {mode === "fill"
-                ? <EmployeeForm roles={roles} mode="create" canGrantAdmin={canGrantAdmin} footer={(btn) => <FooterPortal>{foot(btn)}</FooterPortal>} />
-                : <IntakeLinkPanel footer={(btn) => <FooterPortal>{foot(btn)}</FooterPortal>} />}
+              <IntakeLinkPanel footer={(btn) => <FooterPortal>{foot(btn)}</FooterPortal>} />
             </div>
             <div id="adm2-add-foot" />
           </div>
@@ -710,8 +710,9 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
   const [copied, setCopied] = useState(false);
   const [pending, startT] = useTransition();
 
+  const [asking, setAsking] = useState(false);
   const handleReset = () => {
-    if (!confirm(`Generate a new temporary password for ${userEmail}?\n\nTheir current password keeps working. If they sign in with the temporary one instead, they'll be asked to set a new password.`)) return;
+    setAsking(false);
     setErr(""); setTemp(""); setCopied(false);
     startT(async () => {
       const res = await resetEmployeePasswordAction(userId);
@@ -749,7 +750,12 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
           </button>
         </span>
       )}
-      <button type="button" className="pg-btn" onClick={handleReset} disabled={pending}>
+      {asking && (
+        <ConfirmDialog tone="primary" title="Reset password?" confirmLabel="Reset password"
+          body={<>Generate a new temporary password for {userEmail}. Their current password keeps working. If they sign in with the temporary one instead, they&apos;ll be asked to set a new password.</>}
+          onConfirm={handleReset} onCancel={() => setAsking(false)} />
+      )}
+      <button type="button" className="pg-btn" onClick={() => setAsking(true)} disabled={pending}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
         {pending ? "Resetting…" : "Reset password"}
       </button>
@@ -760,13 +766,13 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
 export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; userLabel: string }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
+  const [asking, setAsking] = useState(false);
   const [err, setErr] = useState("");
 
   function remove() {
-    if (!confirm(`Delete ${userLabel}? This permanently removes the account and their leave history. This can’t be undone.`)) return;
     startT(async () => {
       const res = await deleteEmployeeAction(userId);
-      if (!res.ok) { setErr(res.message || "Couldn’t delete this employee."); return; }
+      if (!res.ok) { setAsking(false); setErr(res.message || "Couldn’t delete this employee."); return; }
       router.push("/admin/employees");
       router.refresh();
     });
@@ -777,13 +783,18 @@ export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; us
       <div className="pg-card-head" style={{ justifyContent: "space-between" }}>
         <div style={{ flex: "1 1 240px", minWidth: 0 }}>
           <h2 className="pg-card-title">Delete employee</h2>
-          <div className="pg-card-sub">Removes the account and their leave history. This can&apos;t be undone.</div>
+          <div className="pg-card-sub">Removes them from the portal and they can&apos;t sign in. Their leave, attendance and other records are kept.</div>
           {err && <div className="pg-card-sub" role="alert" style={{ color: "#B42318", marginTop: 4 }}>{err}</div>}
         </div>
-        <button type="button" className="pg-btn danger" onClick={remove} disabled={pending}>
+        <button type="button" className="pg-btn danger" onClick={() => { setErr(""); setAsking(true); }} disabled={pending}>
           {pending ? "Deleting…" : "Delete employee"}
         </button>
       </div>
+      {asking && (
+        <ConfirmDialog title={`Delete ${userLabel}?`} confirmLabel="Delete employee" pending={pending}
+          body="They're removed from the portal and can't sign in. Their leave, attendance and other records are kept."
+          onConfirm={remove} onCancel={() => setAsking(false)} />
+      )}
     </section>
   );
 }
@@ -813,12 +824,16 @@ export function PermissionMatrix({
   permissions,
   grants,
   single = false,
+  adminIncluded,
 }: {
   employees: MatrixEmployee[];
   permissions: MatrixPerm[];
   grants: Record<string, string[]>; // userId -> array of permission keys
   /** One person's page: just their switches, no people list or name card. */
   single?: boolean;
+  /** Switches that come with Admin access: shown on and locked while the person
+   *  holds every one of `core` (they read as Admin). */
+  adminIncluded?: { keys: string[]; core: string[]; note: string };
 }) {
   const [state, setState] = useState<Record<string, Set<string>>>(() => {
     const s: Record<string, Set<string>> = {};
@@ -889,14 +904,16 @@ export function PermissionMatrix({
       <>
         {error && <p className="adm2-err" role="alert">{error}</p>}
         {permissions.map((p) => {
-          const on = has(selected.id, p.key);
+          const viaAdmin = !!adminIncluded && adminIncluded.keys.includes(p.key) && adminIncluded.core.every((k) => has(selected.id, k));
+          const on = viaAdmin || has(selected.id, p.key);
           return (
             <div key={p.key} className="adm2-wk">
               <span className="adm2-wk-main">
                 <span className="adm2-wk-title">{p.label}</span>
-                {p.description && <span className="adm2-wk-sub">{p.description}</span>}
+                {(viaAdmin ? adminIncluded?.note : p.description) && <span className="adm2-wk-sub">{viaAdmin ? adminIncluded?.note : p.description}</span>}
               </span>
-              <button type="button" role="switch" aria-checked={on} aria-label={p.label} className={`adm2-sw${on ? " on" : ""}`} onClick={() => toggle(selected.id, p.key)} />
+              <button type="button" role="switch" aria-checked={on} aria-label={viaAdmin ? `${p.label} (included with Admin)` : p.label}
+                className={`adm2-sw${on ? " on" : ""}`} disabled={viaAdmin} onClick={() => toggle(selected.id, p.key)} />
             </div>
           );
         })}

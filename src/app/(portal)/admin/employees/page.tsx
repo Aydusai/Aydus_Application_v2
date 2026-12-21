@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, can, fmtDate, accessOf, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AddPersonButton, PendingInvites, AdminHead } from "../admin-client";
-import { PeopleSection, type PersonRow, type ManagerOption } from "../people-table";
+import { PeopleSection, type PersonRow, type ManagerOption, type RowMenuRights } from "../people-table";
 import { ExternalLogins, type ExternalRow } from "./external-logins";
 import { canManageAccess } from "@/lib/access/guard";
 import { LIVE_GRANT_STATUSES, stageOf } from "@/lib/access/plan";
@@ -27,6 +27,14 @@ export default async function EmployeesPage() {
   if (!((canView && isAdminAccess(user)) || canAccess)) redirect("/?denied=1");
   // ⋯ opens a person's page: details and password (manage), permissions (toggle permissions), tools (access).
   const canOpen = canManage || canPermissions || canAccess;
+  // The row ⋯ menu jumps to one section each, shown only where the person page shows it.
+  const adminView = (canManage || canPermissions) && isAdminAccess(user);
+  const rowMenu: RowMenuRights = {
+    details: canManage && adminView,
+    kyc: canManage && adminView,
+    permissions: canPermissions && adminView,
+    tools: canAccess,
+  };
   // Who approves whose Leave / WFH (was the Managers tab): the same check as
   // setEmployeeManagersAction, which every Administration viewer passes.
   const canSetManagers = isAdminAccess(user);
@@ -37,7 +45,8 @@ export default async function EmployeesPage() {
     // status, so listing it among people just invited confusion.
     prisma.user.findMany({
       // Joining forms wait under Pending invites until someone presses Onboard.
-      where: { role: { name: { not: "SUPER_ADMIN" } }, status: { not: "REQUESTED" } },
+      // Deleted people (soft delete) stay in the database but leave the list.
+      where: { role: { name: { not: "SUPER_ADMIN" } }, status: { not: "REQUESTED" }, deletedAt: null },
       orderBy: [{ status: "asc" }, { name: "asc" }],
       include: {
         userPermissions: { select: { permission: { select: { key: true } } } },
@@ -56,7 +65,7 @@ export default async function EmployeesPage() {
       : Promise.resolve([]),
     canManage
       ? prisma.user.findMany({
-          where: { status: "REQUESTED", userType: "EMPLOYEE" },
+          where: { status: "REQUESTED", userType: "EMPLOYEE", deletedAt: null },
           orderBy: { createdAt: "desc" },
           select: { id: true, name: true, email: true, personalEmail: true, employmentType: true, createdAt: true, userPermissions: { select: { permission: { select: { key: true } } } } },
         })
@@ -123,7 +132,7 @@ export default async function EmployeesPage() {
         {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
       </AdminHead>
       <div className="pg-body">
-        <PeopleSection people={rows} canOpen={canOpen} canSetAccess={canPermissions} canSetManagers={canSetManagers}
+        <PeopleSection people={rows} canOpen={rowMenu} canSetAccess={canPermissions} canSetManagers={canSetManagers}
           managerOptions={managerOptions} managerNames={managerNames} />
         {canManage && <PendingInvites forms={submitted} invites={pendingInvites} intakeLinks={intakeLinks} canSetAccess={canPermissions} />}
         {externals.length > 0 && <ExternalLogins people={externals} canOpen={canOpen} />}

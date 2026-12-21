@@ -3,7 +3,7 @@
  * Idempotent - safe to run repeatedly (upserts). Run: `npm run db:seed`.
  */
 import { PrismaClient } from "@prisma/client";
-import { PERMISSIONS, ROLES, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName, GOAL_STATUS_BUILTINS, RESERVED_SLUGS } from "../src/lib/core";
+import { PERMISSIONS, ROLES, DEFAULT_GRANTS, ADMIN_CORE_KEYS, EMPLOYEE_DEFAULT_PERMISSIONS, defaultBoardName, GOAL_STATUS_BUILTINS, RESERVED_SLUGS } from "../src/lib/core";
 import { hashPassword, generateTempPassword } from "../src/lib/password";
 import { encryptField, encryptionEnabled, isEncrypted } from "../src/lib/secret-box";
 import higgsfieldImport from "./data/higgsfield-import.json";
@@ -80,6 +80,28 @@ async function main() {
     }
     await prisma.rolePermission.deleteMany({ where: { roleId: employeeRole.id } });
     console.log(`✓ Moved ${empRolePerms.length} EMPLOYEE role permission(s) to ${empUsers.length} user grant(s)`);
+  }
+
+  // 3c) Admin access now includes Access provisioning (access.manage). Give it
+  // to everyone who already reads as Admin (holds every Admin permission).
+  // Grant only, never remove. Idempotent.
+  const accessManage = await prisma.permission.findUnique({ where: { key: "access.manage" } });
+  if (accessManage) {
+    const withGrants = await prisma.user.findMany({
+      where: { userType: { not: "EXTERNAL" }, userPermissions: { none: { permissionId: accessManage.id } } },
+      select: { id: true, userPermissions: { select: { permission: { select: { key: true } } } } },
+    });
+    const admins = withGrants.filter((u) => {
+      const keys = u.userPermissions.map((g) => g.permission.key);
+      return ADMIN_CORE_KEYS.every((k) => keys.includes(k));
+    });
+    if (admins.length > 0) {
+      await prisma.userPermission.createMany({
+        data: admins.map((u) => ({ userId: u.id, permissionId: accessManage.id })),
+        skipDuplicates: true,
+      });
+      console.log(`✓ Gave Access provisioning to ${admins.length} existing Admin(s)`);
+    }
   }
 
   // 4) Bootstrap super admin (from env)

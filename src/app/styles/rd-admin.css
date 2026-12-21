@@ -40,8 +40,9 @@
 .adm2-mails .soft { font-size: 12.5px; color: #64748B; }
 .adm2-cp { border: 0; background: none; padding: 2px; margin-left: 4px; color: #94A3B8; cursor: pointer; display: inline-flex; vertical-align: middle; border-radius: 4px; }
 .adm2-cp:hover, .adm2-cp.is-done { color: #6941C6; background: #F1F5F9; }
-.adm2-more { border: 0; background: none; color: #64748B; cursor: pointer; padding: 4px; display: flex; border-radius: 6px; }
-.adm2-more:hover { background: #F1F5F9; color: var(--c-ink); }
+.adm2-more { width: 32px; height: 32px; box-sizing: border-box; border: 0; background: none; color: #64748B; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; flex: none; }
+.adm2-more svg { width: 18px; height: 18px; }
+.adm2-more:hover, .adm2-more[aria-expanded="true"] { background: #F1F5F9; color: var(--c-ink); }
 .adm2-fold-foot { padding: 12px 20px; border-top: 1px solid #F1F5F9; }
 .adm2-fold { border: 0; background: none; padding: 0; display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--font-text); color: #475569; cursor: pointer; }
 .adm2-fold span { color: #94A3B8; }
@@ -189,3 +190,33 @@
 .adm2-mail { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .adm2-mail-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .adm2-mail .adm2-cp { flex: none; margin-left: 0; }
+
+/* ── Menus: row ⋯ menu and the Admin / Employee picker (white, rounded, soft shadow, violet tick) ── */
+.adm2-menu { position: fixed; z-index: 80; padding: 4px; box-sizing: border-box; max-width: calc(100vw - 16px); border-radius: 10px; background: #fff; border: 1px solid #EAECF0; box-shadow: 0 12px 24px -6px rgba(16,24,40,.12), 0 4px 8px -2px rgba(16,24,40,.06); display: flex; flex-direction: column; gap: 2px; animation: ui-pop-in .14s var(--ease-out, ease); font-family: var(--font-text); }
+.adm2-menu > a, .adm2-menu > button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; box-sizing: border-box; border: 0; border-radius: 6px; background: none; font: 500 13.5px var(--font-text); color: var(--c-ink); text-align: left; text-decoration: none; cursor: pointer; width: 100%; }
+.adm2-menu > a:hover, .adm2-menu > button:hover:not(:disabled) { background: #F8FAFC; }
+.adm2-menu > button:disabled { opacity: .45; cursor: default; }
+.adm2-menu-ico { display: inline-flex; color: #64748B; flex: none; }
+.adm2-menu-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.adm2-menu-txt small { font-size: 12px; font-weight: 400; color: #64748B; }
+.adm2-menu-tick { display: inline-flex; color: #7F56D9; flex: none; }
+.adm2-menu [aria-checked="true"] .adm2-menu-ico { color: #7F56D9; }
+/* Any remaining black menu radio reads violet now. */
+[aria-checked="true"] > .ops-radio { box-shadow: inset 0 0 0 5px #7F56D9; }
+
+/* ── Person page: sections the Employees menu jumps to, lit up for a moment ── */
+.adm2-sec { scroll-margin-top: 16px; border-radius: 10px; }
+@media (max-width: 868px) { .adm2-sec { scroll-margin-top: 72px; } }
+.adm2-sec.is-flash { animation: adm2-flash 1.8s ease-out; }
+@keyframes adm2-flash { 0%, 35% { box-shadow: 0 0 0 3px rgba(127,86,217,.35); } 100% { box-shadow: 0 0 0 3px rgba(127,86,217,0); } }
+@media (prefers-reduced-motion: reduce) { .adm2-sec.is-flash { animation: none; box-shadow: 0 0 0 3px rgba(127,86,217,.3); } }
+
+/* ── Styled dropdowns in admin forms and the joining forms ── */
+.ops-dob.adm2-dob { display: flex; gap: 8px; }
+.ops-dob.adm2-dob > .ui-field { flex: 1 1 0; min-width: 0; }
+.ui-field.adm2-bad, .ui-field.adm2-bad:hover { border-color: #F04438; }
+.adm2-input:focus { box-shadow: 0 0 0 3px rgba(127,86,217,.14); }
+/* Slack escalation: the min / hrs unit beside each time */
+.ui-field.esc-unit-sel { width: 86px; flex: none; }
+.ui-field.esc-unit-sel.adm2-bad { border-color: #FDA29B; }
+.ui-field.adm2-level { width: 140px; max-width: 100%; }

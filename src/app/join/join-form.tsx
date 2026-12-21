@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { submitOnboardingIntakeAction, checkIfscAction } from "@/app/actions";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { DobInput } from "@/app/(portal)/admin/admin-client";
+import { Select } from "@/app/(portal)/ui";
 import { kycSchema, COUNTRY_CODES } from "@/lib/kyc";
 import { AuthTitle, AuthBanner } from "@/app/login/auth-ui";
 
@@ -211,15 +212,12 @@ export function JoinForm({ token }: { token: string; typeLabel?: string }) {
             placeholder="you@gmail.com" className={show("personalEmail") ? "rda-input is-bad" : "rda-input"} autoComplete="email" aria-invalid={!!show("personalEmail")} />
         </Row>
         <Row k="dateOfBirth" label="Date of birth" error={show("dateOfBirth")}>
-          <div onBlur={leave("dateOfBirth")}><DobInput value={dateOfBirth} onChange={setDateOfBirth} selectStyle={show("dateOfBirth") ? DOB_BAD : DOB_SELECT} /></div>
+          <div onBlur={leave("dateOfBirth")}><DobInput value={dateOfBirth} onChange={setDateOfBirth} invalid={!!show("dateOfBirth")} /></div>
         </Row>
         <Row k="gender" label="Gender" error={show("gender")}>
-          <select id="gender" value={gender} onChange={(e) => { setGender(e.target.value as typeof gender); setTouched((t) => ({ ...t, gender: true })); }}
-            className={show("gender") ? "rda-input rda-select is-bad" : "rda-input rda-select"} aria-invalid={!!show("gender")}>
-            <option value="">Select</option>
-            <option value="FEMALE">Female</option>
-            <option value="MALE">Male</option>
-          </select>
+          <Select id="gender" aria-label="Gender" value={gender} placeholder="Select" className={show("gender") ? "adm2-bad" : ""}
+            options={[{ value: "FEMALE", label: "Female" }, { value: "MALE", label: "Male" }]}
+            onChange={(v) => { setGender(v as typeof gender); setTouched((t) => ({ ...t, gender: true })); }} />
         </Row>
         <Row k="joinDate" label="Joining date" error={show("joinDate")}>
           <div onBlur={leave("joinDate")} className={show("joinDate") ? "rda-date-bad" : undefined}><DatePicker flow value={joinDate} onChange={setJoinDate} placeholder="Day / Month / Year" /></div>
@@ -274,9 +272,9 @@ export function JoinForm({ token }: { token: string; typeLabel?: string }) {
             </Row>
             <Row k={pk} label="Phone number" error={show(pk)}>
               <div className="rda-phone">
-                <select aria-label="Country code" value={cc[n]} className="rda-input rda-select" onChange={(e) => { setCc({ ...cc, [n]: e.target.value }); setPhoneNum({ ...phoneNum, [n]: phoneNum[n].slice(0, e.target.value === "+91" ? 10 : 12) }); }}>
-                  {COUNTRY_CODES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
-                </select>
+                <Select aria-label="Country code" value={cc[n]} menuMinWidth={200}
+                  options={COUNTRY_CODES.map((c) => ({ value: c.code, label: c.label }))}
+                  onChange={(v) => { setCc({ ...cc, [n]: v }); setPhoneNum({ ...phoneNum, [n]: phoneNum[n].slice(0, v === "+91" ? 10 : 12) }); }} />
                 <input id={pk} type="tel" inputMode="numeric" autoComplete="off" placeholder={cc[n] === "+91" ? "98765 43210" : "Phone number"}
                   value={phoneNum[n]} onChange={(e) => setPhoneNum({ ...phoneNum, [n]: onlyDigits(cc[n] === "+91" ? 10 : 12)(e.target.value) })}
                   onBlur={leave(pk)} className={show(pk) ? "rda-input is-bad" : "rda-input"} aria-invalid={!!show(pk)} />
@@ -340,9 +338,3 @@ function FileField({ k, label, accept, file, onPick, hint: text, error }: { k: s
   );
 }
 
-// The date-of-birth dropdowns take inline styles.
-const DOB_SELECT: React.CSSProperties = {
-  height: 36, boxSizing: "border-box", padding: "0 8px", border: "1px solid #E2E8F0", borderRadius: 6, background: "#fff",
-  font: "400 13.5px var(--font-text)", color: "#0F172A", outline: "none",
-};
-const DOB_BAD: React.CSSProperties = { ...DOB_SELECT, borderColor: "#F04438" };
