@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import {
   listLeaveBalancesAction,
   fixLeaveBalancesAction,
@@ -409,7 +410,7 @@ export function TeamRecords() {
       {cancelling && (
         <ConfirmDialog
           title="Cancel this request?"
-          body={`${cancelling.person} · ${typeLabelOf(cancelling)} · ${cancelling.startDate === cancelling.endDate ? fmtDay(cancelling.startDate) : `${fmtDay(cancelling.startDate)} - ${fmtDay(cancelling.endDate)}`}. It stays on record as cancelled by you${cancelling.status === "APPROVED" ? ", and any days it used go back on their balance" : ""}. They get a notification.`}
+          body={`${cancelling.person} · ${typeLabelOf(cancelling)} · ${cancelling.startDate === cancelling.endDate ? fmtDay(cancelling.startDate) : `${fmtDay(cancelling.startDate)} - ${fmtDay(cancelling.endDate)}`}. It stays on record as cancelled by you. They get a notification.`}
           confirmLabel="Cancel request"
           cancelLabel="Keep it"
           pendingLabel="Cancelling…"
@@ -466,8 +467,8 @@ export function TeamRecords() {
                       <td>
                         <div className="rda-acts">
                           {r.status === "PENDING" && <button type="button" className="rda-lnk" disabled={mailing} onClick={() => emailManager(r.id)}>Email manager</button>}
-                          {(r.status === "PENDING" || r.status === "APPROVED") && <button type="button" className="rda-lnk" onClick={() => setCancelling(r)}>Cancel</button>}
-                          <button type="button" className="rda-lnk is-danger" onClick={() => setDeleting(r)}>Delete</button>
+                          {/* Cancel only while pending: an approved request can't be cancelled by anyone. */}
+                          <RecordMenu name={r.person} canCancel={r.status === "PENDING"} onCancel={() => setCancelling(r)} onDelete={() => setDeleting(r)} />
                         </div>
                       </td>
                     </tr>
@@ -480,6 +481,57 @@ export function TeamRecords() {
         </>
       )}
     </section>
+  );
+}
+
+const DOTS = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></svg>;
+const X16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m15 9-6 6M9 9l6 6" /></svg>;
+const TRASH16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>;
+
+/** ⋯ on a leave record: Cancel request (pending only) and Delete. Same look as the people list's row menu. */
+function RecordMenu({ name, canCancel, onCancel, onDelete }: { name: string; canCancel: boolean; onCancel: () => void; onDelete: () => void }) {
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    document.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", esc); };
+  }, [menu]);
+  const n = canCancel ? 2 : 1;
+  const h = n * 36 + 8 + (n - 1) * 2;
+  const pick = (fn: () => void) => () => { setMenu(null); fn(); };
+  return (
+    <>
+      <button type="button" className="adm2-more" aria-label={`Options for ${name}'s record`} title="Options" aria-haspopup="menu" aria-expanded={!!menu}
+        onClick={(e) => {
+          if (menu) { setMenu(null); return; }
+          const r = e.currentTarget.getBoundingClientRect();
+          setMenu({ top: r.bottom + h + 6 > window.innerHeight ? r.top - h - 6 : r.bottom + 6, left: Math.max(8, r.right - 200) });
+        }}>
+        {DOTS}
+      </button>
+      {menu && createPortal(
+        <>
+          <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
+          <div role="menu" aria-label={`Options for ${name}'s record`} className="adm2-menu" style={{ top: menu.top, left: menu.left, width: 200 }}>
+            {canCancel && (
+              <button type="button" role="menuitem" onClick={pick(onCancel)}>
+                <span className="adm2-menu-ico">{X16}</span>
+                <span className="adm2-menu-txt"><span>Cancel request</span></span>
+              </button>
+            )}
+            <button type="button" role="menuitem" className="rda-menu-danger" onClick={pick(onDelete)}>
+              <span className="adm2-menu-ico">{TRASH16}</span>
+              <span className="adm2-menu-txt"><span>Delete</span></span>
+            </button>
+          </div>
+        </>,
+        document.body
+      )}
+    </>
   );
 }
 

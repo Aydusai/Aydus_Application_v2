@@ -262,3 +262,59 @@ body:has(.rdm-hol-dim) .rds-cal.is-fixed { z-index: 92; }
 
 /* Attendance header: Team (admins) and Holidays side by side. */
 .rda-head-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ── Leave requests waiting on you: bar under the tabs (rda-ab-) and the review popup (rda-rv-) ── */
+.rda-ab { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: #F9F5FF; border: 1px solid #E9D7FE; }
+.rda-ab-ico { width: 32px; height: 32px; flex: none; border-radius: 8px; background: #F4F0FF; color: #7F56D9; display: grid; place-items: center; }
+.rda-ab-text { flex: 1; min-width: 0; }
+.rda-ab-title { font-size: 14px; font-weight: 600; color: #53389E; }
+.rda-ab-sub { margin-top: 1px; font-size: 13px; color: #6941C6; overflow-wrap: anywhere; }
+.pg-btn.rda-ab-btn { height: 36px; padding: 0 14px; border-radius: 8px; font-size: 14px; flex: none; }
+.rda-ab-err { margin: 0; }
+.rda-rv-dim { position: fixed; inset: 0; z-index: 89; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: rgba(15,23,42,.12); }
+.rda-rv { width: 600px; max-width: 100%; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); display: flex; flex-direction: column; box-sizing: border-box; background: #fff; border: 1px solid #ECEEF2; border-radius: 14px; box-shadow: 0 24px 48px -16px rgba(15,23,42,.25); overflow: hidden; }
+.rda-rv-head { display: flex; align-items: center; gap: 12px; padding: 18px 14px 14px 20px; }
+.rda-rv-titles { flex: 1; min-width: 0; }
+.rda-rv-title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: 0; line-height: 1.35; color: #0F172A; }
+.rda-rv-sub { margin-top: 2px; font-size: 13px; color: #64748B; }
+.rda-rv-x { width: 32px; height: 32px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: #64748B; cursor: pointer; }
+.rda-rv-x:hover { background: #F4F5F7; color: #0F172A; }
+.rda-rv-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rda-rv-err { margin: 0 20px 12px; }
+.rda-rv-req { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 20px; border-top: 1px solid #F1F2F5; }
+.rda-rv-main { min-width: 0; }
+.rda-rv-name { font-size: 14px; font-weight: 600; color: #0F172A; overflow-wrap: anywhere; }
+.rda-rv-meta { margin-top: 2px; font-size: 13px; color: #64748B; }
+.rda-rv-note { margin-top: 4px; font-size: 13px; color: #475569; overflow-wrap: anywhere; }
+.rda-rv-btns { display: flex; gap: 8px; }
+.pg-btn.rda-rv-btn { height: 32px; padding: 0 12px; border-radius: 8px; }
+@media (max-width: 520px) {
+  .rda-rv-dim { padding: 0; }
+  .rda-rv { width: 100%; height: 100vh; height: 100dvh; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+  .rda-rv-head { padding: 16px 8px 12px 16px; }
+  .rda-rv-err { margin: 0 16px 12px; }
+  .rda-rv-req { grid-template-columns: 36px minmax(0, 1fr); padding: 14px 16px; }
+  .rda-rv-btns { grid-column: 2; }
+}
+@media (max-width: 420px) {
+  .rda-ab { flex-wrap: wrap; }
+  .rda-ab-text { flex: 1 1 calc(100% - 44px); }
+  .pg-btn.rda-ab-btn { margin-left: 44px; }
+}
+
+/* Leave records row menu: Delete in red. */
+.adm2-menu > button.rda-menu-danger, .adm2-menu > button.rda-menu-danger .adm2-menu-ico { color: #B42318; }
+.adm2-menu > button.rda-menu-danger:hover { background: #FEF3F2; }
+
+/* ── Apply tab: "My requests" as tall as "New request"; its list scrolls under a fixed header ── */
+.rda-apply-cols { container-type: inline-size; align-items: stretch; }
+.rda-col-list { display: flex; flex-direction: column; }
+.rda-col-list > .pg-card-head { flex: none; }
+.rda-mine-scroll { flex: 1 1 auto; height: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #D0D5DD transparent; }
+.rda-mine-scroll::-webkit-scrollbar { width: 6px; }
+.rda-mine-scroll::-webkit-scrollbar-thumb { background: #D0D5DD; border-radius: 99px; }
+.rda-mine-scroll::-webkit-scrollbar-track { background: transparent; }
+/* Stacked (form above list, as on a phone): the list keeps its own height, up to ~420px, then scrolls. */
+@container (max-width: 739px) {
+  .rda-mine-scroll { height: auto; max-height: 420px; }
+}

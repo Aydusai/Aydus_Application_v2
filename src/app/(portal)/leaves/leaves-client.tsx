@@ -296,8 +296,9 @@ const SELF_CANCEL_MS = 24 * 60 * 60 * 1000;
 
 /**
  * "My requests": your own requests, newest first. Cancel shows on a pending
- * or approved request for 24 hours after you asked; after that only an
- * admin can cancel it.
+ * request for 24 hours after you asked; after that only an admin can cancel
+ * it. An approved request can't be cancelled by anyone. The card is as tall
+ * as "New request" beside it; the list scrolls inside it under a fixed header.
  */
 export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | null; error: string | null; onCancel: (id: string) => void }) {
   const n = rows?.length ?? 0;
@@ -314,6 +315,7 @@ export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | n
           {rows && <div className="pg-card-sub">{n} request{n === 1 ? "" : "s"}</div>}
         </div>
       </div>
+      <div className="rda-mine-scroll">
       {error && <p className="pg-empty rda-err-text" role="alert">{error}</p>}
       {!rows ? (
         <p className="pg-empty">Loading…</p>
@@ -323,8 +325,7 @@ export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | n
         const off = r.status === "DENIED" || r.status === "CANCELLED";
         const dates = r.startDate === r.endDate ? shortDay(r.startDate) : `${shortDay(r.startDate)} - ${shortDay(r.endDate)}`;
         const days = r.days > 0 ? `${r.days} day${r.days === 1 ? "" : "s"}` : null;
-        const live = r.status === "PENDING" || r.status === "APPROVED";
-        const canCancel = live && now - new Date(r.createdAt).getTime() < SELF_CANCEL_MS;
+        const canCancel = r.status === "PENDING" && now - new Date(r.createdAt).getTime() < SELF_CANCEL_MS;
         // Cancelled by an admin rather than by you: say who.
         const byOther = r.status === "CANCELLED" && !r.cancelledBySelf && r.cancelledByName;
         const meta = [dates, days, r.reason ? `“${r.reason}”` : null].filter(Boolean).join(" · ");
@@ -342,15 +343,16 @@ export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | n
               {canCancel && (
                 <button type="button" className="rda-lnk" onClick={() => setAsking(r)}>Cancel</button>
               )}
-              <span className={`rda-pill s-${r.status}`} title={live && !canCancel ? "Only an admin can cancel now" : undefined}>{STATUS_LABEL[r.status] ?? r.status}</span>
+              <span className={`rda-pill s-${r.status}`} title={r.status === "PENDING" && !canCancel ? "Only an admin can cancel now" : undefined}>{STATUS_LABEL[r.status] ?? r.status}</span>
             </span>
           </div>
         );
       })}
+      </div>
       {asking && (
         <ConfirmDialog
           title="Cancel this request?"
-          body={`${typeLabelOf(asking)} · ${asking.startDate === asking.endDate ? shortDay(asking.startDate) : `${shortDay(asking.startDate)} - ${shortDay(asking.endDate)}`}${asking.status === "APPROVED" ? ". Any days it used go back on your balance." : "."}`}
+          body={`${typeLabelOf(asking)} · ${asking.startDate === asking.endDate ? shortDay(asking.startDate) : `${shortDay(asking.startDate)} - ${shortDay(asking.endDate)}`}.`}
           confirmLabel="Cancel request"
           cancelLabel="Keep it"
           pendingLabel="Cancelling…"

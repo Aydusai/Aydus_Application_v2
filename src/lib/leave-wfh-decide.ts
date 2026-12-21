@@ -4,6 +4,7 @@
 
 import { createHmac, timingSafeEqual } from "crypto";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { audit, notify, sendLeaveWfhDecisionEmail, sendLeaveWfhRequestEmail } from "@/lib/core";
 import { managerIdsOf, toISODate } from "@/lib/attendance-leave";
@@ -90,20 +91,31 @@ export async function decideLeaveWfh(args: {
 
   const label = LEAVE_TYPE_LABEL[req.type as LeaveType] ?? "Leave";
   const dates = `${toISODate(req.startDate)} – ${toISODate(req.endDate)}`;
-  await notify([req.userId], `Your ${label} request (${dates}) was ${status === "APPROVED" ? "approved" : "denied"}.`, { href: "/attendance?tab=apply" });
-
-  const decider = await prisma.user.findUnique({ where: { id: actor.id }, select: { name: true, email: true } });
-  await sendLeaveWfhDecisionEmail({
-    to: req.user.email,
-    name: req.user.name,
-    type: label,
-    startDate: toISODate(req.startDate),
-    endDate: toISODate(req.endDate),
-    approved: status === "APPROVED",
-    decidedBy: decider?.name?.trim() || decider?.email || "Your manager",
-    note: args.note?.trim() || null,
+  // The bell notification and the email to the requester go out after the
+  // answer is sent, so Approve / Deny returns at once instead of waiting on
+  // the mail relay. Same messages as before; a failure is logged, never lost silently.
+  after(async () => {
+    await notify([req.userId], `Your ${label} request (${dates}) was ${status === "APPROVED" ? "approved" : "denied"}.`, { href: "/attendance?tab=apply" })
+      .catch((e) => console.error("leave decision notify failed:", e));
+    try {
+      const decider = await prisma.user.findUnique({ where: { id: actor.id }, select: { name: true, email: true } });
+      await sendLeaveWfhDecisionEmail({
+        to: req.user.email,
+        name: req.user.name,
+        type: label,
+        startDate: toISODate(req.startDate),
+        endDate: toISODate(req.endDate),
+        approved: status === "APPROVED",
+        decidedBy: decider?.name?.trim() || decider?.email || "Your manager",
+        note: args.note?.trim() || null,
+      });
+    } catch (e) {
+      console.error("leave decision email failed:", e);
+    }
   });
 
-  revalidatePath("/attendance");
+  // In the app the Attendance page updates itself (optimistically, then a quiet
+  // reload), so no route re-render is needed there; it would only slow the reply.
+  if (args.via === "Email link") revalidatePath("/attendance");
   return { ok: true, status, who: req.user.name?.trim() || req.user.email, type: label };
 }

@@ -436,9 +436,10 @@ async function undoApprovalEffects(tx: Tx, req: { userId: string; type: string; 
 const SELF_CANCEL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Cancel a request: it stays on record as CANCELLED with who did it and when
- * (never removed), and anything an approved request took from a balance goes
- * back. Shared by the employee's own Cancel and an admin's.
+ * Cancel a pending request: it stays on record as CANCELLED with who did it
+ * and when (never removed). Only a request still waiting on a decision can be
+ * cancelled; once approved it stands (an admin can still delete a wrong record).
+ * Shared by the employee's own Cancel and an admin's.
  */
 async function cancelRequest(
   req: { id: string; userId: string; type: string; status: string; startDate: Date; endDate: Date; elDays: number; slDays: number; mlDays: number; creditDays: number },
@@ -451,9 +452,7 @@ async function cancelRequest(
       where: { id: req.id, status: req.status },
       data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: actor.id, cancelledByName: byName },
     });
-    if (marked.count !== 1) return false;
-    if (req.status === "APPROVED") await undoApprovalEffects(tx, req);
-    return true;
+    return marked.count === 1;
   });
   if (!done) return { ok: false, message: "That request changed in the meantime. Reload and try again." };
 
@@ -464,37 +463,36 @@ async function cancelRequest(
   const range = req.startDate.getTime() === req.endDate.getTime() ? toISODate(req.startDate) : `${toISODate(req.startDate)} to ${toISODate(req.endDate)}`;
   if (byAdmin && req.userId !== actor.id) {
     await notify([req.userId], `${byName} cancelled your ${TYPE_LABEL[req.type as LeaveType] ?? "request"} (${range}).`, { href: "/attendance" });
-  } else if (req.status === "APPROVED") {
-    // Their manager already said yes; let them know it's off.
-    const managerIds = await managerIdsOf(req.userId);
-    if (managerIds.length) await notify(managerIds, `${byName} cancelled their ${TYPE_LABEL[req.type as LeaveType] ?? "request"} (${range}).`, { href: "/attendance" });
   }
   revalidatePath("/attendance");
-  return { ok: true, message: req.status === "APPROVED" ? "Cancelled. Its days are back on the balance." : "Cancelled." };
+  return { ok: true, message: "Cancelled." };
 }
 
 /**
- * Cancel one's own request (pending or approved) within 24 hours of asking.
- * After that only an admin can cancel it, from Team Records.
+ * Cancel one's own pending request within 24 hours of asking. After that only
+ * an admin can cancel it, from Team Records. An approved request can't be
+ * cancelled by anyone.
  */
 export async function cancelLeaveWfhAction(requestId: string): Promise<Result> {
   const user = await requireUser();
   const req = await prisma.leaveWfhRequest.findUnique({ where: { id: requestId } });
   if (!req || req.userId !== user.id || req.status === "DELETED") return { ok: false, message: "That request isn't yours." };
-  if (req.status !== "PENDING" && req.status !== "APPROVED") return { ok: false, message: "That request can't be cancelled any more." };
+  if (req.status === "APPROVED") return { ok: false, message: "This request is already approved, so it can't be cancelled." };
+  if (req.status !== "PENDING") return { ok: false, message: "That request can't be cancelled any more." };
   if (Date.now() - req.createdAt.getTime() > SELF_CANCEL_MS) {
     return { ok: false, message: "It's been more than 24 hours since you asked, so only an admin can cancel this now." };
   }
   return cancelRequest(req, user, false);
 }
 
-/** Admin: cancel anyone's pending or approved request, any time. Kept on record as cancelled, by whom and when. */
+/** Admin: cancel anyone's pending request, any time. Kept on record as cancelled, by whom and when. Approved requests can't be cancelled. */
 export async function adminCancelLeaveRecordAction(id: string): Promise<Result> {
   const user = await requireUser();
   if (!isAdmin(user)) return { ok: false, message: "You can't cancel other people's requests." };
   const req = await prisma.leaveWfhRequest.findUnique({ where: { id } });
   if (!req || req.status === "DELETED") return { ok: false, message: "That record no longer exists." };
-  if (req.status !== "PENDING" && req.status !== "APPROVED") return { ok: false, message: "Only pending or approved requests can be cancelled." };
+  if (req.status === "APPROVED") return { ok: false, message: "This request is already approved, so it can't be cancelled." };
+  if (req.status !== "PENDING") return { ok: false, message: "Only pending requests can be cancelled." };
   return cancelRequest(req, user, true);
 }
 
