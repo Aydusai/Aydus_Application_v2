@@ -148,7 +148,7 @@ export async function addMissingClockOutAction(input: { date: string; time: stri
   const at = istInstant(input.date, input.time);
   if (!at) return { ok: false, message: "Pick a valid time." };
 
-  const entries = await prisma.attendanceEvent.findMany({ where: { userId: user.id, date: day }, select: { time: true }, orderBy: { time: "asc" } });
+  const entries = await prisma.attendanceEvent.findMany({ where: { userId: user.id, date: day, deletedAt: null }, select: { time: true }, orderBy: { time: "asc" } });
   if (entries.length === 0) return { ok: false, message: "There's no clock in on that day." };
   if (entries.length % 2 === 0) return { ok: false, message: "That day already has a clock out." };
   const lastIn = entries[entries.length - 1].time;
