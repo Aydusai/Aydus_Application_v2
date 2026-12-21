@@ -26,6 +26,7 @@ export async function sendDueWeeklyGoalDigests(): Promise<{ processed: number; s
           createdById: { not: board.ownerId },
           // A carried-forward copy isn't new work from someone else.
           carriedFromId: null,
+          deletedAt: null,
         },
         orderBy: { createdAt: "asc" },
         select: { title: true, deadline: true, createdById: true },

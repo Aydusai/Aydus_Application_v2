@@ -586,6 +586,9 @@ model Task {
   carriedToWeek   String?
   carriedFromId   String?
   carriedFromWeek String?
+  // Soft delete: a deleted task stays in the database, hidden everywhere.
+  deletedAt   DateTime?
+  deletedById String?
 
   @@index([boardId])
   @@index([ticketId])
