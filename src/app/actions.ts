@@ -1984,9 +1984,9 @@ export async function listBoardLogsAction(boardId: string): Promise<{ ok: true; 
 async function taskEditAccess(actor: { id: string; role: string; permissions: string[] }, taskId: string) {
   const task = await prisma.task.findUnique({
     where: { id: taskId },
-    select: { boardId: true, createdById: true, isWeeklyGoal: true, ticketId: true, title: true },
+    select: { boardId: true, createdById: true, isWeeklyGoal: true, ticketId: true, title: true, deletedAt: true },
   });
-  if (!task) return { ok: false as const, message: "Task not found." };
+  if (!task || task.deletedAt) return { ok: false as const, message: "Task not found." };
   // A ticket's card mirrors the ticket: resolve or reopen it on the Tickets page.
   if (task.ticketId) return { ok: false as const, message: "This is a ticket - change it from the Tickets page." };
   const access = await getBoardAccess(actor, task.boardId);
@@ -2300,8 +2300,8 @@ export async function setTaskStartDateAction(taskId: string, startDate: string):
  */
 export async function toggleTaskStarAction(taskId: string): Promise<Result> {
   const actor = await requireUser();
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true } });
-  if (!task) return { ok: false, message: "Task not found." };
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { boardId: true, deletedAt: true } });
+  if (!task || task.deletedAt) return { ok: false, message: "Task not found." };
   const access = await getBoardAccess(actor, task.boardId);
   if (!access || !access.canView) return { ok: false, message: "You can’t see this board." };
 
@@ -2351,7 +2351,8 @@ export async function deleteTaskAction(taskId: string): Promise<Result> {
   if (gate.task.isWeeklyGoal) await touchWeeklyGoalDigest(gate.task.boardId, actor.id);
   // A carried-forward copy going away puts its original back in play.
   await prisma.task.updateMany({ where: { carriedToId: taskId }, data: { carriedToId: null, carriedToWeek: null } });
-  await prisma.task.delete({ where: { id: taskId } });
+  // Soft delete: the row stays (with who and when), hidden from every view.
+  await prisma.task.update({ where: { id: taskId }, data: { deletedAt: new Date(), deletedById: actor.id } });
   await logBoard(gate.task.boardId, actor, `deleted ${kindWord(gate.task.isWeeklyGoal)} ${q(gate.task.title)}`, taskId);
   revalidatePath("/kanban");
   return { ok: true };
@@ -2432,7 +2433,7 @@ export async function undoCarryForwardAction(copyId: string): Promise<Result> {
   if (!copy?.carriedFromId) return { ok: false, message: "This wasn't carried forward." };
   await prisma.$transaction([
     prisma.task.updateMany({ where: { id: copy.carriedFromId, carriedToId: copyId }, data: { carriedToId: null, carriedToWeek: null } }),
-    prisma.task.delete({ where: { id: copyId } }),
+    prisma.task.update({ where: { id: copyId }, data: { deletedAt: new Date(), deletedById: actor.id } }),
   ]);
   await logBoard(gate.task.boardId, actor, `undid carrying ${q(gate.task.title)} forward`, copy.carriedFromId);
   revalidatePath("/kanban");

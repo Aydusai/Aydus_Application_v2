@@ -1022,7 +1022,7 @@ function StatusIcon({ status, size = 14 }: { status: TaskStatus; size?: number }
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0 }}><circle cx="8" cy="8" r="6.75" fill="none" stroke="#94A3B8" strokeWidth="1.3" /></svg>
   );
 }
-const STATUS_NAME: Record<TaskStatus, string> = { NOT_STARTED: "To do", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Done" };
+const STATUS_NAME: Record<TaskStatus, string> = { NOT_STARTED: "Not started", IN_PROGRESS: "In progress", PARTLY_DONE: "Partly done", COMPLETE: "Done" };
 
 /** The status circle; click it for To do, In progress, Partly done and Done. */
 function StatusButton({ status, disabled, onChange, label = false }: { status: TaskStatus; disabled?: boolean; onChange: (s: TaskStatus) => void; label?: boolean }) {
@@ -1151,7 +1151,7 @@ function Row({ t, today, focus, selected, a, onGrip }: { t: Item; today: string;
           document.body
         )}
         {confirming && (
-          <ConfirmDialog title="Delete this task?" body={<>&ldquo;{t.title}&rdquo; will be removed. This can&apos;t be undone.</>}
+          <ConfirmDialog title="Delete this task?" body={<>&ldquo;{t.title}&rdquo; will be removed from the board.</>}
             confirmLabel="Delete" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); a.remove(t.id); }} />
         )}
       </td>
@@ -1220,7 +1220,7 @@ function AddRow({ week, kind, goalsBoardId, tasksBoardId, onClose, onAdd, onAdde
               <button type="button" className="ab-addcard-close" aria-label="Cancel" title="Cancel (Esc)" onClick={onClose}>
                 <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
               </button>
-              <button type="submit" className="ab-addcard-send" disabled={!ready} aria-label="Add" title={hasDate ? "Add (Enter)" : "Pick a date first"}>
+              <button type="submit" className="ab-addcard-send" disabled={!title.trim()} aria-label="Add" title={ready ? "Add (Enter)" : hasDate ? "Type a task name" : "Pick a date first"}>
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
               </button>
             </div>
@@ -1279,68 +1279,75 @@ function DetailPanel({ item, weekName, people, a, logsBoardId, onClose, onNav, o
   const commitTitle = () => { const v = title.trim(); if (!v) setTitle(item.title); else if (v !== item.title) a.rename(item.id, v); };
   const prio = priorities.find((p) => p.id === item.priorityId);
   const mine = (logs ?? []).filter((l) => l.text.includes(`“${item.title}”`)).slice(0, 8);
-  const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const when = (iso: string) => new Date(iso).toLocaleString("en-US", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+  // A value cell: the whole thing (icon and text) opens its picker.
+  const clickInner = (e: React.MouseEvent<HTMLElement>) => {
+    const btn = e.currentTarget.querySelector<HTMLButtonElement>("button");
+    if (btn && !btn.contains(e.target as Node) && !btn.disabled) btn.click();
+  };
+  const addedBy = item.createdByName ?? item.assignedBy;
 
   return (
-    <aside className="ab-drawer" aria-label="Task details">
-      <div className="ab-drawer-top">
-        <span className="board-kind task">Task</span>
-        <span>{weekName}</span>
-        <span className="ab-drawer-btns">
-          <button type="button" aria-label="Previous" title="Previous" onClick={() => onNav(-1)}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg></button>
-          <button type="button" aria-label="Next" title="Next" onClick={() => onNav(1)}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg></button>
-          {item.canEdit && (
-            <button type="button" aria-label="More" title="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ top: r.bottom + 6, left: Math.max(8, r.right - 190) }); }}>
-              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-            </button>
-          )}
-          <button type="button" aria-label="Close" title="Close" onClick={onClose}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-        </span>
+    <aside className="tp" aria-label="Task details">
+      <div className="tp-top">
+        <span className="tp-chip">Task</span>
+        <span className="tp-week">{weekName}</span>
+        <button type="button" className="tp-ib" aria-label="Previous task" title="Previous task" onClick={() => onNav(-1)}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg></button>
+        <button type="button" className="tp-ib" aria-label="Next task" title="Next task" onClick={() => onNav(1)}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg></button>
+        {item.canEdit && (
+          <button type="button" className="tp-ib" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ top: r.bottom + 6, left: Math.max(8, r.right - 190) }); }}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+          </button>
+        )}
+        <button type="button" className="tp-ib" aria-label="Close" title="Close" onClick={onClose}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       </div>
 
-      <div className="ab-drawer-body studio-scroll">
-        <div className="ab-drawer-title">
-          <StatusButton status={item.status} disabled={!item.canEdit} onChange={(s) => a.move(item.id, s)} />
+      <div className="tp-body studio-scroll">
+        <div className="tp-title">
           {item.canEdit
             ? <textarea value={title} rows={1} aria-label="Title" onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))} onBlur={commitTitle}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }} />
             : <h2>{item.title}</h2>}
         </div>
 
-        <dl className="ab-props">
-          <dt>Status</dt>
-          <dd><StatusButton label status={item.status} disabled={!item.canEdit} onChange={(s) => a.move(item.id, s)} /></dd>
-          <dt>Priority</dt>
-          <dd><span className="ab-prop-btn">{item.priorityId ? <PriorityPill value={item.priorityId} disabled={!item.canEdit} onChange={(v) => a.priority(item.id, v)} /> : null}{prio?.label ?? "None"}</span></dd>
+        <div className="tp-props">
+          <div className="tp-pr"><span className="tp-pl">Status</span>
+            <span className="tp-pv-wrap"><StatusButton label status={item.status} disabled={!item.canEdit} onChange={(s) => a.move(item.id, s)} /></span></div>
+          <div className="tp-pr"><span className="tp-pl">Priority</span>
+            <span className="tp-pv-wrap">{priorities.length
+              ? <PriorityPill label value={item.priorityId || "prio-normal"} disabled={!item.canEdit} onChange={(v) => a.priority(item.id, v)} />
+              : <span className="tp-pv is-static">{prio?.label ?? "Normal"}</span>}</span></div>
           {people ? (
-            <>
-              <dt>Assigned to</dt>
-              <dd><AssigneeCell value={item.assignees ?? []} people={people} disabled={!item.canEdit} onChange={(v) => a.assign(item.id, v)} />
-                <span className="ab-prop-note">{(item.assignees ?? []).map((p) => p.name).join(", ")}</span></dd>
-            </>
-          ) : (item.createdByName ?? item.assignedBy) ? (
-            <>
-              <dt>Added by</dt>
-              <dd><span className="ab-prop-btn"><PersonAvatar name={(item.createdByName ?? item.assignedBy)!} userId={item.createdById} size={20} />{item.createdByName ?? item.assignedBy}</span></dd>
-            </>
+            <div className="tp-pr"><span className="tp-pl">Assigned to</span>
+              <span className="tp-pv-wrap tp-pv is-assign" onClick={clickInner}>
+                <AssigneeCell value={item.assignees ?? []} people={people} disabled={!item.canEdit} onChange={(v) => a.assign(item.id, v)} size={22} />
+                {(item.assignees ?? []).length > 0 && <span className="tp-pv-text">{(item.assignees ?? []).map((p) => p.name).join(", ")}</span>}
+              </span></div>
+          ) : addedBy ? (
+            <div className="tp-pr"><span className="tp-pl">Added by</span>
+              <span className="tp-pv is-static"><PersonAvatar decorative name={addedBy} userId={item.createdById} size={22} />{addedBy}</span></div>
           ) : null}
-          <dt>Dates</dt>
-          <dd><DateRangeCell which="range" start={item.startDateISO ?? ""} end={item.deadlineISO ?? ""} disabled={!item.canEdit} placeholder="Pick dates" onChange={(st, en) => a.dates(item.id, st, en)} /></dd>
-          <dt>Probability</dt>
-          <dd><span className="ab-prop-btn"><PPicker value={item.probability} disabled={!item.canEdit} onChange={(v) => a.probability(item.id, v)} /></span></dd>
-          {item.carriedFromWeek && (<><dt>Carried from</dt><dd><span className="ab-prop-btn">{weekLabel(item.carriedFromWeek)}</span></dd></>)}
-          {item.carriedToWeek && (<><dt>Moved to</dt><dd><span className="ab-prop-btn">{weekLabel(item.carriedToWeek)}</span></dd></>)}
-        </dl>
+          <div className="tp-pr"><span className="tp-pl">Due</span>
+            <span className="tp-pv-wrap tp-due"><DateRangeCell which="range" start={item.startDateISO ?? ""} end={item.deadlineISO ?? ""} disabled={!item.canEdit} placeholder="Pick a date" onChange={(st, en) => a.dates(item.id, st, en)} /></span></div>
+          <div className="tp-pr is-prob"><span className="tp-pl">Probability</span>
+            <span className={`tp-pv is-prob${item.canEdit ? "" : " is-static"}`} onClick={clickInner}><PPicker value={item.probability} disabled={!item.canEdit} onChange={(v) => a.probability(item.id, v)} /></span></div>
+          {item.carriedFromWeek && <div className="tp-pr"><span className="tp-pl">Carried from</span><span className="tp-pv is-static">{weekLabel(item.carriedFromWeek)}</span></div>}
+          {item.carriedToWeek && <div className="tp-pr"><span className="tp-pl">Moved to</span><span className="tp-pv is-static">{weekLabel(item.carriedToWeek)}</span></div>}
+        </div>
 
-        <label className="ab-label" htmlFor="ab-desc">Description</label>
-        <DescriptionField id="ab-desc" value={desc} onChange={setDesc} disabled={!item.canEdit} rows={4} />
+        <label className="tp-label" htmlFor="tp-desc">Description</label>
+        <div className="tp-desc">
+          <DescriptionField id="tp-desc" value={desc} onChange={setDesc} disabled={!item.canEdit} rows={3} />
+        </div>
 
-        <div className="ab-activity">
-          <span className="ab-label">Activity</span>
-          {!logs && <span className="ab-faint">Loading…</span>}
-          {logs && mine.length === 0 && <span className="ab-faint">No changes logged yet.</span>}
+        <div className="tp-rule" />
+        <div className="tp-label is-activity">Activity</div>
+        <div className="tp-activity">
+          {!logs && <span className="tp-faint">Loading…</span>}
+          {logs && mine.length === 0 && <span className="tp-faint">No changes logged yet.</span>}
           {mine.map((l) => (
-            <span key={l.id}><b>{l.actorName || "Someone"}</b> {l.text.replace(` ${`“${item.title}”`}`, "")} <em>· {when(l.at)}</em></span>
+            <div key={l.id}><b>{l.actorName || "Someone"}</b> <span className="tp-act-text">{l.text.replace(` ${`“${item.title}”`}`, "")}</span> <span className="tp-act-when">· {when(l.at)}</span></div>
           ))}
         </div>
       </div>
@@ -1356,7 +1363,7 @@ function DetailPanel({ item, weekName, people, a, logsBoardId, onClose, onNav, o
         document.body
       )}
       {confirming && (
-        <ConfirmDialog title="Delete this task?" body={<>&ldquo;{item.title}&rdquo; will be removed. This can&apos;t be undone.</>}
+        <ConfirmDialog title="Delete this task?" body={<>&ldquo;{item.title}&rdquo; will be removed from the board.</>}
           confirmLabel="Delete" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); a.remove(item.id); onClose(); }} />
       )}
     </aside>

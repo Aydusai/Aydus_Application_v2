@@ -159,7 +159,7 @@ export default async function SheetsPage({
   // Spaces whose Board is made count its goals and tasks; the rest still count their old goals.
   const spaceBoards = await prisma.board.findMany({
     where: { type: "SPACE", campaignId: { in: campaigns.map((c) => c.id) } },
-    select: { campaignId: true, tasks: { where: { carriedToId: null, ticketId: null }, select: { status: true, deadline: true } } },
+    select: { campaignId: true, tasks: { where: { carriedToId: null, ticketId: null, deletedAt: null }, select: { status: true, deadline: true } } },
   });
   const boardItems = new Map(spaceBoards.map((b) => [b.campaignId!, b.tasks.map((t) => ({ done: t.status === "COMPLETE", deadline: t.deadline }))]));
 

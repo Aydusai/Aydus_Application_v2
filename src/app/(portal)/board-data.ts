@@ -25,7 +25,7 @@ export async function loadWeeklyGoals(
     // The notepad is the team's notes about a person, so only team access sees it.
     isTeam ? prisma.weeklyGoalNote.findUnique({ where: { userId: person.id } }) : Promise.resolve(null),
     prisma.task.findMany({
-      where: { boardId, isWeeklyGoal: true },
+      where: { boardId, isWeeklyGoal: true, deletedAt: null },
       orderBy: [{ order: "asc" }, { createdAt: "asc" }],
       include: { stars: { where: { userId: user.id }, select: { userId: true } } },
     }),
@@ -84,7 +84,7 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
       owner: { select: { id: true, name: true, email: true, userType: true, role: { select: { name: true } } } },
       tasks: {
         // Weekly goals and tickets have their own pages.
-        where: { isWeeklyGoal: false, ticketId: null },
+        where: { isWeeklyGoal: false, ticketId: null, deletedAt: null },
         orderBy: [{ status: "asc" }, { order: "asc" }, { createdAt: "asc" }],
         include: { stars: { where: { userId: user.id }, select: { userId: true } } },
       },
@@ -181,7 +181,7 @@ export async function loadTeamBoardTasks(user: SessionUser) {
   const ownerOf = new Map(boards.filter((b) => b.owner).map((b) => [b.id, b.owner!]));
   const [rows, taskStatuses, goalStatuses, priorities] = await Promise.all([
     prisma.task.findMany({
-      where: { boardId: { in: [...ownerOf.keys()] }, ticketId: null, carriedToId: null },
+      where: { boardId: { in: [...ownerOf.keys()] }, ticketId: null, carriedToId: null, deletedAt: null },
       orderBy: [{ status: "asc" }, { deadline: "asc" }, { createdAt: "asc" }],
       include: { stars: { where: { userId: user.id }, select: { userId: true } } },
       take: 3000,

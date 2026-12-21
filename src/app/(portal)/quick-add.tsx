@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { assignTaskAction, addToSpaceAction } from "@/app/actions";
 import { RangePanel, fmtDay } from "./date-range";
+import { PersonAvatar } from "./avatar";
 
 export type QuickPerson = { id: string; name: string };
 export type QuickSpace = { id: string; name: string };
@@ -144,31 +145,39 @@ function AssignMenu({ me, people, spaces, ownerIds, spaceId, onPeople, onSpace, 
     <>
       <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 1 }} />
       <div className="qa-menu" role="listbox" aria-label="Assign to">
-        <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }} placeholder="Search people or spaces" className="studio-input" style={{ borderRadius: 999, minHeight: 38 }}
+        <label className="qa-find">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }} placeholder="Search people or spaces" aria-label="Search people or spaces"
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setHi((i) => Math.min(rows.length - 1, i + 1)); }
             else if (e.key === "ArrowUp") { e.preventDefault(); setHi((i) => Math.max(0, i - 1)); }
             else if (e.key === "Enter") { e.preventDefault(); if (rows[hi]) pick(rows[hi]); if (rows.length === 1 || rows[hi]?.kind === "space") onClose(); }
             else if (e.key === "Escape") { e.preventDefault(); onClose(); }
           }} />
-        <div className="studio-scroll" style={{ maxHeight: 260, overflowY: "auto", marginTop: 6 }}>
-          {rows.length === 0 && <div style={{ padding: "10px 12px", fontSize: 13.5, color: "var(--studio-soft)" }}>No one matches.</div>}
+        </label>
+        <div className="studio-scroll qa-list">
+          {rows.length === 0 && <div className="qa-empty">No one matches.</div>}
           {rows.map((r, i) => {
             const first = i === 0 || rows[i - 1].kind !== r.kind;
             const on = r.kind === "space" ? spaceId === r.id : ownerIds.includes(r.id);
             return (
               <div key={`${r.kind}-${r.id}`}>
-                {first && <div className="qa-menu-head">{r.kind === "person" ? "People - goes on their Board" : "Spaces - added as a task"}</div>}
-                <button type="button" role="option" aria-selected={on} onMouseEnter={() => setHi(i)} onClick={() => pick(r)} className={`qa-menu-row${i === hi ? " is-hi" : ""}`}>
-                  <span aria-hidden="true" className={`qa-check${on ? " is-on" : ""}${r.kind === "space" ? " is-round" : ""}`}>{on ? "✓" : ""}</span>
-                  {r.name}
+                {first && <div className="qa-menu-head">{r.kind === "person" ? "People" : "Spaces"}</div>}
+                <button type="button" role="option" aria-selected={on} onMouseEnter={() => setHi(i)} onClick={() => pick(r)} className={`qa-menu-row${i === hi ? " is-hi" : ""}${on ? " is-on" : ""}`}>
+                  <span aria-hidden="true" className={`qa-check${on ? " is-on" : ""}${r.kind === "space" ? " is-round" : ""}`}>
+                    {on && <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>}
+                  </span>
+                  {r.kind === "person"
+                    ? <PersonAvatar decorative name={r.name.replace(/ \(me\)$/, "")} userId={r.id} size={24} />
+                    : <span aria-hidden="true" className="qa-space-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg></span>}
+                  <span className="qa-row-name">{r.name}</span>
                 </button>
               </div>
             );
           })}
         </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
-          <button type="button" className="range-done" onClick={onClose}>Done</button>
+        <div className="qa-menu-foot">
+          <button type="button" className="qa-done" onClick={onClose}>Done</button>
         </div>
       </div>
     </>
