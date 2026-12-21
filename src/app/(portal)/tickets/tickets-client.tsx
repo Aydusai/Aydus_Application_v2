@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createTicketAction, setTicketStatusAction, deleteTicketAction, addTicketCommentAction, addTicketAssigneesAction } from "@/app/actions";
 import { DatePicker } from "../timeoff/timeoff-client";
 import { PersonAvatar } from "../avatar";
+import { PersonPicker, ConfirmDialog } from "../ui";
 
 export type TicketStatus = "UNRESOLVED" | "RESOLVED";
 
@@ -37,7 +38,7 @@ export type TicketItem = {
   /** Who it's assigned to. */
   assignees: TicketPerson[];
   /** Comments, plus "who was added when" lines (system), oldest first. */
-  comments: { id: string; authorId?: string; author: string; body: string; when: string; system?: boolean }[];
+  comments: { id: string; authorId?: string; author: string; body: string; when: string; system?: boolean; mentions?: TicketPerson[] }[];
 };
 
 
@@ -56,7 +57,6 @@ export function RaiseTicketButton({ people }: { people: TicketPerson[] }) {
 
 const X_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>;
 const DOTS_ICON = <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>;
-const CHECK_ICON = <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 const COMMENT_ICON = <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>;
 
 function DialogHead({ id, title, onClose, gap = 18 }: { id: string; title: string; onClose: () => void; gap?: number }) {
@@ -75,10 +75,13 @@ function TicketModal({ people, onClose }: { people: TicketPerson[]; onClose: () 
   const [deadline, setDeadline] = useState("");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [err, setErr] = useState("");
+  // "Assign to" is required: said under the field, not in the banner.
+  const [needPeople, setNeedPeople] = useState(false);
   const [pending, startT] = useTransition();
 
   function submit() {
     setErr("");
+    if (assigneeIds.length === 0) { setNeedPeople(true); return; }
     startT(async () => {
       const res = await createTicketAction({ title, description, deadline, assigneeIds });
       if (!res.ok) { setErr(res.message || "Couldn't raise the ticket."); return; }
@@ -108,8 +111,17 @@ function TicketModal({ people, onClose }: { people: TicketPerson[]; onClose: () 
             <DatePicker clearable value={deadline} onChange={setDeadline} />
           </div>
           <div>
-            <span className="ops-label" id="tk-assign-l">Assign to <span className="opt">(optional)</span></span>
-            <PeoplePicker people={people} value={assigneeIds} onChange={setAssigneeIds} labelledBy="tk-assign-l" />
+            <span className="ops-label" id="tk-assign-l">Assign to</span>
+            <PersonPicker
+              multiple
+              people={people}
+              value={assigneeIds}
+              onChange={(ids) => { setAssigneeIds(ids); if (ids.length) setNeedPeople(false); }}
+              placeholder="Pick people"
+              aria-labelledby="tk-assign-l"
+              className={needPeople ? "tkx-pp-err" : ""}
+            />
+            {needPeople && <div className="tkx-field-err" role="alert">Pick at least one person</div>}
           </div>
         </div>
 
@@ -146,6 +158,7 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
   const [menuAt, setMenuAt] = useState<DOMRect | null>(null);
   const menuOpen = !!menuAt;
   const [expanded, setExpanded] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   function reopen() {
     startT(async () => {
@@ -166,9 +179,9 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
   }
 
   function remove() {
-    if (!confirm(`Delete "${ticket.title}"? This can't be undone.`)) return;
     startT(async () => {
       const res = await deleteTicketAction(ticket.id);
+      setDeleting(false);
       if (!res.ok) alert(res.message || "Couldn't delete the ticket.");
       else router.refresh();
     });
@@ -177,6 +190,16 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const toggleStatus = () => (resolved ? setReopening(true) : setClosing(true));
   const n = ticket.comments.filter((c) => !c.system).length;
+
+  // Who can be @mentioned: the team, plus whoever is already on the ticket.
+  const onTicket = useMemo(() => [ticket.raisedById ?? "", ...ticket.assignees.map((a) => a.id)].filter(Boolean), [ticket.raisedById, ticket.assignees]);
+  const mentionable = useMemo(() => {
+    const out = new Map<string, TicketPerson>();
+    if (ticket.raisedById) out.set(ticket.raisedById, { id: ticket.raisedById, name: ticket.raisedByName });
+    for (const a of ticket.assignees) out.set(a.id, a);
+    for (const p of people) if (!out.has(p.id)) out.set(p.id, p);
+    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [people, ticket.raisedById, ticket.raisedByName, ticket.assignees]);
 
   return (
     <div
@@ -212,7 +235,7 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
                 {menuAt && (
                   <Floating at={menuAt} align="right" width={180} estHeight={50} onClose={() => setMenuAt(null)}>
                     <div role="menu" className="ops-pop tkx-menu">
-                      <button type="button" role="menuitem" className="danger" onClick={() => { setMenuAt(null); remove(); }}>
+                      <button type="button" role="menuitem" className="danger" onClick={() => { setMenuAt(null); setDeleting(true); }}>
                         Delete ticket
                       </button>
                     </div>
@@ -236,27 +259,19 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
         <div onClick={(e) => { e.stopPropagation(); setExpanded(false); }} className="ops-scrim">
           <div role="dialog" aria-modal="true" aria-labelledby={`dlg-detail-${ticket.id}`} onClick={(e) => e.stopPropagation()} className="ops-dialog tk-dlg">
             <div className="tk-dlg-head">
-              {ticket.canChange ? (
-                <button type="button" onClick={toggleStatus} disabled={pending}
-                  className={`ops-tk-check${resolved ? " done" : ""}`}
-                  aria-label={`${resolved ? "Reopen" : "Resolve"} ${ticket.title}`} title={resolved ? "Reopen" : "Resolve"}>
-                  {resolved && CHECK_ICON}
-                </button>
-              ) : (
-                <span className={`ops-tk-check${resolved ? " done" : ""}`} aria-hidden="true">{resolved && CHECK_ICON}</span>
-              )}
               <div className="tk-dlg-main">
                 <h3 id={`dlg-detail-${ticket.id}`} className="tk-dlg-title">{ticket.title}</h3>
-                <div className="tk-dlg-meta">
-                  Raised by {ticket.raisedBy} · {ticket.raisedOn}
-                  {resolved
-                    ? <span className="tk-due is-done">Resolved</span>
-                    : ticket.deadline && (
-                      <span className={`tk-due${ticket.overdue ? " is-late" : ""}`}>
-                        {ticket.overdue ? `Overdue · ${ticket.deadlineShort}` : `Due ${ticket.deadlineShort}`}
-                      </span>
-                    )}
-                </div>
+                {(resolved || ticket.deadline) && (
+                  <div className="tk-dlg-meta">
+                    {resolved
+                      ? <span className="tk-due is-done">Resolved</span>
+                      : (
+                        <span className={`tk-due${ticket.overdue ? " is-late" : ""}`}>
+                          {ticket.overdue ? `Overdue · ${ticket.deadlineShort}` : `Due ${ticket.deadlineShort}`}
+                        </span>
+                      )}
+                  </div>
+                )}
                 {ticket.description && <p className="tk-dlg-desc">{ticket.description}</p>}
                 <TicketAssigned ticketId={ticket.id} assignees={ticket.assignees} people={people} canAdd={ticket.canChange} />
                 {resolved && ticket.resolution && <div className="tk-res tk-dlg-res">Resolution · {ticket.resolution}</div>}
@@ -266,6 +281,8 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
             <TicketComments
               ticketId={ticket.id}
               comments={ticket.comments}
+              mentionable={mentionable}
+              onTicket={onTicket}
               canComment={ticket.canChange}
               side={ticket.canChange ? (
                 <button type="button" className="pg-btn" onClick={toggleStatus} disabled={pending}>
@@ -282,6 +299,16 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
         </div>
       )}
 
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this ticket?"
+          body={<>&ldquo;{ticket.title}&rdquo; will be removed for everyone on it.</>}
+          confirmLabel="Delete ticket"
+          pending={pending}
+          onCancel={() => setDeleting(false)}
+          onConfirm={remove}
+        />
+      )}
       {reopening && (
         <ReopenConfirm pending={pending} onCancel={() => setReopening(false)} onConfirm={reopen} />
       )}
@@ -291,26 +318,84 @@ export function TicketRow({ ticket, people, highlighted = false }: { ticket: Tic
 }
 
 function TicketComments({
-  ticketId, comments, canComment, side,
+  ticketId, comments, canComment, side, mentionable, onTicket,
 }: {
   ticketId: string;
   comments: TicketItem["comments"];
   canComment: boolean;
   /** Shown at the left of the Post row, e.g. Resolve. */
   side?: React.ReactNode;
+  /** Who "@" offers. */
+  mentionable: TicketPerson[];
+  /** Ids already on the ticket (raiser + assignees): mentioning anyone else asks first. */
+  onTicket: string[];
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const [pending, startT] = useTransition();
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  // People picked from the "@" list while writing. Only those whose "@Name"
+  // is still in the text when posting count as mentioned.
+  const [picked, setPicked] = useState<TicketPerson[]>([]);
+  // The "@..." being typed right now, and where the list floats.
+  const [mq, setMq] = useState<{ start: number; q: string; at: DOMRect } | null>(null);
+  const [hi, setHi] = useState(0);
+  // Mentioned people not on the ticket yet: asked about once, before posting.
+  const [asking, setAsking] = useState<TicketPerson[] | null>(null);
 
-  function post() {
-    if (!text.trim()) return;
+  const matches = useMemo(() => {
+    if (!mq) return [];
+    const needle = mq.q.toLowerCase();
+    return mentionable
+      .filter((p) => !needle || p.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(needle)) || p.name.toLowerCase().startsWith(needle))
+      .slice(0, 8);
+  }, [mq, mentionable]);
+  const listOpen = !!mq && matches.length > 0;
+  useEffect(() => { setHi(0); }, [mq?.q]);
+
+  /** Look at the text before the caret for an "@name" being typed. */
+  const sync = useCallback(() => {
+    const ta = taRef.current;
+    if (!ta || ta.selectionStart !== ta.selectionEnd) { setMq(null); return; }
+    const found = mentionQuery(ta.value, ta.selectionStart);
+    setMq(found ? { ...found, at: caretRect(ta, found.start) } : null);
+  }, []);
+  const closeList = useCallback(() => setMq(null), []);
+
+  function insert(p: TicketPerson) {
+    const ta = taRef.current;
+    if (!ta || !mq) return;
+    const caret = ta.selectionStart;
+    const next = `${text.slice(0, mq.start)}@${p.name} ${text.slice(caret)}`;
+    const pos = mq.start + p.name.length + 2;
+    setText(next);
+    setPicked((list) => (list.some((x) => x.id === p.id) ? list : [...list, p]));
+    setMq(null);
+    requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(pos, pos); });
+  }
+
+  function send(addMentioned: boolean) {
+    const body = text.trim();
+    if (!body) return;
+    const ids = picked.filter((p) => body.includes(`@${p.name}`)).map((p) => p.id);
+    if (!addMentioned) {
+      const outside = picked.filter((p) => ids.includes(p.id) && !onTicket.includes(p.id));
+      if (outside.length) { setAsking(outside); return; }
+    }
     setErr("");
     startT(async () => {
-      const res = await addTicketCommentAction(ticketId, text);
-      if (!res.ok) { setErr(res.message || "Couldn't post that."); return; }
+      const res = await addTicketCommentAction(ticketId, body, ids, addMentioned);
+      if (!res.ok) {
+        // The server knows better who's on it (someone may have just been added or removed).
+        if (res.needsAdd?.length) { setAsking(res.needsAdd); return; }
+        setAsking(null);
+        setErr(res.message || "Couldn't post that.");
+        return;
+      }
+      setAsking(null);
       setText("");
+      setPicked([]);
       router.refresh();
     });
   }
@@ -331,7 +416,7 @@ function TicketComments({
           <PersonAvatar name={c.author} userId={c.authorId} size={26} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="ops-comment-who"><b>{c.author}</b> <span>· {c.when}</span></span>
-            <span className="ops-comment-body">{c.body}</span>
+            <span className="ops-comment-body">{withMentions(c.body, c.mentions)}</span>
           </span>
         </div>
       ))}
@@ -339,30 +424,126 @@ function TicketComments({
         <label className="tk-dlg-compose">
           <span className="tk-dlg-hint">Add a comment</span>
           <textarea
+            ref={taRef}
             autoFocus
             className="fl-input"
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }}
-            placeholder="Add a comment… (Enter to post, Shift+Enter for a new line)"
+            onChange={(e) => { setText(e.target.value); requestAnimationFrame(sync); }}
+            onClick={sync}
+            onKeyUp={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") sync(); }}
+            onKeyDown={(e) => {
+              if (listOpen) {
+                if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => (h + 1) % matches.length); return; }
+                if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => (h - 1 + matches.length) % matches.length); return; }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); insert(matches[hi] ?? matches[0]); return; }
+              }
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(false); }
+            }}
+            onBlur={() => setTimeout(() => { if (document.activeElement !== taRef.current) setMq(null); }, 120)}
+            placeholder="Add a comment… (@ to mention, Enter to post, Shift+Enter for a new line)"
             rows={3}
             disabled={pending}
+            role="combobox"
+            aria-expanded={listOpen}
+            aria-autocomplete="list"
+            aria-controls={listOpen ? `tkx-mn-${ticketId}` : undefined}
+            aria-activedescendant={listOpen ? `tkx-mn-${ticketId}-${hi}` : undefined}
           />
         </label>
+      )}
+      {listOpen && mq && (
+        <Floating at={mq.at} align="left" width={260} estHeight={Math.min(8, matches.length) * 40 + 10} onClose={closeList} keepOnScroll ignore={taRef}>
+          <div role="listbox" id={`tkx-mn-${ticketId}`} aria-label="People" className="tkx-list tkx-mn-list">
+            {matches.map((p, i) => (
+              <button key={p.id} id={`tkx-mn-${ticketId}-${i}`} type="button" role="option" aria-selected={i === hi} tabIndex={-1}
+                className={`tkx-opt tkx-mn-opt${i === hi ? " is-hi" : ""}`}
+                onMouseMove={() => { if (hi !== i) setHi(i); }}
+                onMouseDown={(e) => e.preventDefault() /* the textarea keeps focus and caret */}
+                onClick={() => insert(p)}>
+                <PersonAvatar name={p.name} userId={p.id} size={24} decorative />
+                <span>{p.name}</span>
+              </button>
+            ))}
+          </div>
+        </Floating>
       )}
       {err && <div className="fl-error">{err}</div>}
       {(canComment || side) && (
         <div className="tk-dlg-foot">
           <span>{side}</span>
           {canComment && (
-            <button type="button" className="pg-btn primary" onClick={post} disabled={pending || !text.trim()}>
+            <button type="button" className="pg-btn primary" onClick={() => send(false)} disabled={pending || !text.trim()}>
               {pending ? "Posting…" : "Post"}
             </button>
           )}
         </div>
       )}
+      {asking && (
+        <ConfirmDialog
+          title={`Add ${joinFirstNames(asking)} to this ticket?`}
+          body="They will be able to see it and get notified."
+          confirmLabel="Add and post"
+          pendingLabel="Posting…"
+          tone="primary"
+          pending={pending}
+          onCancel={() => { setAsking(null); requestAnimationFrame(() => taRef.current?.focus()); }}
+          onConfirm={() => send(true)}
+        />
+      )}
     </div>
   );
+}
+
+/** "Akshara", "Akshara and Meera", "Akshara, Meera and Kabir". */
+function joinFirstNames(ps: TicketPerson[]): string {
+  const ns = ps.map((p) => p.name.trim().split(/\s+/)[0]);
+  return ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`;
+}
+
+/** The "@name" being typed just before the caret, if any. */
+function mentionQuery(value: string, caret: number): { start: number; q: string } | null {
+  const before = value.slice(0, caret);
+  const start = before.lastIndexOf("@");
+  if (start < 0) return null;
+  if (start > 0 && !/\s/.test(before[start - 1])) return null; // an email address, not a mention
+  const q = before.slice(start + 1);
+  if (q.length > 40 || /\n|\s\s/.test(q) || q.split(" ").length > 3) return null;
+  return { start, q };
+}
+
+/**
+ * Where a character of a textarea sits on screen: a hidden copy of the field
+ * with the same font and wrapping, measured up to that character.
+ */
+function caretRect(ta: HTMLTextAreaElement, pos: number): DOMRect {
+  const cs = window.getComputedStyle(ta);
+  const div = document.createElement("div");
+  const copy = ["boxSizing", "width", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+    "fontStyle", "fontVariant", "fontWeight", "fontSize", "lineHeight", "fontFamily", "letterSpacing", "wordSpacing", "textTransform", "textIndent", "tabSize"] as const;
+  for (const k of copy) div.style[k] = cs[k];
+  Object.assign(div.style, { position: "absolute", visibility: "hidden", top: "0", left: "-9999px", whiteSpace: "pre-wrap", overflowWrap: "break-word", overflow: "hidden", height: "auto" });
+  div.textContent = ta.value.slice(0, pos);
+  const mark = document.createElement("span");
+  mark.textContent = ta.value.slice(pos) || ".";
+  div.appendChild(mark);
+  document.body.appendChild(div);
+  const r = ta.getBoundingClientRect();
+  const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+  const left = r.left + mark.offsetLeft - ta.scrollLeft;
+  const top = r.top + mark.offsetTop - ta.scrollTop;
+  document.body.removeChild(div);
+  // Keep it inside the field when the text has scrolled.
+  const y = Math.max(r.top, Math.min(top, r.bottom - lh));
+  return new DOMRect(Math.min(left, r.right - 20), y, 0, lh);
+}
+
+/** A comment's text with its @mentions as violet names. */
+function withMentions(body: string, mentions?: TicketPerson[]): React.ReactNode {
+  const names = [...new Set((mentions ?? []).map((m) => m.name))].sort((a, b) => b.length - a.length);
+  if (!names.length) return body;
+  const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = body.split(new RegExp(`@(${names.map(esc).join("|")})`, "g"));
+  return parts.map((part, i) => (i % 2 === 1 ? <span key={i} className="tkx-mention">@{part}</span> : part));
 }
 
 /**
@@ -479,98 +660,6 @@ function Floating({
   );
 }
 
-/**
- * Pick one or more people: chosen ones as chips (avatar, name, remove), and a
- * search field whose matches float in a list below it.
- */
-function PeoplePicker({
-  people, value, onChange, labelledBy, exclude = [], autoFocus = false,
-}: {
-  people: TicketPerson[];
-  value: string[];
-  onChange: (ids: string[]) => void;
-  labelledBy?: string;
-  /** Already on the ticket: not offered. */
-  exclude?: string[];
-  autoFocus?: boolean;
-}) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
-  const [at, setAt] = useState<DOMRect | null>(null);
-  const [hi, setHi] = useState(0);
-
-  const byId = new Map(people.map((p) => [p.id, p]));
-  const chosen = value.map((id) => byId.get(id)).filter(Boolean) as TicketPerson[];
-  const needle = q.trim().toLowerCase();
-  const matches = people.filter((p) => !value.includes(p.id) && !exclude.includes(p.id) && (!needle || p.name.toLowerCase().includes(needle)));
-
-  // Follow the field as chips wrap onto new lines.
-  useLayoutEffect(() => {
-    if (open && boxRef.current) setAt(boxRef.current.getBoundingClientRect());
-  }, [open, value.length, q]);
-  useEffect(() => { setHi(0); }, [q, open]);
-
-  const close = useCallback(() => setOpen(false), []);
-  // Picked: the list folds away so the dialog's buttons are reachable; typing or clicking the field opens it again.
-  const pick = (id: string) => { onChange([...value, id]); setQ(""); setOpen(false); inputRef.current?.focus(); };
-  const drop = (id: string) => onChange(value.filter((v) => v !== id));
-
-  return (
-    <>
-      <div ref={boxRef} className="tkx-pick" onClick={() => { inputRef.current?.focus(); setOpen(true); }}>
-        {chosen.map((p) => (
-          <span key={p.id} className="tkx-chip">
-            <PersonAvatar name={p.name} userId={p.id} size={20} />
-            <span className="tkx-chip-name">{p.name}</span>
-            <button type="button" className="tkx-chip-x" aria-label={`Remove ${p.name}`} onClick={(e) => { e.stopPropagation(); drop(p.id); }}>
-              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-            </button>
-          </span>
-        ))}
-        <input
-          ref={inputRef}
-          className="tkx-pick-input"
-          value={q}
-          autoFocus={autoFocus}
-          aria-labelledby={labelledBy}
-          role="combobox"
-          aria-expanded={open}
-          aria-autocomplete="list"
-          placeholder={chosen.length ? "Add someone else" : "Search people"}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, matches.length - 1)); }
-            else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
-            else if (e.key === "Enter") { e.preventDefault(); if (open && matches[hi]) pick(matches[hi].id); }
-            else if (e.key === "Backspace" && !q && value.length) drop(value[value.length - 1]);
-          }}
-        />
-      </div>
-      {open && at && (
-        <Floating at={at} align="left" width="anchor" estHeight={Math.min(240, Math.max(1, matches.length) * 40 + 8)} onClose={close} keepOnScroll ignore={boxRef}>
-          <div role="listbox" className="tkx-list">
-            {matches.length === 0 ? (
-              <div className="tkx-list-none">{needle ? "No one matches." : "Everyone is already added."}</div>
-            ) : matches.map((p, i) => (
-              <button key={p.id} type="button" role="option" aria-selected={i === hi}
-                className={`tkx-opt${i === hi ? " is-hi" : ""}`}
-                onMouseEnter={() => setHi(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(p.id)}>
-                <PersonAvatar name={p.name} userId={p.id} size={24} />
-                <span>{p.name}</span>
-              </button>
-            ))}
-          </div>
-        </Floating>
-      )}
-    </>
-  );
-}
-
 /** The ticket popup's "Assigned" row: who's on it, and adding more people. */
 function TicketAssigned({ ticketId, assignees, people, canAdd }: { ticketId: string; assignees: TicketPerson[]; people: TicketPerson[]; canAdd: boolean }) {
   const router = useRouter();
@@ -613,7 +702,15 @@ function TicketAssigned({ ticketId, assignees, people, canAdd }: { ticketId: str
       </div>
       {adding && (
         <div className="tkx-adding">
-          <PeoplePicker people={people} value={ids} onChange={(v) => { setIds(v); setErr(""); }} exclude={assignees.map((a) => a.id)} autoFocus labelledBy={`tkx-add-${ticketId}`} />
+          <PersonPicker
+            multiple
+            people={people.filter((p) => !assignees.some((a) => a.id === p.id))}
+            value={ids}
+            onChange={(v) => { setIds(v); setErr(""); }}
+            placeholder="Pick people"
+            aria-labelledby={`tkx-add-${ticketId}`}
+            emptyText="Everyone is already added"
+          />
           <span id={`tkx-add-${ticketId}`} className="tkx-sr">Add people to this ticket</span>
           {err && <div className="fl-error">{err}</div>}
           <div className="tkx-adding-foot">

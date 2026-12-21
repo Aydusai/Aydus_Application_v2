@@ -377,6 +377,8 @@ export async function boardSwitcherOptions(
  */
 export function ticketVisibleWhere(userId: string) {
   return {
+    // Deleted tickets are kept (soft delete) but nobody sees them.
+    deletedAt: null,
     OR: [
       { raisedById: userId },
       { assignees: { some: { userId } } },

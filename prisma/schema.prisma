@@ -655,6 +655,11 @@ model Ticket {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Soft delete: "Delete ticket" hides it from everyone (ticketVisibleWhere
+  // skips it) but keeps the row, its comments and its history.
+  deletedAt   DateTime?
+  deletedById String?
+
   @@index([raisedById])
   @@index([assignedToId])
   @@index([status])
@@ -888,6 +893,9 @@ model TicketComment {
   authorId   String
   authorName String
   body       String   @db.Text
+  // People @mentioned in the body: [{ id, name }], name as written after "@".
+  // Null on comments posted before mentions existed.
+  mentions   Json?
   createdAt  DateTime @default(now())
 
   @@index([ticketId, createdAt])

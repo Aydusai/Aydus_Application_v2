@@ -120,6 +120,15 @@ a.rds-notif-text:hover .rds-notif-msg { color: #53389E; }
 .tkx-sys-ico { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #F1F5F9; color: #64748B; }
 .tkx-sys-when { color: #94A3B8; }
 
+/* Open ticket: "Assign to" is required */
+.ui-field.tkx-pp-err, .ui-field.tkx-pp-err:focus-within { border-color: #F04438; box-shadow: 0 0 0 3px rgba(240,68,56,.12); }
+.tkx-field-err { margin-top: 6px; font-size: 12.5px; color: #D92D20; }
+
+/* @mentions: the list under the caret, and the name in a posted comment */
+.tkx-mn-list { max-height: 330px; }
+.tkx-mn-list .tkx-opt.is-hi { background: #F4F0FF; color: #53389E; }
+.tkx-mention { padding: 0 3px; border-radius: 4px; background: #F4F0FF; color: #6941C6; font-weight: 500; overflow-wrap: anywhere; }
+
 .ops-scrim.tkx-confirm-scrim { z-index: 90; }
 .ops-dialog.tkx-confirm { max-width: 380px; }
 .tkx-confirm-title { margin: 0; font-family: var(--font-studio); font-size: 17px; font-weight: 600; line-height: 1.35; }

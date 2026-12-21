@@ -2831,7 +2831,8 @@ const ticketSchema = z.object({
   title: z.string().trim().min(1, "Give the ticket a name.").max(300),
   description: z.string().trim().max(2000).optional(),
   deadline: z.string().trim().optional(), // "YYYY-MM-DD" or ""
-  assigneeIds: z.array(z.string()).default([]),
+  // Required: a ticket nobody is on goes nowhere.
+  assigneeIds: z.array(z.string()).min(1, "Pick at least one person."),
 });
 export type TicketInput = z.infer<typeof ticketSchema>;
 
@@ -2919,6 +2920,10 @@ export async function createTicketAction(input: TicketInput): Promise<Result> {
 
   const deadline = d.deadline ? parseISODate(d.deadline) : null;
   const description = d.description?.trim() || null;
+
+  // At least one of the picked people must be someone a ticket can go to.
+  const assignable = await prisma.user.count({ where: { id: { in: d.assigneeIds }, ...assignableWhere } });
+  if (assignable === 0) return { ok: false, message: "Pick at least one person." };
 
   const ticket = await prisma.ticket.create({
     data: { title: d.title, description, deadline, raisedById: actor.id },
@@ -3036,20 +3041,66 @@ export async function setTicketStatusAction(
   return { ok: true };
 }
 
-/** Comment on a ticket - its raiser or anyone it's assigned to. The others are notified. */
-export async function addTicketCommentAction(ticketId: string, body: string): Promise<Result> {
+export type TicketCommentResult =
+  | { ok: true }
+  | { ok: false; message?: string; /** Mentioned people not on the ticket: ask before adding them. */ needsAdd?: { id: string; name: string }[] };
+
+/**
+ * Comment on a ticket - its raiser or anyone it's assigned to. The others are
+ * notified. `mentionIds` are the people @mentioned in the body; anyone among
+ * them not on the ticket yet is only added when `addMentioned` is set (the
+ * poster confirmed it), otherwise nothing is posted and they're returned.
+ */
+export async function addTicketCommentAction(
+  ticketId: string,
+  body: string,
+  mentionIds: string[] = [],
+  addMentioned = false
+): Promise<TicketCommentResult> {
   const actor = await requireUser();
+  if (actor.userType === "EXTERNAL") return { ok: false, message: "External logins can’t change tickets." };
   const text = (body || "").trim().slice(0, 4000);
   if (!text) return { ok: false, message: "Write something first." };
-  const ticket = await visibleTicket(ticketId, actor.id, { title: true, raisedById: true, assignees: { select: { userId: true } } });
+  const ticket = await visibleTicket(ticketId, actor.id, {
+    id: true, title: true, description: true, deadline: true, status: true, raisedById: true, assignedToId: true,
+    raisedBy: { select: { name: true, email: true } },
+    assignees: { select: { userId: true, user: { select: { name: true, email: true } } } },
+  });
   if (!ticket) return { ok: false, message: "Ticket not found." };
 
+  const label = (u: { name: string | null; email: string }) => u.name?.trim() || u.email;
+  // Who's on it already, by id -> the name a mention of them reads as.
+  const onTicket = new Map<string, string>([[ticket.raisedById, label(ticket.raisedBy)]]);
+  for (const a of ticket.assignees) onTicket.set(a.userId, label(a.user));
+  const ids = [...new Set((Array.isArray(mentionIds) ? mentionIds : []).filter((x) => typeof x === "string" && x))].slice(0, 30);
+  const outside = ids.filter((id) => !onTicket.has(id) && id !== ticket.assignedToId);
+  const outsiders = outside.length
+    ? await prisma.user.findMany({ where: { id: { in: outside }, ...assignableWhere }, select: { id: true, name: true, email: true } })
+    : [];
+  // A mention only counts when "@Name" is really in the text.
+  const named = (name: string) => text.includes(`@${name}`);
+  const newcomers = outsiders.map((u) => ({ id: u.id, name: label(u) })).filter((u) => named(u.name));
+  if (newcomers.length && !addMentioned) return { ok: false, needsAdd: newcomers };
+
+  if (newcomers.length) {
+    await addPeopleToTicket(ticket, newcomers.map((u) => u.id), actor);
+    for (const u of newcomers) onTicket.set(u.id, u.name);
+  }
+  const mentions = ids
+    .filter((id) => onTicket.has(id) && id !== actor.id && named(onTicket.get(id)!))
+    .map((id) => ({ id, name: onTicket.get(id)! }));
+
   await prisma.ticketComment.create({
-    data: { ticketId, authorId: actor.id, authorName: actorLabel(actor), body: text },
+    data: { ticketId, authorId: actor.id, authorName: actorLabel(actor), body: text, mentions: mentions.length ? mentions : undefined },
   });
-  // Everyone on the ticket hears about it - the raiser and its assignees.
+  const mentioned = new Set(mentions.map((m) => m.id));
+  const href = `/tickets?focus=${ticketId}`;
+  if (mentions.length) {
+    await notify([...mentioned], `${actorLabel(actor)} mentioned you on a ticket: “${ticket.title}”`, { href, exceptUserId: actor.id });
+  }
+  // Everyone else on the ticket hears about it - the raiser and its assignees.
   await notify(
-    [ticket.raisedById, ...ticket.assignees.map((a) => a.userId)],
+    [ticket.raisedById, ...ticket.assignees.map((a) => a.userId)].filter((id) => !mentioned.has(id)),
     `${actorLabel(actor)} commented on a ticket: “${ticket.title}”`,
     { href: "/tickets", exceptUserId: actor.id }
   );
@@ -3067,8 +3118,9 @@ export async function deleteTicketAction(id: string): Promise<Result> {
     return { ok: false, message: "Only whoever raised this ticket can delete it." };
   }
 
-  await prisma.ticket.delete({ where: { id } });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "ticket.delete", target: ticket.title });
+  // Soft delete: hidden everywhere (ticketVisibleWhere), kept in the database.
+  await prisma.ticket.update({ where: { id }, data: { deletedAt: new Date(), deletedById: actor.id } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "ticket.delete", target: ticket.title, meta: { ticketId: id } });
   revalidatePath("/tickets");
   return { ok: true };
 }
