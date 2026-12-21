@@ -12,6 +12,7 @@ import {
   previewLegacyLeaveAction,
   importLegacyLeaveAction,
   deleteLeaveRecordAction,
+  adminCancelLeaveRecordAction,
   emailManagerAboutRequestAction,
   type LegacyPreview,
   type LeaveBalanceRow,
@@ -24,9 +25,11 @@ import { Floating } from "../floating";
 import { CreditHistoryTable } from "./credit-history";
 import { ConfirmDialog } from "../confirm";
 import { PersonAvatar } from "../avatar";
+import { MonthPicker, monthLabel } from "../ui";
 import { TYPE_LABEL, STATUS_LABEL, typeLabelOf, fmtDay, fmtInstantDay, type LeaveType, type LeaveStatus } from "./leave-format";
 
-const ADJUST_LABEL = { EL: "Earned Leave", SL: "Sick Leave" } as const;
+const ADJUST_LABEL = { EL: "Earned Leave", SL: "Sick Leave", ML: "Menstrual Leave" } as const;
+type AdjustType = keyof typeof ADJUST_LABEL;
 
 const SEARCH_ICON = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
 
@@ -216,11 +219,18 @@ function AdjustModal({
   target: LeaveBalanceRow;
   pending: boolean;
   onClose: () => void;
-  onSave: (v: { type: "EL" | "SL"; days: number; reason: string }) => void;
+  onSave: (v: { type: AdjustType; days: number; reason: string }) => void;
 }) {
-  const [type, setType] = useState<"EL" | "SL">("EL");
+  const [type, setType] = useState<AdjustType>("EL");
   const [days, setDays] = useState("");
   const [reason, setReason] = useState("");
+  // Menstrual Leave only for people eligible for it (same rule as the balances table; the server checks too).
+  const types: AdjustType[] = target.summary.mlEligible ? ["EL", "SL", "ML"] : ["EL", "SL"];
+  const left = [
+    { label: "Earned", n: target.summary.el.available },
+    { label: "Sick", n: target.summary.sl.available },
+    ...(target.summary.mlEligible ? [{ label: "Menstrual", n: target.summary.ml.available }] : []),
+  ];
   return (
     <Modal
       title={`Adjust ${target.name}`}
@@ -232,16 +242,18 @@ function AdjustModal({
         </>
       }
     >
-      <p className="fp-hint rda-mod" style={{ margin: 0 }}>
-        Earned {target.summary.el.available} left · Sick {target.summary.sl.available} left. Use a negative number to take days off. Menstrual Leave can&rsquo;t be adjusted: it resets to 1 each month.
-      </p>
+      <div className="rda-mod rdr-mod rdr-left" aria-label="Balance now">
+        {left.map((x) => <span key={x.label} className="rdr-chip">{x.label} <b>{x.n}</b></span>)}
+        <span className="rdr-left-word">left</span>
+      </div>
       <div>
-        <span className="fp-label">Leave type</span>
-        <div className="fp-seg">
-          {(["EL", "SL"] as const).map((t) => (
+        <span className="fp-label" id="adj-type-l">Leave type</span>
+        <div className="fp-seg" role="group" aria-labelledby="adj-type-l">
+          {types.map((t) => (
             <button key={t} type="button" aria-pressed={type === t} onClick={() => setType(t)}>{ADJUST_LABEL[t]}</button>
           ))}
         </div>
+        {type === "ML" && <p className="rdr-help">Applies to this month only. Menstrual Leave goes back to 1 on the 1st.</p>}
       </div>
       <div>
         <label className="fp-label" htmlFor="adj-days">Days to add (negative to remove)</label>
@@ -278,6 +290,17 @@ function LegacyImport({ onDone }: { onDone: () => void }) {
   );
 }
 
+function currentMonth(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+/** "2026-12" -> its first and last day, YYYY-MM-DD. */
+function monthBounds(ym: string): { from: string; to: string } {
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}` };
+}
+
 const TYPE_FILTERS: (LeaveType | "ALL")[] = ["ALL", "EL", "SL", "ML", "COMPOFF", "WFH", "LEAVE"];
 const ALL_TYPES = TYPE_FILTERS.filter((t): t is LeaveType => t !== "ALL");
 const STATUS_FILTERS: (LeaveStatus | "ALL")[] = ["ALL", "PENDING", "APPROVED", "DENIED", "CANCELLED"];
@@ -295,6 +318,9 @@ export function TeamRecords() {
   const [reload, setReload] = useState(0);
   const [deleting, setDeleting] = useState<LeaveRecordRow | null>(null);
   const [deletePending, startDelete] = useTransition();
+  const [cancelling, setCancelling] = useState<LeaveRecordRow | null>(null);
+  // The month shown: records whose dates overlap it (a leave across two months shows in both).
+  const [month, setMonth] = useState(currentMonth);
   const [notice, setNotice] = useState<string | null>(null);
   const [mailing, startMail] = useTransition();
   function emailManager(id: string) {
@@ -321,6 +347,17 @@ export function TeamRecords() {
     });
   }, []);
 
+  function confirmCancel() {
+    if (!cancelling) return;
+    const id = cancelling.id;
+    setError(null); setNotice(null);
+    startDelete(async () => {
+      const res = await adminCancelLeaveRecordAction(id);
+      setCancelling(null);
+      if (res.ok) { setNotice(res.message ?? "Cancelled."); setReload((n) => n + 1); } else setError(res.message);
+    });
+  }
+
   useEffect(() => {
     setError(null);
     startTransition(async () => {
@@ -328,13 +365,14 @@ export function TeamRecords() {
       if (types.length === 0) { setRows([]); setTruncated(false); return; }
       const res = await listLeaveRecordsAction({
         userId: personId, types: types.length === ALL_TYPES.length ? null : types, status: status === "ALL" ? null : status,
-        from: null, to: null,
+        ...monthBounds(month),
       });
       if (res.ok) { setRows(res.rows); setTruncated(res.truncated); } else setError(res.message);
     });
-  }, [personId, types, status, reload]);
+  }, [personId, types, status, reload, month]);
 
   const n = rows?.length ?? 0;
+  const monthName = monthLabel(month).split(" ")[0];
   return (
     <section className="pg-card rda-card" aria-labelledby="rda-tr-h">
       <div className="pg-card-head">
@@ -343,14 +381,17 @@ export function TeamRecords() {
         </span>
         <div className="pg-card-titles">
           <h2 id="rda-tr-h" className="pg-card-title">Leave records</h2>
-          {rows && <div className="pg-card-sub">{n} record{n === 1 ? "" : "s"}</div>}
+          {rows && <div className="pg-card-sub">{n} record{n === 1 ? "" : "s"} in {monthName}</div>}
         </div>
-        <RecordFilters
+        <div className="rdr-rec-tools">
+          <MonthPicker value={month} onChange={setMonth} showArrows aria-label="Month" />
+          <RecordFilters
           people={people}
           personId={personId} onPerson={setPersonId}
           types={types} onTypes={setTypes}
           status={status} onStatus={setStatus}
-        />
+          />
+        </div>
       </div>
 
       <LegacyImport onDone={() => setReload((x) => x + 1)} />
@@ -365,10 +406,22 @@ export function TeamRecords() {
           onCancel={() => setDeleting(null)}
         />
       )}
+      {cancelling && (
+        <ConfirmDialog
+          title="Cancel this request?"
+          body={`${cancelling.person} · ${typeLabelOf(cancelling)} · ${cancelling.startDate === cancelling.endDate ? fmtDay(cancelling.startDate) : `${fmtDay(cancelling.startDate)} - ${fmtDay(cancelling.endDate)}`}. It stays on record as cancelled by you${cancelling.status === "APPROVED" ? ", and any days it used go back on their balance" : ""}. They get a notification.`}
+          confirmLabel="Cancel request"
+          cancelLabel="Keep it"
+          pendingLabel="Cancelling…"
+          pending={deletePending}
+          onConfirm={confirmCancel}
+          onCancel={() => setCancelling(null)}
+        />
+      )}
       {!rows ? (
         <p className="pg-empty">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="pg-empty">No leave records match.</p>
+        <p className="pg-empty">No leave records in {monthLabel(month)}{personId || status !== "ALL" || types.length !== ALL_TYPES.length ? " for these filters" : ""}.</p>
       ) : (
         <>
           <div className="sb-scroll">
@@ -393,10 +446,16 @@ export function TeamRecords() {
                         <span className="rda-nowrap">{r.startDate === r.endDate ? shortDay(r.startDate) : `${shortDay(r.startDate)} - ${shortDay(r.endDate)}`}</span>
                         {r.reason && <div className="rda-row-sub">&ldquo;{r.reason}&rdquo;</div>}
                       </td>
-                      <td>{r.workingDays > 0 ? r.workingDays : "-"}</td>
+                      <td>{r.days > 0 ? r.days : "-"}</td>
                       <td><span className={`rda-pill s-${r.status}`}>{STATUS_LABEL[r.status]}</span></td>
                       <td>
-                        {r.status === "PENDING" ? <span className="rda-soft">Waiting on {r.approverName ?? "a manager"}</span> : (
+                        {r.status === "PENDING" ? <span className="rda-soft">Waiting on {r.approverName ?? "a manager"}</span> : r.status === "CANCELLED" ? (
+                          <>
+                            {/* Who cancelled it, never the manager. Older cancellations didn't record who. */}
+                            <div>{r.cancelledByName ? `Cancelled by ${r.cancelledBySelf ? r.person : r.cancelledByName}` : "Cancelled"}</div>
+                            {r.cancelledAt && <div className="rda-row-sub">{shortInstant(r.cancelledAt)}</div>}
+                          </>
+                        ) : (
                           <>
                             <div>{r.decisionNote?.startsWith("Auto-approved") ? "Auto-approved" : r.approverName ?? "-"}</div>
                             {r.decidedAt && <div className="rda-row-sub">{shortInstant(r.decidedAt)}</div>}
@@ -407,6 +466,7 @@ export function TeamRecords() {
                       <td>
                         <div className="rda-acts">
                           {r.status === "PENDING" && <button type="button" className="rda-lnk" disabled={mailing} onClick={() => emailManager(r.id)}>Email manager</button>}
+                          {(r.status === "PENDING" || r.status === "APPROVED") && <button type="button" className="rda-lnk" onClick={() => setCancelling(r)}>Cancel</button>}
                           <button type="button" className="rda-lnk is-danger" onClick={() => setDeleting(r)}>Delete</button>
                         </div>
                       </td>

@@ -120,13 +120,18 @@ async function fetchAttendanceRows(opts: AttendanceEventQuery) {
     where: {
       ...(opts.userIds === "ALL" ? {} : { userId: { in: opts.userIds } }),
       date: { gte: opts.startDate, lte: opts.endDate },
+      deletedAt: null, // soft-deleted entries stay in the table but out of every view and export
     },
     orderBy: [{ date: "desc" }, { time: "desc" }],
     include: { user: { select: { name: true, email: true } } },
   });
 }
 
-export type AttendanceBrowseRow = { id: string; userId: string; date: string; time: string; name: string; email: string; source: "ONLINE" | "OFFLINE" };
+export type AttendanceBrowseRow = {
+  id: string; userId: string; date: string; time: string; name: string; email: string; source: "ONLINE" | "OFFLINE";
+  /** Added afterwards by the person (a forgotten clock out), not tapped live or swiped. */
+  addedLater: boolean;
+};
 
 /** For the admin screen's on-page table — everyone's combined attendance, not a file. */
 export async function browseAttendance(opts: AttendanceEventQuery): Promise<AttendanceBrowseRow[]> {
@@ -139,6 +144,7 @@ export async function browseAttendance(opts: AttendanceEventQuery): Promise<Atte
     name: r.user.name?.trim() || r.user.email,
     email: r.user.email,
     source: r.source as "ONLINE" | "OFFLINE",
+    addedLater: r.addedById != null,
   }));
 }
 

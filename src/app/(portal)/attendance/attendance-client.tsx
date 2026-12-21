@@ -48,7 +48,7 @@ function addDays(iso: string, n: number): string {
   return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
 }
 
-export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", initialTeamView = "attendance" }: {
+export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", initialTeamView = "records" }: {
   isAdmin: boolean; isApprover: boolean; initialTab?: AttendanceTab; initialTeamView?: TeamView;
 }) {
   const [tab, setTabState] = useState<AttendanceTab>(initialTab);
@@ -83,12 +83,12 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   useEffect(() => {
     const u = new URL(window.location.href);
     if (tab === "apply") u.searchParams.delete("tab"); else u.searchParams.set("tab", tab);
-    if (tab === "team" && teamView !== "attendance") u.searchParams.set("view", teamView); else u.searchParams.delete("view");
+    if (tab === "team" && teamView !== "records") u.searchParams.set("view", teamView); else u.searchParams.delete("view");
     window.history.replaceState(null, "", u.pathname + u.search);
   }, [tab, teamView]);
 
   function cancel(id: string) {
-    startTransition(async () => { const r = await cancelLeaveWfhAction(id); if (!r.ok) setMineError(r.message); else loadMine(); });
+    startTransition(async () => { const r = await cancelLeaveWfhAction(id); if (!r.ok) setMineError(r.message); else { setMineError(null); loadMine(); loadBalances(); loadApprovals(); } });
   }
   function decide(id: string, action: "approve" | "deny") {
     startTransition(async () => { const r = await decideLeaveWfhAction(id, action); if (!r.ok) setApproveError(r.message); else loadApprovals(); });
@@ -158,11 +158,11 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
         {tab === "team" && isAdmin && (
           <>
             <div className="rda-seg" role="group" aria-label="Team view">
-              {([["attendance", "Attendance"], ["balances", "Leave balances"], ["records", "Leave records"]] as const).map(([k, label]) => (
+              {([["records", "Leave records"], ["balances", "Leave balances"], ["attendance", "Attendance"]] as const).map(([k, label]) => (
                 <button key={k} type="button" className={teamView === k ? "on" : ""} aria-pressed={teamView === k} onClick={() => setTeamView(k)}>{label}</button>
               ))}
             </div>
-            {teamView === "attendance" ? <TeamAttendance /> : teamView === "balances" ? <TeamBalances /> : <TeamRecords />}
+            {teamView === "records" ? <TeamRecords /> : teamView === "balances" ? <TeamBalances /> : <TeamAttendance />}
           </>
         )}
 

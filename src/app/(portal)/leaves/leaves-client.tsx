@@ -13,6 +13,8 @@ import { DatePicker } from "../timeoff/timeoff-client";
 import { CreditHistoryTable } from "./credit-history";
 import { Floating, CenteredPopup } from "../floating";
 import { PersonPhoto } from "../avatar";
+import { ConfirmDialog } from "../confirm";
+import { Select } from "../ui";
 import { TYPE_LABEL, STATUS_LABEL, fmtDay, typeLabelOf, type LeaveType } from "./leave-format";
 
 function todayISO(): string {
@@ -155,8 +157,9 @@ const FORM_ICON = (
 
 export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances | null; onSubmitted: () => void }) {
   const [type, setType] = useState<LeaveType>("WFH");
-  const [startDate, setStartDate] = useState(todayISO());
-  const [endDate, setEndDate] = useState(todayISO());
+  // Both dates start empty: nothing is assumed until they pick.
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -190,9 +193,9 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
     return d.toISOString().slice(0, 10);
   };
   useEffect(() => {
-    if (isComp) return;
+    if (isComp || !startDate) return;
     const s = isNonWorking(startDate) ? nextWorking(startDate) : startDate;
-    const e = endDate < s ? s : isNonWorking(endDate) ? nextWorking(endDate) : endDate;
+    const e = !endDate ? "" : endDate < s ? s : isNonWorking(endDate) ? nextWorking(endDate) : endDate;
     if (s !== startDate) setStartDate(s);
     if (e !== endDate) setEndDate(e);
   }, [isComp, holidays, startDate, endDate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -200,13 +203,8 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
   function pickType(t: LeaveType) {
     setType(t);
     setError(null); setOk(null);
-    if (t === "COMPOFF" && !isNonWorking(startDate)) {
-      // Jump to the most recent day they could have worked.
-      const d = new Date(`${todayISO()}T00:00:00Z`);
-      for (let i = 0; i < 60 && !isNonWorking(d.toISOString().slice(0, 10)); i++) d.setUTCDate(d.getUTCDate() - 1);
-      const iso = d.toISOString().slice(0, 10);
-      setStartDate(iso); setEndDate(iso);
-    }
+    // A working day picked for leave can't be a comp off day: clear it so they pick one.
+    if (t === "COMPOFF" && startDate && !isNonWorking(startDate)) { setStartDate(""); setEndDate(""); }
   }
 
   function submit() {
@@ -214,7 +212,7 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
     startTransition(async () => {
       const res = await applyLeaveWfhAction({ type, startDate, endDate: isComp ? startDate : endDate, reason });
       if (!res.ok) setError(res.message);
-      else { setOk(res.message ?? "Sent."); setReason(""); onSubmitted(); }
+      else { setOk(res.message ?? "Sent."); setReason(""); setStartDate(""); setEndDate(""); onSubmitted(); }
     });
   }
 
@@ -235,12 +233,14 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
   }
 
   // "3 days · 8.5 Earned Leaves left" under the dates.
-  const days = countDays(startDate, isComp ? startDate : endDate, holidays);
+  const datesPicked = !!startDate && (isComp || !!endDate);
+  const days = datesPicked ? countDays(startDate, isComp ? startDate : endDate, holidays) : 0;
   const left = type === "EL" ? balances?.el.available : type === "SL" ? balances?.sl.available : type === "ML" ? balances?.ml.available : undefined;
   const leftLabel = type === "EL" ? "Earned Leaves" : type === "SL" ? "Sick Leaves" : "Menstrual Leaves";
   const hint = isComp
     ? "Only Sundays and public holidays can be picked. Once your manager approves, 1 day is added to your Earned Leave."
-    : [`${days} day${days === 1 ? "" : "s"}`, left !== undefined ? `${left} ${leftLabel} left` : null].filter(Boolean).join(" · ");
+    // The day count only once both dates are picked.
+    : [datesPicked ? `${days} day${days === 1 ? "" : "s"}` : null, left !== undefined ? `${left} ${leftLabel} left` : null].filter(Boolean).join(" · ");
 
   return (
     <section className="pg-card rda-col-form" aria-labelledby="rda-apply-h">
@@ -248,12 +248,11 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
       <div className="rda-form">
         {error && <div className="rda-note is-err" role="alert">{error}</div>}
         {ok && <div className="rda-note is-ok" role="status">{ok}</div>}
-        <label className="rda-field" htmlFor="rda-lv-type">
-          Type
-          <select id="rda-lv-type" className="rda-input rda-select" value={type} onChange={(e) => pickType(e.target.value as LeaveType)}>
-            {availableTypes.map((t) => (<option key={t} value={t}>{TYPE_LABEL[t]}</option>))}
-          </select>
-        </label>
+        <div className="rda-field">
+          <span id="rda-lv-type-l">Type</span>
+          <Select id="rda-lv-type" aria-labelledby="rda-lv-type-l" value={type} onChange={(v) => pickType(v as LeaveType)}
+            options={availableTypes.map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
+        </div>
         <div className="rda-row">
           <div className="rda-field">
             <label htmlFor="rda-lv-from">{isComp ? "Day you worked" : "From"}</label>
@@ -261,23 +260,24 @@ export function ApplyForm({ balances, onSubmitted }: { balances: LeaveBalances |
               flow quick={false} id="rda-lv-from" value={startDate}
               max={isComp ? todayISO() : undefined}
               isDisabled={isComp ? (iso) => !isNonWorking(iso) : isNonWorking}
-              onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(v); }}
+              onChange={(v) => { setStartDate(v); if (!endDate || endDate < v) setEndDate(v); }}
             />
           </div>
           {!isComp && (
             <div className="rda-field">
               <label htmlFor="rda-lv-to">To</label>
-              <DatePicker flow quick={false} id="rda-lv-to" value={endDate} min={startDate} align="right" isDisabled={isNonWorking} onChange={(v) => setEndDate(v < startDate ? startDate : v)} />
+              <DatePicker flow quick={false} id="rda-lv-to" value={endDate} min={startDate || undefined} align="right" isDisabled={isNonWorking} onChange={(v) => setEndDate(startDate && v < startDate ? startDate : v)} />
             </div>
           )}
         </div>
-        <span className="rda-hint rda-hint-up">{hint}</span>
+        {hint && <span className="rda-hint rda-hint-up">{hint}</span>}
         <label className="rda-field" htmlFor="rda-lv-reason">
           Reason (optional)
           <input id="rda-lv-reason" className="rda-input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A short note for your manager" />
         </label>
         <div>
-          <button type="button" className="pg-btn primary" disabled={pending} onClick={submit}>Send to my manager</button>
+          <button type="button" className="pg-btn primary" disabled={pending || !datesPicked} onClick={submit}
+            title={datesPicked ? undefined : isComp ? "Pick the day you worked first" : "Pick both dates first"}>Send to my manager</button>
         </div>
       </div>
     </section>
@@ -291,9 +291,18 @@ function shortDay(iso: string): string {
   return `${d} ${MON[m - 1]}${y !== new Date().getFullYear() ? ` ${y}` : ""}`;
 }
 
-/** "My requests": your own requests, newest first, with Cancel on the ones still pending. */
+/** How long after asking you can still cancel your own request (the server holds the same line). */
+const SELF_CANCEL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * "My requests": your own requests, newest first. Cancel shows on a pending
+ * or approved request for 24 hours after you asked; after that only an
+ * admin can cancel it.
+ */
 export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | null; error: string | null; onCancel: (id: string) => void }) {
   const n = rows?.length ?? 0;
+  const [asking, setAsking] = useState<LeaveWfhRow | null>(null);
+  const now = Date.now();
   return (
     <section className="pg-card rda-col-list" aria-labelledby="rda-mine-h">
       <div className="pg-card-head">
@@ -313,7 +322,11 @@ export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | n
       ) : rows.map((r) => {
         const off = r.status === "DENIED" || r.status === "CANCELLED";
         const dates = r.startDate === r.endDate ? shortDay(r.startDate) : `${shortDay(r.startDate)} - ${shortDay(r.endDate)}`;
-        const days = r.workingDays > 0 ? `${r.workingDays} day${r.workingDays === 1 ? "" : "s"}` : null;
+        const days = r.days > 0 ? `${r.days} day${r.days === 1 ? "" : "s"}` : null;
+        const live = r.status === "PENDING" || r.status === "APPROVED";
+        const canCancel = live && now - new Date(r.createdAt).getTime() < SELF_CANCEL_MS;
+        // Cancelled by an admin rather than by you: say who.
+        const byOther = r.status === "CANCELLED" && !r.cancelledBySelf && r.cancelledByName;
         const meta = [dates, days, r.reason ? `“${r.reason}”` : null].filter(Boolean).join(" · ");
         // Only a note a manager actually wrote; system notes (imports, auto-approval) stay out of the way.
         const note = r.decisionNote && !/^(Earlier Time Off record|Auto-approved)/.test(r.decisionNote) ? r.decisionNote : null;
@@ -323,16 +336,28 @@ export function RequestList({ rows, error, onCancel }: { rows: LeaveWfhRow[] | n
               <span className={`rda-row-title${off ? " is-off" : ""}`}>{typeLabelOf(r)}</span>
               <span className="rda-row-sub">{meta}</span>
               {note && <span className="rda-row-sub">Note: {note}</span>}
+              {byOther && <span className="rda-row-sub">Cancelled by {byOther}</span>}
             </span>
             <span className="rda-row-end">
-              {r.status === "PENDING" && (
-                <button type="button" className="rda-lnk" onClick={() => onCancel(r.id)}>Cancel</button>
+              {canCancel && (
+                <button type="button" className="rda-lnk" onClick={() => setAsking(r)}>Cancel</button>
               )}
-              <span className={`rda-pill s-${r.status}`}>{STATUS_LABEL[r.status] ?? r.status}</span>
+              <span className={`rda-pill s-${r.status}`} title={live && !canCancel ? "Only an admin can cancel now" : undefined}>{STATUS_LABEL[r.status] ?? r.status}</span>
             </span>
           </div>
         );
       })}
+      {asking && (
+        <ConfirmDialog
+          title="Cancel this request?"
+          body={`${typeLabelOf(asking)} · ${asking.startDate === asking.endDate ? shortDay(asking.startDate) : `${shortDay(asking.startDate)} - ${shortDay(asking.endDate)}`}${asking.status === "APPROVED" ? ". Any days it used go back on your balance." : "."}`}
+          confirmLabel="Cancel request"
+          cancelLabel="Keep it"
+          pendingLabel="Cancelling…"
+          onConfirm={() => { onCancel(asking.id); setAsking(null); }}
+          onCancel={() => setAsking(null)}
+        />
+      )}
     </section>
   );
 }

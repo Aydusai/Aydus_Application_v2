@@ -28,7 +28,8 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   // and the older ?tab=apply / team / holidays links still land where they did.
   const initialTab: AttendanceTab =
     tab === "me" || tab === "attendance" ? "me" : tab === "holidays" ? "holidays" : tab === "team" && isAdmin ? "team" : "apply";
-  const initialTeamView: TeamView = view === "balances" ? "balances" : view === "records" ? "records" : "attendance";
+  // Team Records opens on Leave records; ?view=balances / ?view=attendance open those tabs.
+  const initialTeamView: TeamView = view === "balances" ? "balances" : view === "attendance" ? "attendance" : "records";
 
   return (
     <div className="pg fl-page fp-page">
