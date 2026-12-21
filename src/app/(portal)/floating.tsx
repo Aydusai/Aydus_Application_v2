@@ -24,6 +24,7 @@ export function Floating({
   align = "left",
   matchWidth = false,
   width,
+  minWidth,
   gap = 6,
   sheet = false,
   role,
@@ -41,6 +42,8 @@ export function Floating({
   matchWidth?: boolean;
   /** A fixed width in px (capped at the window width less 16px). */
   width?: number;
+  /** With matchWidth: never narrower than this many px (still capped at the window). */
+  minWidth?: number;
   gap?: number;
   sheet?: boolean;
   role?: string;
@@ -68,7 +71,7 @@ export function Floating({
       if (!a) return;
       const r = a.getBoundingClientRect();
       const vw = window.innerWidth, vh = window.innerHeight;
-      const w = Math.min(width ?? (matchWidth ? r.width : panelRef.current?.offsetWidth ?? 240), vw - 16);
+      const w = Math.min(width ?? (matchWidth ? Math.max(r.width, minWidth ?? 0) : panelRef.current?.offsetWidth ?? 240), vw - 16);
       const natural = panelRef.current?.scrollHeight ?? 300;
       const below = vh - r.bottom - gap - 8;
       const above = r.top - gap - 8;
@@ -84,7 +87,7 @@ export function Floating({
     place();
     const raf = requestAnimationFrame(place); // again once the panel exists and can be measured
     return () => cancelAnimationFrame(raf);
-  }, [open, anchor, align, matchWidth, width, gap, sheet]);
+  }, [open, anchor, align, matchWidth, width, minWidth, gap, sheet]);
 
   useEffect(() => {
     if (!open) return;

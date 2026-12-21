@@ -1,19 +1,25 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 /**
- * A yes/no gate in front of something irreversible.
+ * A yes/no gate in front of something that matters (deleting, logging out,
+ * adding people to a ticket...).
  *
- * Styled rather than a native confirm() so it matches the rest of the portal,
- * and so the destructive button can be marked as such. Escape cancels, and the
- * cancel button holds focus - the safe option is the one you land on.
+ * Styled rather than a native confirm() so it matches the rest of the portal:
+ * centred over a light dim, white rounded card. `tone` marks the confirm
+ * button red (danger, the default, for anything destructive) or violet
+ * (primary). Escape or a click outside cancels, and the cancel button holds
+ * focus - the safe option is the one you land on. Styles: rd-ui.css (ui-cf-).
  */
 export function ConfirmDialog({
   title,
   body,
   confirmLabel = "Delete",
+  cancelLabel = "Cancel",
+  pendingLabel,
+  tone = "danger",
   pending = false,
   onConfirm,
   onCancel,
@@ -21,53 +27,38 @@ export function ConfirmDialog({
   title: string;
   body?: React.ReactNode;
   confirmLabel?: string;
+  cancelLabel?: string;
+  /** Confirm button text while `pending` (default "Deleting…" for danger, "Working…" for primary). */
+  pendingLabel?: string;
+  tone?: "danger" | "primary";
   pending?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cancelRef.current(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onCancel]);
+  }, []);
 
   if (typeof document === "undefined") return null;
   // Portalled to <body>: a card or row with a transform or containment would
-  // otherwise trap the fixed scrim inside itself.
+  // otherwise trap the fixed scrim inside itself. text-align is set on the
+  // card itself: this gets mounted inside all sorts of ancestors (a
+  // right-aligned table cell among them).
   return createPortal(
-    <div
-      onClick={(e) => { e.stopPropagation(); onCancel(); }}
-      style={{
-        position: "fixed", inset: 0, background: "rgba(28,27,26,.32)", animation: "ui-scrim-in .2s ease", zIndex: 80,
-        display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        style={{
-          animation: "ui-sheet-in .3s var(--ease-out)",
-          background: "#fff", border: 0, borderRadius: 14, boxShadow: "0 0 0 1px #E5E5E5, 0 24px 60px rgba(28,27,26,.18)", fontFamily: "var(--font-studio)",
-          padding: "24px 24px 20px", width: "100%", maxWidth: 400,
-          // Explicit rather than inherited - this dialog gets mounted inside
-          // all sorts of ancestors (a right-aligned table cell among them),
-          // and being position:fixed doesn't stop text-align from inheriting
-          // from wherever it physically sits in the DOM.
-          textAlign: "left",
-        }}
-      >
-        <h3 style={{ fontFamily: "var(--font-studio)", fontSize: 17, fontWeight: 600, margin: "0 0 8px", lineHeight: 1.3 }}>{title}</h3>
-        {body && (
-          <div style={{ fontSize: 14.5, lineHeight: 1.5, margin: "0 0 20px", color: "#64748B" }}>{body}</div>
-        )}
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: body ? 0 : 20 }}>
-          <button type="button" className="fl-btn ghost" onClick={onCancel} disabled={pending} autoFocus>
-            Cancel
+    <div className="ui-cf-dim" onClick={(e) => { e.stopPropagation(); if (!pending) onCancel(); }}>
+      <div className="ui-cf" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true" aria-label={title}>
+        <h3 className="ui-cf-title">{title}</h3>
+        {body && <div className="ui-cf-body">{body}</div>}
+        <div className="ui-cf-btns">
+          <button type="button" className="ui-btn" onClick={onCancel} disabled={pending} autoFocus>
+            {cancelLabel}
           </button>
-          <button type="button" className="fl-btn danger" onClick={onConfirm} disabled={pending}>
-            {pending ? "Deleting…" : confirmLabel}
+          <button type="button" className={`ui-btn ${tone === "primary" ? "is-primary" : "is-danger"}`} onClick={onConfirm} disabled={pending}>
+            {pending ? pendingLabel ?? (tone === "primary" ? "Working…" : "Deleting…") : confirmLabel}
           </button>
         </div>
       </div>

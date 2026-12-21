@@ -74,7 +74,11 @@ export function PersonPhoto({ userId }: { userId: string | null | undefined }) {
   return <AvatarPhoto key={src ?? ""} src={src} radius="inherit" />;
 }
 
-export function PersonAvatar({ name, size = 26, userId, src }: { name: string; size?: number; userId?: string | null; src?: string | null }) {
+/**
+ * `decorative`: for an avatar inside something already clickable (a picker
+ * row, a chip): no tooltip, not focusable, and clicks pass through.
+ */
+export function PersonAvatar({ name, size = 26, userId, src, decorative = false }: { name: string; size?: number; userId?: string | null; src?: string | null; decorative?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [tip, setTip] = useState<{ top: number; left: number } | null>(null);
   const c = colourFor(name);
@@ -84,6 +88,18 @@ export function PersonAvatar({ name, size = 26, userId, src }: { name: string; s
     const r = ref.current?.getBoundingClientRect();
     if (r) setTip({ top: r.top - 6, left: r.left + r.width / 2 });
   };
+  if (decorative) {
+    return (
+      <span aria-hidden="true" style={{
+        position: "relative", overflow: "hidden",
+        width: size, height: size, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
+        background: c.bg, color: c.fg, fontFamily: "var(--font-sans)", fontSize: Math.round(size * 0.4), fontWeight: 700, letterSpacing: ".02em",
+      }}>
+        {initials(name)}
+        <AvatarPhoto key={photo ?? ""} src={photo} />
+      </span>
+    );
+  }
   return (
     <span
       ref={ref}

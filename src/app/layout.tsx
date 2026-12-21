@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { InputGuard } from "./input-guard";
+import { FocusModality } from "./(portal)/ui/focus-modality";
 import "./styles/flow-home-spaces.css";
 import "./styles/flow-people.css";
 import "./styles/flow-ops.css";
@@ -10,6 +11,7 @@ import "./styles/rd-access.css";
 import "./styles/rd-admin.css";
 import "./styles/rd-attendance.css";
 import "./styles/rd-system.css";
+import "./styles/rd-ui.css";
 
 // Self-hosted from @fontsource-variable (Google's own font files): Google Fonts
 // serves AWS build hosts a response next/font/google can't parse.
@@ -32,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={geist.variable}>
       <body>
         <InputGuard />
+        <FocusModality />
         {children}
       </body>
     </html>
