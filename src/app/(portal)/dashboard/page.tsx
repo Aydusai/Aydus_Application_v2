@@ -6,7 +6,9 @@ import { Notices, AddTaskButton, type NoticeItem } from "./dashboard-client";
 import { canManageAccess } from "@/lib/access/guard";
 import { pendingApprovalsFor } from "@/lib/access/approvals";
 import { ActionTimeline, type TimelineItem } from "./action-timeline";
-import { kycPending } from "@/lib/kyc-status";
+import { workTodayFor, whosInToday } from "@/lib/work-today";
+import { canClockInToday, today as istToday } from "@/lib/attendance-leave";
+import { WorkTodayBar, ClockButtons, WhosInToday } from "./work-today";
 
 /**
  * Dashboard: your own tasks (old weekly goals included) and tickets at a glance, then who's
@@ -84,7 +86,13 @@ export default async function DashboardPage() {
     select: { id: true, date: true, label: true },
   });
 
-  const [needs, kycDue] = await Promise.all([loadNeeds(), kycPending(user)]);
+  const [needs, workToday, whoToday, clockGate, todayEvents] = await Promise.all([
+    loadNeeds(),
+    workTodayFor(user),
+    isAdminAccess(user) ? whosInToday() : Promise.resolve(null),
+    canClockInToday(user.id),
+    prisma.attendanceEvent.count({ where: { userId: user.id, date: istToday(), deletedAt: null } }),
+  ]);
   // What waits on you: tool access to approve, joining forms, and tool runs that got stuck.
   async function loadNeeds(): Promise<Need[]> {
     const out: Need[] = [];
@@ -319,19 +327,14 @@ export default async function DashboardPage() {
           <h1 className="pg-title">{greeting}</h1>
           {summaryLine && <p className="hm2-sum">{summaryLine}</p>}
         </div>
-        <AddTaskButton />
+        <div className="wt-head-btns">
+          {clockGate.allowed && <ClockButtons clockedIn={todayEvents % 2 === 1} />}
+          <AddTaskButton />
+        </div>
       </header>
 
       <div className="pg-body">
-        {kycDue && (
-          <div className="hm3-kyc" role="status">
-            <span className="hm3-kyc-ico" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></svg>
-            </span>
-            <span className="hm3-kyc-text">Your KYC details are pending. Please fill them in.</span>
-            <Link href="/profile/kyc" className="pg-btn primary hm3-kyc-btn">Fill KYC</Link>
-          </div>
-        )}
+        {workToday && <WorkTodayBar wt={workToday} />}
         <section aria-label="Summary" className="hm2-stats hm3-stats">
           {stats.map((s) => (
             <a key={s.label} href={s.href} className="pg-card hm2-stat">
@@ -345,6 +348,8 @@ export default async function DashboardPage() {
             </a>
           ))}
         </section>
+
+        {whoToday && <WhosInToday dateLabel={whoToday.dateLabel} rows={whoToday.rows} />}
 
         <div className="hm2-cols">
           <section aria-label="Action items" className="hm2-main">

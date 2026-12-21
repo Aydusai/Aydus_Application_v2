@@ -148,6 +148,7 @@ model User {
   attendanceEvents    AttendanceEvent[]
   leaveAdjustments    LeaveAdjustment[]
   leaveWfhRequests    LeaveWfhRequest[]    @relation("LeaveWfhRequester")
+  workDayAnswers      WorkDayAnswer[]
   leaveWfhApprovals   LeaveWfhRequest[]    @relation("LeaveWfhApprover")
   // ─── Access provisioning (People Stack) ─────────────────────────────
   // The job role decides which tools (and at what level) onboarding grants.
@@ -1242,4 +1243,22 @@ model AccessRunStep {
 
   @@unique([runId, appId, action])
   @@index([runId, phase, position])
+}
+
+// The daily "Are you working from office today?" answer on Home, one row per
+// person per day (IST date, stored as UTC midnight like AttendanceEvent.date).
+// WFO is recorded here; WFH goes through LeaveWfhRequest as usual and is
+// recorded here too so Home and the admin "Who's in today" card can read one
+// place. Changing the answer updates the same row; nothing is ever deleted.
+model WorkDayAnswer {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date       DateTime
+  answer     String // "WFO" | "WFH"
+  answeredAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([date])
 }

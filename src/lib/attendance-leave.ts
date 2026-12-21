@@ -83,7 +83,9 @@ export async function canClockInToday(userId: string): Promise<{ allowed: boolea
 
   const day = today();
   const approvedWfh = await prisma.leaveWfhRequest.findFirst({
-    where: { userId, type: "WFH", status: "APPROVED", startDate: { lte: day }, endDate: { gte: day } },
+    // A WFH day waiting for approval counts too: people clock in from home
+    // while their manager gets to it (Home: "you can clock in now").
+    where: { userId, type: "WFH", status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: day }, endDate: { gte: day } },
     select: { id: true },
   });
   if (approvedWfh) return { allowed: true };
