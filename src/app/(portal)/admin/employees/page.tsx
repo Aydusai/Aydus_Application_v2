@@ -78,7 +78,7 @@ export default async function EmployeesPage() {
     createdAt: dayMonth(i.createdAt), expiresAt: fmtDate(i.expiresAt), expired: i.expiresAt < now,
   }));
   const intakeLinks = onboardingInvites.map((i) => ({
-    id: i.id, employmentType: i.employmentType,
+    id: i.id, employmentType: i.employmentType, name: i.inviteName?.trim() || null, designation: i.designation?.trim() || null,
     createdAt: dayMonth(i.createdAt), expiresAt: fmtDate(i.expiresAt), expired: i.expiresAt < now,
   }));
   const submitted = forms.map((f) => ({

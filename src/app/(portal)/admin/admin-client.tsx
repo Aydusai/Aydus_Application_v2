@@ -550,6 +550,8 @@ export type PendingInvite = {
 };
 export type PendingOnboardingInvite = {
   id: string; employmentType: string; createdAt: string; expiresAt: string; expired: boolean;
+  /** From "Add a person" (older links have neither). */
+  name?: string | null; designation?: string | null;
 };
 /** A joining form that came in: the person waits here until someone presses Onboard. */
 export type SubmittedForm = {
@@ -619,14 +621,25 @@ export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
           </button>
         </div>
       ))}
-      {intakeLinks.map((i) => (
-        <div key={i.id} className="adm2-wk">
-          <span className="adm2-wk-main">
-            <span className="adm2-wk-title">{typeOf(i.employmentType)}</span>
-            <span className="adm2-wk-sub">Intake link · {i.expired ? "Expired" : `Created ${i.createdAt}`}</span>
-          </span>
-        </div>
-      ))}
+      {intakeLinks.map((i) => {
+        const when = i.expired ? "Expired" : `Created ${i.createdAt}`;
+        // Older links (made before Name and Designation were asked) keep their old look.
+        return i.name ? (
+          <div key={i.id} className="adm2-wk">
+            <span className="adm2-wk-main">
+              <span className="adm2-wk-title" title={i.name}>{i.name}</span>
+              <span className="adm2-wk-sub">{[i.designation, typeOf(i.employmentType), when].filter(Boolean).join(" · ")}</span>
+            </span>
+          </div>
+        ) : (
+          <div key={i.id} className="adm2-wk">
+            <span className="adm2-wk-main">
+              <span className="adm2-wk-title">{typeOf(i.employmentType)}</span>
+              <span className="adm2-wk-sub">Intake link · {when}</span>
+            </span>
+          </div>
+        );
+      })}
     </section>
   );
 }
@@ -641,20 +654,30 @@ export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
 function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => React.ReactNode }) {
   const router = useRouter();
   const [employmentType, setEmploymentType] = useState("");
+  const [name, setName] = useState("");
+  const [designation, setDesignation] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ url: string; message: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, startT] = useTransition();
+  // All three are required; Create link stays off until they're filled.
+  const ready = !!employmentType && !!name.trim() && !!designation.trim();
 
   function reset() {
-    setEmploymentType(""); setError(""); setResult(null); setCopied(false);
+    setEmploymentType(""); setName(""); setDesignation(""); setError(""); setResult(null); setCopied(false);
   }
 
   function submit() {
     setError("");
+    if (!name.trim()) { setError("Enter the person's name."); return; }
+    if (!designation.trim()) { setError("Enter a designation."); return; }
     if (!employmentType) { setError("Choose an employment type."); return; }
     startT(async () => {
-      const res = await createOnboardingInviteAction({ employmentType: employmentType as "FULL_TIME" | "INTERNSHIP" | "FREELANCE" });
+      const res = await createOnboardingInviteAction({
+        employmentType: employmentType as "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
+        name: name.trim(),
+        designation: designation.trim(),
+      });
       if (!res.ok || !res.url) { setError(res.message || "Couldn't create the link."); return; }
       setResult({ url: res.url, message: res.message || "Link created." });
       router.refresh();
@@ -689,13 +712,23 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
   }
   return (
     <>
+      <label className="adm2-field">
+        Name
+        <input className="adm2-input" value={name} maxLength={120} placeholder="Full name" autoComplete="off"
+          onChange={(e) => setName(e.target.value)} aria-required="true" />
+      </label>
+      <label className="adm2-field">
+        Designation
+        <input className="adm2-input" value={designation} maxLength={80} placeholder="e.g. Video Editor" autoComplete="off"
+          onChange={(e) => setDesignation(e.target.value)} aria-required="true" />
+      </label>
       <Field label="Employment type">
         <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
         <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>They fill in their own details, KYC and bank details. HR gets an email at talent@aydus.co when they submit.</span>
       </Field>
       {error && <Banner kind="err">{error}</Banner>}
       {footer(
-        <button type="button" className="pg-btn primary" onClick={submit} disabled={pending}>
+        <button type="button" className="pg-btn primary" onClick={submit} disabled={pending || !ready}>
           {pending ? "Creating…" : "Create link"}
         </button>
       )}

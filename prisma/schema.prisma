@@ -447,6 +447,11 @@ model OnboardingInvite {
   id             String    @id @default(cuid())
   tokenHash      String    @unique
   employmentType String // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
+  // Set by the admin in "Add a person". inviteName is only a label for the
+  // Pending invites list (never copied to the account: the person types their
+  // own name); designation carries over to User.designation when they join.
+  inviteName     String?
+  designation    String?
   createdById    String?
   createdByEmail String?
   expiresAt      DateTime
