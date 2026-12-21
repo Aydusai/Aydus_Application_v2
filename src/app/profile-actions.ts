@@ -32,8 +32,10 @@ export async function setMyPhotoAction(form: FormData): Promise<Result> {
 /** Back to initials. The file itself is kept in storage. */
 export async function removeMyPhotoAction(): Promise<Result> {
   const me = await requireUser();
+  const before = await prisma.user.findUnique({ where: { id: me.id }, select: { image: true } });
   await prisma.user.update({ where: { id: me.id }, data: { image: null } });
-  await audit({ actorId: me.id, actorEmail: me.email, action: "user.photo_removed", target: me.email ?? me.id }).catch(() => {});
+  // The old pointer goes in the audit log, so the photo can be put back.
+  await audit({ actorId: me.id, actorEmail: me.email, action: "user.photo_removed", target: me.email ?? me.id, meta: { previous: before?.image ?? null } }).catch(() => {});
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -773,7 +773,7 @@ export function AddTaskButton() {
   return (
     <button type="button" className="pg-btn primary" onClick={() => window.dispatchEvent(new CustomEvent("aydus:quick-add", { detail: {} }))}>
       <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-      New task
+      Add task
     </button>
   );
 }

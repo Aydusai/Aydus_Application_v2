@@ -964,7 +964,7 @@ export function SidebarNav({
           </Link>
         </div>
       )}
-      {profile && <div className="sb-foot sb-desktop">{profile}</div>}
+      {profile && <div className="sb-foot">{profile}</div>}
 
     </div>
   );

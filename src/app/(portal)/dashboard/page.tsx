@@ -6,9 +6,10 @@ import { Notices, AddTaskButton, type NoticeItem } from "./dashboard-client";
 import { canManageAccess } from "@/lib/access/guard";
 import { pendingApprovalsFor } from "@/lib/access/approvals";
 import { ActionTimeline, type TimelineItem } from "./action-timeline";
+import { kycPending } from "@/lib/kyc-status";
 
 /**
- * Dashboard: your own tasks, weekly goals and tickets at a glance, then who's
+ * Dashboard: your own tasks (old weekly goals included) and tickets at a glance, then who's
  * on leave. External logins don't get a Dashboard.
  */
 export default async function DashboardPage() {
@@ -83,7 +84,7 @@ export default async function DashboardPage() {
     select: { id: true, date: true, label: true },
   });
 
-  const needs = await loadNeeds();
+  const [needs, kycDue] = await Promise.all([loadNeeds(), kycPending(user)]);
   // What waits on you: tool access to approve, joining forms, and tool runs that got stuck.
   async function loadNeeds(): Promise<Need[]> {
     const out: Need[] = [];
@@ -194,11 +195,12 @@ export default async function DashboardPage() {
     .filter((b) => b.days > 0 && b.days <= 30)
     .map((b) => ({ id: b.id, name: b.name, when: `${b.label} · ${b.days === 1 ? "tomorrow" : `in ${b.days} days`}` }));
 
-  const countOf = (weekly: boolean, status: string) =>
-    taskGroups.find((g) => g.isWeeklyGoal === weekly && g.status === status)?._count._all ?? 0;
-  // The quiet summary line under each number: to do, in progress, done.
-  const statOf = (weekly: boolean) => {
-    const todo = countOf(weekly, "NOT_STARTED"), doing = countOf(weekly, "IN_PROGRESS"), partly = countOf(weekly, "PARTLY_DONE"), done = countOf(weekly, "COMPLETE");
+  // Tasks and old weekly goals together, by status.
+  const countOf = (status: string) =>
+    taskGroups.filter((g) => g.status === status).reduce((n, g) => n + g._count._all, 0);
+  // The quiet summary line under the number: to do, in progress, done.
+  const statOf = () => {
+    const todo = countOf("NOT_STARTED"), doing = countOf("IN_PROGRESS"), partly = countOf("PARTLY_DONE"), done = countOf("COMPLETE");
     const open = todo + doing + partly;
     return { open, pct: open + done ? Math.round((done / (open + done)) * 100) : 0, detail: `${todo} to do · ${doing} in progress${partly ? ` · ${partly} partly done` : ""} · ${done} done` };
   };
@@ -264,11 +266,10 @@ export default async function DashboardPage() {
   void hour;
   const greeting = `Hey ${firstName}, good to see you!`;
 
-  const taskStat = statOf(false);
-  const goalStat = statOf(true);
+  // Weekly goals are tasks now: old goals count under Tasks.
+  const taskStat = statOf();
   const stats = [
     { label: "Tasks", icon: "tasks" as const, num: taskStat.open, unit: "open", pct: taskStat.pct, detail: taskStat.detail, href: boardHref },
-    { label: "Weekly goals", icon: "goals" as const, num: goalStat.open, unit: "open", pct: goalStat.pct, detail: goalStat.detail, href: myBoard?.slug ? `${boardHref}?view=goals` : boardHref },
     { label: "Tickets", icon: "tickets" as const, num: ticketCount("UNRESOLVED"), unit: "unresolved",
       pct: ticketCount("UNRESOLVED") + ticketCount("RESOLVED") ? Math.round((ticketCount("RESOLVED") / (ticketCount("UNRESOLVED") + ticketCount("RESOLVED"))) * 100) : 0,
       detail: `${ticketCount("RESOLVED")} resolved`, href: "/tickets" },
@@ -277,7 +278,7 @@ export default async function DashboardPage() {
   const nOver = nOf("overdue"), nToday = nOf("today");
   const dueLine = [nOver ? `${nOver} overdue` : null, nToday ? `${nToday} due today` : null].filter(Boolean).join(" and ");
   const needLine = needs.length ? `${needs.length} ${needs.length === 1 ? "item needs" : "items need"} you${isAdminAccess(user) ? " as admin" : ""}.` : "";
-  const summaryLine = [dueLine ? `${dueLine}.` : "Nothing overdue or due today.", needLine].filter(Boolean).join(" ");
+  const summaryLine = [dueLine ? `${dueLine}.` : "", needLine].filter(Boolean).join(" ");
 
   const notices: NoticeItem[] = [
     ...monthLeave.map((l) => {
@@ -316,13 +317,22 @@ export default async function DashboardPage() {
         <div className="hm2-hello">
           <span className="hm2-date">{dateLine}</span>
           <h1 className="pg-title">{greeting}</h1>
-          <p className="hm2-sum">{summaryLine}</p>
+          {summaryLine && <p className="hm2-sum">{summaryLine}</p>}
         </div>
         <AddTaskButton />
       </header>
 
       <div className="pg-body">
-        <section aria-label="Summary" className="hm2-stats">
+        {kycDue && (
+          <div className="hm3-kyc" role="status">
+            <span className="hm3-kyc-ico" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></svg>
+            </span>
+            <span className="hm3-kyc-text">Your KYC details are pending. Please fill them in.</span>
+            <Link href="/profile/kyc" className="pg-btn primary hm3-kyc-btn">Fill KYC</Link>
+          </div>
+        )}
+        <section aria-label="Summary" className="hm2-stats hm3-stats">
           {stats.map((s) => (
             <a key={s.label} href={s.href} className="pg-card hm2-stat">
               <span className="hm2-stat-label">
@@ -359,7 +369,6 @@ const shortDay = (d: Date) => `${d.getUTCDate()} ${MON_SHORT[d.getUTCMonth()]}`;
 
 const STAT_ICONS = {
   tasks: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>,
-  goals: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>,
   tickets: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z" /></svg>,
 };
 
