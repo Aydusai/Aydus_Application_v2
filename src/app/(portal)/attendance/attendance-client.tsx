@@ -100,6 +100,9 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   // Holidays is a popup over the page (old ?tab=holidays and /attendance/holidays links open it).
   const [holOpen, setHolOpen] = useState(initialHolidays);
   const [, startTransition] = useTransition();
+  // The "Waiting for your approval" popup, and the requests decided but not yet answered by the server.
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const deciding = useRef(new Set<string>());
 
   function loadBalances() {
     startTransition(async () => { const r = await myLeaveBalancesAction(); if (r.ok) setBalances(r.balances); });
@@ -109,7 +112,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   }
   function loadApprovals() {
     if (!isApprover) return;
-    startTransition(async () => { const r = await requestsToApproveAction(); if (r.ok) setToApprove(r.rows); else setApproveError(r.message); });
+    // A request still being decided stays off the list, even if this reload beat the server's answer.
+    startTransition(async () => { const r = await requestsToApproveAction(); if (r.ok) setToApprove(r.rows.filter((x) => !deciding.current.has(x.id))); else setApproveError(r.message); });
   }
   function loadHolidays() {
     startTransition(async () => { const r = await holidayCalendarAction(); if (r.ok) setHolidays(r.rows); });
@@ -128,9 +132,32 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   function cancel(id: string) {
     startTransition(async () => { const r = await cancelLeaveWfhAction(id); if (!r.ok) setMineError(r.message); else { setMineError(null); loadMine(); loadBalances(); loadApprovals(); } });
   }
-  function decide(id: string, action: "approve" | "deny") {
-    startTransition(async () => { const r = await decideLeaveWfhAction(id, action); if (!r.ok) setApproveError(r.message); else loadApprovals(); });
+  /**
+   * Approve / Deny at once: the row leaves the list (and the count and the bar
+   * follow) the moment it's clicked, and the server decides in the background.
+   * If the server says no, the row comes back with the reason. Once nothing is
+   * left in flight, the lists reload quietly.
+   */
+  async function decide(id: string, action: "approve" | "deny") {
+    const row = toApprove?.find((x) => x.id === id);
+    if (!row || deciding.current.has(id)) return;
+    deciding.current.add(id);
+    setApproveError(null);
+    setToApprove((prev) => prev?.filter((x) => x.id !== id) ?? prev);
+    let res: { ok: boolean; message?: string };
+    try { res = await decideLeaveWfhAction(id, action); }
+    catch { res = { ok: false, message: "Couldn't reach the server. Try again." }; }
+    deciding.current.delete(id);
+    if (!res.ok) {
+      setToApprove((prev) => (!prev || prev.some((x) => x.id === id) ? prev : [...prev, row].sort((a, b) => a.createdAt.localeCompare(b.createdAt))));
+      const who = row.requesterName || row.requesterEmail || "this person";
+      setApproveError(`Couldn't ${action} ${who}'s request. ${res.message ?? ""}`.trim());
+    }
+    if (deciding.current.size === 0) { loadApprovals(); loadMine(); }
   }
+  const waiting = toApprove ?? [];
+  // The popup closes itself once the last request is decided.
+  useEffect(() => { if (reviewOpen && toApprove && toApprove.length === 0) setReviewOpen(false); }, [reviewOpen, toApprove]);
 
   const tabs: { key: AttendanceTab; label: string }[] = [
     { key: "apply", label: "Apply" },
@@ -176,10 +203,9 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
       )}
 
       <div className="pg-body">
-        {/* Requests waiting on this manager, right at the top - only when there are some. */}
-        {isApprover && (approveError || (toApprove && toApprove.length > 0)) && (
-          <WaitingCard rows={toApprove} error={approveError} onDecide={decide} />
-        )}
+        {/* Requests waiting on this approver: a bar right under the tabs, only while some are pending. Review opens them in a popup. */}
+        {isApprover && waiting.length > 0 && <ApprovalBar rows={waiting} onReview={() => setReviewOpen(true)} />}
+        {isApprover && approveError && !reviewOpen && <div className="rda-note is-err rda-ab-err" role="alert">{approveError}</div>}
 
         {tab === "me" && <MyDays requests={mine} holidays={holidays} />}
 
@@ -205,44 +231,88 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
         )}
 
       </div>
+      {reviewOpen && waiting.length > 0 && (
+        <ReviewPopup rows={waiting} error={approveError} onDecide={decide} onClose={() => setReviewOpen(false)} />
+      )}
       {holOpen && <HolidaysPopup rows={holidays} isAdmin={isAdmin} onChange={loadHolidays} onClose={() => setHolOpen(false)} />}
     </>
   );
 }
 
-/** Leave and work-from-home requests waiting on this manager. */
-function WaitingCard({ rows, error, onDecide }: { rows: LeaveWfhRow[] | null; error: string | null; onDecide: (id: string, action: "approve" | "deny") => void }) {
-  const n = rows?.length ?? 0;
+const INBOX = <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z" /></svg>;
+
+/** "Oshin Gyati": the first two words of a name, so long names stay short in the bar. */
+function shortName(r: LeaveWfhRow): string {
+  return (r.requesterName || r.requesterEmail || "Someone").split(/\s+/).slice(0, 2).join(" ");
+}
+/** "14 Dec", "2 - 3 Jan", "30 Dec - 2 Jan". */
+function reqDates(r: LeaveWfhRow): string {
+  if (r.startDate === r.endDate) return dayMonth(r.startDate);
+  const [y1, m1, d1] = r.startDate.split("-").map(Number);
+  const [y2, m2] = r.endDate.split("-").map(Number);
+  return y1 === y2 && m1 === m2 ? `${d1} - ${dayMonth(r.endDate)}` : `${dayMonth(r.startDate)} - ${dayMonth(r.endDate)}`;
+}
+
+/** The bar under the tabs: how many leave requests wait on you, and from whom. */
+function ApprovalBar({ rows, onReview }: { rows: LeaveWfhRow[]; onReview: () => void }) {
+  const n = rows.length;
+  const names = [...new Set(rows.map(shortName))];
+  const who = names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
   return (
-    <section className="pg-card" aria-labelledby="att-wait-h">
-      <div className="pg-card-head">
-        <span className="pg-ico" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z" /></svg>
-        </span>
-        <div className="pg-card-titles">
-          <h2 id="att-wait-h" className="pg-card-title">Waiting on you</h2>
-          <div className="pg-card-sub">{n} request{n === 1 ? "" : "s"}</div>
+    <section className="rda-ab" aria-label="Leave requests waiting for you">
+      <span className="rda-ab-ico" aria-hidden="true">{INBOX}</span>
+      <div className="rda-ab-text">
+        <div className="rda-ab-title">{n === 1 ? "1 leave request is waiting for you" : `${n} leave requests are waiting for you`}</div>
+        <div className="rda-ab-sub">{who}</div>
+      </div>
+      <button type="button" className="pg-btn primary rda-ab-btn" aria-haspopup="dialog" onClick={onReview}>Review</button>
+    </section>
+  );
+}
+
+/** "Waiting for your approval": each request with Deny and Approve. Phones get it full screen. */
+function ReviewPopup({ rows, error, onDecide, onClose }: {
+  rows: LeaveWfhRow[]; error: string | null; onDecide: (id: string, action: "approve" | "deny") => void; onClose: () => void;
+}) {
+  const dimRef = useRef<HTMLDivElement>(null);
+  useEscapeTop(dimRef, onClose);
+  const mounted = useMounted();
+  if (!mounted) return null;
+  const n = rows.length;
+  return createPortal(
+    <div ref={dimRef} className="rda-rv-dim" onClick={onClose}>
+      <div className="rda-rv" role="dialog" aria-modal="true" aria-labelledby="rda-rv-h" onClick={(e) => e.stopPropagation()}>
+        <div className="rda-rv-head">
+          <div className="rda-rv-titles">
+            <h2 id="rda-rv-h" className="rda-rv-title">Waiting for your approval</h2>
+            <div className="rda-rv-sub">{n} request{n === 1 ? "" : "s"}</div>
+          </div>
+          <button type="button" className="rda-rv-x" aria-label="Close" onClick={onClose} autoFocus>{X_ICON}</button>
+        </div>
+        <div className="rda-rv-body">
+          {error && <div className="rda-note is-err rda-rv-err" role="alert">{error}</div>}
+          {rows.map((r) => {
+            const name = r.requesterName || r.requesterEmail || "Someone";
+            const meta = [typeLabelOf(r), reqDates(r), r.days > 0 ? `${r.days} day${r.days === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
+            return (
+              <div key={r.id} className="rda-rv-req">
+                <PersonAvatar name={name} userId={r.requesterId} size={32} />
+                <div className="rda-rv-main">
+                  <div className="rda-rv-name">{name}</div>
+                  <div className="rda-rv-meta">{meta}</div>
+                  {r.reason && <div className="rda-rv-note">&ldquo;{r.reason}&rdquo;</div>}
+                </div>
+                <div className="rda-rv-btns">
+                  <button type="button" className="pg-btn rda-rv-btn" onClick={() => onDecide(r.id, "deny")} aria-label={`Deny ${name}'s request`}>Deny</button>
+                  <button type="button" className="pg-btn primary rda-rv-btn" onClick={() => onDecide(r.id, "approve")} aria-label={`Approve ${name}'s request`}>Approve</button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
-      {error && <p className="pg-empty fp-error" role="alert">{error}</p>}
-      {(rows ?? []).map((r) => {
-        const who = r.requesterName || r.requesterEmail || "Someone";
-        const when = r.startDate === r.endDate ? dayMonth(r.startDate) : `${dayMonth(r.startDate)} - ${dayMonth(r.endDate)}`;
-        return (
-          <div key={r.id} className="att-wait">
-            <PersonAvatar name={who} userId={r.requesterId} size={28} />
-            <span className="att-wait-main">
-              <span className="att-wait-title">{who} · {when}</span>
-              <span className="att-wait-sub">{typeLabelOf(r)}{r.reason ? <> · &ldquo;{r.reason}&rdquo;</> : null}</span>
-            </span>
-            <span className="att-wait-btns">
-              <button type="button" className="pg-btn" onClick={() => onDecide(r.id, "deny")}>Deny</button>
-              <button type="button" className="pg-btn primary" onClick={() => onDecide(r.id, "approve")}>Approve</button>
-            </span>
-          </div>
-        );
-      })}
-    </section>
+    </div>,
+    document.body,
   );
 }
 
