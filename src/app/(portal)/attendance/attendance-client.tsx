@@ -1,10 +1,12 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import {
   myAttendanceAction,
   clockInAction,
   clockOutAction,
+  addMissingClockOutAction,
   myLeaveBalancesAction,
   myLeaveWfhRequestsAction,
   requestsToApproveAction,
@@ -13,6 +15,7 @@ import {
   holidayCalendarAction,
   addHolidayAction,
   removeHolidayAction,
+  updateHolidayAction,
   type AttendanceEventRow,
   type LeaveBalances,
   type LeaveWfhRow,
@@ -25,13 +28,45 @@ import { PersonAvatar } from "../avatar";
 import { Floating } from "../floating";
 import { typeLabelOf } from "../leaves/leave-format";
 import { DatePicker } from "../timeoff/timeoff-client";
-import { TZ, pad2, todayIST, fmtWeekday, spanLabel } from "./attendance-format";
+import { MonthPicker, TimePicker, ConfirmDialog } from "../ui";
+import { TZ, pad2, todayIST, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
 
-export type AttendanceTab = "me" | "apply" | "team" | "holidays";
+export type AttendanceTab = "me" | "apply" | "team";
 export type TeamView = "attendance" | "balances" | "records";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const X_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>;
+
+/**
+ * Escape closes a popup only when nothing is open on top of it (a menu, a
+ * calendar, a time list or a confirm drawn later on <body>), so one Esc
+ * closes one layer.
+ */
+function useEscapeTop(ref: React.RefObject<HTMLElement | null>, onEscape: () => void) {
+  const cb = useRef(onEscape);
+  cb.current = onEscape;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const el = ref.current;
+      if (!el) return;
+      let sib = el.nextElementSibling;
+      while (sib) { if (sib.tagName !== "SCRIPT") return; sib = sib.nextElementSibling; }
+      cb.current();
+    };
+    // Capture phase: runs before a list inside the popup closes itself on the same key.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [ref]);
+}
+
+/** False on the server and the first client render, so a popup portalled to <body> hydrates cleanly. */
+function useMounted() {
+  const [m, setM] = useState(false);
+  useEffect(() => setM(true), []);
+  return m;
+}
 
 /** "9:42 AM" in IST. */
 function hm(iso: string): string {
@@ -48,11 +83,11 @@ function addDays(iso: string, n: number): string {
   return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
 }
 
-export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", initialTeamView = "attendance" }: {
-  isAdmin: boolean; isApprover: boolean; initialTab?: AttendanceTab; initialTeamView?: TeamView;
+export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", initialTeamView = "attendance", initialHolidays = false }: {
+  isAdmin: boolean; isApprover: boolean; initialTab?: AttendanceTab; initialTeamView?: TeamView; initialHolidays?: boolean;
 }) {
   const [tab, setTabState] = useState<AttendanceTab>(initialTab);
-  // Team and Holidays are views of their own; Back returns to the tab you came from.
+  // Team is a view of its own; Back returns to the tab you came from.
   const [lastTab, setLastTab] = useState<"apply" | "me">(initialTab === "me" ? "me" : "apply");
   const setTab = (t: AttendanceTab) => { if (t === "apply" || t === "me") setLastTab(t); setTabState(t); };
   const [teamView, setTeamView] = useState<TeamView>(initialTeamView);
@@ -62,6 +97,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   const [toApprove, setToApprove] = useState<LeaveWfhRow[] | null>(null);
   const [approveError, setApproveError] = useState<string | null>(null);
   const [holidays, setHolidays] = useState<HolidayRow[] | null>(null);
+  // Holidays is a popup over the page (old ?tab=holidays and /attendance/holidays links open it).
+  const [holOpen, setHolOpen] = useState(initialHolidays);
   const [, startTransition] = useTransition();
 
   function loadBalances() {
@@ -84,8 +121,9 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
     const u = new URL(window.location.href);
     if (tab === "apply") u.searchParams.delete("tab"); else u.searchParams.set("tab", tab);
     if (tab === "team" && teamView !== "attendance") u.searchParams.set("view", teamView); else u.searchParams.delete("view");
+    if (holOpen) u.searchParams.set("holidays", "1"); else u.searchParams.delete("holidays");
     window.history.replaceState(null, "", u.pathname + u.search);
-  }, [tab, teamView]);
+  }, [tab, teamView, holOpen]);
 
   function cancel(id: string) {
     startTransition(async () => { const r = await cancelLeaveWfhAction(id); if (!r.ok) setMineError(r.message); else loadMine(); });
@@ -101,14 +139,14 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
 
   return (
     <>
-      {tab === "holidays" || tab === "team" ? (
+      {tab === "team" ? (
         <header className="pg-head att-pg-head">
           <button type="button" className="rda-back" onClick={() => setTab(lastTab)}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
             Back to Attendance
           </button>
           <div className="att-pg-top">
-            <h1 className="pg-title">{tab === "team" ? "Team Records" : "Holidays"}</h1>
+            <h1 className="pg-title">Team Records</h1>
           </div>
         </header>
       ) : (
@@ -123,7 +161,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
                   Team Records
                 </button>
               )}
-              <button type="button" className="pg-btn" onClick={() => setTab("holidays")}>
+              <button type="button" className="pg-btn" aria-haspopup="dialog" onClick={() => setHolOpen(true)}>
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
                 Holidays
               </button>
@@ -139,7 +177,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
 
       <div className="pg-body">
         {/* Requests waiting on this manager, right at the top - only when there are some. */}
-        {tab !== "holidays" && isApprover && (approveError || (toApprove && toApprove.length > 0)) && (
+        {isApprover && (approveError || (toApprove && toApprove.length > 0)) && (
           <WaitingCard rows={toApprove} error={approveError} onDecide={decide} />
         )}
 
@@ -166,8 +204,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
           </>
         )}
 
-        {tab === "holidays" && <Holidays rows={holidays} isAdmin={isAdmin} onChange={loadHolidays} />}
       </div>
+      {holOpen && <HolidaysPopup rows={holidays} isAdmin={isAdmin} onChange={loadHolidays} onClose={() => setHolOpen(false)} />}
     </>
   );
 }
@@ -223,6 +261,8 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
   const [canClockIn, setCanClockIn] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // The past day whose forgotten clock out is being added (popup open).
+  const [addOut, setAddOut] = useState<{ date: string; lastIn: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
   function load(m = month) {
@@ -240,15 +280,14 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
       if (!res.ok) setError(res.message); else load(month);
     });
   }
-  function shift(n: number) {
-    const [y, m] = month.split("-").map(Number);
-    const d = new Date(Date.UTC(y, m - 1 + n, 1));
-    setMonth(`${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`);
-  }
 
-  // Entries per day.
+  // Entries per day, and which entries were added afterwards (a forgotten clock out).
   const times = new Map<string, string[]>();
-  for (const r of rows ?? []) times.set(r.date, [...(times.get(r.date) ?? []), r.time]);
+  const later = new Set<string>();
+  for (const r of rows ?? []) {
+    times.set(r.date, [...(times.get(r.date) ?? []), r.time]);
+    if (r.addedLater) later.add(r.time);
+  }
   // Approved leave and WFH, and holidays, per day of this month.
   type DayTag = { text: string; kind: "holiday" | "wfh" | "leave" };
   const tag = new Map<string, DayTag>();
@@ -279,14 +318,6 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
 
   const todayCount = times.get(today)?.length ?? 0;
   const showClock = canClockIn === true;
-  // The last two years, newest first, for the month dropdown.
-  const monthOptions: string[] = [];
-  for (let i = 0; i < 24; i++) {
-    const [ty, tm] = thisMonth.split("-").map(Number);
-    const d = new Date(Date.UTC(ty, tm - 1 - i, 1));
-    monthOptions.push(`${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`);
-  }
-  if (!monthOptions.includes(month)) monthOptions.push(month);
   const monthName = `${MONTH_FULL[mm - 1]} ${my}`;
   const chev = (open: boolean) => (
     <svg className="att-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={open ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6"} /></svg>
@@ -303,15 +334,7 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
           <div className="pg-card-sub">{working} working days · {away.size} on leave or WFH</div>
         </div>
         <div className="att-month-nav">
-          <button type="button" className="pg-btn att-sq" aria-label="Previous month" onClick={() => shift(-1)}>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>
-          </button>
-          <select className="att-select" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
-            {monthOptions.map((o) => <option key={o} value={o}>{MONTH_FULL[Number(o.slice(5)) - 1]} {o.slice(0, 4)}</option>)}
-          </select>
-          <button type="button" className="pg-btn att-sq" aria-label="Next month" disabled={month >= thisMonth} onClick={() => shift(1)}>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
-          </button>
+          <MonthPicker value={month} onChange={setMonth} max={thisMonth} current={thisMonth} showArrows aria-label="Month" className="rdm-month" />
         </div>
       </div>
       {error && <p className="pg-empty fp-error" role="alert">{error}</p>}
@@ -370,6 +393,9 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
                               ? <button type="button" className="pg-btn primary" disabled={pending} onClick={() => tap(true)}>{CLOCK}Clock in</button>
                               : <button type="button" className="pg-btn" disabled={pending} onClick={() => tap(false)}>{CLOCK}Clock out</button>)}
                           </span>
+                        ) : !isToday && t.length % 2 === 1 ? (
+                          // A past day left on a clock in: add the clock out that was missed.
+                          <button type="button" className="pg-btn rdm-addout" onClick={() => setAddOut({ date: d, lastIn: t[t.length - 1] })}>{CLOCK}Add clock out</button>
                         ) : span ? span : <span className="att-dwk">-</span>}
                       </td>
                     </tr>
@@ -382,6 +408,7 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
                                 <span className={`att-ev-dot${i % 2 ? " is-out" : ""}`} />
                                 <span className="att-ev-time">{hm(x)}</span>
                                 <span className="att-ev-what">{i % 2 ? "Clock out" : "Clock in"}</span>
+                                {later.has(x) && <span className="rdm-later">Added later</span>}
                               </div>
                             ))}
                           </div>
@@ -395,7 +422,58 @@ function MyDays({ requests, holidays }: { requests: LeaveWfhRow[] | null; holida
           </table>
         </div>
       )}
+      {addOut && (
+        <AddClockOutDialog date={addOut.date} lastIn={addOut.lastIn} onClose={() => setAddOut(null)}
+          onSaved={() => { setAddOut(null); setOpen((prev) => new Set(prev).add(addOut.date)); load(month); }} />
+      )}
     </section>
+  );
+}
+
+/**
+ * The small popup behind "Add clock out" on a past day: the day is fixed, the
+ * time has to come after the day's last clock in (the server checks the same).
+ */
+function AddClockOutDialog({ date, lastIn, onClose, onSaved }: { date: string; lastIn: string; onClose: () => void; onSaved: () => void }) {
+  const [time, setTime] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const dimRef = useRef<HTMLDivElement>(null);
+  useEscapeTop(dimRef, () => { if (!pending) onClose(); });
+  const mounted = useMounted();
+  // Earliest pickable minute: the one after the last clock in.
+  const [lh, lm] = hhmmIST(lastIn).split(":").map(Number);
+  const firstMin = lh * 60 + lm + 1;
+  const min = firstMin < 24 * 60 ? `${pad2(Math.floor(firstMin / 60))}:${pad2(firstMin % 60)}` : "23:59";
+
+  function save() {
+    if (!time) { setError("Pick the time you clocked out."); return; }
+    setError(null);
+    startTransition(async () => {
+      const r = await addMissingClockOutAction({ date, time });
+      if (r.ok) onSaved(); else setError(r.message);
+    });
+  }
+
+  if (!mounted) return null;
+  return createPortal(
+    <div ref={dimRef} className="rdm-dim" onClick={() => { if (!pending) onClose(); }}>
+      <div className="ui-cf rdm-cf" role="dialog" aria-modal="true" aria-labelledby="rdm-out-h" onClick={(e) => e.stopPropagation()}>
+        <h3 id="rdm-out-h" className="ui-cf-title">Add clock out</h3>
+        <p className="ui-cf-body rdm-cf-sub">{dayMonth(date)} {fmtWeekday(date).slice(0, 3)} · you clocked in at {hm(lastIn)} and didn&apos;t clock out.</p>
+        <div className="rda-field rdm-cf-field">
+          <span id="rdm-out-l">Clock out time</span>
+          <TimePicker value={time} onChange={(v) => { setTime(v); setError(null); }} min={min} max="23:59" aria-labelledby="rdm-out-l" />
+          <span className="rda-hint">Any time after {hm(lastIn)} that day.</span>
+        </div>
+        {error && <p className="rdm-cf-err" role="alert">{error}</p>}
+        <div className="ui-cf-btns">
+          <button type="button" className="ui-btn" onClick={onClose} disabled={pending}>Cancel</button>
+          <button type="button" className="ui-btn is-primary" onClick={save} disabled={pending || !time}>{pending ? "Saving…" : "Add clock out"}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -403,26 +481,44 @@ const CLOCK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke
 
 const DOTS = <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>;
 
-/** The "..." on a holiday row: Remove (admins only; the server checks that too). */
-function HolidayMenu({ label, pending, onRemove }: { label: string; pending: boolean; onRemove: () => void }) {
+/** The "..." on a holiday row in edit mode: Rename, Change date, Remove (admins only; the server checks that too). */
+function HolidayMenu({ label, pending, onRename, onMove, onRemove }: { label: string; pending: boolean; onRename: () => void; onMove: () => void; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
+  const pick = (fn: () => void) => () => { setOpen(false); fn(); };
   return (
     <span className="rda-more-wrap">
       <button ref={ref} type="button" className="rda-more" aria-label={`More actions for ${label}`} title="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{DOTS}</button>
       <Floating anchor={ref} open={open} onClose={() => setOpen(false)} align="right" gap={4} className="rda-menu" role="menu">
-        <button type="button" role="menuitem" className="is-danger" disabled={pending} onClick={() => { setOpen(false); onRemove(); }}>Remove</button>
+        <button type="button" role="menuitem" disabled={pending} onClick={pick(onRename)}>Rename</button>
+        <button type="button" role="menuitem" disabled={pending} onClick={pick(onMove)}>Change date</button>
+        <button type="button" role="menuitem" className="is-danger" disabled={pending} onClick={pick(onRemove)}>Remove</button>
       </Floating>
     </span>
   );
 }
 
-/** The holiday calendar: everyone sees it; admins add and remove days (the server checks that too). */
-function Holidays({ rows, isAdmin, onChange }: { rows: HolidayRow[] | null; isAdmin: boolean; onChange: () => void }) {
+/**
+ * The holiday calendar as a centred popup over the Attendance page. Everyone
+ * sees the same read-only list; admins get "Edit", which shows the add row
+ * and each row's "..." menu, and turns into "Done". The server checks admin
+ * on every change, and removing a holiday is soft (the row is kept).
+ */
+function HolidaysPopup({ rows, isAdmin, onChange, onClose }: { rows: HolidayRow[] | null; isAdmin: boolean; onChange: () => void; onClose: () => void }) {
+  const [editing, setEditing] = useState(false);
   const [date, setDate] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // The row being renamed or moved: its id, the field to focus, and the draft values.
+  const [edit, setEdit] = useState<{ id: string; focus: "name" | "date"; date: string; label: string } | null>(null);
+  const [removing, setRemoving] = useState<HolidayRow | null>(null);
   const [pending, startTransition] = useTransition();
+  const dimRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEscapeTop(dimRef, () => { if (edit) setEdit(null); else onClose(); });
+  const mounted = useMounted();
+  useEffect(() => { if (edit?.focus === "name") nameRef.current?.focus(); }, [edit?.id, edit?.focus]);
+
   const today = todayIST();
   const nextId = rows?.find((r) => r.date >= today)?.id;
 
@@ -434,71 +530,120 @@ function Holidays({ rows, isAdmin, onChange }: { rows: HolidayRow[] | null; isAd
       setDate(""); setName(""); onChange();
     });
   }
+  function saveEdit() {
+    if (!edit) return;
+    setError(null);
+    startTransition(async () => {
+      const r = await updateHolidayAction({ id: edit.id, date: edit.date, label: edit.label });
+      if (!r.ok) { setError(r.message); return; }
+      setEdit(null); onChange();
+    });
+  }
   function remove(id: string) {
-    startTransition(async () => { const r = await removeHolidayAction(id); if (!r.ok) setError(r.message); else onChange(); });
+    setError(null);
+    startTransition(async () => {
+      const r = await removeHolidayAction(id);
+      setRemoving(null);
+      if (!r.ok) setError(r.message); else onChange();
+    });
   }
 
-  // One card per year, oldest first.
+  // One group per year, oldest first.
   const years = new Map<string, HolidayRow[]>();
   for (const r of rows ?? []) years.set(r.date.slice(0, 4), [...(years.get(r.date.slice(0, 4)) ?? []), r]);
   const yearList = [...years.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  const calIco = (
-    <span className="pg-ico" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-    </span>
-  );
 
-  return (
-    <>
-      {error && <div className="rda-note is-err" role="alert">{error}</div>}
-      {isAdmin && (
-        <section className="pg-card" aria-labelledby="rda-hol-add-h">
-          <div className="pg-card-head">
-            <span className="pg-ico" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>
-            </span>
-            <div className="pg-card-titles"><h2 id="rda-hol-add-h" className="pg-card-title">Add a holiday</h2></div>
-          </div>
-          <div className="rda-hol-add">
-            <div className="rda-field" style={{ flex: "1 1 160px" }}>
-              <label htmlFor="att-hol-date">Date</label>
-              <DatePicker flow id="att-hol-date" value={date} placeholder="Day / Month / Year" onChange={setDate} />
-            </div>
-            <label className="rda-field" htmlFor="att-hol-name" style={{ flex: "3 1 240px" }}>
-              Name
-              <input id="att-hol-name" className="rda-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Diwali"
-                onKeyDown={(e) => { if (e.key === "Enter" && date && name.trim()) add(); }} />
-            </label>
-            <button type="button" className="pg-btn primary rda-h36" disabled={pending || !date || !name.trim()} onClick={add}>Add holiday</button>
-          </div>
-        </section>
-      )}
-      {!rows ? (
-        <section className="pg-card"><p className="pg-empty rda-first">Loading…</p></section>
-      ) : rows.length === 0 ? (
-        <section className="pg-card"><p className="pg-empty rda-first">No holidays added yet.</p></section>
-      ) : yearList.map(([year, list]) => (
-        <section key={year} className="pg-card rda-ovf" aria-labelledby={`rda-hol-${year}`}>
-          <div className="pg-card-head">
-            {calIco}
-            <div className="pg-card-titles">
-              <h2 id={`rda-hol-${year}`} className="pg-card-title">{year}</h2>
-              <div className="pg-card-sub">{list.length} day{list.length === 1 ? "" : "s"}</div>
-            </div>
-          </div>
-          {list.map((r) => {
-            const past = r.date < today;
-            return (
-              <div key={r.id} className={`rda-row-item rda-hol-row${past ? " is-past" : ""}`}>
-                <span className="rda-hol-date"><span className="rda-hol-d">{dayMonth(r.date)}</span> <span className="rda-hol-wk">{fmtWeekday(r.date).slice(0, 3)}</span></span>
-                <span className="rda-hol-name">{r.label}</span>
-                {r.id === nextId && <span className="att-tag is-holiday">Next</span>}
-                {isAdmin && <HolidayMenu label={r.label} pending={pending} onRemove={() => remove(r.id)} />}
+  if (!mounted) return null;
+  return createPortal(
+    <div ref={dimRef} className="flt-dim is-center rdm-hol-dim" onClick={onClose}>
+      <div className="flt-dialog rdm-hol" role="dialog" aria-modal="true" aria-labelledby="rdm-hol-h" onClick={(e) => e.stopPropagation()}>
+        <div className="flt-dialog-head">
+          <h3 id="rdm-hol-h" className="flt-dialog-title">Holidays</h3>
+          <span className="rdm-hol-acts">
+            {isAdmin && (
+              <button type="button" className="pg-btn" aria-pressed={editing} onClick={() => { setEditing((v) => !v); setEdit(null); setError(null); }}>
+                {editing ? "Done" : (
+                  <>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z" /></svg>
+                    Edit
+                  </>
+                )}
+              </button>
+            )}
+            <button type="button" className="flt-x" aria-label="Close" onClick={onClose}>{X_ICON}</button>
+          </span>
+        </div>
+        <div className="flt-dialog-body">
+          {error && <div className="rda-note is-err rdm-hol-note" role="alert">{error}</div>}
+          {isAdmin && editing && (
+            <div className="rdm-hol-add">
+              <div className="rda-field rdm-hol-add-date">
+                <label htmlFor="rdm-hol-date">Date</label>
+                <DatePicker flow quick={false} id="rdm-hol-date" value={date} placeholder="Select a date" onChange={setDate} />
               </div>
-            );
-          })}
-        </section>
-      ))}
-    </>
+              <label className="rda-field rdm-hol-add-name" htmlFor="rdm-hol-name">
+                Name
+                <input id="rdm-hol-name" className="rda-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="e.g. Diwali"
+                  onKeyDown={(e) => { if (e.key === "Enter" && date && name.trim()) add(); }} />
+              </label>
+              <button type="button" className="pg-btn primary rda-h36" disabled={pending || !date || !name.trim()} onClick={add}>Add</button>
+            </div>
+          )}
+          {!rows ? (
+            <p className="pg-empty">Loading…</p>
+          ) : rows.length === 0 ? (
+            <p className="pg-empty">No holidays added yet.</p>
+          ) : yearList.map(([year, list]) => (
+            <section key={year} className="rdm-hol-year" aria-labelledby={`rdm-hol-${year}`}>
+              <h4 id={`rdm-hol-${year}`} className="rdm-hol-yh">{year} <span>· {list.length} day{list.length === 1 ? "" : "s"}</span></h4>
+              {list.map((r) => {
+                const past = r.date < today;
+                if (editing && edit?.id === r.id) {
+                  return (
+                    <div key={r.id} className="rdm-hol-edit">
+                      <div className="rdm-hol-add-date">
+                        <DatePicker flow quick={false} value={edit.date} onChange={(v) => setEdit({ ...edit, date: v })} />
+                      </div>
+                      <input ref={nameRef} className="rda-input rdm-hol-add-name" aria-label="Holiday name" value={edit.label} maxLength={80}
+                        onChange={(e) => setEdit({ ...edit, label: e.target.value })}
+                        onKeyDown={(e) => { if (e.key === "Enter" && edit.date && edit.label.trim()) saveEdit(); }} />
+                      <span className="rdm-hol-edit-btns">
+                        <button type="button" className="pg-btn rda-h36" disabled={pending} onClick={() => setEdit(null)}>Cancel</button>
+                        <button type="button" className="pg-btn primary rda-h36" disabled={pending || !edit.date || !edit.label.trim()} onClick={saveEdit}>Save</button>
+                      </span>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={r.id} className={`rda-row-item rda-hol-row rdm-hol-row${past ? " is-past" : ""}`}>
+                    <span className="rda-hol-date"><span className="rda-hol-d">{dayMonth(r.date)}</span> <span className="rda-hol-wk">{fmtWeekday(r.date).slice(0, 3)}</span></span>
+                    <span className="rda-hol-name">{r.label}</span>
+                    {r.id === nextId && <span className="att-tag is-holiday">Next</span>}
+                    {isAdmin && editing && (
+                      <HolidayMenu label={r.label} pending={pending}
+                        onRename={() => setEdit({ id: r.id, focus: "name", date: r.date, label: r.label })}
+                        onMove={() => setEdit({ id: r.id, focus: "date", date: r.date, label: r.label })}
+                        onRemove={() => setRemoving(r)} />
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        </div>
+      </div>
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.label}?`}
+          body={`${dayMonth(removing.date)} ${removing.date.slice(0, 4)} will count as a normal working day again.`}
+          confirmLabel="Remove"
+          pendingLabel="Removing…"
+          pending={pending}
+          onConfirm={() => remove(removing.id)}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
+    </div>,
+    document.body,
   );
 }

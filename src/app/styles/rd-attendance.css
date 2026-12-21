@@ -172,6 +172,41 @@
   .flt-dialog, .flt-dialog.is-wide { max-width: none; height: calc(100vh - 16px); height: calc(100dvh - 16px); max-height: none; }
 }
 
+/* ── Attendance tab and Holidays popup (rdm-) ── */
+/* Expanded day timeline: each dot centred on the line, the line running dot to dot only. */
+.att-line.att-line { position: relative; max-width: 420px; padding-left: 0; border-left: 0; }
+.att-line .att-ev { padding-left: 22px; }
+.att-line .att-ev-dot { left: 0; top: 50%; transform: translateY(-50%); z-index: 1; }
+.att-line .att-ev:not(:last-child)::before { content: ""; position: absolute; left: 3px; top: 50%; width: 2px; height: 100%; background: #E9D7FE; }
+.rdm-later { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: #F1F5F9; color: #475569; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.rdm-month .ui-mp-btn { min-width: 150px; }
+.rdm-addout { white-space: nowrap; }
+/* Small popup (Add clock out): under floating lists (z 90) so its time list opens on top. */
+.rdm-dim { position: fixed; inset: 0; z-index: 89; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,.12); }
+.rdm-cf .rdm-cf-sub { margin-bottom: 16px; }
+.rdm-cf-field { margin-bottom: 20px; }
+.rdm-cf-err { margin: -8px 0 16px; font-size: 13px; color: #B42318; }
+/* Holidays popup */
+body:has(.rdm-hol-dim) .rds-cal.is-fixed { z-index: 92; }
+.rdm-hol-acts { display: flex; align-items: center; gap: 8px; }
+.rdm-hol-note { margin: 12px 20px 0; }
+.rdm-hol-add { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 16px 20px; border-bottom: 1px solid #F1F5F9; background: #FCFCFD; }
+.rdm-hol-add-date { flex: 1 1 160px; min-width: 0; }
+.rdm-hol-add-name { flex: 2 1 180px; }
+.rdm-hol-add-date .fp-date { height: 36px; border-color: #E2E8F0; border-radius: 6px; font: 400 13.5px var(--font-text); }
+.rdm-hol-year + .rdm-hol-year { border-top: 1px solid #F1F5F9; }
+.rdm-hol-yh { margin: 0; padding: 16px 20px 8px; font-size: 14px; font-weight: 600; letter-spacing: 0; color: #0F172A; }
+.rdm-hol-yh span { font-weight: 400; color: #64748B; }
+.rdm-hol .rdm-hol-row { min-height: 52px; box-sizing: border-box; padding: 8px 12px 8px 20px; border-top: 0; }
+.rdm-hol-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 20px; background: #FCFAFF; }
+.rdm-hol-edit-btns { display: flex; gap: 8px; margin-left: auto; }
+@media (max-width: 640px) {
+  .rdm-hol-add, .rdm-hol-edit { padding-left: 16px; padding-right: 16px; }
+  .rdm-hol-yh { padding-left: 16px; padding-right: 16px; }
+  .rdm-hol .rdm-hol-row { padding-left: 16px; padding-right: 8px; }
+  .rdm-hol .rda-hol-date { width: 76px; }
+}
+
 /* ── Signed-out pages: sign in, passwords, joining ── */
 .rda-auth { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 48px 16px; background: #FAFAFA; color: #0F172A; font-family: var(--font-text); }
 .rda-auth-logo { display: block; height: 26px; width: auto; }
