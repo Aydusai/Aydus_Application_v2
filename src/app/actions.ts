@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import {
   requireUser,
   can,
+  isAdminAccess,
   audit,
   GOAL_STATUS_BUILTINS,
   parseISODate,
@@ -52,8 +53,8 @@ import {
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@/lib/invites";
 import { notifyIntakeSubmitted } from "@/lib/access/approvals";
-import { encryptField, encryptKyc } from "@/lib/secret-box";
-import { kycSchema } from "@/lib/kyc";
+import { encryptField, encryptKyc, decryptKyc } from "@/lib/secret-box";
+import { kycSchema, kycFields } from "@/lib/kyc";
 import { putKycFile, deleteKycFile, kycFileProblem, type KycKind } from "@/lib/storage";
 import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
@@ -983,6 +984,9 @@ const ONBOARD_INVITE_DAYS = 14;
 
 const onboardingInviteSchema = z.object({
   employmentType: z.enum(["FULL_TIME", "INTERNSHIP", "FREELANCE"], { message: "Choose an employment type." }),
+  // Only a label for Pending invites; the person types their own name on the form.
+  name: z.string().trim().min(1, "Enter the person's name.").max(120, "That name is too long."),
+  designation: z.string().trim().min(1, "Enter a designation.").max(80, "Keep the designation under 80 characters."),
 });
 
 export type OnboardingInviteInput = z.infer<typeof onboardingInviteSchema>;
@@ -1000,6 +1004,8 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
     data: {
       tokenHash: hashInviteToken(rawToken),
       employmentType: parsed.data.employmentType,
+      inviteName: parsed.data.name,
+      designation: parsed.data.designation,
       createdById: actor.id,
       createdByEmail: actor.email,
       expiresAt: new Date(Date.now() + ONBOARD_INVITE_DAYS * 24 * 3600 * 1000),
@@ -1171,6 +1177,9 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
           annualEntitlement: 18,
           roleId: role.id,
           employmentType: invite.employmentType,
+          // From "Add a person"; an admin can still change it later. (The
+          // invite's name is only a label: their name is what they typed.)
+          designation: invite.designation?.trim() || null,
           gender: d.gender,
           personalEmail: d.personalEmail.toLowerCase(),
           // No password: this account isn't for portal login yet. It gets its
@@ -3742,4 +3751,119 @@ export async function saveEscalationChannelsAction(
 /** Public (the joining form): is this IFSC a real branch? Returns the bank and branch to fill in. */
 export async function checkIfscAction(ifsc: string): Promise<IfscResult> {
   return lookupIfsc(String(ifsc ?? "").slice(0, 20));
+}
+
+// ==========================================
+// Admin KYC edit (Administration > employee > KYC)
+// ==========================================
+// Admins fill in or correct someone's KYC by hand. Additive: a field left
+// blank keeps what's on file, documents are only replaced when a new file is
+// attached (the old file stays in the bucket), and nothing is ever cleared.
+// Each field given is checked with the same rules as the joining form.
+
+const ADMIN_KYC_TEXT = ["aadhaarNumber", "panNumber", "uan", "bankName", "accountNumber", "ifsc", "branchName",
+  "emergency1Name", "emergency1Relation", "emergency1Phone", "emergency2Name", "emergency2Relation", "emergency2Phone"] as const;
+type AdminKycText = (typeof ADMIN_KYC_TEXT)[number];
+const KYC_SECRET: readonly AdminKycText[] = ["aadhaarNumber", "panNumber", "uan", "accountNumber"];
+
+export async function adminSaveKycAction(userId: string, form: FormData): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage") || !isAdminAccess(actor)) return { ok: false, message: "You can't manage employees." };
+  if (typeof userId !== "string" || !userId) return { ok: false, message: "Employee not found." };
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, userType: true, deletedAt: true } });
+  if (!target || target.deletedAt) return { ok: false, message: "Employee not found." };
+  if (target.userType !== "EMPLOYEE") return { ok: false, message: "KYC is only kept for employees." };
+  const blocked = await guardTargetAccount(actor, userId);
+  if (blocked) return { ok: false, message: blocked };
+
+  // Only the fields that were filled in; a blank one keeps what's on file.
+  const given: Partial<Record<AdminKycText, string>> = {};
+  for (const k of ADMIN_KYC_TEXT) {
+    const raw = formText(form, k).trim();
+    if (!raw) continue;
+    const r = kycFields.shape[k].safeParse(raw);
+    if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the KYC details." };
+    given[k] = r.data;
+  }
+  if (given.accountNumber !== undefined) {
+    const confirm = formText(form, "accountNumberConfirm").replace(/[\s-]/g, "");
+    if (confirm !== given.accountNumber) return { ok: false, message: "The two account numbers don't match." };
+  }
+  const files = KYC_FILES.map((kind) => ({ kind, file: formFile(form, kind) })).filter((x) => x.file && x.file.size > 0);
+  for (const { kind, file } of files) {
+    const problem = kycFileProblem(kind, file);
+    if (problem) return { ok: false, message: problem };
+  }
+  if (Object.keys(given).length === 0 && files.length === 0) return { ok: false, message: "Fill in at least one field to save." };
+
+  const existing = await prisma.employeeKyc.findUnique({ where: { userId } });
+  const plain = (v: string | null | undefined) => { if (!v) return ""; try { return decryptKyc(v); } catch { return v; } };
+  const p1 = given.emergency1Phone ?? existing?.emergency1Phone ?? "";
+  const p2 = given.emergency2Phone ?? existing?.emergency2Phone ?? "";
+  if (p1 && p2 && p1 === p2) return { ok: false, message: "Give two different emergency contact numbers." };
+  if (given.ifsc && given.ifsc !== existing?.ifsc) {
+    const ifsc = await lookupIfsc(given.ifsc);
+    if (ifsc.status === "notfound") return { ok: false, message: "That IFSC doesn't match any bank branch. Check it on the cheque book or bank app." };
+  }
+
+  // Documents go to the private bucket first; if saving the record fails they are removed again.
+  const folder = randomBytes(12).toString("base64url");
+  const stored: Partial<Record<KycKind, { key: string; fileName: string }>> = {};
+  const discardUploads = () => Promise.all(Object.values(stored).map((f) => deleteKycFile(f!.key)));
+  const puts = await Promise.all(files.map(async ({ kind, file }) => {
+    const put = await putKycFile({
+      folder, kind, bytes: new Uint8Array(await file!.arrayBuffer()), contentType: file!.type, originalName: file!.name,
+      personName: target.name?.trim() || target.email,
+    });
+    if (put.ok) stored[kind] = { key: put.key, fileName: put.fileName };
+    return put;
+  }));
+  const failedPut = puts.find((x) => !x.ok);
+  if (failedPut && !failedPut.ok) {
+    await discardUploads();
+    const message = /whoever sent you this link/i.test(failedPut.message) ? "Document storage isn't set up yet, so files can't be uploaded. Save without them." : failedPut.message;
+    return { ok: false, message };
+  }
+
+  const data: Record<string, string | null> = {};
+  for (const [k, v] of Object.entries(given) as [AdminKycText, string][]) {
+    // Unchanged values aren't rewritten (an encrypted one would only get a new ciphertext).
+    const before = existing ? (KYC_SECRET.includes(k) ? plain(existing[k]) : existing[k] ?? "") : "";
+    if (existing && before === v) continue;
+    data[k] = KYC_SECRET.includes(k) ? encryptKyc(v) : v;
+  }
+  for (const [kind, f] of Object.entries(stored) as [KycKind, { key: string; fileName: string }][]) {
+    data[`${kind}FileKey`] = f.key;
+    data[`${kind}FileName`] = f.fileName;
+  }
+  const changed = Object.keys(data).filter((k) => !k.endsWith("FileName"));
+  if (existing && changed.length === 0) return { ok: true, message: "Nothing changed." };
+
+  try {
+    if (existing) {
+      await prisma.employeeKyc.update({ where: { userId }, data });
+    } else {
+      // The record's columns are required, so anything not given yet starts empty (never null).
+      const blank = {
+        aadhaarNumber: "", panNumber: "", uan: null, bankName: "", accountNumber: "", ifsc: "", branchName: "",
+        emergency1Name: "", emergency1Relation: "", emergency1Phone: "", emergency2Name: "", emergency2Relation: "", emergency2Phone: "",
+        aadhaarFileKey: "", aadhaarFileName: "", panFileKey: "", panFileName: "", photoFileKey: "", photoFileName: "",
+      };
+      await prisma.employeeKyc.create({ data: { ...blank, ...data, userId } });
+    }
+  } catch (e) {
+    await discardUploads();
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return { ok: false, message: "Someone else just saved this KYC. Reload the page and try again." };
+    }
+    console.error("[kyc] admin save failed:", e);
+    return { ok: false, message: "Couldn't save the KYC. Please try again." };
+  }
+
+  // Which fields changed, never their values.
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: existing ? "user.kyc_admin_edit" : "user.kyc_admin_fill",
+    target: target.email, meta: { fields: changed } }).catch(() => {});
+  revalidatePath(`/admin/employees/${userId}`);
+  revalidatePath("/dashboard");
+  return { ok: true, message: "KYC saved." };
 }

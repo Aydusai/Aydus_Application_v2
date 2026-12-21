@@ -220,3 +220,10 @@
 .ui-field.esc-unit-sel { width: 86px; flex: none; }
 .ui-field.esc-unit-sel.adm2-bad { border-color: #FDA29B; }
 .ui-field.adm2-level { width: 140px; max-width: 100%; }
+
+/* KYC card: admins fill or edit it here (kyc-admin-form.tsx). */
+.kyca-head { flex-wrap: wrap; }
+.kyca-head-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.adm2-note.kyca-note { padding-bottom: 4px; }
+.kyca-ok { color: #067647; font-weight: 500; }
+.kyca-none { margin: 0; font-size: 13px; color: #64748B; }

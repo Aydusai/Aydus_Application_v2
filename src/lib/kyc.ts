@@ -64,7 +64,7 @@ const CODES: readonly string[] = COUNTRY_CODES.map((c) => c.code);
 // Phone numbers arrive as "+91 9876543210" (code, space, number). India numbers
 // are 10 digits starting 6-9; elsewhere 6 to 12 digits. Stored without spaces.
 /** Splits "+91 98765 43210" (or "+919876543210", or a bare number = India) into code and the rest. */
-function splitPhone(raw: string): { code: string | null; rest: string } {
+export function splitPhone(raw: string): { code: string | null; rest: string } {
   const t = raw.trim();
   if (!t.startsWith("+")) return { code: "+91", rest: t.replace(/[\s()-]/g, "") };
   const spaced = /^(\+\d{1,3})\s+(.*)$/.exec(t);
@@ -104,7 +104,8 @@ const phone = (n: 1 | 2) => z.string()
   .superRefine((v, ctx) => { const p = phoneProblem(v, `emergency contact ${n}`); if (p) ctx.addIssue({ code: "custom", message: p }); })
   .transform(normPhone);
 
-export const kycSchema = z.object({
+/** The fields on their own (no cross-field checks), so one field can be checked alone (admins' KYC edit). */
+export const kycFields = z.object({
   aadhaarNumber: z.string()
     .superRefine((v, ctx) => { const p = aadhaarProblem(v); if (p) ctx.addIssue({ code: "custom", message: p }); })
     .transform(digits),
@@ -131,7 +132,9 @@ export const kycSchema = z.object({
   emergency2Name: personName("a name for emergency contact 2"),
   emergency2Relation: relation(2),
   emergency2Phone: phone(2),
-}).refine((d) => d.accountNumber === d.accountNumberConfirm, {
+});
+
+export const kycSchema = kycFields.refine((d) => d.accountNumber === d.accountNumberConfirm, {
   path: ["accountNumberConfirm"], message: "The two account numbers don't match.",
 }).refine((d) => d.emergency1Phone !== d.emergency2Phone, {
   path: ["emergency2Phone"], message: "Give two different emergency contact numbers.",

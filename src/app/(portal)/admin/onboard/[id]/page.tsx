@@ -111,11 +111,12 @@ export default async function OnboardPage({ params }: { params: Promise<{ id: st
               ["PAN", reveal(kyc.panNumber)],
               ["UAN (PF number)", reveal(kyc.uan) || "Not given"],
             ])}
-            <KycDocs userId={person.id} variant="chip" docs={[
-              { kind: "aadhaar", label: "Aadhaar card", fileName: kyc.aadhaarFileName },
-              { kind: "pan", label: "PAN card", fileName: kyc.panFileName },
-              { kind: "photo", label: "Photo", fileName: kyc.photoFileName },
-            ]} />
+            {/* An admin may have filled KYC in by hand without every document. */}
+            <KycDocs userId={person.id} variant="chip" docs={([
+              { kind: "aadhaar", label: "Aadhaar card", fileName: kyc.aadhaarFileName, key: kyc.aadhaarFileKey },
+              { kind: "pan", label: "PAN card", fileName: kyc.panFileName, key: kyc.panFileKey },
+              { kind: "photo", label: "Photo", fileName: kyc.photoFileName, key: kyc.photoFileKey },
+            ] as const).filter((d) => d.key).map(({ kind, label, fileName }) => ({ kind, label, fileName }))} />
           </div>
           <div className="adm2-grp">
             <div className="adm2-gh">Bank details</div>

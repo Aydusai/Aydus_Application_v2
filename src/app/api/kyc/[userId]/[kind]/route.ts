@@ -21,7 +21,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ userId: 
   const kyc = await prisma.employeeKyc.findUnique({ where: { userId }, include: { user: { select: { email: true } } } });
   if (!kyc) return new NextResponse("Not found.", { status: 404 });
 
-  const file = await getKycFile(kyc[KINDS[kind as keyof typeof KINDS]]);
+  // Filled in by an admin without this document: nothing to show.
+  const key = kyc[KINDS[kind as keyof typeof KINDS]];
+  if (!key) return new NextResponse("Not found.", { status: 404 });
+  const file = await getKycFile(key);
   if (!file) return new NextResponse("This document can't be loaded right now.", { status: 502 });
 
   // The photo thumbnail on the page isn't a deliberate "open", so it isn't logged.

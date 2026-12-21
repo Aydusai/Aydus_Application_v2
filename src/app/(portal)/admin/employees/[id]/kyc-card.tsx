@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { decryptKyc } from "@/lib/secret-box";
 import { KycDocs } from "./kyc-docs";
+import { KycHead, KycEditable, AdminKycForm, type AdminKycValues } from "./kyc-admin-form";
 import { CopyButton } from "../../people-table";
 import { formatAadhaar } from "@/lib/kyc";
 import { audit, type SessionUser } from "@/lib/core";
 
-// Admin-only view of what a new hire submitted on the intake link. Documents
+// Admin-only view of what a new hire submitted on the intake link (or an admin
+// filled in here; Edit opens the same fields as a form). Documents
 // open in a viewer on this page, streamed by the portal (never a shareable
 // link). Opening the card and each document is written to the audit log.
 
@@ -21,79 +23,89 @@ export function reveal(v: string | null): string {
   }
 }
 
-const ID_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2.5" /><path d="M14 10h4M14 14h4" /></svg>;
-
-function Head({ sub, chip }: { sub: React.ReactNode; chip: React.ReactNode }) {
-  return (
-    <div className="pg-card-head">
-      <span className="pg-ico">{ID_ICON}</span>
-      <div className="pg-card-titles">
-        <h2 id="kyc-h" className="pg-card-title">KYC</h2>
-        <div className="pg-card-sub">{sub}</div>
-      </div>
-      {chip}
-    </div>
-  );
-}
-
 export async function KycCard({ userId, viewer, personEmail }: { userId: string; viewer: SessionUser; personEmail: string }) {
   const kyc = await prisma.employeeKyc.findUnique({ where: { userId } });
   if (!kyc) {
+    // Nothing on file yet: admins can fill it in right here (same rule as kyc-status: a record means Filled).
     return (
       <section id="kyc" aria-labelledby="kyc-h" className="pg-card" style={{ scrollMarginTop: 16 }}>
-        <Head
-          sub="New hires fill it in on the joining link; everyone else from Home."
+        <KycHead
+          sub="New hires fill it in on the joining link. Admins can fill or edit it here."
           chip={<span className="kyc3-chip is-amber">Not filled yet</span>}
         />
-        <p className="adm2-note">
+        <p className="adm2-note kyca-note">
           Older paperwork is in the <a className="link" href={OLD_KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer">KYC folder on Google Drive</a>.
         </p>
+        <AdminKycForm userId={userId} initial={EMPTY} docs={{ aadhaar: "", pan: "", photo: "" }} />
       </section>
     );
   }
 
   await audit({ actorId: viewer.id, actorEmail: viewer.email, action: "user.kyc_view", target: personEmail }).catch(() => {});
 
+  // An admin may have saved only part of it: anything not given yet shows as such.
+  const or = (v: string) => v || "Not given";
+  const values: AdminKycValues = {
+    aadhaarNumber: reveal(kyc.aadhaarNumber), panNumber: reveal(kyc.panNumber), uan: reveal(kyc.uan),
+    bankName: kyc.bankName, accountNumber: reveal(kyc.accountNumber), ifsc: kyc.ifsc, branchName: kyc.branchName,
+    emergency1Name: kyc.emergency1Name, emergency1Relation: kyc.emergency1Relation, emergency1Phone: kyc.emergency1Phone,
+    emergency2Name: kyc.emergency2Name, emergency2Relation: kyc.emergency2Relation, emergency2Phone: kyc.emergency2Phone,
+  };
   const rows: [string, string][] = [
-    ["Aadhaar number", formatAadhaar(reveal(kyc.aadhaarNumber))],
-    ["PAN", reveal(kyc.panNumber)],
-    ["UAN (PF)", reveal(kyc.uan) || "Not given"],
+    ["Aadhaar number", or(formatAadhaar(values.aadhaarNumber))],
+    ["PAN", or(values.panNumber)],
+    ["UAN (PF)", or(values.uan)],
   ];
   const bank: [string, string][] = [
-    ["Bank", kyc.bankName],
-    ["Account number", reveal(kyc.accountNumber)],
-    ["IFSC", kyc.ifsc],
-    ["Branch", kyc.branchName],
+    ["Bank", or(kyc.bankName)],
+    ["Account number", or(values.accountNumber)],
+    ["IFSC", or(kyc.ifsc)],
+    ["Branch", or(kyc.branchName)],
   ];
   const contacts: [string, string][] = [
     { n: 1, name: kyc.emergency1Name, rel: kyc.emergency1Relation, phone: kyc.emergency1Phone },
     { n: 2, name: kyc.emergency2Name, rel: kyc.emergency2Relation, phone: kyc.emergency2Phone },
-  ].filter((c) => c.name).map((c) => [`Contact ${c.n} · ${c.rel}`, `${c.name}, ${c.phone}`]);
+  ].filter((c) => c.name || c.phone).map((c) => [
+    [`Contact ${c.n}`, c.rel].filter(Boolean).join(" · "),
+    [c.name, c.phone].filter(Boolean).join(", "),
+  ]);
   const docs = [
-    { kind: "aadhaar" as const, label: "Aadhaar card", fileName: kyc.aadhaarFileName },
-    { kind: "pan" as const, label: "PAN card", fileName: kyc.panFileName },
-    { kind: "photo" as const, label: "Photo", fileName: kyc.photoFileName },
-  ];
+    { kind: "aadhaar" as const, label: "Aadhaar card", fileName: kyc.aadhaarFileName, key: kyc.aadhaarFileKey },
+    { kind: "pan" as const, label: "PAN card", fileName: kyc.panFileName, key: kyc.panFileKey },
+    { kind: "photo" as const, label: "Photo", fileName: kyc.photoFileName, key: kyc.photoFileKey },
+  ].filter((d) => d.key).map(({ kind, label, fileName }) => ({ kind, label, fileName }));
   const submitted = kyc.submittedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+
+  const view = (
+    <div className="adm2-kyc">
+      <div><div className="adm2-kyc-h">Identity</div><Grid rows={rows} /></div>
+      <div>
+        <div className="adm2-kyc-hrow">
+          <span className="adm2-kyc-h">Bank details</span>
+          <CopyButton text={bank.map(([k, v]) => `${k}: ${v}`).join("\n")} label="Copy bank details" />
+        </div>
+        <Grid rows={bank} />
+      </div>
+      {contacts.length > 0 && <div><div className="adm2-kyc-h">Emergency contacts</div><Grid rows={contacts} /></div>}
+      <div>
+        <div className="adm2-kyc-h">Documents</div>
+        {docs.length > 0 ? <KycDocs userId={userId} docs={docs} /> : <p className="kyca-none">No documents uploaded yet.</p>}
+      </div>
+    </div>
+  );
 
   return (
     <section id="kyc" aria-labelledby="kyc-h" className="pg-card" style={{ scrollMarginTop: 16 }}>
-      <Head sub={`Filled on ${submitted}. Admins only; each view is logged.`} chip={<span className="kyc3-chip is-ok">Filled</span>} />
-      <div className="adm2-kyc">
-        <div><div className="adm2-kyc-h">Identity</div><Grid rows={rows} /></div>
-        <div>
-          <div className="adm2-kyc-hrow">
-            <span className="adm2-kyc-h">Bank details</span>
-            <CopyButton text={bank.map(([k, v]) => `${k}: ${v}`).join("\n")} label="Copy bank details" />
-          </div>
-          <Grid rows={bank} />
-        </div>
-        {contacts.length > 0 && <div><div className="adm2-kyc-h">Emergency contacts</div><Grid rows={contacts} /></div>}
-        <div><div className="adm2-kyc-h">Documents</div><KycDocs userId={userId} docs={docs} /></div>
-      </div>
+      <KycEditable userId={userId} sub={`Filled on ${submitted}. Admins only; each view is logged.`} view={view} initial={values}
+        docs={{ aadhaar: kyc.aadhaarFileKey ? kyc.aadhaarFileName : "", pan: kyc.panFileKey ? kyc.panFileName : "", photo: kyc.photoFileKey ? kyc.photoFileName : "" }} />
     </section>
   );
 }
+
+const EMPTY: AdminKycValues = {
+  aadhaarNumber: "", panNumber: "", uan: "", bankName: "", accountNumber: "", ifsc: "", branchName: "",
+  emergency1Name: "", emergency1Relation: "", emergency1Phone: "", emergency2Name: "", emergency2Relation: "", emergency2Phone: "",
+};
 
 function Grid({ rows }: { rows: [string, string][] }) {
   return (
