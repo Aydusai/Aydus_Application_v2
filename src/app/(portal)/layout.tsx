@@ -157,6 +157,7 @@ export default async function PortalLayout({ children }: { children: React.React
     name: user.name?.trim() || user.email || "You",
     initials: (user.name?.trim() || user.email || "U").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
     label: user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee",
+    designation: account?.designation ?? null,
   };
 
   return (

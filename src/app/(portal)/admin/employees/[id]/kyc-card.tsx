@@ -23,7 +23,7 @@ export function reveal(v: string | null): string {
 
 const ID_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2.5" /><path d="M14 10h4M14 14h4" /></svg>;
 
-function Head({ sub }: { sub: React.ReactNode }) {
+function Head({ sub, chip }: { sub: React.ReactNode; chip: React.ReactNode }) {
   return (
     <div className="pg-card-head">
       <span className="pg-ico">{ID_ICON}</span>
@@ -31,6 +31,7 @@ function Head({ sub }: { sub: React.ReactNode }) {
         <h2 id="kyc-h" className="pg-card-title">KYC</h2>
         <div className="pg-card-sub">{sub}</div>
       </div>
+      {chip}
     </div>
   );
 }
@@ -39,8 +40,11 @@ export async function KycCard({ userId, viewer, personEmail }: { userId: string;
   const kyc = await prisma.employeeKyc.findUnique({ where: { userId } });
   if (!kyc) {
     return (
-      <section id="kyc" aria-labelledby="kyc-h" className="pg-card">
-        <Head sub="Not submitted on the portal yet. New hires fill it in on the intake link." />
+      <section id="kyc" aria-labelledby="kyc-h" className="pg-card" style={{ scrollMarginTop: 16 }}>
+        <Head
+          sub="New hires fill it in on the joining link; everyone else from Home."
+          chip={<span className="kyc3-chip is-amber">Not filled yet</span>}
+        />
         <p className="adm2-note">
           Older paperwork is in the <a className="link" href={OLD_KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer">KYC folder on Google Drive</a>.
         </p>
@@ -74,7 +78,7 @@ export async function KycCard({ userId, viewer, personEmail }: { userId: string;
 
   return (
     <section id="kyc" aria-labelledby="kyc-h" className="pg-card" style={{ scrollMarginTop: 16 }}>
-      <Head sub={`Submitted ${submitted}. Admins only; each view is logged.`} />
+      <Head sub={`Filled on ${submitted}. Admins only; each view is logged.`} chip={<span className="kyc3-chip is-ok">Filled</span>} />
       <div className="adm2-kyc">
         <div><div className="adm2-kyc-h">Identity</div><Grid rows={rows} /></div>
         <div>

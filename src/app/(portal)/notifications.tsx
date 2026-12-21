@@ -8,32 +8,11 @@ import { markNotificationsReadAction, deleteNotificationAction, clearNotificatio
 import { removeMyPhotoAction } from "@/app/profile-actions";
 import { AvatarPhoto, PersonPhoto } from "./avatar";
 import { PhotoDialog } from "./photo-dialog";
+import { CenteredPopup } from "./floating";
+import { ConfirmDialog } from "./confirm";
 
 /** You, as the menu shows you. `photo` is the link to your own picture, or null for initials. */
-export type MeInfo = { id: string; name: string; initials: string; label: string; photo: string | null };
-
-/** Upload / Change / Remove photo, then Sign out: the profile menu's items. */
-function ProfileItems({ me, onUpload, onDone }: { me: MeInfo; onUpload: () => void; onDone: () => void }) {
-  const router = useRouter();
-  const [busy, startRemove] = useTransition();
-  return (
-    <>
-      <button role="menuitem" type="button" className="topbar-menu-item" onClick={onUpload}>{me.photo ? "Change photo" : "Upload photo"}</button>
-      {me.photo && (
-        <button role="menuitem" type="button" className="topbar-menu-item" disabled={busy}
-          onClick={() => startRemove(async () => {
-            const res = await removeMyPhotoAction();
-            if (!res.ok) alert(res.message || "Couldn't remove your photo.");
-            onDone();
-            router.refresh();
-          })}>
-          {busy ? "Removing..." : "Remove photo"}
-        </button>
-      )}
-      <button role="menuitem" type="button" className="topbar-menu-item" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
-    </>
-  );
-}
+export type MeInfo = { id: string; name: string; initials: string; label: string; photo: string | null; designation?: string | null };
 
 export type NotificationItem = {
   id: string;
@@ -63,88 +42,107 @@ function ago(iso: string): string {
 }
 
 /**
- * The top bar: the bell and your profile, on every page.
+ * The top bar (phones): the bell and your picture. The picture opens your
+ * photo; logging out is at the foot of the menu drawer.
  */
 export function PortalTopbar({ items, unread, me }: { items: NotificationItem[]; unread: number; me: MeInfo }) {
+  const [photoOpen, setPhotoOpen] = useState(false);
   return (
     <div className="portal-topbar">
       <NotificationBell items={items} unread={unread} />
-      <ProfileMenu me={me} />
+      <button type="button" className="topbar-avatar sbp-av-btn" onClick={() => setPhotoOpen(true)} aria-label="Your photo" title={`${me.name} · ${me.label}`}>
+        <span className="fx-av" style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", borderRadius: "50%" }}>{me.initials}<AvatarPhoto key={me.photo ?? ""} src={me.photo} /></span>
+      </button>
+      {photoOpen && <MyPhotoPopup me={me} onClose={() => setPhotoOpen(false)} />}
+    </div>
+  );
+}
+
+const LOGOUT_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" /></svg>;
+
+/**
+ * You, at the foot of the menu: your picture (opens your photo), name and
+ * access, and a log out button that asks first. `compact` is the collapsed
+ * rail: the picture with the log out button under it.
+ */
+export function SidebarProfile({ me, compact = false }: { me: MeInfo; compact?: boolean }) {
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <div className={`sb-profile sbp${compact ? " is-compact" : ""}`}>
+      <button type="button" className="sbp-av-btn sb-profile-av fx-av" onClick={() => setPhotoOpen(true)}
+        aria-label="Your photo" title={compact ? `${me.name} · ${me.label}` : "Your photo"}>
+        <span aria-hidden="true">{me.initials}</span><AvatarPhoto key={me.photo ?? ""} src={me.photo} />
+      </button>
+      {!compact && (
+        <span className="sb-profile-text">
+          <span className="sb-profile-name">{me.name}</span>
+          <span className="sb-profile-role">{me.label}</span>
+        </span>
+      )}
+      <button type="button" className="sbp-out" onClick={() => setConfirmOut(true)} title="Log out" aria-label="Log out">{LOGOUT_ICON}</button>
+      {photoOpen && <MyPhotoPopup me={me} onClose={() => setPhotoOpen(false)} />}
+      {confirmOut && (
+        <ConfirmDialog
+          title="Log out?"
+          body="You will need to sign in again."
+          confirmLabel="Log out"
+          pendingLabel="Logging out..."
+          pending={leaving}
+          onCancel={() => setConfirmOut(false)}
+          onConfirm={() => { setLeaving(true); signOut({ callbackUrl: "/login" }); }}
+        />
+      )}
     </div>
   );
 }
 
 /**
- * You, at the foot of the menu (desktop): picture, name and access, opening
- * the photo items and Sign out above it. `compact` is the collapsed rail: the
- * picture alone.
+ * Your photo, large: change it (the crop dialog) or remove it (asks first;
+ * the file stays in storage, only the link to it goes).
  */
-export function SidebarProfile({ me, compact = false }: { me: MeInfo; compact?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [photoOpen, setPhotoOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+function MyPhotoPopup({ me, onClose }: { me: MeInfo; onClose: () => void }) {
+  const router = useRouter();
+  const [cropOpen, setCropOpen] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, startRemove] = useTransition();
+  const [error, setError] = useState("");
+  if (cropOpen) return <PhotoDialog onClose={onClose} />;
   return (
-    <div ref={wrapRef} className="sb-profile">
-      <button type="button" className={`sb-profile-btn${compact ? " is-compact" : ""}`} onClick={() => setOpen((v) => !v)}
-        aria-expanded={open} aria-haspopup="menu" aria-label={`${me.name}, ${me.label}`} title={compact ? `${me.name} · ${me.label}` : undefined}>
-        <span className="sb-profile-av fx-av" aria-hidden="true">{me.initials}<AvatarPhoto key={me.photo ?? ""} src={me.photo} /></span>
-        {!compact && (
-          <>
-            <span className="sb-profile-text">
-              <span className="sb-profile-name">{me.name}</span>
-              <span className="sb-profile-role">{me.label}</span>
-            </span>
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5" /></svg>
-          </>
-        )}
-      </button>
-      {open && (
-        <div className="topbar-menu sb-profile-menu" role="menu">
-          <ProfileItems me={me} onUpload={() => { setOpen(false); setPhotoOpen(true); }} onDone={() => setOpen(false)} />
-        </div>
-      )}
-      {photoOpen && <PhotoDialog onClose={() => setPhotoOpen(false)} />}
-    </div>
-  );
-}
-
-/** Your picture, top right (phones): who you're signed in as, your photo, and Sign out. */
-function ProfileMenu({ me }: { me: MeInfo }) {
-  const [open, setOpen] = useState(false);
-  const [photoOpen, setPhotoOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [open]);
-  return (
-    <div ref={wrapRef} style={{ position: "relative" }}>
-      <button type="button" className="topbar-avatar" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={`${me.name}, ${me.label}`} title={`${me.name} · ${me.label}`}>
-        <span className="fx-av" style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", borderRadius: "50%" }}>{me.initials}<AvatarPhoto key={me.photo ?? ""} src={me.photo} /></span>
-      </button>
-      {open && (
-        <div className="topbar-menu" role="menu">
-          <div style={{ padding: "8px 10px 10px" }}>
-            <div style={{ fontWeight: 600, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{me.name}</div>
-            <div style={{ fontSize: 12.5, color: "var(--studio-faint)" }}>{me.label}</div>
+    <>
+      <CenteredPopup title="Your photo" onClose={() => { if (!confirmRemove) onClose(); }}>
+        <div className="sbp-pop">
+          <span className="sbp-pop-av fx-av" aria-hidden="true">{me.initials}<AvatarPhoto key={me.photo ?? ""} src={me.photo} /></span>
+          <div className="sbp-pop-who">
+            <div className="sbp-pop-name">{me.name}</div>
+            <div className="sbp-pop-role">{me.designation || me.label}</div>
           </div>
-          <ProfileItems me={me} onUpload={() => { setOpen(false); setPhotoOpen(true); }} onDone={() => setOpen(false)} />
+          {error && <p className="sbp-pop-err" role="alert">{error}</p>}
+          <div className="sbp-pop-btns">
+            <button type="button" className="pg-btn primary" onClick={() => setCropOpen(true)}>{me.photo ? "Change photo" : "Upload photo"}</button>
+            {me.photo && <button type="button" className="sbp-pop-remove" onClick={() => setConfirmRemove(true)}>Remove photo</button>}
+          </div>
         </div>
+      </CenteredPopup>
+      {confirmRemove && (
+        <ConfirmDialog
+          title="Remove your photo?"
+          body="Your initials will show instead. You can add a photo again any time."
+          confirmLabel="Remove"
+          pendingLabel="Removing..."
+          pending={removing}
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => startRemove(async () => {
+            const res = await removeMyPhotoAction();
+            setConfirmRemove(false);
+            if (!res.ok) { setError(res.message || "Couldn't remove your photo."); return; }
+            router.refresh();
+            onClose();
+          })}
+        />
       )}
-      {photoOpen && <PhotoDialog onClose={() => setPhotoOpen(false)} />}
-    </div>
+    </>
   );
 }
 

@@ -1,0 +1,59 @@
+/* Home, KYC page and the sidebar profile (classes hm3-, kyc3-, sbp-). */
+
+/* ── Home ── */
+.hm2-stats.hm3-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) { .hm2-stats.hm3-stats { grid-template-columns: minmax(0, 1fr); } }
+
+/* KYC pending: amber bar at the top of Home. */
+.hm3-kyc { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 16px; border: 1px solid #FEDF89; border-radius: 12px; background: #FFFAEB; color: #93370D; }
+.hm3-kyc-ico { width: 32px; height: 32px; flex: none; border-radius: 8px; background: #FEF0C7; color: #DC6803; display: grid; place-items: center; }
+.hm3-kyc-text { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.4; }
+.hm3-kyc-btn { flex: none; text-decoration: none; }
+@media (max-width: 520px) {
+  .hm3-kyc { flex-wrap: wrap; align-items: flex-start; }
+  .hm3-kyc-text { flex-basis: calc(100% - 44px); }
+  .hm3-kyc-btn { margin-left: 44px; }
+}
+
+/* ── Fill your KYC (/profile/kyc) ── */
+.kyc3 .pg-body { max-width: 880px; }
+.kyc3-body { padding: 0 20px 20px; }
+.kyc3-form .rda-join-sec:first-child { padding-top: 16px; }
+.kyc3-err { margin: 0; padding: 10px 12px; border: 1px solid #FECDCA; border-radius: 8px; background: #FEF3F2; color: #B42318; font-size: 13px; font-weight: 500; }
+.kyc3-btns { display: flex; gap: 8px; margin-left: auto; }
+.kyc3-btns .pg-btn { text-decoration: none; }
+.kyc3-done { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 20px 20px; border-top: 1px solid #F1F5F9; }
+.kyc3-done p { margin: 0; font-size: 14px; color: #344054; }
+.kyc3-done .pg-btn { text-decoration: none; }
+
+/* Status chips (also on the admin KYC card). */
+.kyc3-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.kyc3-chip.is-amber { background: #FFFAEB; color: #B54708; box-shadow: inset 0 0 0 1px #FEDF89; }
+.kyc3-chip.is-ok { background: #ECFDF3; color: #067647; box-shadow: inset 0 0 0 1px #ABEFC6; }
+@media (max-width: 520px) {
+  .kyc3-body { padding: 0 16px 16px; }
+  .kyc3-btns { width: 100%; }
+  .kyc3-btns .pg-btn { flex: 1; justify-content: center; }
+}
+
+/* ── Sidebar profile: photo button, name, log out ── */
+.sbp { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 0 2px 6px; }
+.sbp.is-compact { flex-direction: column; gap: 6px; padding: 0; }
+.sbp-av-btn { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; cursor: pointer; font: inherit; transition: box-shadow .12s; }
+.sbp .sbp-av-btn { width: 32px; height: 32px; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; }
+.sbp-av-btn:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #E9D7FE; }
+.sbp .sb-profile-text { flex: 1; min-width: 0; }
+.sbp-out { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px; background: none; color: #667085; cursor: pointer; transition: background .12s, color .12s; }
+.sbp-out:hover { background: #FEF3F2; color: #D92D20; }
+
+/* Your photo popup */
+.sbp-pop { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px 20px; text-align: center; }
+.sbp-pop-av { width: 128px; height: 128px; border-radius: 50%; background: #FEF3C7; color: #92400E; display: grid; place-items: center; font-size: 40px; font-weight: 600; }
+.sbp-pop-who { min-width: 0; max-width: 100%; }
+.sbp-pop-name { font-size: 16px; font-weight: 600; color: #0F172A; overflow-wrap: anywhere; }
+.sbp-pop-role { margin-top: 2px; font-size: 13px; color: #64748B; }
+.sbp-pop-err { margin: 0; font-size: 13px; color: #B42318; }
+.sbp-pop-btns { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; max-width: 240px; }
+.sbp-pop-btns .pg-btn { width: 100%; justify-content: center; }
+.sbp-pop-remove { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font: 500 13.5px var(--font-text); color: #475467; cursor: pointer; }
+.sbp-pop-remove:hover { background: #FEF3F2; color: #B42318; }
