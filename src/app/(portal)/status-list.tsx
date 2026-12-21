@@ -66,7 +66,7 @@ function Flag({ color, faint = false, size = 16, tight = false }: { color: strin
 /**
  * Priority as one flag in the priority's colour (Normal in the Studio blue). Click it for the list, each with its flag and name.
  */
-export function PriorityPill({ value, disabled, onChange, badge = false }: { value: string; disabled?: boolean; onChange: (id: string) => void; badge?: boolean }) {
+export function PriorityPill({ value, disabled, onChange, badge = false, label = false }: { value: string; disabled?: boolean; onChange: (id: string) => void; badge?: boolean; /** Flag and name in one button (the task panel). */ label?: boolean }) {
   const { statuses } = usePriorities();
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const current = statuses.find((p) => p.id === value);
@@ -84,12 +84,15 @@ export function PriorityPill({ value, disabled, onChange, badge = false }: { val
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
           setPos({ top: r.bottom + 6, left: Math.max(8, r.left - 8) });
         }}
-        className={badge ? "prio-badge" : undefined}
-        style={badge
+        className={badge ? "prio-badge" : label ? "prio-pv" : undefined}
+        aria-haspopup="menu"
+        aria-expanded={!!pos}
+        style={badge || label
           ? { cursor: disabled ? "default" : "pointer" }
           : { background: "none", border: 0, padding: "3px 4px", margin: "-3px -4px", borderRadius: 6, cursor: disabled ? "default" : "pointer", display: "inline-flex" }}
       >
         <Flag tight={badge} faint={!current || isNormal(current.id)} color={!current || isNormal(current.id) ? "#94A3B8" : colorOf(current.tone)} />
+        {label && (current?.label ?? "Normal")}
       </button>
       {pos && createPortal(
         <div data-new-row-menu data-datepicker-panel onClick={(e) => e.stopPropagation()}>

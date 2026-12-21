@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { RangePanel } from "../date-range";
+import { useEffect, useState, useTransition } from "react";
+import { DateRangeCell } from "../date-range";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -9,15 +9,14 @@ import {
   setTaskPriorityAction, setTaskAssigneesAction, deleteTaskAction,
 } from "@/app/actions";
 import { PersonAvatar } from "../avatar";
-import { TONE, type Tone } from "../pill";
-import type { StatusItem } from "../status-list";
+import { StatusProvider, PriorityPill, type StatusItem } from "../status-list";
 import { ConfirmDialog } from "../confirm";
 import { TaskDetailModal, BoardSwitcher, type BoardTask, type TaskStatus } from "./kanban-client";
 
 /**
- * A shared board: three counts, then one table of Task, Start date, Deadline
- * and Assignee. The flag sets priority, the circle moves the task along, and
- * clicking a name shows only that person's tasks.
+ * A shared board: three counts, then one table of Task, Due and Assignee. The
+ * flag sets priority (same flags and menu as the personal Board), the circle
+ * moves the task along, and clicking a name shows only that person's tasks.
  */
 type Member = { id: string; name: string };
 
@@ -48,8 +47,6 @@ function StateIcon({ status }: { status: TaskStatus }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#94A3B8" strokeWidth="2" /></svg>;
 }
 
-const FLAG = "M5 21V4M5 4h11l-2 4 2 4H5";
-const toneFg = (tone: string | undefined) => (tone && tone in TONE ? TONE[tone as Tone].fg : "#64748B");
 
 type GroupKey = "ns" | "ip" | "done";
 const byDeadline = (dir: 1 | -1) => (a: BoardTask, b: BoardTask) => {
@@ -65,9 +62,16 @@ const GROUPS: { key: GroupKey; label: string; dot: string; tint: string; fg: str
   { key: "done", label: "Complete", dot: "#16A34A", tint: "#ECFDF3", fg: "#067647", match: (t) => t.status === "COMPLETE", sort: byDeadline(-1) },
 ];
 
-export function SharedBoard({
-  boardId, boardName, canEdit, tasks: incoming, switcher = null, priorities = [], members = [], grouped = false,
-}: {
+export function SharedBoard(props: SharedBoardProps) {
+  // The Board's priority flags and menu read the shared list from here.
+  return (
+    <StatusProvider scope="PRIORITY" statuses={props.priorities ?? []} canEdit={false}>
+      <SharedBoardInner {...props} />
+    </StatusProvider>
+  );
+}
+
+type SharedBoardProps = {
   boardId: string;
   boardName: string;
   canEdit: boolean;
@@ -77,7 +81,11 @@ export function SharedBoard({
   members?: Member[];
   /** Team boards: one collapsible section per status (Not started, In Progress, Complete) instead of one table. */
   grouped?: boolean;
-}) {
+};
+
+function SharedBoardInner({
+  boardId, boardName, canEdit, tasks: incoming, switcher = null, priorities = [], members = [], grouped = false,
+}: SharedBoardProps) {
   const router = useRouter();
   const [, startT] = useTransition();
   const [tasks, setTasks] = useState<BoardTask[]>(incoming);
@@ -130,14 +138,21 @@ export function SharedBoard({
     patch(t.id, { status: next, goalStatusId: undefined });
     save(() => moveTaskAction(t.id, next));
   }
-  function pickDate(t: BoardTask, which: "start" | "end", v: string) {
-    if (which === "start") { patch(t.id, { startDateISO: v || null }); save(() => setTaskStartDateAction(t.id, v)); }
-    else { patch(t.id, { deadlineISO: v || null, deadline: short(v) }); save(() => setTaskDeadlineAction(t.id, v)); }
+  // Due: start and end from one range picker, as on the Board. Only what changed is saved.
+  function pickDates(t: BoardTask, st: string, en: string) {
+    patch(t.id, { startDateISO: st || null, deadlineISO: en || null, deadline: short(en) });
+    startT(async () => {
+      const saves: Promise<{ ok: boolean; message?: string }>[] = [];
+      if ((t.startDateISO ?? "") !== st) saves.push(setTaskStartDateAction(t.id, st));
+      if ((t.deadlineISO ?? "") !== en) saves.push(setTaskDeadlineAction(t.id, en));
+      const failed = (await Promise.all(saves)).find((r) => !r.ok);
+      if (failed) { setTasks(incoming); alert(failed.message || "Couldn't save that."); }
+      router.refresh();
+    });
   }
 
   function row(t: BoardTask) {
                   const edit = may(t);
-                  const pr = priorities.find((p) => p.id === t.priorityId);
                   const done = t.status === "COMPLETE";
                   const late = !done && !!t.deadlineISO && t.deadlineISO < today;
                   const a = (t.assignees ?? [])[0];
@@ -145,25 +160,9 @@ export function SharedBoard({
                     <tr key={t.id}>
                       <td>
                         <span className={`sb-task${done ? " is-done" : ""}`}>
-                          <span className="sb-anchor">
-                            <button type="button" className="sb-icon" disabled={!edit}
-                              aria-label={pr ? `Priority: ${pr.label}` : "Set priority"} title={pr ? pr.label : "Set priority"}
-                              style={{ color: pr ? toneFg(pr.tone) : "#64748B" }}
-                              onClick={(e) => setMenu(menu?.id === t.id && menu.kind === "priority" ? null : { kind: "priority", id: t.id, at: e.currentTarget.getBoundingClientRect() })}>
-                              <svg width="16" height="16" viewBox="0 0 24 24" fill={pr ? "currentColor" : "none"} fillOpacity={pr ? 0.18 : 0} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={FLAG} /></svg>
-                            </button>
-                            {menu?.kind === "priority" && menu.id === t.id && (
-                              <Menu at={menu.at} onClose={() => setMenu(null)}>
-                                {priorities.map((p) => (
-                                  <button key={p.id} type="button" className={`sb-menu-item${p.id === t.priorityId ? " is-on" : ""}`}
-                                    onClick={() => { setMenu(null); patch(t.id, { priorityId: p.id }); save(() => setTaskPriorityAction(t.id, p.id)); }}>
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={toneFg(p.tone)} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={FLAG} /></svg>
-                                    {p.label}
-                                  </button>
-                                ))}
-                                {priorities.length === 0 && <span className="sb-menu-empty">No priorities yet.</span>}
-                              </Menu>
-                            )}
+                          <span className="sb-flag">
+                            <PriorityPill badge value={t.priorityId || "prio-normal"} disabled={!edit}
+                              onChange={(v) => { patch(t.id, { priorityId: v }); save(() => setTaskPriorityAction(t.id, v)); }} />
                           </span>
                           <span className="sb-anchor">
                             <button type="button" className="sb-icon" disabled={!edit} aria-label={`Status: ${STATE_LABEL[t.status]}`} aria-haspopup="menu"
@@ -185,8 +184,9 @@ export function SharedBoard({
                           <button type="button" className="sb-title" onClick={() => setDetail(t)}>{t.title}</button>
                         </span>
                       </td>
-                      <td><DateCell iso={t.startDateISO ?? null} edit={edit} label="Start date" onPick={(v) => pickDate(t, "start", v)} /></td>
-                      <td><DateCell iso={t.deadlineISO} edit={edit} late={late} label="Deadline" onPick={(v) => pickDate(t, "end", v)} /></td>
+                      <td className={`sb-due${late ? " is-late" : ""}`} title={late ? "Past the deadline" : undefined}>
+                        <DateRangeCell short which="range" start={t.startDateISO ?? ""} end={t.deadlineISO ?? ""} disabled={!edit} placeholder="No date" onChange={(st, en) => pickDates(t, st, en)} />
+                      </td>
                       <td>
                         <span className="sb-who-cell">
                           {a ? (
@@ -304,16 +304,15 @@ export function SharedBoard({
                   <table className="sb-t">
                     <thead>
                       <tr>
-                        <th scope="col" style={{ width: "56%" }}>Task</th>
-                        <th scope="col" style={{ width: "11%" }}>Start date</th>
-                        <th scope="col" style={{ width: "11%" }}>Deadline</th>
-                        <th scope="col" style={{ width: "22%" }}>Assignee</th>
+                        <th scope="col" style={{ width: "60%" }}>Task</th>
+                        <th scope="col" style={{ width: "16%" }}>Due</th>
+                        <th scope="col" style={{ width: "24%" }}>Assignee</th>
                       </tr>
                     </thead>
                     <tbody>
                       {list.map(row)}
                       {list.length === 0 && (
-                        <tr><td colSpan={4} className="sb-empty">{q || who ? "No task matches." : "Nothing here."}</td></tr>
+                        <tr><td colSpan={3} className="sb-empty">{q || who ? "No task matches." : "Nothing here."}</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -327,16 +326,15 @@ export function SharedBoard({
             <table className="sb-t">
               <thead>
                 <tr>
-                  <th scope="col" style={{ width: "56%" }}>Task</th>
-                  <th scope="col" style={{ width: "11%" }}>Start date</th>
-                  <th scope="col" style={{ width: "11%" }}>Deadline</th>
-                  <th scope="col" style={{ width: "22%" }}>Assignee</th>
+                  <th scope="col" style={{ width: "60%" }}>Task</th>
+                  <th scope="col" style={{ width: "16%" }}>Due</th>
+                  <th scope="col" style={{ width: "24%" }}>Assignee</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map(row)}
                 {shown.length === 0 && !adding && (
-                  <tr><td colSpan={4} className="sb-empty">{q || who ? "No task matches." : "No tasks yet."}</td></tr>
+                  <tr><td colSpan={3} className="sb-empty">{q || who ? "No task matches." : "No tasks yet."}</td></tr>
                 )}
                 {adding && canEdit && (
                   <AddRow onCancel={() => setAdding(false)} onAdd={async (title) => {
@@ -402,28 +400,6 @@ function Menu({ children, onClose, at, right = false }: { children: React.ReactN
   );
 }
 
-function DateCell({ iso, edit, late = false, label, onPick }: { iso: string | null; edit: boolean; late?: boolean; label: string; onPick: (v: string) => void }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const text = short(iso);
-  const body = text
-    ? <span className={late ? "sb-late" : undefined}>{late && <span className="sb-late-dot" />}{text}</span>
-    : <span className="sb-none">{edit ? "Add" : "None"}</span>;
-  if (!edit) return body;
-  return (
-    <span className="sb-date">
-      <button ref={ref} type="button" className="sb-date-btn" aria-label={`${label}: ${text ?? "none"}`} aria-expanded={open}
-        onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-        {body}
-      </button>
-      {open && (
-        <RangePanel anchor={ref.current} side="end" single start="" end={iso ?? ""}
-          onClose={(_s, v) => { setOpen(false); if (v !== (iso ?? "")) onPick(v); }} />
-      )}
-    </span>
-  );
-}
-
 function AddRow({ onAdd, onCancel }: { onAdd: (title: string) => Promise<boolean>; onCancel: () => void }) {
   const [v, setV] = useState("");
   const [busy, setBusy] = useState(false);
@@ -437,7 +413,7 @@ function AddRow({ onAdd, onCancel }: { onAdd: (title: string) => Promise<boolean
   }
   return (
     <tr className="sb-addrow">
-      <td colSpan={4}>
+      <td colSpan={3}>
         <span className="sb-task">
           <StateIcon status="NOT_STARTED" />
           <input autoFocus className="sb-add-input" value={v} disabled={busy} placeholder="Task name, then Enter" aria-label="New task name"
