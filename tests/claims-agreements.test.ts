@@ -185,3 +185,12 @@ describe("agreement pdf", () => {
     expect(bytes.length).toBeGreaterThan(1500);
   });
 });
+
+describe("email sender", () => {
+  it("always shows Aydus, keeping the configured address", async () => {
+    const { mailFrom } = await import("@/lib/mail-from");
+    expect(mailFrom("Aydus Time Off <notifications@aydus.co>")).toBe("Aydus <notifications@aydus.co>");
+    expect(mailFrom("notifications@aydus.co")).toBe("Aydus <notifications@aydus.co>");
+    expect(mailFrom(undefined)).toBe("Aydus <no-reply@aydus.co>");
+  });
+});

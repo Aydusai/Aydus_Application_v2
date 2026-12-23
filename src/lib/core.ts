@@ -4,6 +4,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { mailFrom } from "@/lib/mail-from";
 
 export type LeaveStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
 export type UserStatus = "ACTIVE" | "EXITED";
@@ -832,10 +833,7 @@ export async function sendMail(opts: {
     return;
   }
   try {
-    await t.sendMail({
-      from: process.env.MAIL_FROM || `${COMPANY} <no-reply@aydus.co>`,
-      ...opts,
-    });
+    await t.sendMail({ from: mailFrom(), ...opts });
   } catch (e) {
     console.error("[mail] send failed:", e);
   }

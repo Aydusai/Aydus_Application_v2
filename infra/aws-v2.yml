@@ -431,7 +431,7 @@ Resources:
             - { Name: COMPANY_NAME, Value: Aydus }
             - { Name: DEFAULT_ANNUAL_LEAVES, Value: "18" }
             - { Name: HR_EMAIL, Value: hr@aydus.co }
-            - { Name: MAIL_FROM, Value: "Aydus Time Off <notifications@aydus.co>" }
+            - { Name: MAIL_FROM, Value: "Aydus <notifications@aydus.co>" }
             - { Name: SMTP_HOST, Value: !Ref PortalSmtpHost }
             - { Name: SMTP_PORT, Value: "587" }
             - { Name: S3_BUCKET, Value: !Ref ReceiptsBucket }
