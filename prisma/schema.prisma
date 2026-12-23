@@ -721,7 +721,7 @@ model Reimbursement {
   // "FAILED" | "REVERSED". Razorpay's own status names are mapped onto these
   // in src/lib/razorpay.ts.
   payoutStatus    String?
-  payoutId        String?   @unique // Razorpay's payout id (pout_...)
+  payoutId        String? // Razorpay's payout id (pout_...), indexed below
   payoutUtr       String? // the bank reference once it has gone through
   payoutError     String?   @db.Text
   payoutMode      String? // "RAZORPAY" | "MANUAL"
@@ -749,6 +749,7 @@ model Reimbursement {
   @@index([status])
   @@index([kind])
   @@index([payoutStatus])
+  @@index([payoutId])
   @@index([createdAt])
 }
 
