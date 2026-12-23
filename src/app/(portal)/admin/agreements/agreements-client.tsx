@@ -100,7 +100,9 @@ export function AgreementEditor({ initial }: { initial: Initial }) {
           <div className="pg-card-sub">
             {initial.live
               ? `On: version ${initial.version}, saved ${initial.updatedAt}. Every ${label.toLowerCase()} joining link asks for a signature.`
-              : `Off: ${label.toLowerCase()} joiners don't sign anything yet. This is a starting draft: replace it with your own wording, then save to turn it on.`}
+              : initial.employmentType === "FULL_TIME"
+                ? "Off: full time joiners don't sign anything yet. This is Aydus's Employment Agreement: check it, then save to turn it on."
+                : `Off: ${label.toLowerCase()} joiners don't sign anything yet. This is a starting draft: replace it with your own wording, then save to turn it on.`}
           </div>
         </div>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
