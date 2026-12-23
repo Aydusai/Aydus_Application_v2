@@ -152,7 +152,9 @@ describe("full-time employment agreement", () => {
     expect(text).toContain("on this 1st day of December 2026");
     expect(text).toContain("₹6,50,000/- (Rupees Six Lakh Fifty Thousand Only)");
     expect(text).toContain("₹50,000/- (Rupees Fifty Thousand Only)");
-    expect(text).toContain("Aadhar: 2345 6789 0123");
+    expect(text).toContain("Aadhaar: 2345 6789 0123 and PAN: ABCPS1234F (hereinafter referred to as the “Employee”)");
+    expect(text).toContain("(hereinafter referred to as the “Employer”)");
+    expect(text).not.toContain("Employment Handbook");
     expect(text).toContain("Official Email ID: priya.sharma@aydus.co");
     expect(text).toContain("“Employee” shall mean Priya Sharma");
   });

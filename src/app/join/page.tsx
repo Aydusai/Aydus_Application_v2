@@ -39,11 +39,17 @@ export default async function JoinPage({
     signatoryName: template.signatoryName, signatoryTitle: template.signatoryTitle,
     employmentType: invite.employmentType, designation: invite.designation, custom: parseValues(invite.agreementValues), customFields: parseCustomFields(template.customFields),
   } : null;
+  // A link sent before this agreement asked for something only the sender
+  // knows (duties, pay): say so now, before they fill in the whole form.
+  const unfilled = agreement ? agreement.customFields.filter((f) => !agreement.custom[f.key]?.trim()) : [];
 
   return (
-    <AuthShell wide={!!invite && !!token}>
+    <AuthShell wide={!!invite && !!token && unfilled.length === 0}>
       {!invite || !token ? (
         <AuthTitle title={problem?.title} sub={problem?.body} />
+      ) : unfilled.length > 0 ? (
+        <AuthTitle title="This link needs updating"
+          sub="Your joining link was sent before your agreement was ready, so a few details are missing from it. Please ask the person who sent it to you for a new link." />
       ) : (
         <JoinForm token={token} typeLabel={TYPE_LABEL[invite.employmentType] ?? invite.employmentType} agreement={agreement} />
       )}
