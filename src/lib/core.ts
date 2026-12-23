@@ -289,7 +289,7 @@ export function toSlug(text: string): string {
  */
 export const RESERVED_SLUGS = [
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
-  "knowledge", "escalation", "admin", "access", "change-password", "login", "reset-password", "invite", "join", "api",
+  "knowledge", "escalation", "admin", "access", "change-password", "login", "reset-password", "invite", "join", "api", "reimbursements",
   // New Attendance & Leave/WFH module (see src/lib/attendance-leave.ts).
   "attendance", "leaves",
   // Everyone's tasks and goals on one page.
@@ -1841,4 +1841,71 @@ async function notifyApprovedCopy(r: {
       "Time Off"
     ),
   });
+}
+
+// ==========================================
+// Reimbursements and payments: emails
+// ==========================================
+
+const CLAIM_KIND_NAME: Record<string, string> = { REIMBURSEMENT: "reimbursement", PAYMENT: "payment request" };
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** To the admins: someone filed a claim and it needs a decision. */
+export async function sendClaimFiledEmail(to: string[], c: {
+  id: string; kind: string; personName: string; category: string; description: string; spend: number; claimable: number; expenseDate: string;
+}) {
+  if (to.length === 0) return;
+  const url = `${BASE_URL}/reimbursements?tab=approvals&focus=${encodeURIComponent(c.id)}`;
+  const what = CLAIM_KIND_NAME[c.kind] ?? "claim";
+  const rows =
+    detailRow("From", c.personName) +
+    detailRow("Type", c.category) +
+    detailRow("Expense date", c.expenseDate) +
+    detailRow("Description", c.description) +
+    detailRow("Bill amount", rupees(c.spend)) +
+    detailRow("To pay", rupees(c.claimable), c.claimable < c.spend ? "After the policy rate and monthly limit" : undefined);
+  const html = emailShell(
+    `${c.personName} filed a ${what}`,
+    `<p style="${EP}">It's waiting for an admin to approve or deny it. Once approved, it goes to Razorpay for payment.</p>` +
+    detailTable(rows) +
+    ctaButton(esc(url), "Review it in the portal"),
+    "Reimbursements",
+  );
+  await sendMail({ to, subject: `New ${what} from ${c.personName}: ${rupees(c.claimable)}`, html });
+}
+
+/** To the claimant: their claim was approved or denied. */
+export async function sendClaimDecidedEmail(to: string, c: {
+  kind: string; approved: boolean; category: string; description: string; amount: number; note: string | null; deciderName: string;
+}) {
+  const url = `${BASE_URL}/reimbursements?tab=${c.kind === "PAYMENT" ? "payments" : "reimbursements"}`;
+  const what = CLAIM_KIND_NAME[c.kind] ?? "claim";
+  const rows =
+    detailRow("Type", c.category) +
+    detailRow("Description", c.description) +
+    detailRow(c.approved ? "Approved amount" : "Amount", rupees(c.amount)) +
+    detailRow("Decided by", c.deciderName) +
+    (c.note ? detailRow(c.approved ? "Note" : "Reason", c.note) : "");
+  const html = emailShell(
+    c.approved ? `Your ${what} was approved` : `Your ${what} was not approved`,
+    `<p style="${EP}">${c.approved
+      ? "It's now with finance for payment. You'll see it marked Paid in the portal once the money is sent."
+      : "If you think this is a mistake, reply to the admin who decided it or file it again with the right details."}</p>` +
+    detailTable(rows) +
+    ctaButton(esc(url), "Open my claims"),
+    "Reimbursements",
+  );
+  await sendMail({ to, subject: c.approved ? `Approved: your ${what} of ${rupees(c.amount)}` : `Not approved: your ${what}`, html });
+}
+
+/** To the claimant: the money has gone out. */
+export async function sendClaimPaidEmail(to: string, c: { kind: string; description: string; amount: number; utr: string | null }) {
+  const what = CLAIM_KIND_NAME[c.kind] ?? "claim";
+  const rows = detailRow("Description", c.description) + detailRow("Paid", rupees(c.amount)) + (c.utr ? detailRow("Bank reference (UTR)", c.utr) : "");
+  const html = emailShell(
+    `Your ${what} has been paid`,
+    `<p style="${EP}">The money has been sent to the bank account on your profile. Banks can take a few hours to show it.</p>` + detailTable(rows),
+    "Reimbursements",
+  );
+  await sendMail({ to, subject: `Paid: ${rupees(c.amount)} for your ${what}`, html });
 }

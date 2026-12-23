@@ -55,7 +55,10 @@ import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@
 import { notifyIntakeSubmitted } from "@/lib/access/approvals";
 import { encryptField, encryptKyc, decryptKyc } from "@/lib/secret-box";
 import { kycSchema, kycFields } from "@/lib/kyc";
-import { putKycFile, deleteKycFile, kycFileProblem, type KycKind } from "@/lib/storage";
+import { putKycFile, deleteKycFile, kycFileProblem, putAgreementFile, agreementScanProblem, type KycKind } from "@/lib/storage";
+import { agreementBlocks, filledText, missingFields, joinValues, parseCustomFields, parseValues } from "@/lib/agreements";
+import { headers } from "next/headers";
+import { agreementPdf } from "@/lib/agreement-pdf";
 import { getDocAccess } from "@/lib/docs";
 import { spaceHref } from "@/lib/space-url";
 import { lookupIfsc, type IfscResult } from "@/lib/ifsc";
@@ -987,6 +990,8 @@ const onboardingInviteSchema = z.object({
   // Only a label for Pending invites; the person types their own name on the form.
   name: z.string().trim().min(1, "Enter the person's name.").max(120, "That name is too long."),
   designation: z.string().trim().min(1, "Enter a designation.").max(80, "Keep the designation under 80 characters."),
+  // The agreement template's custom fields (stipend, notice period...), when it has any.
+  agreementValues: z.record(z.string(), z.string().max(500)).optional(),
 });
 
 export type OnboardingInviteInput = z.infer<typeof onboardingInviteSchema>;
@@ -999,6 +1004,16 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
   const parsed = onboardingInviteSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
 
+  // Every custom field the agreement for this type asks for must be filled
+  // here, or the new joiner would hit a blank they can't fill themselves.
+  const template = await prisma.agreementTemplate.findUnique({ where: { employmentType: parsed.data.employmentType }, select: { customFields: true } });
+  const agreementValues: Record<string, string> = {};
+  for (const f of template ? parseCustomFields(template.customFields) : []) {
+    const v = (parsed.data.agreementValues?.[f.key] ?? "").trim();
+    if (!v) return { ok: false, message: `Fill in "${f.label}": it goes into their agreement.` };
+    agreementValues[f.key] = v;
+  }
+
   const rawToken = randomBytes(32).toString("base64url");
   await prisma.onboardingInvite.create({
     data: {
@@ -1006,6 +1021,7 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
       employmentType: parsed.data.employmentType,
       inviteName: parsed.data.name,
       designation: parsed.data.designation,
+      agreementValues: JSON.stringify(agreementValues),
       createdById: actor.id,
       createdByEmail: actor.email,
       expiresAt: new Date(Date.now() + ONBOARD_INVITE_DAYS * 24 * 3600 * 1000),
@@ -1090,6 +1106,76 @@ const KYC_FILES: KycKind[] = ["aadhaar", "pan", "photo"];
 const formText = (f: FormData, k: string) => { const v = f.get(k); return typeof v === "string" ? v : ""; };
 const formFile = (f: FormData, k: string) => { const v = f.get(k); return v instanceof File ? v : null; };
 
+type SigningResult =
+  | { ok: false; message: string }
+  | { ok: true; method: "DRAWN" | "TYPED" | "UPLOADED"; text: string; bytes: Uint8Array; contentType: string; originalName: string; ip: string | null; userAgent: string | null };
+
+/**
+ * The joining agreement step: checks what they signed against the current
+ * template (filled with what they typed), and turns an on-screen signature
+ * into the signed PDF. An uploaded scan is kept as they sent it.
+ */
+async function readAgreementSigning(
+  form: FormData,
+  template: { version: number; title: string; body: string; signatoryName: string; signatoryTitle: string },
+  p: { name: string; personalEmail: string; dateOfBirth: string; joinDate: string; pan: string; designation: string | null; employmentType: string; custom: Record<string, string> },
+): Promise<SigningResult> {
+  if (formText(form, "agreementVersion") !== String(template.version)) {
+    return { ok: false, message: "The agreement was updated while you were filling this in. Reload the page to read the new version (your details need filling in again)." };
+  }
+  const values = joinValuesFor(template, p);
+  const blocks = agreementBlocks(template.title, template.body, values);
+  const missing = missingFields(blocks);
+  if (missing.length) return { ok: false, message: "Your agreement is missing some details. Ask whoever sent you this link for a new one." };
+
+  const h = await headers();
+  const ip = (h.get("x-forwarded-for") || "").split(",")[0].trim() || null;
+  const userAgent = h.get("user-agent")?.slice(0, 400) ?? null;
+  const method = formText(form, "agreementMethod");
+  const text = filledText(blocks);
+
+  if (method === "UPLOADED") {
+    const file = formFile(form, "agreementFile");
+    const problem = agreementScanProblem(file);
+    if (problem || !file) return { ok: false, message: problem ?? "Upload the signed agreement." };
+    return { ok: true, method, text, bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type, originalName: file.name, ip, userAgent };
+  }
+  if (method !== "DRAWN" && method !== "TYPED") return { ok: false, message: "Sign the agreement to continue." };
+  if (formText(form, "agreementAccepted") !== "yes") return { ok: false, message: "Tick the box to confirm you agree to the agreement." };
+
+  let png: Uint8Array | null = null;
+  if (method === "DRAWN") {
+    const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(formText(form, "signatureImage"));
+    png = m ? new Uint8Array(Buffer.from(m[1], "base64")) : null;
+    const isPng = !!png && png.length > 8 && png[0] === 0x89 && png[1] === 0x50 && png[2] === 0x4e && png[3] === 0x47;
+    if (!png || !isPng || png.length < 200 || png.length > 400_000) return { ok: false, message: "Draw your signature in the box, then submit again." };
+  } else {
+    const typed = formText(form, "signatureTyped").trim().replace(/\s+/g, " ").toLowerCase();
+    if (typed !== p.name.trim().replace(/\s+/g, " ").toLowerCase()) return { ok: false, message: "Type your full name exactly as you entered it above to sign." };
+  }
+
+  const signedAtLabel = new Date().toLocaleString("en-IN", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
+  try {
+    const pdf = await agreementPdf({
+      title: template.title, blocks,
+      employee: method === "DRAWN" ? { method, png: png!, name: p.name } : { method, name: p.name },
+      company: { name: "Aydus", signatory: template.signatoryName, title: template.signatoryTitle },
+      signedAtLabel, ip, reference: `v${template.version}-${randomBytes(4).toString("hex")}`,
+    });
+    return { ok: true, method, text, bytes: pdf, contentType: "application/pdf", originalName: "agreement.pdf", ip, userAgent };
+  } catch (e) {
+    console.error("[agreement] pdf failed:", e);
+    return { ok: false, message: "Couldn't prepare your signed agreement. Try again, or sign on paper and upload it instead." };
+  }
+}
+
+function joinValuesFor(
+  template: { signatoryName: string; signatoryTitle: string },
+  p: { name: string; personalEmail: string; dateOfBirth: string; joinDate: string; pan: string; designation: string | null; employmentType: string; custom: Record<string, string> },
+) {
+  return joinValues({ ...p, signatoryName: template.signatoryName, signatoryTitle: template.signatoryTitle });
+}
+
 /**
  * Public: the candidate submits their own details. Creates a person with no
  * portal login yet (no password set) and a work email generated from their
@@ -1138,11 +1224,21 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
   if (!invite) return { ok: false, message: "This link is invalid, expired or already used. Ask for a new one." };
   if (!role) return { ok: false, message: "The portal isn't set up to add employees yet. Contact the admin." };
 
+  // The agreement for this employment type, when one is switched on: checked
+  // before anything is uploaded, so a bad signature costs nothing.
+  const template = await prisma.agreementTemplate.findUnique({ where: { employmentType: invite.employmentType } });
+  const signing = template ? await readAgreementSigning(form, template, {
+    name: d.name, personalEmail: d.personalEmail, dateOfBirth: d.dateOfBirth, joinDate: d.joinDate, pan: kyc.panNumber,
+    designation: invite.designation, employmentType: invite.employmentType, custom: parseValues(invite.agreementValues),
+  }) : null;
+  if (signing && !signing.ok) return { ok: false, message: signing.message };
+
   // Documents go to S3 first, under a folder of their own; if saving the person
   // then fails, they're deleted again so nothing is left orphaned.
   const folder = randomBytes(12).toString("base64url");
   const stored: Partial<Record<KycKind, { key: string; fileName: string }>> = {};
-  const discardUploads = () => Promise.all(Object.values(stored).map((f) => deleteKycFile(f!.key)));
+  let agreementFile: { key: string; fileName: string } | null = null;
+  const discardUploads = () => Promise.all([...Object.values(stored), ...(agreementFile ? [agreementFile] : [])].map((f) => deleteKycFile(f!.key)));
   // The three documents upload side by side.
   const puts = await Promise.all(KYC_FILES.map(async (kind) => {
     const file = formFile(form, kind)!;
@@ -1154,6 +1250,11 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
   }));
   const failedPut = puts.find((x) => !x.ok);
   if (failedPut && !failedPut.ok) { await discardUploads(); return { ok: false, message: failedPut.message }; }
+  if (signing?.ok) {
+    const put = await putAgreementFile({ folder, bytes: signing.bytes, contentType: signing.contentType, originalName: signing.originalName, personName: d.name });
+    if (!put.ok) { await discardUploads(); return { ok: false, message: put.message }; }
+    agreementFile = { key: put.key, fileName: put.fileName };
+  }
   let workEmail: string;
   try {
     workEmail = await prisma.$transaction(async (tx) => {
@@ -1212,6 +1313,16 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
           photoFileKey: stored.photo!.key, photoFileName: stored.photo!.fileName,
         },
       });
+      if (signing?.ok && agreementFile && template) {
+        await tx.signedAgreement.create({
+          data: {
+            userId: user.id, employmentType: invite.employmentType, templateVersion: template.version, title: template.title,
+            body: signing.text, method: signing.method, signedName: d.name, fileKey: agreementFile.key, fileName: agreementFile.fileName,
+            ip: signing.ip, userAgent: signing.userAgent,
+          },
+        });
+        await tx.user.update({ where: { id: user.id }, data: { agreementSignedAt: new Date() } });
+      }
       return email;
     });
   } catch (e) {

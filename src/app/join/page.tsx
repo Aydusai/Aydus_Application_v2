@@ -1,6 +1,8 @@
 import { findUsableOnboardingInvite, onboardingInviteProblem } from "@/lib/invites";
 import { JoinForm } from "./join-form";
 import { AuthShell, AuthTitle } from "@/app/login/auth-ui";
+import { prisma } from "@/lib/prisma";
+import { parseValues } from "@/lib/agreements";
 
 // What to tell someone whose link can't be used. New hires have no portal
 // login yet, so there is no sign-in link to send them to.
@@ -30,13 +32,20 @@ export default async function JoinPage({
   const { token } = await searchParams;
   const invite = token ? await findUsableOnboardingInvite(token) : null;
   const problem = !invite ? PROBLEM[await onboardingInviteProblem(token ?? "")] : null;
+  // The agreement they sign after their details, when one is on for this type.
+  const template = invite ? await prisma.agreementTemplate.findUnique({ where: { employmentType: invite.employmentType } }) : null;
+  const agreement = invite && template ? {
+    version: template.version, title: template.title, body: template.body,
+    signatoryName: template.signatoryName, signatoryTitle: template.signatoryTitle,
+    employmentType: invite.employmentType, designation: invite.designation, custom: parseValues(invite.agreementValues),
+  } : null;
 
   return (
     <AuthShell wide={!!invite && !!token}>
       {!invite || !token ? (
         <AuthTitle title={problem?.title} sub={problem?.body} />
       ) : (
-        <JoinForm token={token} typeLabel={TYPE_LABEL[invite.employmentType] ?? invite.employmentType} />
+        <JoinForm token={token} typeLabel={TYPE_LABEL[invite.employmentType] ?? invite.employmentType} agreement={agreement} />
       )}
     </AuthShell>
   );

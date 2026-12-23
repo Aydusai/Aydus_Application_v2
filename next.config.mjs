@@ -49,8 +49,9 @@ const nextConfig = {
     // discard this cache.
     staleTimes: { dynamic: 30, static: 180 },
     // The new-hire intake form (/join) uploads Aadhaar, PAN and a photo,
-    // up to 5 MB each, in one submit. The default cap is 1 MB.
-    serverActions: { bodySizeLimit: "16mb" }
+    // up to 5 MB each, plus a signed agreement scan, in one submit; claims carry
+    // up to 5 receipts. The default cap is 1 MB.
+    serverActions: { bodySizeLimit: "24mb" }
   }
 };
 

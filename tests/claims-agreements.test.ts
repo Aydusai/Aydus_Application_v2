@@ -1,0 +1,151 @@
+import { describe, it, expect } from "vitest";
+import { createHmac } from "crypto";
+import { CATEGORIES, claimableFor, claimPreview, categoryLabel, budgetWindow } from "@/lib/reimbursement";
+import { fromRazorpay, narration, toPaise, verifyWebhook } from "@/lib/razorpay";
+import {
+  agreementBlocks, fillTemplate, filledText, missingFields, fieldsUsed, parseCustomFields, parseValues, joinValues, fieldKey, DEFAULT_TEMPLATES, BUILTIN_FIELDS,
+} from "@/lib/agreements";
+import { agreementPdf, pdfSafe } from "@/lib/agreement-pdf";
+
+describe("reimbursement policy", () => {
+  it("has exactly the three agreed categories", () => {
+    expect(CATEGORIES.map((c) => c.key)).toEqual(["WELLNESS", "READING", "OTHER"]);
+    const w = CATEGORIES.find((c) => c.key === "WELLNESS")!;
+    const r = CATEGORIES.find((c) => c.key === "READING")!;
+    const o = CATEGORIES.find((c) => c.key === "OTHER")!;
+    expect([w.rate, w.budget, w.period]).toEqual([0.9, 5000, "MONTH"]);
+    expect([r.rate, r.budget, r.period]).toEqual([0.9, 2000, "MONTH"]);
+    expect([o.rate, o.budget, o.period]).toEqual([1, null, "NONE"]);
+  });
+
+  it("pays 90% within the budget", () => {
+    expect(claimableFor("WELLNESS", 1000, 0)).toMatchObject({ claimable: 900, cappedByBudget: false });
+    expect(claimableFor("READING", 1500, 0)).toMatchObject({ claimable: 1350, cappedByBudget: false });
+  });
+
+  it("caps at what's left of the month", () => {
+    // ₹4,000 already claimed this month: only ₹1,000 left of ₹5,000.
+    expect(claimableFor("WELLNESS", 3000, 4000)).toMatchObject({ claimable: 1000, cappedByBudget: true, remainingBudget: 1000 });
+    expect(claimableFor("READING", 5000, 0)).toMatchObject({ claimable: 2000, cappedByBudget: true });
+  });
+
+  it("pays Others in full with no cap", () => {
+    expect(claimableFor("OTHER", 123456.78, 999999)).toMatchObject({ claimable: 123456.78, cappedByBudget: false, remainingBudget: null });
+  });
+
+  it("warns when a claim goes over the limit, and says how much is left", () => {
+    const p = claimPreview("WELLNESS", 6000, 0);
+    expect(p.claimable).toBe(5000);
+    expect(p.warning).toMatch(/over your limit/i);
+    expect(p.warning).toContain("₹5,000.00 left");
+    expect(claimPreview("WELLNESS", 1000, 0).warning).toBeNull();
+    expect(claimPreview("WELLNESS", 100, 5000).warning).toMatch(/used this month/i);
+    expect(claimPreview("OTHER", 99999, 0).warning).toBeNull();
+  });
+
+  it("counts Reading per calendar month now", () => {
+    const w = budgetWindow("READING", new Date(Date.UTC(2026, 11, 14)), new Date(Date.UTC(2025, 5, 3)))!;
+    expect(w.start.toISOString().slice(0, 10)).toBe("2026-12-01");
+    expect(w.end.toISOString().slice(0, 10)).toBe("2026-12-31");
+  });
+
+  it("still labels older categories", () => {
+    expect(categoryLabel("AI_TOOLING")).toBe("AI tooling");
+    expect(categoryLabel("PAYMENT")).toBe("Payment");
+    expect(categoryLabel("WELLNESS")).toBe("Health and wellness");
+  });
+});
+
+describe("razorpay", () => {
+  it("maps payout statuses", () => {
+    expect(fromRazorpay("processed")).toBe("PAID");
+    expect(fromRazorpay("processing")).toBe("PROCESSING");
+    expect(fromRazorpay("queued")).toBe("QUEUED");
+    expect(fromRazorpay("pending")).toBe("QUEUED");
+    expect(fromRazorpay("rejected")).toBe("FAILED");
+    expect(fromRazorpay("failed")).toBe("FAILED");
+    expect(fromRazorpay("reversed")).toBe("REVERSED");
+  });
+
+  it("counts in paise and keeps narrations within Razorpay's rules", () => {
+    expect(toPaise(1234.56)).toBe(123456);
+    expect(toPaise(0.1 + 0.2)).toBe(30);
+    expect(narration("Aydus reimbursement: gym (Dec)!")).toBe("Aydus reimbursement gym Dec");
+    expect(narration("x".repeat(50)).length).toBe(30);
+  });
+
+  it("accepts only correctly signed webhooks", () => {
+    const body = JSON.stringify({ event: "payout.processed" });
+    const sig = createHmac("sha256", "s3cret").update(body).digest("hex");
+    expect(verifyWebhook(body, sig, "s3cret")).toBe(true);
+    expect(verifyWebhook(body, sig, "other")).toBe(false);
+    expect(verifyWebhook(body + " ", sig, "s3cret")).toBe(false);
+    expect(verifyWebhook(body, null, "s3cret")).toBe(false);
+    expect(verifyWebhook(body, sig, "")).toBe(false);
+  });
+});
+
+describe("agreements", () => {
+  const values = { full_name: "Priya Sharma", designation: "Video Editor" };
+
+  it("fills fields and marks missing ones", () => {
+    const blocks = fillTemplate("## 1. Role\nHi {{full_name}}, you join as {{designation}} on {{joining_date}}.", values);
+    expect(blocks[0]).toMatchObject({ kind: "h2" });
+    expect(filledText(blocks)).toBe("## 1. Role\n\nHi Priya Sharma, you join as Video Editor on [joining_date].");
+    expect(missingFields(blocks)).toEqual(["joining_date"]);
+  });
+
+  it("puts the title first and keeps paragraphs apart", () => {
+    const blocks = agreementBlocks("Offer", "One.\n\nTwo {{full_name}}.", values);
+    expect(blocks.map((b) => b.kind)).toEqual(["h1", "p", "p"]);
+    expect(filledText(blocks)).toBe("# Offer\n\nOne.\n\nTwo Priya Sharma.");
+  });
+
+  it("lists fields used once each", () => {
+    expect(fieldsUsed("{{a}} {{ b }} {{a}}")).toEqual(["a", "b"]);
+  });
+
+  it("reads custom fields and values defensively", () => {
+    expect(parseCustomFields('[{"label":"Monthly stipend"},{"key":"full_name","label":"Clash"},{"label":"Monthly stipend"}]'))
+      .toEqual([{ key: "monthly_stipend", label: "Monthly stipend" }]);
+    expect(parseCustomFields("not json")).toEqual([]);
+    expect(parseValues('{"monthly_stipend":"Rs 20,000","BAD KEY":"x","n":5}')).toEqual({ monthly_stipend: "Rs 20,000" });
+    expect(fieldKey("Notice period (days)")).toBe("notice_period_days");
+  });
+
+  it("every default template only uses known fields, and fills completely", () => {
+    for (const [type, t] of Object.entries(DEFAULT_TEMPLATES)) {
+      const known = new Set([...BUILTIN_FIELDS.map((f) => f.key), ...t.customFields.map((f) => f.key)]);
+      for (const k of fieldsUsed(t.body)) expect(known.has(k), `${type}: ${k}`).toBe(true);
+      const v = joinValues({
+        name: "Priya Sharma", personalEmail: "Priya@Gmail.com", dateOfBirth: "2000-03-04", joinDate: "2027-01-05", pan: "abcps1234f",
+        designation: "Video Editor", employmentType: type, signatoryName: "Sathya", signatoryTitle: "Founder",
+        custom: Object.fromEntries(t.customFields.map((f) => [f.key, "x"])), now: new Date(Date.UTC(2026, 11, 23, 6)),
+      });
+      expect(missingFields(agreementBlocks(t.title, t.body, v)), type).toEqual([]);
+      expect(v.joining_date).toBe("5 January 2027");
+      expect(v.pan_number).toBe("ABCPS1234F");
+      expect(v.personal_email).toBe("priya@gmail.com");
+      expect(v.agreement_date).toBe("23 December 2026");
+    }
+  });
+});
+
+describe("agreement pdf", () => {
+  it("keeps text the standard fonts can draw", () => {
+    expect(pdfSafe("₹20,000 a month — “ok”")).toBe("Rs. 20,000 a month — “ok”");
+    expect(pdfSafe("Hi 😀 there")).toBe("Hi  there");
+  });
+
+  it("makes a PDF for a typed signature", async () => {
+    const t = DEFAULT_TEMPLATES.INTERNSHIP;
+    const blocks = agreementBlocks(t.title, t.body, { full_name: "Priya Sharma", monthly_stipend: "₹15,000" });
+    const bytes = await agreementPdf({
+      title: t.title, blocks, employee: { method: "TYPED", name: "Priya Sharma" },
+      company: { name: "Aydus", signatory: "Sathya Bhargav", title: "Founder" },
+      signedAtLabel: "23 December 2026, 4:15 pm", ip: "203.0.113.7", reference: "v1-test",
+    });
+    expect(Buffer.from(bytes.slice(0, 5)).toString()).toBe("%PDF-");
+    expect(bytes.length).toBeGreaterThan(1500);
+  });
+});

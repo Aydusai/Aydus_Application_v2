@@ -6,7 +6,7 @@
  * smaller - spending more than the budget doesn't raise it, and a category with
  * a 90% rate never pays more than 90% even when there's budget to spare.
  */
-export type CategoryKey = "WELLNESS" | "READING" | "AI_TOOLING" | "OTHER";
+export type CategoryKey = "WELLNESS" | "READING" | "OTHER";
 export type BudgetPeriod = "MONTH" | "CYCLE" | "NONE";
 
 export const CATEGORIES: {
@@ -20,13 +20,49 @@ export const CATEGORIES: {
   /** How the limit reads on screen. */
   limitLabel: string;
 }[] = [
-  { key: "WELLNESS",   label: "Wellness and health",      rate: 0.9, budget: 5000, period: "MONTH", limitLabel: "90% of the bill, up to ₹5,000 a month" },
-  // A year from each person's own joining date, matching how leave cycles work -
-  // a calendar year would give a December joiner two budgets in five weeks.
-  { key: "READING",    label: "Reading and self-learning", rate: 0.9, budget: 2000, period: "CYCLE", limitLabel: "90% of the bill, up to ₹2,000 a year" },
-  { key: "AI_TOOLING", label: "AI tooling",                rate: 1,   budget: 4000, period: "MONTH", limitLabel: "100% of the bill, up to ₹4,000 a month" },
-  { key: "OTHER",      label: "Other",                     rate: 1,   budget: null, period: "NONE",  limitLabel: "100% of the bill, no limit" },
+  // Policy confirmed 2026-12-23: three categories, both capped ones monthly.
+  // (AI tooling was dropped; "CYCLE" stays supported in budgetWindow below.)
+  { key: "WELLNESS", label: "Health and wellness",       rate: 0.9, budget: 5000, period: "MONTH", limitLabel: "90% of the bill, up to ₹5,000 a month" },
+  { key: "READING",  label: "Reading and self-learning", rate: 0.9, budget: 2000, period: "MONTH", limitLabel: "90% of the bill, up to ₹2,000 a month" },
+  { key: "OTHER",    label: "Others",                    rate: 1,   budget: null, period: "NONE",  limitLabel: "100% of the bill, no limit" },
 ];
+
+/** A claim is either a policy reimbursement or a separate payment request. */
+export type ClaimKind = "REIMBURSEMENT" | "PAYMENT";
+export const CLAIM_KINDS: ClaimKind[] = ["REIMBURSEMENT", "PAYMENT"];
+/** Payments carry no category: this is what their one line is filed under. */
+export const PAYMENT_CATEGORY = "PAYMENT";
+
+/** A category's label, including ones no longer offered (older claims keep theirs). */
+export function categoryLabel(key: string): string {
+  if (key === PAYMENT_CATEGORY) return "Payment";
+  if (key === "AI_TOOLING") return "AI tooling";
+  return category(key)?.label ?? key;
+}
+
+/**
+ * What the claimant is told while filling in the form: how much of this bill
+ * the company pays, and whether the budget cut it down. `warning` is set when
+ * they're asking for more than is left, so they can lower the amount.
+ */
+export function claimPreview(
+  categoryKey: string,
+  spend: number,
+  alreadyClaimed: number
+): { claimable: number; remainingBudget: number | null; cappedByBudget: boolean; warning: string | null } {
+  const cat = category(categoryKey);
+  const r = claimableFor(categoryKey, spend, alreadyClaimed);
+  let warning: string | null = null;
+  if (cat && cat.budget !== null && spend > 0 && r.cappedByBudget) {
+    const left = r.remainingBudget ?? 0;
+    // The bill that uses up exactly what's left, at this category's rate.
+    const maxBill = money(left / cat.rate);
+    warning = left <= 0
+      ? `You've used this month's ${inr(cat.budget)} ${cat.label.toLowerCase()} budget, so this claim would pay ₹0. Try again next month, or file it under Others if it fits there.`
+      : `This is over your limit. You have ${inr(left)} left this month, so only ${inr(r.claimable)} will be paid. Bills up to ${inr(maxBill)} are covered in full at ${Math.round(cat.rate * 100)}%.`;
+  }
+  return { ...r, warning };
+}
 
 export const CATEGORY_KEYS = CATEGORIES.map((c) => c.key);
 

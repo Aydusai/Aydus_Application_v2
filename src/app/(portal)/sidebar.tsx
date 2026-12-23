@@ -17,6 +17,15 @@ function can(user: SessionUser | null, key: string): boolean {
 }
 
 // Inline SVGs for clean, robust icon rendering
+function IconWallet({ className = "" }: { className?: string }) {
+  return (
+    <svg className={className} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v3m0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+      <path d="M21 12h-4a2 2 0 0 0 0 4h4z" />
+    </svg>
+  );
+}
+
 function IconTimeOff({ className = "" }: { className?: string }) {
   return (
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" style={{ flexShrink: 0 }}>
@@ -254,7 +263,7 @@ const menuName = (n: string) => n.replace(/(['’]s) Board$/, "$1 board");
 /** First path segments that are pages, not people's Boards. */
 const TOP_LEVEL_PAGES = new Set([
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
-  "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "access", "join",
+  "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "access", "join", "reimbursements",
   // New Attendance & Leave/WFH module.
   "attendance", "leaves", "team-boards",
 ]);
@@ -474,8 +483,8 @@ export function SidebarNav({
   // Server-saved and per-user (User.sidebarLinkOrder) rather than per-browser:
   // a reading-order preference set on one device should still be there on the
   // next one, the same way a Space's own reorder already is.
-  type StandaloneKey = "timeoff" | "attendance" | "leaveWfh" | "tickets" | "escalation" | "docs" | "access";
-  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "attendance", "leaveWfh", "tickets", "escalation", "docs", "access"];
+  type StandaloneKey = "timeoff" | "attendance" | "leaveWfh" | "reimbursements" | "tickets" | "escalation" | "docs" | "access";
+  const STANDALONE_DEFAULT: StandaloneKey[] = ["timeoff", "attendance", "leaveWfh", "reimbursements", "tickets", "escalation", "docs", "access"];
 
   // Tolerant of a saved order from before a new standalone item existed (or
   // naming one that's since gone): known keys keep the order someone dragged
@@ -592,6 +601,8 @@ export function SidebarNav({
     attendance: { href: "/attendance", label: "Attendance", icon: <IconClock />, show: canAttendanceLeave },
     // Leaves & WFH is part of the Attendance page now; the key stays so saved menu orders still read.
     leaveWfh: { href: "/attendance?tab=apply", label: "Leaves & WFH", icon: <IconLeave />, show: false },
+    // Every real employee files their own claims; admins also approve and pay them there.
+    reimbursements: { href: "/reimbursements", label: "Reimbursements", icon: <IconWallet />, show: user.userType !== "EXTERNAL" },
     tickets: { href: "/tickets", label: "Tickets", icon: <IconTicket />, show: canTickets },
     escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
     docs: { href: "/knowledge", label: "Knowledge base", icon: <IconDoc />, show: canDocs },

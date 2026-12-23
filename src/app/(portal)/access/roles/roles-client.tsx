@@ -3,13 +3,14 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { setRoleAppAction, saveJobRoleAction, deleteJobRoleAction } from "@/app/(portal)/access/actions";
-import type { RolesMatrixData } from "@/lib/access/queries";
+import type { RolesMatrixData, TeamRow } from "@/lib/access/queries";
+import { TeamFilter, TeamSelect, TeamsCard } from "@/app/(portal)/access/teams-client";
 import { Banner, CardHead, Field, Icon, Modal, Toggle, monoArea, plural } from "@/app/(portal)/access/ui";
 
-type RoleDraft = { id?: string; name: string; description: string; isDefault: boolean; sortOrder: number };
+type RoleDraft = { id?: string; name: string; description: string; isDefault: boolean; sortOrder: number; teamId: string | null };
 type ParamsDraft = { roleId: string; appId: string; title: string; params: string };
 
-export function RolesMatrix({ data }: { data: RolesMatrixData }) {
+export function RolesMatrix({ data, teams = [] }: { data: RolesMatrixData; teams?: TeamRow[] }) {
   const router = useRouter();
   const [cells, setCells] = useState(data.cells);
   const [error, setError] = useState("");
@@ -17,6 +18,15 @@ export function RolesMatrix({ data }: { data: RolesMatrixData }) {
   const [params, setParams] = useState<ParamsDraft | null>(null);
   const [pending, startT] = useTransition();
   const k = (roleId: string, appId: string) => `${roleId}:${appId}`;
+  // One team at a time: its job roles as columns, and its apps plus the ones
+  // in no team (shared tools such as Google Workspace) as rows.
+  const [team, setTeam] = useState("");
+  const known = new Set(teams.map((t) => t.id));
+  const inTeam = (id: string | null) => (team === "" ? true : team === "none" ? !id || !known.has(id) : id === team);
+  const roles = data.roles.filter((r) => inTeam(r.teamId));
+  const apps = data.apps.filter((a) => team === "" || inTeam(a.teamId) || !a.teamId || !known.has(a.teamId));
+  const counts: Record<string, number> = { "": data.roles.length, none: data.roles.filter((r) => !r.teamId || !known.has(r.teamId)).length };
+  for (const t of teams) counts[t.id] = data.roles.filter((r) => r.teamId === t.id).length;
 
   const setLevel = (roleId: string, appId: string, level: string | null) => {
     const before = cells[k(roleId, appId)];
@@ -62,21 +72,25 @@ export function RolesMatrix({ data }: { data: RolesMatrixData }) {
   return (
     <>
       {error && <Banner kind="err">{error}</Banner>}
+      <TeamsCard teams={teams} />
       <section className="pg-card">
         <CardHead icon={Icon.people} title="Job roles" sub={plural(data.roles.length, "role")}>
-          <button type="button" className="pg-btn primary" onClick={() => setRole({ name: "", description: "", isDefault: false, sortOrder: 100 })}>{Icon.plus}Add job role</button>
+          <button type="button" className="pg-btn primary" onClick={() => setRole({ name: "", description: "", isDefault: false, sortOrder: 100, teamId: team && team !== "none" ? team : null })}>{Icon.plus}Add job role</button>
         </CardHead>
+        <TeamFilter teams={teams} value={team} onChange={setTeam} counts={counts} />
         {data.roles.length === 0 || data.apps.length === 0 ? (
           <div className="ax-empty">{data.apps.length === 0 ? "Add apps first, under Apps." : "Add a job role to start the matrix."}</div>
+        ) : roles.length === 0 ? (
+          <div className="ax-empty">No job roles in this team yet. Add one, or pick this team on an existing role.</div>
         ) : (
           <div className="sb-scroll ax-scroll">
-            <table className="sb-t" style={{ minWidth: Math.max(820, 220 + data.roles.length * 200) }}>
+            <table className="sb-t" style={{ minWidth: Math.max(820, 220 + roles.length * 200) }}>
               <thead>
                 <tr>
                   <th scope="col">App</th>
-                  {data.roles.map((r) => (
+                  {roles.map((r) => (
                     <th key={r.id} scope="col">
-                      <button type="button" className="ax-role-btn" title={r.description ?? ""} onClick={() => setRole({ id: r.id, name: r.name, description: r.description ?? "", isDefault: r.isDefault, sortOrder: r.sortOrder })}>
+                      <button type="button" className="ax-role-btn" title={r.description ?? ""} onClick={() => setRole({ id: r.id, name: r.name, description: r.description ?? "", isDefault: r.isDefault, sortOrder: r.sortOrder, teamId: r.teamId && known.has(r.teamId) ? r.teamId : null })}>
                         {r.name}
                       </button>
                       <br />
@@ -86,10 +100,10 @@ export function RolesMatrix({ data }: { data: RolesMatrixData }) {
                 </tr>
               </thead>
               <tbody>
-                {data.apps.map((a) => (
+                {apps.map((a) => (
                   <tr key={a.id} className={a.enabled ? undefined : "is-off"}>
                     <td><span className="ax-stack"><span>{a.name}</span><span className="ax-soft">{a.category}{a.enabled ? "" : " · off"}</span></span></td>
-                    {data.roles.map((r) => {
+                    {roles.map((r) => {
                       const cell = cells[k(r.id, a.id)];
                       return (
                         <td key={r.id}>
@@ -146,6 +160,11 @@ export function RolesMatrix({ data }: { data: RolesMatrixData }) {
             <Field label="Name"><input className="ax-input" value={role.name} onChange={(e) => setRole({ ...role, name: e.target.value })} /></Field>
             <Field label="Description"><input className="ax-input" value={role.description} onChange={(e) => setRole({ ...role, description: e.target.value })} /></Field>
             <Field label="Order"><input className="ax-input" type="number" min={0} max={999} value={role.sortOrder} onChange={(e) => setRole({ ...role, sortOrder: Number(e.target.value) })} /></Field>
+            {teams.length > 0 && (
+              <Field label="Team" hint="Only for sorting: which team this job role belongs to.">
+                <TeamSelect teams={teams} value={role.teamId} label="Team" onChange={(id) => setRole({ ...role, teamId: id })} />
+              </Field>
+            )}
             <span className="ax-flag"><Toggle on={role.isDefault} label="Default" onClick={() => setRole({ ...role, isDefault: !role.isDefault })} /> Default job role</span>
             {error && <Banner kind="err">{error}</Banner>}
           </div>

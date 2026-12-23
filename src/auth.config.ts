@@ -26,6 +26,8 @@ export const authConfig = {
         pathname.startsWith("/api/leave/decision") ||
         // Called by the Slack relay with a shared secret, checked in the route.
         pathname.startsWith("/api/cron/") ||
+        // RazorpayX payout updates; the route checks Razorpay's signature.
+        pathname === "/api/razorpay/webhook" ||
         pathname.startsWith("/_next") ||
         pathname === "/favicon.ico";
       if (isPublic) return true;

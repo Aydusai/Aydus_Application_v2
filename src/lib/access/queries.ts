@@ -178,7 +178,15 @@ export type AppRow = {
   id: string; key: string; name: string; category: string; tier: string; connector: string; config: string;
   levels: string; ownerEmail: string | null; identity: boolean; enabled: boolean; notes: string | null; sortOrder: number;
   grantCount: number; roleCount: number;
+  teamId: string | null;
 };
+
+/** The admin-made teams that Apps and Job roles are sorted into. */
+export type TeamRow = { id: string; name: string; appCount: number; roleCount: number };
+export async function listTeams(): Promise<TeamRow[]> {
+  const teams = await prisma.accessTeam.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { _count: { select: { apps: true, jobRoles: true } } } });
+  return teams.map((t) => ({ id: t.id, name: t.name, appCount: t._count.apps, roleCount: t._count.jobRoles }));
+}
 
 export async function listApps(): Promise<AppRow[]> {
   const apps = await prisma.accessApp.findMany({
@@ -188,13 +196,13 @@ export async function listApps(): Promise<AppRow[]> {
   return apps.map((a) => ({
     id: a.id, key: a.key, name: a.name, category: a.category, tier: a.tier, connector: a.connector, config: a.config,
     levels: a.levels, ownerEmail: a.ownerEmail, identity: a.identity, enabled: a.enabled, notes: a.notes, sortOrder: a.sortOrder,
-    grantCount: a._count.grants, roleCount: a._count.roles,
+    grantCount: a._count.grants, roleCount: a._count.roles, teamId: a.teamId,
   }));
 }
 
 export type RolesMatrixData = {
-  roles: { id: string; key: string; name: string; description: string | null; isDefault: boolean; sortOrder: number; userCount: number }[];
-  apps: { id: string; name: string; category: string; levels: string[]; enabled: boolean }[];
+  roles: { id: string; key: string; name: string; description: string | null; isDefault: boolean; sortOrder: number; userCount: number; teamId: string | null }[];
+  apps: { id: string; name: string; category: string; levels: string[]; enabled: boolean; teamId: string | null }[];
   cells: Record<string, { level: string; params: string }>; // key `${roleId}:${appId}`
 };
 
@@ -205,8 +213,8 @@ export async function getRolesMatrix(): Promise<RolesMatrixData> {
     prisma.jobRoleApp.findMany(),
   ]);
   return {
-    roles: roles.map((r) => ({ id: r.id, key: r.key, name: r.name, description: r.description, isDefault: r.isDefault, sortOrder: r.sortOrder, userCount: r._count.users })),
-    apps: apps.map((a) => ({ id: a.id, name: a.name, category: a.category, levels: levelList(a.levels), enabled: a.enabled })),
+    roles: roles.map((r) => ({ id: r.id, key: r.key, name: r.name, description: r.description, isDefault: r.isDefault, sortOrder: r.sortOrder, userCount: r._count.users, teamId: r.teamId })),
+    apps: apps.map((a) => ({ id: a.id, name: a.name, category: a.category, levels: levelList(a.levels), enabled: a.enabled, teamId: a.teamId })),
     cells: Object.fromEntries(cells.map((c) => [`${c.jobRoleId}:${c.appId}`, { level: c.level, params: c.params }])),
   };
 }

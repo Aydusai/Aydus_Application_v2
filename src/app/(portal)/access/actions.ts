@@ -186,6 +186,8 @@ const appSchema = z.object({
   enabled: z.boolean().default(true),
   notes: z.string().max(2000).optional(),
   sortOrder: z.coerce.number().int().min(0).max(999).default(100),
+  // The admin-made team it is filed under; null = no team, left out = unchanged.
+  teamId: z.string().nullable().optional(),
 });
 
 export async function saveAppAction(input: z.input<typeof appSchema>): Promise<Result & { id?: string }> {
@@ -205,6 +207,7 @@ export async function saveAppAction(input: z.input<typeof appSchema>): Promise<R
   const data = {
     key, name: d.name, category: d.category, tier: d.tier, connector: d.connector, config: d.config,
     levels: levels.join(","), ownerEmail, identity: d.identity, enabled: d.enabled, notes: d.notes?.trim() || null, sortOrder: d.sortOrder,
+    ...(d.teamId !== undefined ? { teamId: await teamIdOrNull(d.teamId) } : {}),
   };
   const saved = await prisma.$transaction(async (tx) => {
     const row = d.id ? await tx.accessApp.update({ where: { id: d.id }, data }) : await tx.accessApp.create({ data });
@@ -260,6 +263,7 @@ const roleSchema = z.object({
   description: z.string().trim().max(300).optional(),
   isDefault: z.boolean().default(false),
   sortOrder: z.coerce.number().int().min(0).max(999).default(100),
+  teamId: z.string().nullable().optional(),
 });
 
 export async function saveJobRoleAction(input: z.input<typeof roleSchema>): Promise<Result & { id?: string }> {
@@ -272,10 +276,11 @@ export async function saveJobRoleAction(input: z.input<typeof roleSchema>): Prom
   if (!d.id) {
     for (let i = 2; await prisma.jobRole.findUnique({ where: { key }, select: { id: true } }); i++) key = `${toSlug(d.name) || "role"}-${i}`;
   }
+  const team = d.teamId !== undefined ? { teamId: await teamIdOrNull(d.teamId) } : {};
   const saved = await prisma.$transaction(async (tx) => {
     const row = d.id
-      ? await tx.jobRole.update({ where: { id: d.id }, data: { name: d.name, description: d.description || null, isDefault: d.isDefault, sortOrder: d.sortOrder } })
-      : await tx.jobRole.create({ data: { key, name: d.name, description: d.description || null, isDefault: d.isDefault, sortOrder: d.sortOrder } });
+      ? await tx.jobRole.update({ where: { id: d.id }, data: { name: d.name, description: d.description || null, isDefault: d.isDefault, sortOrder: d.sortOrder, ...team } })
+      : await tx.jobRole.create({ data: { key, name: d.name, description: d.description || null, isDefault: d.isDefault, sortOrder: d.sortOrder, ...team } });
     if (d.isDefault) await tx.jobRole.updateMany({ where: { id: { not: row.id }, isDefault: true }, data: { isDefault: false } });
     return row;
   });
@@ -320,4 +325,52 @@ export async function setRoleAppAction(jobRoleId: string, appId: string, level: 
   }
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.matrix_set", target: `${role.key}:${app.key}`, meta: { level, paramsChanged: params !== null } });
   return done();
+}
+
+// ─── Teams (for sorting Apps and Job roles) ──────────────────────────
+
+/** A team id that exists, or null. */
+async function teamIdOrNull(id: string | null): Promise<string | null> {
+  if (!id) return null;
+  const t = await prisma.accessTeam.findUnique({ where: { id }, select: { id: true } });
+  return t?.id ?? null;
+}
+
+/** Add or rename a team. Teams only organise the lists: provisioning ignores them. */
+export async function saveTeamAction(input: { id?: string; name: string }): Promise<Result & { id?: string }> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const name = input.name.trim().replace(/\s+/g, " ").slice(0, 40);
+  if (!name) return { ok: false, message: "Name the team." };
+  const clash = await prisma.accessTeam.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { id: true } });
+  if (clash && clash.id !== input.id) return { ok: false, message: `There is already a team called ${name}.` };
+  const row = input.id
+    ? await prisma.accessTeam.update({ where: { id: input.id }, data: { name } })
+    : await prisma.accessTeam.create({ data: { name, sortOrder: (await prisma.accessTeam.count()) + 1 } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: input.id ? "access.team_rename" : "access.team_create", target: name });
+  revalidateAccess();
+  return { ok: true, id: row.id };
+}
+
+/** Delete a team. Its apps and job roles stay, with no team. */
+export async function deleteTeamAction(id: string): Promise<Result> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const t = await prisma.accessTeam.findUnique({ where: { id }, select: { name: true } });
+  if (!t) return { ok: false, message: "Team not found." };
+  await prisma.accessTeam.delete({ where: { id } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.team_delete", target: t.name });
+  revalidateAccess();
+  return { ok: true };
+}
+
+/** Move one app or job role into a team (or out of every team) straight from the list. */
+export async function setTeamOfAction(kind: "app" | "role", id: string, teamId: string | null): Promise<Result> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const team = await teamIdOrNull(teamId);
+  if (kind === "app") await prisma.accessApp.update({ where: { id }, data: { teamId: team } });
+  else await prisma.jobRole.update({ where: { id }, data: { teamId: team } });
+  revalidateAccess();
+  return { ok: true };
 }

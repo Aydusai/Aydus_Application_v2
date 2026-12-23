@@ -7,6 +7,8 @@ import { DobInput } from "@/app/(portal)/admin/admin-client";
 import { Select } from "@/app/(portal)/ui";
 import { kycSchema, COUNTRY_CODES } from "@/lib/kyc";
 import { AuthTitle, AuthBanner } from "@/app/login/auth-ui";
+import { AgreementDocument } from "@/app/agreement-view";
+import { agreementBlocks, missingFields, joinValues } from "@/lib/agreements";
 
 const MAX_MB = 5;
 const DOC_TYPES = "image/jpeg,image/png,image/webp,application/pdf";
@@ -53,7 +55,15 @@ const ORDER: Key[] = [
   "emergency1Name", "emergency1Relation", "emergency1Phone", "emergency2Name", "emergency2Relation", "emergency2Phone",
 ];
 
-export function JoinForm({ token }: { token: string; typeLabel?: string }) {
+/** The agreement this link's employment type signs, when one is switched on. */
+export type JoinAgreement = {
+  version: number; title: string; body: string; signatoryName: string; signatoryTitle: string;
+  employmentType: string; designation: string | null; custom: Record<string, string>;
+} | null;
+
+export function JoinForm({ token, agreement = null }: { token: string; typeLabel?: string; agreement?: JoinAgreement }) {
+  // Details first; then, when there's an agreement, read it and sign.
+  const [step, setStep] = useState<"details" | "agreement">("details");
   const [name, setName] = useState("");
   const [personalEmail, setPersonalEmail] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
@@ -162,12 +172,23 @@ export function JoinForm({ token }: { token: string; typeLabel?: string }) {
       el?.querySelector<HTMLElement>("input,select")?.focus({ preventScroll: true });
       return;
     }
+    if (agreement) {
+      setStep("agreement");
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    send();
+  }
 
+  /** Sends the details (and, from the agreement step, the signature). */
+  function send(addSignature?: (form: FormData) => void) {
+    setErr("");
     const form = new FormData();
     form.set("name", name.trim()); form.set("personalEmail", personalEmail.trim()); form.set("dateOfBirth", dateOfBirth);
     form.set("gender", gender); form.set("joinDate", joinDate);
     for (const [k, v] of Object.entries(kycFull)) form.set(k, v);
     form.set("aadhaar", files.aadhaar!); form.set("pan", files.pan!); form.set("photo", files.photo!);
+    addSignature?.(form);
 
     startT(async () => {
       // A page opened before an app update can't reach the updated server (and a
@@ -198,9 +219,27 @@ export function JoinForm({ token }: { token: string; typeLabel?: string }) {
     );
   }
 
+  if (agreement && step === "agreement") {
+    return (
+      <AgreementStep
+        agreement={agreement}
+        values={joinValues({
+          name, personalEmail, dateOfBirth, joinDate, pan: kyc.panNumber, designation: agreement.designation,
+          employmentType: agreement.employmentType, signatoryName: agreement.signatoryName, signatoryTitle: agreement.signatoryTitle, custom: agreement.custom,
+        })}
+        name={name.trim()}
+        pending={pending}
+        err={err}
+        onBack={() => { setErr(""); setStep("details"); window.scrollTo({ top: 0 }); }}
+        onSubmit={(add) => send((f) => { f.set("agreementVersion", String(agreement.version)); add(f); })}
+      />
+    );
+  }
+
   return (
     <>
     <AuthTitle title="Welcome to Aydus" sub="Fill in your details to get started. Keep your Aadhaar, PAN, a photo and bank details handy." />
+    {agreement && <Steps on={1} />}
     <form ref={formRef} onSubmit={submit} noValidate className="rda-join">
       <Section title="About you">
         <Row k="name" label="Full name" error={show("name")}>
@@ -288,7 +327,7 @@ export function JoinForm({ token }: { token: string; typeLabel?: string }) {
       <div className="rda-join-foot">
         <span className="rda-hint">All fields are required.</span>
         <button type="submit" className="pg-btn primary" disabled={pending}>
-          {pending ? "Uploading and submitting…" : "Submit my details"}
+          {pending ? "Uploading and submitting…" : agreement ? "Next: your agreement" : "Submit my details"}
         </button>
       </div>
     </form>
@@ -338,3 +377,172 @@ function FileField({ k, label, accept, file, onPick, hint: text, error }: { k: s
   );
 }
 
+
+function Steps({ on }: { on: 1 | 2 }) {
+  return (
+    <div className="agr-steps" aria-label={`Step ${on} of 2`}>
+      <span className={on === 1 ? "on" : ""}><b>1</b>Your details</span>
+      <span aria-hidden="true">›</span>
+      <span className={on === 2 ? "on" : ""}><b>2</b>Agreement</span>
+    </div>
+  );
+}
+
+/**
+ * Step 2: the agreement for their employment type, already filled in with
+ * what they typed. They sign on screen (draw or type their name), or print
+ * it, sign on paper and upload the scan.
+ */
+function AgreementStep({ agreement, values, name, pending, err, onBack, onSubmit }: {
+  agreement: NonNullable<JoinAgreement>;
+  values: Record<string, string>;
+  name: string;
+  pending: boolean;
+  err: string;
+  onBack: () => void;
+  onSubmit: (add: (f: FormData) => void) => void;
+}) {
+  const blocks = useMemo(() => agreementBlocks(agreement.title, agreement.body, values), [agreement, values]);
+  const missing = missingFields(blocks);
+  const [mode, setMode] = useState<"draw" | "type" | "upload">("draw");
+  const [drawn, setDrawn] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const [scan, setScan] = useState<File | null>(null);
+  const [agree, setAgree] = useState(false);
+  const [localErr, setLocalErr] = useState("");
+
+  function submit() {
+    setLocalErr("");
+    if (missing.length) { setLocalErr("Your agreement is missing some details. Ask whoever sent you this link for a new one."); return; }
+    if (mode === "draw" && !drawn) { setLocalErr("Draw your signature in the box."); return; }
+    if (mode === "type" && typed.trim().replace(/\s+/g, " ").toLowerCase() !== name.replace(/\s+/g, " ").toLowerCase()) {
+      setLocalErr(`Type your full name exactly as above: ${name}.`); return;
+    }
+    if (mode === "upload" && !scan) { setLocalErr("Upload the signed agreement."); return; }
+    if (mode !== "upload" && !agree) { setLocalErr("Tick the box to confirm you agree."); return; }
+    onSubmit((f) => {
+      if (mode === "upload") { f.set("agreementMethod", "UPLOADED"); f.set("agreementFile", scan!); return; }
+      f.set("agreementAccepted", "yes");
+      if (mode === "draw") { f.set("agreementMethod", "DRAWN"); f.set("signatureImage", drawn!); }
+      else { f.set("agreementMethod", "TYPED"); f.set("signatureTyped", typed.trim()); }
+    });
+  }
+
+  function pickScan(list: FileList | null) {
+    const f = list?.[0] ?? null;
+    if (f && !DOC_TYPES.split(",").includes(f.type)) { setLocalErr("Upload a PDF, JPG, PNG or WebP."); setScan(null); return; }
+    if (f && f.size > MAX_MB * 1024 * 1024) { setLocalErr(`That file is larger than ${MAX_MB} MB.`); setScan(null); return; }
+    setLocalErr(""); setScan(f);
+  }
+
+  const today = values.agreement_date;
+  return (
+    <>
+      <AuthTitle title={agreement.title} sub="Read your agreement, then sign it to finish. It's filled in with the details you just gave." />
+      <Steps on={2} />
+      <AgreementDocument blocks={blocks}
+        company={{ name: "Aydus", signatory: agreement.signatoryName, title: agreement.signatoryTitle }}
+        signer={{ name, image: mode === "draw" ? drawn : null, typed: mode === "type" && typed.trim() ? typed.trim() : null, date: `Signed ${today}` }} />
+
+      <section className="agr-sign" aria-labelledby="sign-h">
+        <h2 id="sign-h">Sign</h2>
+        <p>Sign on screen, or print it, sign on paper and upload a photo or scan.</p>
+        <div className="agr-modes" role="tablist" aria-label="How to sign">
+          {([["draw", "Draw"], ["type", "Type"], ["upload", "Upload signed copy"]] as const).map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={mode === k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setLocalErr(""); }}>{l}</button>
+          ))}
+        </div>
+        {mode === "draw" && <SignaturePad onChange={setDrawn} />}
+        {mode === "type" && (
+          <div className="rda-field">
+            <label htmlFor="sig-typed">Type your full name</label>
+            <input id="sig-typed" className="rda-input" value={typed} placeholder={name} autoComplete="off" onChange={(e) => setTyped(e.target.value.slice(0, 80))} />
+            {typed.trim() && <div className="agr-typed-preview"><span className="agr-sig-typed">{typed.trim()}</span></div>}
+          </div>
+        )}
+        {mode === "upload" && (
+          <div>
+            <button type="button" className="pg-btn" onClick={() => window.print()} style={{ marginBottom: 12 }}>Print or save as PDF</button>
+            <FileField k="agreementFile" label="Signed agreement" accept={DOC_TYPES} file={scan} onPick={pickScan}
+              hint="Every page, signed. PDF, JPG or PNG, up to 5 MB." />
+          </div>
+        )}
+        {mode !== "upload" && (
+          <label className="agr-agree">
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+            <span>I have read this agreement and agree to it. I understand my {mode === "draw" ? "drawn" : "typed"} signature counts as my signature.</span>
+          </label>
+        )}
+      </section>
+
+      {(localErr || err) && <div style={{ marginTop: 16 }}><AuthBanner kind="err">{localErr || err}</AuthBanner></div>}
+      <div className="agr-foot">
+        <button type="button" className="pg-btn" onClick={onBack} disabled={pending}>Back to my details</button>
+        <button type="button" className="pg-btn primary" onClick={submit} disabled={pending}>
+          {pending ? "Uploading and submitting…" : "Sign and submit"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** A box to sign in with a finger, pen or mouse. Hands back a PNG, or null when cleared. */
+function SignaturePad({ onChange }: { onChange: (png: string | null) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const drawing = useRef(false);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const [empty, setEmpty] = useState(true);
+
+  useEffect(() => {
+    const c = canvas.current;
+    if (!c) return;
+    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    c.width = c.offsetWidth * ratio;
+    c.height = c.offsetHeight * ratio;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(ratio, ratio);
+    ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0F172A";
+  }, []);
+
+  const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  function down(e: React.PointerEvent<HTMLCanvasElement>) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drawing.current = true;
+    last.current = point(e);
+  }
+  function move(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!drawing.current || !last.current) return;
+    const ctx = canvas.current?.getContext("2d");
+    if (!ctx) return;
+    const p = point(e);
+    ctx.beginPath(); ctx.moveTo(last.current.x, last.current.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    last.current = p;
+    if (empty) setEmpty(false);
+  }
+  function up() {
+    if (!drawing.current) return;
+    drawing.current = false;
+    last.current = null;
+    if (!empty && canvas.current) onChange(canvas.current.toDataURL("image/png"));
+  }
+  function clear() {
+    const c = canvas.current;
+    const ctx = c?.getContext("2d");
+    if (c && ctx) ctx.clearRect(0, 0, c.width, c.height);
+    setEmpty(true);
+    onChange(null);
+  }
+
+  return (
+    <div className="agr-pad">
+      <canvas ref={canvas} aria-label="Signature box: draw your signature" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} />
+      <span className="agr-pad-line" aria-hidden="true" />
+      {empty && <span className="agr-pad-hint">Sign here</span>}
+      {!empty && <button type="button" className="agr-pad-clear" onClick={clear}>Clear</button>}
+    </div>
+  );
+}

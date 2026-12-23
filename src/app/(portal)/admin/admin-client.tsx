@@ -9,6 +9,7 @@ import { PersonPhoto } from "@/app/(portal)/avatar";
 import { Select, ConfirmDialog } from "@/app/(portal)/ui";
 import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
 import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
+import { agreementFieldsForInviteAction } from "./agreements/actions";
 
 // ==========================================
 // 1. AdminNav Component
@@ -34,6 +35,8 @@ export function AdminNav({ userPermissions, accessTabs = false, approvalsTab = f
     { href: "/admin/employees", label: "Employees", show: people },
     { href: "/admin/apps", label: "Apps", show: accessTabs },
     { href: "/admin/roles", label: "Job roles", show: accessTabs },
+    // What new joiners sign on their joining link (users.manage, like the links themselves).
+    { href: "/admin/agreements", label: "Agreements", show: userPermissions.includes("users.manage") },
     { href: "/admin/approvals", label: "Approvals", show: false, count: approvalsPending },
   ].filter((t) => t.show);
   if (items.length === 0) return null;
@@ -660,11 +663,21 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
   const [result, setResult] = useState<{ url: string; message: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, startT] = useTransition();
-  // All three are required; Create link stays off until they're filled.
-  const ready = !!employmentType && !!name.trim() && !!designation.trim();
+  // The agreement for the chosen type may ask for values only the sender knows (a stipend, a notice period).
+  const [agreementFields, setAgreementFields] = useState<{ key: string; label: string }[]>([]);
+  const [agreementValues, setAgreementValues] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    setAgreementFields([]);
+    if (!employmentType) return;
+    agreementFieldsForInviteAction(employmentType).then((f) => { if (live) setAgreementFields(f); }).catch(() => {});
+    return () => { live = false; };
+  }, [employmentType]);
+  // Everything is required; Create link stays off until it's filled.
+  const ready = !!employmentType && !!name.trim() && !!designation.trim() && agreementFields.every((f) => !!agreementValues[f.key]?.trim());
 
   function reset() {
-    setEmploymentType(""); setName(""); setDesignation(""); setError(""); setResult(null); setCopied(false);
+    setEmploymentType(""); setName(""); setDesignation(""); setError(""); setResult(null); setCopied(false); setAgreementValues({});
   }
 
   function submit() {
@@ -677,6 +690,7 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
         employmentType: employmentType as "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
         name: name.trim(),
         designation: designation.trim(),
+        agreementValues: Object.fromEntries(agreementFields.map((f) => [f.key, (agreementValues[f.key] ?? "").trim()])),
       });
       if (!res.ok || !res.url) { setError(res.message || "Couldn't create the link."); return; }
       setResult({ url: res.url, message: res.message || "Link created." });
@@ -726,6 +740,14 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
         <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
         <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>They fill in their own details, KYC and bank details. HR gets an email at talent@aydus.co when they submit.</span>
       </Field>
+      {agreementFields.map((f) => (
+        <label key={f.key} className="adm2-field">
+          {f.label}
+          <input className="adm2-input" value={agreementValues[f.key] ?? ""} maxLength={500} autoComplete="off" aria-required="true"
+            onChange={(e) => setAgreementValues({ ...agreementValues, [f.key]: e.target.value })} />
+          <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>Goes into their agreement.</span>
+        </label>
+      ))}
       {error && <Banner kind="err">{error}</Banner>}
       {footer(
         <button type="button" className="pg-btn primary" onClick={submit} disabled={pending || !ready}>

@@ -278,3 +278,43 @@ export async function avatarFileUrl(key: string): Promise<string | null> {
     return null;
   }
 }
+
+// ─── Signed agreements ───────────────────────────────────────────────
+// Same private bucket, under agreements/. The PDF the app made from an
+// on-screen signature, or the scan a new joiner uploaded after signing on paper.
+
+export const AGREEMENT_SCAN_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const AGREEMENT_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Why this scan can't be used as the signed agreement, or null if it's fine. */
+export function agreementScanProblem(file: { size: number; type: string } | null): string | null {
+  if (!file || file.size === 0) return "Upload the signed agreement.";
+  if (file.size > AGREEMENT_MAX_BYTES) return "The signed agreement is larger than 5 MB. Please upload a smaller scan.";
+  if (!AGREEMENT_SCAN_TYPES.includes(file.type)) return "Upload the signed agreement as a PDF, JPG, PNG or WebP.";
+  return null;
+}
+
+export async function putAgreementFile(opts: {
+  folder: string;
+  bytes: Uint8Array;
+  contentType: string;
+  originalName: string;
+  personName: string;
+}): Promise<{ ok: false; message: string } | { ok: true; key: string; fileName: string }> {
+  const s3 = client();
+  if (!s3) return { ok: false, message: "Document storage isn’t configured yet. Please tell whoever sent you this link." };
+  const ext = extensionFor(opts.contentType, opts.originalName);
+  const safe = receiptBaseName(opts.personName, new Date()).replace(/_\d{6}$/, "");
+  const fileName = `${safe}_agreement.${ext}`;
+  const key = `agreements/${opts.folder}/agreement-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  try {
+    await s3.send(new PutObjectCommand({
+      Bucket: BUCKET, Key: key, Body: opts.bytes, ContentType: opts.contentType,
+      ContentDisposition: `inline; filename="${fileName}"`,
+    }));
+  } catch (err) {
+    console.error("[s3] agreement upload failed:", err);
+    return { ok: false, message: "Couldn’t save your signed agreement. Please try again." };
+  }
+  return { ok: true, key, fileName };
+}

@@ -145,6 +145,7 @@ model User {
   taskStars           TaskStar[]
   docMemberships      DocMember[]
   reimbursements      Reimbursement[]      @relation("reimbursementClaimant")
+  signedAgreements    SignedAgreement[]
   attendanceEvents    AttendanceEvent[]
   leaveAdjustments    LeaveAdjustment[]
   leaveWfhRequests    LeaveWfhRequest[]    @relation("LeaveWfhRequester")
@@ -452,6 +453,8 @@ model OnboardingInvite {
   // own name); designation carries over to User.designation when they join.
   inviteName     String?
   designation    String?
+  // Values for the agreement template's custom fields, as a JSON object.
+  agreementValues String  @default("{}") @db.Text
   createdById    String?
   createdByEmail String?
   expiresAt      DateTime
@@ -705,6 +708,26 @@ model Reimbursement {
   status String  @default("PENDING") // "PENDING" | "APPROVED" | "DENIED"
   note   String? @db.Text
 
+  // "REIMBURSEMENT": one of the policy categories (budgets and the 90% rate
+  // apply). "PAYMENT": anything else the company owes someone for (a
+  // freelancer's invoice, an expense paid on the company's behalf) - no
+  // category, no cap, the full amount.
+  kind         String  @default("REIMBURSEMENT")
+  // Why it was denied (or a note on approval), shown to the claimant.
+  decisionNote String? @db.Text
+
+  // After approval the money goes out through RazorpayX. Null until approved.
+  // "READY" (approved, waiting to be sent) | "QUEUED" | "PROCESSING" | "PAID" |
+  // "FAILED" | "REVERSED". Razorpay's own status names are mapped onto these
+  // in src/lib/razorpay.ts.
+  payoutStatus    String?
+  payoutId        String?   @unique // Razorpay's payout id (pout_...)
+  payoutUtr       String? // the bank reference once it has gone through
+  payoutError     String?   @db.Text
+  payoutMode      String? // "RAZORPAY" | "MANUAL"
+  paidAt          DateTime?
+  payoutUpdatedAt DateTime?
+
   // The month the spending belongs to, chosen on the form and stored as that
   // month's first day. Budgets are counted against this rather than the
   // submission date — a July bill handed in during August is July's.
@@ -724,6 +747,8 @@ model Reimbursement {
 
   @@index([userId])
   @@index([status])
+  @@index([kind])
+  @@index([payoutStatus])
   @@index([createdAt])
 }
 
@@ -743,6 +768,11 @@ model ReimbursementItem {
   // Files are never held in the database.
   receiptKey  String?
   receiptName String?
+  // What it was for and when it was spent (the claim form's Expense date and
+  // Description). Older rows have neither.
+  description String?   @db.Text
+  expenseDate DateTime?
+  files       ReimbursementFile[]
 
   createdAt DateTime @default(now())
 
@@ -1126,6 +1156,8 @@ model JobRole {
   description String?
   isDefault   Boolean      @default(false)
   sortOrder   Int          @default(0)
+  teamId      String?
+  team        AccessTeam?  @relation(fields: [teamId], references: [id], onDelete: SetNull)
   users       User[]
   apps        JobRoleApp[]
   createdAt   DateTime     @default(now())
@@ -1151,6 +1183,8 @@ model AccessApp {
   enabled    Boolean         @default(true)
   notes      String?         @db.Text
   sortOrder  Int             @default(100)
+  teamId     String?
+  team       AccessTeam?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
   roles      JobRoleApp[]
   grants     AccessGrant[]
   steps      AccessRunStep[]
@@ -1266,4 +1300,76 @@ model WorkDayAnswer {
 
   @@unique([userId, date])
   @@index([date])
+}
+
+// Supporting documents for one claim line: several receipts or invoices can
+// back one expense. Stored in object storage; only the key is kept here.
+model ReimbursementFile {
+  id        String            @id @default(cuid())
+  itemId    String
+  item      ReimbursementItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  key       String
+  name      String
+  createdAt DateTime          @default(now())
+
+  @@index([itemId])
+}
+
+// ─── Agreements ──────────────────────────────────────────────────────
+
+// The agreement a new joiner signs on the joining link, one per employment
+// type. `body` is plain text with {{field}} placeholders, filled from what
+// they typed on the form (see src/lib/agreements.ts). Editing bumps `version`;
+// every signed copy keeps the exact text it was signed against.
+model AgreementTemplate {
+  id             String   @id @default(cuid())
+  employmentType String   @unique // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
+  title          String
+  body           String   @db.Text
+  version        Int      @default(1)
+  // Custom fields an admin fills in when sending the joining link (stipend,
+  // notice period...), as JSON: [{ "key": "stipend", "label": "Monthly stipend" }].
+  customFields   String   @default("[]") @db.Text
+  // Who signs for Aydus, printed under the company signature.
+  signatoryName  String   @default("")
+  signatoryTitle String   @default("")
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// One signed agreement. The text is stored as it was shown, so a later edit
+// to the template never changes what someone signed.
+model SignedAgreement {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employmentType  String
+  templateVersion Int
+  title           String
+  body            String   @db.Text // the filled-in text they saw
+  method          String // "DRAWN" | "TYPED" | "UPLOADED"
+  signedName      String
+  // The signed copy: a PDF the app made, or the scan they uploaded.
+  fileKey         String
+  fileName        String
+  ip              String?
+  userAgent       String?  @db.Text
+  signedAt        DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ─── Teams for Apps and Job roles ────────────────────────────────────
+
+// Admin-made groups (Marketing, Engineering, Finance...) to sort the tool
+// catalog and the job roles by. Only for organising: provisioning ignores it.
+model AccessTeam {
+  id        String      @id @default(cuid())
+  name      String      @unique
+  sortOrder Int         @default(0)
+  apps      AccessApp[]
+  jobRoles  JobRole[]
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 }

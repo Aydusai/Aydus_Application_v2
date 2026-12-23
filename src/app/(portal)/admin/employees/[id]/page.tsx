@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireUser, can, isAdminAccess, toISODate, VISIBLE_PERMISSIONS, ADMIN_CORE_KEYS } from "@/lib/core";
+import { requireUser, can, isAdminAccess, toISODate, fmtDate, VISIBLE_PERMISSIONS, ADMIN_CORE_KEYS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
 import Link from "next/link";
@@ -37,6 +37,12 @@ export default async function EditEmployeePage({ params, searchParams }: {
     prisma.role.findMany({ orderBy: { name: "asc" } }),
     getPersonAccess(id),
   ]);
+  const agreements = canManage && isAdminAccess(user)
+    ? await prisma.signedAgreement.findMany({
+        where: { userId: id }, orderBy: { signedAt: "desc" },
+        select: { id: true, title: true, templateVersion: true, method: true, signedAt: true },
+      })
+    : [];
   if (!employee || employee.deletedAt) notFound();
   // A joining request isn't on the team yet: its tools wait until someone presses Onboard.
   const isRequest = employee.status === "REQUESTED";
@@ -134,6 +140,31 @@ export default async function EditEmployeePage({ params, searchParams }: {
         <div id="kyc" className="adm2-sec">
           <KycCard userId={employee.id} viewer={user} personEmail={employee.email} />
         </div>
+      )}
+
+      {canManage && isAdminAccess(user) && agreements.length > 0 && (
+        <section className="pg-card adm2-sec" id="agreement" aria-labelledby="agr-card-h">
+          <div className="pg-card-head">
+            <div className="pg-card-titles">
+              <h2 id="agr-card-h" className="pg-card-title">Agreement</h2>
+              <div className="pg-card-sub">Signed on the joining link.</div>
+            </div>
+          </div>
+          <div className="sb-scroll">
+            <table className="sb-t">
+              <tbody>
+                {agreements.map((a) => (
+                  <tr key={a.id}>
+                    <td className="clm-strong">{a.title} <span className="clm-sub">v{a.templateVersion}</span></td>
+                    <td className="clm-nowrap">{fmtDate(a.signedAt)}</td>
+                    <td className="clm-nowrap">{a.method === "UPLOADED" ? "Signed on paper, uploaded" : a.method === "DRAWN" ? "Signed on screen" : "Typed signature"}</td>
+                    <td className="clm-acts"><a className="fl-btn ghost sm" href={`/api/agreements/${a.id}`} target="_blank" rel="noopener noreferrer">View</a></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
       {showPermissions && (
