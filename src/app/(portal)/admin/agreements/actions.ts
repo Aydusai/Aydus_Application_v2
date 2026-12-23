@@ -25,10 +25,10 @@ export async function saveAgreementTemplateAction(input: {
   if (!actor) return { ok: false, message: "Only admins who manage employees can edit agreements." };
   if (!EMPLOYMENT_TYPES.includes(input.employmentType)) return { ok: false, message: "Unknown employment type." };
   const title = input.title.trim().slice(0, 120);
-  const body = input.body.replace(/\r\n/g, "\n").trim().slice(0, 60_000);
+  const body = input.body.replace(/\r\n/g, "\n").trim().slice(0, 200_000);
   if (title.length < 3) return { ok: false, message: "Give the agreement a title." };
   if (body.length < 40) return { ok: false, message: "The agreement text is too short." };
-  const customFields = parseCustomFields(JSON.stringify(input.customFields.map((f) => ({ key: f.key || fieldKey(f.label), label: f.label }))));
+  const customFields = parseCustomFields(JSON.stringify(input.customFields.map((f) => ({ key: f.key || fieldKey(f.label), label: f.label, kind: f.kind }))));
   const signatoryName = input.signatoryName.trim().slice(0, 80);
   const signatoryTitle = input.signatoryTitle.trim().slice(0, 80);
   if (!signatoryName) return { ok: false, message: "Enter who signs for Aydus." };

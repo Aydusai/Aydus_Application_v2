@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { reconcileBitwardenDrift } from "./engine";
 import { LIVE_GRANT_STATUSES, onboardBlockers, stageOf, type Stage } from "./plan";
 import { levelList, type GrantStatus } from "./types";
+import { designationKey, effectiveJobRoleId } from "./designation";
 
 export type AccessPersonRow = {
   id: string; name: string; email: string; jobRole: string | null; stage: Stage;
@@ -60,18 +61,19 @@ export async function getPersonAccess(userId: string): Promise<PersonAccessData 
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: {
-      id: true, name: true, email: true, status: true, jobRoleId: true, backgroundCheckAt: true, agreementSignedAt: true,
+      id: true, name: true, email: true, status: true, jobRoleId: true, designation: true, backgroundCheckAt: true, agreementSignedAt: true,
       role: { select: { name: true } },
     },
   });
   if (!u || u.role.name === "SUPER_ADMIN") return null;
+  const roleId = await effectiveJobRoleId(u);
   // Catches anything removed by hand directly in Bitwarden before we read grants below,
   // so a stale ACTIVE status never lingers just because nobody revoked it through here.
   await reconcileBitwardenDrift(u.id).catch(() => {});
   const [roles, apps, assignments, grants, runs, checkLogs] = await Promise.all([
     prisma.jobRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, isDefault: true } }),
     prisma.accessApp.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
-    u.jobRoleId ? prisma.jobRoleApp.findMany({ where: { jobRoleId: u.jobRoleId } }) : Promise.resolve([] as { appId: string; level: string }[]),
+    roleId ? prisma.jobRoleApp.findMany({ where: { jobRoleId: roleId } }) : Promise.resolve([] as { appId: string; level: string }[]),
     prisma.accessGrant.findMany({ where: { userId } }),
     prisma.accessRun.findMany({ where: { userId }, orderBy: { startedAt: "desc" }, take: 20 }),
     prisma.auditLog.findMany({ where: { action: "access.check_set", target: u.email }, orderBy: { createdAt: "desc" }, take: 20, select: { actorEmail: true, meta: true } }),
@@ -106,7 +108,7 @@ export async function getPersonAccess(userId: string): Promise<PersonAccessData 
     });
   return {
     person: {
-      id: u.id, name: u.name?.trim() || u.email, email: u.email, status: u.status, jobRoleId: u.jobRoleId,
+      id: u.id, name: u.name?.trim() || u.email, email: u.email, status: u.status, jobRoleId: roleId,
       backgroundCheckAt: u.backgroundCheckAt?.toISOString() ?? null, agreementSignedAt: u.agreementSignedAt?.toISOString() ?? null,
       backgroundCheckBy: u.backgroundCheckAt ? checkBy("background") : null, agreementSignedBy: u.agreementSignedAt ? checkBy("agreement") : null,
     },
@@ -178,15 +180,7 @@ export type AppRow = {
   id: string; key: string; name: string; category: string; tier: string; connector: string; config: string;
   levels: string; ownerEmail: string | null; identity: boolean; enabled: boolean; notes: string | null; sortOrder: number;
   grantCount: number; roleCount: number;
-  teamId: string | null;
 };
-
-/** The admin-made teams that Apps and Job roles are sorted into. */
-export type TeamRow = { id: string; name: string; appCount: number; roleCount: number };
-export async function listTeams(): Promise<TeamRow[]> {
-  const teams = await prisma.accessTeam.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { _count: { select: { apps: true, jobRoles: true } } } });
-  return teams.map((t) => ({ id: t.id, name: t.name, appCount: t._count.apps, roleCount: t._count.jobRoles }));
-}
 
 export async function listApps(): Promise<AppRow[]> {
   const apps = await prisma.accessApp.findMany({
@@ -196,13 +190,13 @@ export async function listApps(): Promise<AppRow[]> {
   return apps.map((a) => ({
     id: a.id, key: a.key, name: a.name, category: a.category, tier: a.tier, connector: a.connector, config: a.config,
     levels: a.levels, ownerEmail: a.ownerEmail, identity: a.identity, enabled: a.enabled, notes: a.notes, sortOrder: a.sortOrder,
-    grantCount: a._count.grants, roleCount: a._count.roles, teamId: a.teamId,
+    grantCount: a._count.grants, roleCount: a._count.roles,
   }));
 }
 
 export type RolesMatrixData = {
-  roles: { id: string; key: string; name: string; description: string | null; isDefault: boolean; sortOrder: number; userCount: number; teamId: string | null }[];
-  apps: { id: string; name: string; category: string; levels: string[]; enabled: boolean; teamId: string | null }[];
+  roles: { id: string; key: string; name: string; description: string | null; isDefault: boolean; sortOrder: number; userCount: number }[];
+  apps: { id: string; name: string; category: string; levels: string[]; enabled: boolean }[];
   cells: Record<string, { level: string; params: string }>; // key `${roleId}:${appId}`
 };
 
@@ -213,8 +207,49 @@ export async function getRolesMatrix(): Promise<RolesMatrixData> {
     prisma.jobRoleApp.findMany(),
   ]);
   return {
-    roles: roles.map((r) => ({ id: r.id, key: r.key, name: r.name, description: r.description, isDefault: r.isDefault, sortOrder: r.sortOrder, userCount: r._count.users, teamId: r.teamId })),
-    apps: apps.map((a) => ({ id: a.id, name: a.name, category: a.category, levels: levelList(a.levels), enabled: a.enabled, teamId: a.teamId })),
+    roles: roles.map((r) => ({ id: r.id, key: r.key, name: r.name, description: r.description, isDefault: r.isDefault, sortOrder: r.sortOrder, userCount: r._count.users })),
+    apps: apps.map((a) => ({ id: a.id, name: a.name, category: a.category, levels: levelList(a.levels), enabled: a.enabled })),
     cells: Object.fromEntries(cells.map((c) => [`${c.jobRoleId}:${c.appId}`, { level: c.level, params: c.params }])),
+  };
+}
+
+// ─── Apps and roles: a person's role is their Designation ────────────
+
+export type AppsAndRolesData = {
+  apps: { id: string; name: string; levels: string[]; enabled: boolean }[];
+  roles: { designation: string; jobRoleId: string | null; people: number; apps: { appId: string; level: string }[] }[];
+};
+
+/**
+ * One row per designation in use (people who are active or joining), with
+ * the apps that role gets. Job roles that already have apps but match no
+ * one's designation are listed too, so nothing set up earlier goes missing.
+ */
+export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
+  const [people, roles, apps] = await Promise.all([
+    prisma.user.findMany({
+      where: { userType: "EMPLOYEE", status: { in: ["ACTIVE", "REQUESTED"] }, deletedAt: null, designation: { not: null }, role: { name: { not: "SUPER_ADMIN" } } },
+      select: { designation: true },
+    }),
+    prisma.jobRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { apps: { select: { appId: true, level: true } } } }),
+    prisma.accessApp.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, levels: true, enabled: true } }),
+  ]);
+  const rows = new Map<string, AppsAndRolesData["roles"][number]>();
+  for (const p of people) {
+    const key = designationKey(p.designation);
+    if (!key) continue;
+    const row = rows.get(key);
+    if (row) row.people++;
+    else rows.set(key, { designation: p.designation!.trim().replace(/\s+/g, " "), jobRoleId: null, people: 1, apps: [] });
+  }
+  for (const r of roles) {
+    const key = designationKey(r.name);
+    const row = rows.get(key);
+    if (row) { row.jobRoleId = r.id; row.apps = r.apps; }
+    else if (r.apps.length > 0) rows.set(key, { designation: r.name, jobRoleId: r.id, people: 0, apps: r.apps });
+  }
+  return {
+    apps: apps.map((a) => ({ id: a.id, name: a.name, levels: levelList(a.levels), enabled: a.enabled })),
+    roles: [...rows.values()].sort((a, b) => a.designation.localeCompare(b.designation)),
   };
 }

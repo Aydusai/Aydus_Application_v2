@@ -2,7 +2,7 @@ import { findUsableOnboardingInvite, onboardingInviteProblem } from "@/lib/invit
 import { JoinForm } from "./join-form";
 import { AuthShell, AuthTitle } from "@/app/login/auth-ui";
 import { prisma } from "@/lib/prisma";
-import { parseValues } from "@/lib/agreements";
+import { parseValues, parseCustomFields } from "@/lib/agreements";
 
 // What to tell someone whose link can't be used. New hires have no portal
 // login yet, so there is no sign-in link to send them to.
@@ -37,7 +37,7 @@ export default async function JoinPage({
   const agreement = invite && template ? {
     version: template.version, title: template.title, body: template.body,
     signatoryName: template.signatoryName, signatoryTitle: template.signatoryTitle,
-    employmentType: invite.employmentType, designation: invite.designation, custom: parseValues(invite.agreementValues),
+    employmentType: invite.employmentType, designation: invite.designation, custom: parseValues(invite.agreementValues), customFields: parseCustomFields(template.customFields),
   } : null;
 
   return (

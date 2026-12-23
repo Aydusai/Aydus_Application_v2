@@ -1,20 +1,20 @@
 import { requireAccessManager } from "@/lib/access/guard";
-import { listApps, listTeams } from "@/lib/access/queries";
-import { AppsManager } from "@/app/(portal)/access/apps/apps-client";
+import { getAppsAndRoles } from "@/lib/access/queries";
 import { AdminHead } from "../admin-client";
 import { adminTabsFor } from "../tabs";
+import { AppsAndRoles } from "./apps-roles-client";
 
 export const dynamic = "force-dynamic";
 
-/** The tool catalog (was Tool access › Apps). */
+/** Apps and roles: each Designation in use, and the apps people with it get on onboarding. */
 export default async function AdminAppsPage() {
   const user = await requireAccessManager();
-  const [apps, teams, tabs] = await Promise.all([listApps(), listTeams(), adminTabsFor(user)]);
+  const [data, tabs] = await Promise.all([getAppsAndRoles(), adminTabsFor(user)]);
   return (
     <div className="pg">
-      <AdminHead userPermissions={user.permissions} {...tabs} sub="The tool catalog: how each tool is provisioned, who owns it, and which team uses it." />
+      <AdminHead userPermissions={user.permissions} {...tabs} />
       <div className="pg-body">
-        <AppsManager apps={apps} teams={teams} />
+        <AppsAndRoles data={data} />
       </div>
     </div>
   );

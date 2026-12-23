@@ -8,7 +8,7 @@ import { Select } from "@/app/(portal)/ui";
 import { kycSchema, COUNTRY_CODES } from "@/lib/kyc";
 import { AuthTitle, AuthBanner } from "@/app/login/auth-ui";
 import { AgreementDocument } from "@/app/agreement-view";
-import { agreementBlocks, missingFields, joinValues } from "@/lib/agreements";
+import { agreementBlocks, missingFields, joinValues, COMPANY_LEGAL_NAME, type CustomField } from "@/lib/agreements";
 
 const MAX_MB = 5;
 const DOC_TYPES = "image/jpeg,image/png,image/webp,application/pdf";
@@ -29,7 +29,7 @@ const EMPTY_KYC: Kyc = {
   emergency2Name: "", emergency2Relation: "", emergency2Phone: "",
 };
 type Files = { aadhaar: File | null; pan: File | null; photo: File | null };
-type Key = keyof Kyc | keyof Files | "name" | "personalEmail" | "dateOfBirth" | "gender" | "joinDate";
+type Key = keyof Kyc | keyof Files | "name" | "personalEmail" | "dateOfBirth" | "gender" | "joinDate" | "permanentAddress";
 
 // What each box lets you type. Anything else is dropped as you type, so letters
 // can't get into a phone number and Aadhaar can't run past 12 digits.
@@ -49,7 +49,7 @@ const groupAadhaar = (v: string) => v.replace(/(\d{4})(?=\d)/g, "$1 ");
 
 // Order the fields appear in, so "submit" can jump to the first one that's wrong.
 const ORDER: Key[] = [
-  "name", "personalEmail", "dateOfBirth", "gender", "joinDate",
+  "name", "personalEmail", "dateOfBirth", "gender", "joinDate", "permanentAddress",
   "aadhaarNumber", "aadhaar", "panNumber", "pan", "photo", "uan",
   "bankName", "accountNumber", "accountNumberConfirm", "ifsc", "branchName",
   "emergency1Name", "emergency1Relation", "emergency1Phone", "emergency2Name", "emergency2Relation", "emergency2Phone",
@@ -58,7 +58,7 @@ const ORDER: Key[] = [
 /** The agreement this link's employment type signs, when one is switched on. */
 export type JoinAgreement = {
   version: number; title: string; body: string; signatoryName: string; signatoryTitle: string;
-  employmentType: string; designation: string | null; custom: Record<string, string>;
+  employmentType: string; designation: string | null; custom: Record<string, string>; customFields: CustomField[];
 } | null;
 
 export function JoinForm({ token, agreement = null }: { token: string; typeLabel?: string; agreement?: JoinAgreement }) {
@@ -69,6 +69,7 @@ export function JoinForm({ token, agreement = null }: { token: string; typeLabel
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState<"" | "FEMALE" | "MALE">("");
   const [joinDate, setJoinDate] = useState("");
+  const [permanentAddress, setPermanentAddress] = useState("");
   const [kyc, setKyc] = useState<Kyc>(EMPTY_KYC);
   const [cc, setCc] = useState<{ 1: string; 2: string }>({ 1: "+91", 2: "+91" });
   const [phoneNum, setPhoneNum] = useState<{ 1: string; 2: string }>({ 1: "", 2: "" });
@@ -117,6 +118,7 @@ export function JoinForm({ token, agreement = null }: { token: string; typeLabel
     if (!dateOfBirth) e.dateOfBirth = "Choose your date of birth.";
     if (!gender) e.gender = "Choose one.";
     if (!joinDate) e.joinDate = "Choose your joining date.";
+    if (permanentAddress.trim().length < 10) e.permanentAddress = "Enter your full permanent address, with city and PIN code.";
     const r = kycSchema.safeParse(kycFull);
     if (!r.success) for (const i of r.error.issues) { const k = i.path[0] as Key; if (k && !e[k]) e[k] = i.message; }
     // The match and different-numbers checks only run once every field is valid; run them here too so they show straight away.
@@ -128,7 +130,7 @@ export function JoinForm({ token, agreement = null }: { token: string; typeLabel
       else if (!files[k]) e[k] = k === "photo" ? "Upload a photo of yourself." : `Upload your ${k === "pan" ? "PAN" : "Aadhaar"} card.`;
     }
     return e;
-  }, [name, personalEmail, dateOfBirth, gender, joinDate, kycFull.emergency1Phone, kycFull.emergency2Phone, kyc, files, fileErr, ifscCheck]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [name, personalEmail, dateOfBirth, gender, joinDate, permanentAddress, kycFull.emergency1Phone, kycFull.emergency2Phone, kyc, files, fileErr, ifscCheck]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const show = (k: Key) => (tried || touched[k] ? errors[k] : undefined);
   const leave = (k: Key) => () => setTouched((t) => ({ ...t, [k]: true }));
@@ -185,7 +187,7 @@ export function JoinForm({ token, agreement = null }: { token: string; typeLabel
     setErr("");
     const form = new FormData();
     form.set("name", name.trim()); form.set("personalEmail", personalEmail.trim()); form.set("dateOfBirth", dateOfBirth);
-    form.set("gender", gender); form.set("joinDate", joinDate);
+    form.set("gender", gender); form.set("joinDate", joinDate); form.set("permanentAddress", permanentAddress.trim());
     for (const [k, v] of Object.entries(kycFull)) form.set(k, v);
     form.set("aadhaar", files.aadhaar!); form.set("pan", files.pan!); form.set("photo", files.photo!);
     addSignature?.(form);
@@ -226,6 +228,8 @@ export function JoinForm({ token, agreement = null }: { token: string; typeLabel
         values={joinValues({
           name, personalEmail, dateOfBirth, joinDate, pan: kyc.panNumber, designation: agreement.designation,
           employmentType: agreement.employmentType, signatoryName: agreement.signatoryName, signatoryTitle: agreement.signatoryTitle, custom: agreement.custom,
+          customFields: agreement.customFields, aadhaar: kyc.aadhaarNumber, permanentAddress,
+          workEmail: "your new @aydus.co email (set when you submit)",
         })}
         name={name.trim()}
         pending={pending}
@@ -260,6 +264,11 @@ export function JoinForm({ token, agreement = null }: { token: string; typeLabel
         </Row>
         <Row k="joinDate" label="Joining date" error={show("joinDate")}>
           <div onBlur={leave("joinDate")} className={show("joinDate") ? "rda-date-bad" : undefined}><DatePicker flow value={joinDate} onChange={setJoinDate} placeholder="Day / Month / Year" /></div>
+        </Row>
+        <Row k="permanentAddress" label="Permanent address" error={show("permanentAddress")} hint="House, street, city, state and PIN code.">
+          <textarea id="permanentAddress" rows={3} value={permanentAddress} maxLength={400} onChange={(e) => setPermanentAddress(e.target.value)} onBlur={leave("permanentAddress")}
+            className={show("permanentAddress") ? "rda-input is-bad" : "rda-input"} style={{ height: "auto", minHeight: 76, paddingTop: 10, resize: "vertical" }}
+            autoComplete="street-address" aria-invalid={!!show("permanentAddress")} />
         </Row>
       </Section>
 
@@ -441,7 +450,7 @@ function AgreementStep({ agreement, values, name, pending, err, onBack, onSubmit
       <AuthTitle title={agreement.title} sub="Read your agreement, then sign it to finish. It's filled in with the details you just gave." />
       <Steps on={2} />
       <AgreementDocument blocks={blocks}
-        company={{ name: "Aydus", signatory: agreement.signatoryName, title: agreement.signatoryTitle }}
+        company={{ name: COMPANY_LEGAL_NAME, signatory: agreement.signatoryName, title: agreement.signatoryTitle }}
         signer={{ name, image: mode === "draw" ? drawn : null, typed: mode === "type" && typed.trim() ? typed.trim() : null, date: `Signed ${today}` }} />
 
       <section className="agr-sign" aria-labelledby="sign-h">

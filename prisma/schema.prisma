@@ -428,6 +428,8 @@ model EmployeeKyc {
   accountNumber      String
   ifsc               String
   branchName         String
+  // Permanent address from the joining form (the agreement prints it). Older rows have none.
+  permanentAddress   String?  @db.Text
   emergency1Name     String
   emergency1Relation String
   emergency1Phone    String
@@ -1157,8 +1159,6 @@ model JobRole {
   description String?
   isDefault   Boolean      @default(false)
   sortOrder   Int          @default(0)
-  teamId      String?
-  team        AccessTeam?  @relation(fields: [teamId], references: [id], onDelete: SetNull)
   users       User[]
   apps        JobRoleApp[]
   createdAt   DateTime     @default(now())
@@ -1184,8 +1184,6 @@ model AccessApp {
   enabled    Boolean         @default(true)
   notes      String?         @db.Text
   sortOrder  Int             @default(100)
-  teamId     String?
-  team       AccessTeam?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
   roles      JobRoleApp[]
   grants     AccessGrant[]
   steps      AccessRunStep[]
@@ -1359,18 +1357,4 @@ model SignedAgreement {
   signedAt        DateTime @default(now())
 
   @@index([userId])
-}
-
-// ─── Teams for Apps and Job roles ────────────────────────────────────
-
-// Admin-made groups (Marketing, Engineering, Finance...) to sort the tool
-// catalog and the job roles by. Only for organising: provisioning ignores it.
-model AccessTeam {
-  id        String      @id @default(cuid())
-  name      String      @unique
-  sortOrder Int         @default(0)
-  apps      AccessApp[]
-  jobRoles  JobRole[]
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
 }

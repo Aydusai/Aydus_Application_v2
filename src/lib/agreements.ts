@@ -12,6 +12,8 @@
  *   blank line         a new paragraph
  */
 
+import { FULL_TIME_TITLE, FULL_TIME_BODY } from "./agreement-templates/full-time";
+
 export type EmploymentType = "FULL_TIME" | "INTERNSHIP" | "FREELANCE";
 export const EMPLOYMENT_TYPES: EmploymentType[] = ["FULL_TIME", "INTERNSHIP", "FREELANCE"];
 export const EMPLOYMENT_LABEL: Record<EmploymentType, string> = { FULL_TIME: "Full time", INTERNSHIP: "Internship", FREELANCE: "Freelance" };
@@ -27,15 +29,34 @@ export const BUILTIN_FIELDS: FieldDef[] = [
   { key: "date_of_birth", label: "Date of birth", source: "Joining form", sample: "4 March 2000" },
   { key: "joining_date", label: "Joining date", source: "Joining form", sample: "5 January 2027" },
   { key: "pan_number", label: "PAN", source: "Joining form", sample: "ABCPS1234F" },
+  { key: "aadhaar_number", label: "Aadhaar", source: "Joining form", sample: "2345 6789 0123" },
+  { key: "permanent_address", label: "Permanent address", source: "Joining form", sample: "12 MG Road, Bengaluru, Karnataka 560001" },
   { key: "designation", label: "Designation", source: "Joining link", sample: "Video Editor" },
   { key: "employment_type", label: "Employment type", source: "Joining link", sample: "Full time" },
   { key: "company_name", label: "Company name", source: "Settings", sample: "Aydus" },
   { key: "company_signatory", label: "Signs for Aydus", source: "Settings", sample: "Sathya Bhargav" },
   { key: "signatory_title", label: "Their title", source: "Settings", sample: "Founder" },
   { key: "agreement_date", label: "Date signed", source: "Signing", sample: "23 December 2026" },
+  { key: "agreement_day", label: "Day signed", source: "Signing", sample: "23rd" },
+  { key: "agreement_month_year", label: "Month and year signed", source: "Signing", sample: "December 2026" },
+  { key: "work_email", label: "Work email", source: "Signing", sample: "priya.sharma@aydus.co" },
 ];
 
-export type CustomField = { key: string; label: string };
+/** Printed by the company’s signature. */
+export const COMPANY_LEGAL_NAME = "AYDUSAI TECHSOLUTIONS PRIVATE LIMITED";
+
+/**
+ * A value typed by whoever sends the joining link. "amount" fields are rupees:
+ * they are printed with Indian digit grouping, and {{<key>_words}} gives the
+ * same amount in words ("Rupees Six Lakh Only"). "long" fields get a text box.
+ */
+export type CustomFieldKind = "text" | "amount" | "long";
+export type CustomField = { key: string; label: string; kind?: CustomFieldKind };
+
+/** Every field a template may use: built-in, custom, and the in-words twin of each amount. */
+export function knownFieldKeys(custom: CustomField[]): Set<string> {
+  return new Set([...BUILTIN_FIELDS.map((f) => f.key), ...custom.map((f) => f.key), ...custom.filter((f) => f.kind === "amount").map((f) => `${f.key}_words`)]);
+}
 
 /** "Monthly stipend" → "monthly_stipend". */
 export function fieldKey(label: string): string {
@@ -54,7 +75,8 @@ export function parseCustomFields(raw: string | null | undefined): CustomField[]
       const key = typeof f.key === "string" && /^[a-z0-9_]{1,40}$/.test(f.key) ? f.key : fieldKey(f.label);
       if (!key || seen.has(key)) continue;
       seen.add(key);
-      out.push({ key, label: f.label.trim().slice(0, 60) });
+      const kind: CustomFieldKind = f.kind === "amount" || f.kind === "long" ? f.kind : "text";
+      out.push({ key, label: f.label.trim().slice(0, 60), kind });
     }
     return out.slice(0, 20);
   } catch {
@@ -169,9 +191,30 @@ export function joinValues(p: {
   name: string; personalEmail: string; dateOfBirth: string; joinDate: string; pan: string;
   designation: string | null; employmentType: string; signatoryName: string; signatoryTitle: string;
   custom: Record<string, string>; now?: Date;
+  /** The template's custom fields, so amounts get grouping and words. */
+  customFields?: CustomField[];
+  aadhaar?: string; permanentAddress?: string;
+  /** Their new @aydus.co address. Known only when they submit; the form shows a note instead. */
+  workEmail?: string;
 }): Record<string, string> {
+  const custom: Record<string, string> = { ...p.custom };
+  for (const f of p.customFields ?? []) {
+    if (f.kind !== "amount") continue;
+    const n = parseAmount(custom[f.key] ?? "");
+    if (n === null) continue;
+    custom[f.key] = n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    custom[`${f.key}_words`] = rupeesInWords(n);
+  }
+  const now = p.now ?? new Date();
+  const day = Number(now.toLocaleDateString("en-IN", { day: "numeric", timeZone: "Asia/Kolkata" }));
+  const aadhaar = (p.aadhaar ?? "").replace(/\D/g, "");
   return {
-    ...p.custom,
+    ...custom,
+    aadhaar_number: aadhaar.length === 12 ? aadhaar.replace(/(\d{4})(?=\d)/g, "$1 ") : aadhaar,
+    permanent_address: (p.permanentAddress ?? "").trim().replace(/\s*\n\s*/g, ", "),
+    work_email: p.workEmail ?? "",
+    agreement_day: ordinal(day),
+    agreement_month_year: now.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
     full_name: p.name.trim(),
     personal_email: p.personalEmail.trim().toLowerCase(),
     date_of_birth: p.dateOfBirth ? longDate(p.dateOfBirth) : "",
@@ -186,11 +229,56 @@ export function joinValues(p: {
   };
 }
 
+/** "₹6,50,000" / "650000" / "6.5 lakh"-free plain numbers → 650000; anything else null. */
+export function parseAmount(raw: string): number | null {
+  const s = raw.replace(/[₹,\s]|\/-|rs\.?|inr/gi, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** 1 → "1st", 22 → "22nd", 13 → "13th". */
+export function ordinal(n: number): string {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
+const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+function below100(n: number): string { return n < 20 ? ONES[n] : `${TENS[Math.floor(n / 10)]}${n % 10 ? ` ${ONES[n % 10]}` : ""}`; }
+function below1000(n: number): string {
+  const h = Math.floor(n / 100), r = n % 100;
+  return [h ? `${ONES[h]} Hundred` : "", r ? below100(r) : ""].filter(Boolean).join(" ");
+}
+/** Whole rupees in the Indian system: 650000 → "Six Lakh Fifty Thousand". */
+function indianWords(n: number): string {
+  if (n === 0) return "Zero";
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10_000_000); n %= 10_000_000;
+  const lakh = Math.floor(n / 100_000); n %= 100_000;
+  const thousand = Math.floor(n / 1000); n %= 1000;
+  if (crore) parts.push(`${indianWords(crore)} Crore`);
+  if (lakh) parts.push(`${below100(lakh)} Lakh`);
+  if (thousand) parts.push(`${below100(thousand)} Thousand`);
+  if (n) parts.push(below1000(n));
+  return parts.join(" ");
+}
+/** 650000 → "Rupees Six Lakh Fifty Thousand Only"; paise are added when there are any. */
+export function rupeesInWords(amount: number): string {
+  const rupees = Math.floor(amount);
+  const paise = Math.round((amount - rupees) * 100);
+  return `Rupees ${indianWords(rupees)}${paise ? ` and ${below100(paise)} Paise` : ""} Only`;
+}
+
 /** Sample values, for the editor's preview. */
 export function sampleValues(custom: CustomField[]): Record<string, string> {
   const v: Record<string, string> = {};
   for (const f of BUILTIN_FIELDS) v[f.key] = f.sample;
-  for (const f of custom) v[f.key] = `[${f.label}]`;
+  for (const f of custom) {
+    if (f.kind === "amount") { v[f.key] = "6,00,000"; v[`${f.key}_words`] = rupeesInWords(600000); }
+    else v[f.key] = `[${f.label}]`;
+  }
   return v;
 }
 
@@ -199,31 +287,19 @@ export function sampleValues(custom: CustomField[]): Record<string, string> {
  * with their own (legally reviewed) wording: nobody signs it until an admin
  * saves it in Administration › Agreements.
  */
-export const DEFAULT_TEMPLATES: Record<EmploymentType, { title: string; body: string; customFields: CustomField[] }> = {
+export const DEFAULT_TEMPLATES: Record<EmploymentType, { title: string; body: string; customFields: CustomField[]; signatoryName?: string; signatoryTitle?: string }> = {
+  // The real Aydus employment agreement (fte-employment-agreement-template.docx).
   FULL_TIME: {
-    title: "Employment Agreement",
-    customFields: [{ key: "annual_ctc", label: "Annual CTC" }, { key: "notice_period", label: "Notice period" }],
-    body: `This agreement is between {{company_name}} ("the Company") and {{full_name}} ("the Employee"), PAN {{pan_number}}, made on {{agreement_date}}.
-
-## 1. Role
-The Employee joins the Company as {{designation}} on a full-time basis, starting on {{joining_date}}.
-
-## 2. Compensation
-The Employee's annual cost to company is {{annual_ctc}}, paid monthly after applicable deductions.
-
-## 3. Duties and conduct
-The Employee will carry out the duties of the role diligently and follow the Company's policies as updated from time to time.
-
-## 4. Confidentiality
-The Employee will keep the Company's and its clients' information confidential, during and after employment.
-
-## 5. Intellectual property
-Work created by the Employee in the course of employment belongs to the Company.
-
-## 6. Notice
-Either party may end this agreement with {{notice_period}} written notice.
-
-By signing below, both parties agree to these terms.`,
+    title: FULL_TIME_TITLE,
+    body: FULL_TIME_BODY,
+    signatoryName: "Eashan Shetty",
+    signatoryTitle: "CEO",
+    customFields: [
+      { key: "duties", label: "Duties (clause 3.1.1)", kind: "long" },
+      { key: "annual_compensation", label: "Annual compensation (₹ per year)", kind: "amount" },
+      { key: "fixed_wages", label: "Fixed wages (₹ per year)", kind: "amount" },
+      { key: "variable_pay", label: "Variable pay, up to (₹ per year)", kind: "amount" },
+    ],
   },
   INTERNSHIP: {
     title: "Internship Agreement",

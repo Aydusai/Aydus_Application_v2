@@ -40,8 +40,8 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
     title: t?.title ?? fallback.title,
     body: t?.body ?? fallback.body,
     customFields: t ? parseCustomFields(t.customFields) : fallback.customFields,
-    signatoryName: t?.signatoryName ?? "",
-    signatoryTitle: t?.signatoryTitle ?? "",
+    signatoryName: t?.signatoryName ?? fallback.signatoryName ?? "",
+    signatoryTitle: t?.signatoryTitle ?? fallback.signatoryTitle ?? "",
   };
   const METHOD: Record<string, string> = { DRAWN: "Signed on screen", TYPED: "Typed signature", UPLOADED: "Signed on paper, uploaded" };
 

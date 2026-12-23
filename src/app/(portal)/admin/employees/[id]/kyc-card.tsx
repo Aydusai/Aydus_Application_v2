@@ -55,6 +55,7 @@ export async function KycCard({ userId, viewer, personEmail }: { userId: string;
     ["Aadhaar number", or(formatAadhaar(values.aadhaarNumber))],
     ["PAN", or(values.panNumber)],
     ["UAN (PF)", or(values.uan)],
+    ...(kyc.permanentAddress ? [["Permanent address", kyc.permanentAddress] as [string, string]] : []),
   ];
   const bank: [string, string][] = [
     ["Bank", or(kyc.bankName)],

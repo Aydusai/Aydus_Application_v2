@@ -3,7 +3,8 @@ import { createHmac } from "crypto";
 import { CATEGORIES, claimableFor, claimPreview, categoryLabel, budgetWindow } from "@/lib/reimbursement";
 import { fromRazorpay, narration, toPaise, verifyWebhook } from "@/lib/razorpay";
 import {
-  agreementBlocks, fillTemplate, filledText, missingFields, fieldsUsed, parseCustomFields, parseValues, joinValues, fieldKey, DEFAULT_TEMPLATES, BUILTIN_FIELDS,
+  agreementBlocks, fillTemplate, filledText, missingFields, fieldsUsed, parseCustomFields, parseValues, joinValues, fieldKey, DEFAULT_TEMPLATES, knownFieldKeys,
+  rupeesInWords, parseAmount, ordinal,
 } from "@/lib/agreements";
 import { agreementPdf, pdfSafe } from "@/lib/agreement-pdf";
 
@@ -107,7 +108,8 @@ describe("agreements", () => {
 
   it("reads custom fields and values defensively", () => {
     expect(parseCustomFields('[{"label":"Monthly stipend"},{"key":"full_name","label":"Clash"},{"label":"Monthly stipend"}]'))
-      .toEqual([{ key: "monthly_stipend", label: "Monthly stipend" }]);
+      .toEqual([{ key: "monthly_stipend", label: "Monthly stipend", kind: "text" }]);
+    expect(parseCustomFields('[{"label":"CTC","kind":"amount"}]')).toEqual([{ key: "ctc", label: "CTC", kind: "amount" }]);
     expect(parseCustomFields("not json")).toEqual([]);
     expect(parseValues('{"monthly_stipend":"Rs 20,000","BAD KEY":"x","n":5}')).toEqual({ monthly_stipend: "Rs 20,000" });
     expect(fieldKey("Notice period (days)")).toBe("notice_period_days");
@@ -115,12 +117,14 @@ describe("agreements", () => {
 
   it("every default template only uses known fields, and fills completely", () => {
     for (const [type, t] of Object.entries(DEFAULT_TEMPLATES)) {
-      const known = new Set([...BUILTIN_FIELDS.map((f) => f.key), ...t.customFields.map((f) => f.key)]);
+      const known = knownFieldKeys(t.customFields);
       for (const k of fieldsUsed(t.body)) expect(known.has(k), `${type}: ${k}`).toBe(true);
       const v = joinValues({
         name: "Priya Sharma", personalEmail: "Priya@Gmail.com", dateOfBirth: "2000-03-04", joinDate: "2027-01-05", pan: "abcps1234f",
         designation: "Video Editor", employmentType: type, signatoryName: "Sathya", signatoryTitle: "Founder",
-        custom: Object.fromEntries(t.customFields.map((f) => [f.key, "x"])), now: new Date(Date.UTC(2026, 11, 23, 6)),
+        custom: Object.fromEntries(t.customFields.map((f) => [f.key, f.kind === "amount" ? "650000" : "x"])), customFields: t.customFields,
+        aadhaar: "234567890123", permanentAddress: "12 MG Road,\nBengaluru 560001", workEmail: "priya.sharma@aydus.co",
+        now: new Date(Date.UTC(2026, 11, 23, 6)),
       });
       expect(missingFields(agreementBlocks(t.title, t.body, v)), type).toEqual([]);
       expect(v.joining_date).toBe("5 January 2027");
@@ -128,6 +132,38 @@ describe("agreements", () => {
       expect(v.personal_email).toBe("priya@gmail.com");
       expect(v.agreement_date).toBe("23 December 2026");
     }
+  });
+});
+
+describe("full-time employment agreement", () => {
+  it("is the real Aydus agreement, with every blank a field", () => {
+    const t = DEFAULT_TEMPLATES.FULL_TIME;
+    expect(t.body).toContain("AYDUSAI TECHSOLUTIONS PRIVATE LIMITED");
+    expect(t.body).not.toMatch(/<[^>]*>/);
+    for (const n of ["1. DEFINITIONS", "5. WAGES", "14. TERMINATION", "16. MISCELLANEOUS"]) expect(t.body).toContain(`## ${n}`);
+    expect(t.body).toContain("22. GOVERNING LAW AND JURISDICTION");
+    const v = joinValues({
+      name: "Priya Sharma", personalEmail: "p@gmail.com", dateOfBirth: "2000-03-04", joinDate: "2027-01-05", pan: "ABCPS1234F",
+      designation: "Video Editor", employmentType: "FULL_TIME", signatoryName: "Eashan Shetty", signatoryTitle: "CEO",
+      custom: { duties: "Edit videos", annual_compensation: "6,50,000", fixed_wages: "600000", variable_pay: "50000" }, customFields: t.customFields,
+      aadhaar: "2345 6789 0123", permanentAddress: "12 MG Road, Bengaluru", workEmail: "priya.sharma@aydus.co", now: new Date(Date.UTC(2026, 11, 1, 6)),
+    });
+    const text = filledText(agreementBlocks(t.title, t.body, v));
+    expect(text).toContain("on this 1st day of December 2026");
+    expect(text).toContain("₹6,50,000/- (Rupees Six Lakh Fifty Thousand Only)");
+    expect(text).toContain("₹50,000/- (Rupees Fifty Thousand Only)");
+    expect(text).toContain("Aadhar: 2345 6789 0123");
+    expect(text).toContain("Official Email ID: priya.sharma@aydus.co");
+    expect(text).toContain("“Employee” shall mean Priya Sharma");
+  });
+
+  it("writes amounts in words, the Indian way", () => {
+    expect(rupeesInWords(650000)).toBe("Rupees Six Lakh Fifty Thousand Only");
+    expect(rupeesInWords(12500000)).toBe("Rupees One Crore Twenty Five Lakh Only");
+    expect(rupeesInWords(1001.5)).toBe("Rupees One Thousand One and Fifty Paise Only");
+    expect(parseAmount("₹6,50,000/-")).toBe(650000);
+    expect(parseAmount("six lakh")).toBeNull();
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd"]);
   });
 });
 

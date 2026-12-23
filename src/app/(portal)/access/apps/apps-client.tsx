@@ -2,49 +2,32 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveAppAction, deleteAppAction, syncGroupMembersAction, setTeamOfAction } from "@/app/(portal)/access/actions";
-import type { AppRow, TeamRow } from "@/lib/access/queries";
-import { TeamFilter, TeamSelect, TeamsCard } from "@/app/(portal)/access/teams-client";
+import { saveAppAction, deleteAppAction, syncGroupMembersAction } from "@/app/(portal)/access/actions";
+import type { AppRow } from "@/lib/access/queries";
 import { CONNECTOR_KEYS, CONNECTOR_LABELS, CONNECTOR_HELP, TIERS, TIER_LABELS, type ConnectorKey, type Tier } from "@/lib/access/types";
 import { Banner, CardHead, Field, Icon, Modal, Pill, Toggle, monoArea, plural } from "@/app/(portal)/access/ui";
 
 type Draft = {
   id?: string; name: string; key: string; category: string; tier: Tier; connector: ConnectorKey; config: string;
-  levels: string; ownerEmail: string; identity: boolean; enabled: boolean; notes: string; sortOrder: number; teamId: string | null;
+  levels: string; ownerEmail: string; identity: boolean; enabled: boolean; notes: string; sortOrder: number;
 };
 const EMPTY: Draft = {
   name: "", key: "", category: "General", tier: "C", connector: "manual", config: "{}", levels: "member",
-  ownerEmail: "", identity: false, enabled: true, notes: "", sortOrder: 100, teamId: null,
+  ownerEmail: "", identity: false, enabled: true, notes: "", sortOrder: 100,
 };
 const toDraft = (a: AppRow): Draft => ({
   id: a.id, name: a.name, key: a.key, category: a.category, tier: a.tier as Tier, connector: a.connector as ConnectorKey,
   config: a.config, levels: a.levels, ownerEmail: a.ownerEmail ?? "", identity: a.identity, enabled: a.enabled,
-  notes: a.notes ?? "", sortOrder: a.sortOrder, teamId: a.teamId,
+  notes: a.notes ?? "", sortOrder: a.sortOrder,
 });
 
-export function AppsManager({ apps, teams = [] }: { apps: AppRow[]; teams?: TeamRow[] }) {
+export function AppsManager({ apps, startNew = false }: { apps: AppRow[]; startNew?: boolean }) {
   const router = useRouter();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  // Opened from Apps and roles › Add app: start with the new-app form.
+  const [draft, setDraft] = useState<Draft | null>(startNew ? { ...EMPTY } : null);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [pending, startT] = useTransition();
-  // Which team is shown ("" every team, "none" apps in no team).
-  const [team, setTeam] = useState("");
-  const teamName = new Map(teams.map((t) => [t.id, t.name]));
-  const shown = apps.filter((a) => team === "" || (team === "none" ? !a.teamId || !teamName.has(a.teamId) : a.teamId === team));
-  const counts: Record<string, number> = { "": apps.length, none: apps.filter((a) => !a.teamId || !teamName.has(a.teamId)).length };
-  for (const t of teams) counts[t.id] = apps.filter((a) => a.teamId === t.id).length;
-  // With every team shown, apps are listed team by team, teamless ones last.
-  const groups: { id: string; name: string; rows: AppRow[] }[] = team !== "" || teams.length === 0
-    ? [{ id: "all", name: "", rows: shown }]
-    : [...teams.map((t) => ({ id: t.id, name: t.name, rows: shown.filter((a) => a.teamId === t.id) })),
-       { id: "none", name: "No team", rows: shown.filter((a) => !a.teamId || !teamName.has(a.teamId)) }].filter((g) => g.rows.length > 0);
-  const moveTo = (a: AppRow, teamId: string | null) =>
-    startT(async () => {
-      const res = await setTeamOfAction("app", a.id, teamId);
-      if (!res.ok) setNote(res.message ?? "Couldn’t move it.");
-      router.refresh();
-    });
 
   const save = () =>
     startT(async () => {
@@ -71,14 +54,12 @@ export function AppsManager({ apps, teams = [] }: { apps: AppRow[]; teams?: Team
   return (
     <>
       {note && <Banner kind="ok">{note}</Banner>}
-      <TeamsCard teams={teams} />
       <section className="pg-card">
         <CardHead icon={Icon.grid} title="Apps" sub={plural(apps.length, "app")}>
           <button type="button" className="pg-btn primary" onClick={() => { setError(""); setDraft({ ...EMPTY }); }}>{Icon.plus}Add app</button>
         </CardHead>
-        <TeamFilter teams={teams} value={team} onChange={setTeam} counts={counts} />
         <div className="sb-scroll ax-scroll">
-          <table className="sb-t" style={{ minWidth: teams.length ? 1120 : 980 }}>
+          <table className="sb-t" style={{ minWidth: 980 }}>
             <thead>
               <tr>
                 <th scope="col" style={{ width: "22%" }}>App</th>
@@ -86,16 +67,12 @@ export function AppsManager({ apps, teams = [] }: { apps: AppRow[]; teams?: Team
                 <th scope="col" style={{ width: "19%" }}>Connector</th>
                 <th scope="col" style={{ width: "12%" }}>Levels</th>
                 <th scope="col" style={{ width: "18%" }}>Owner</th>
-                {teams.length > 0 && <th scope="col" style={{ width: "12%" }}>Team</th>}
                 <th scope="col" style={{ width: "12%" }}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              {shown.length === 0 && apps.length > 0 && <tr><td colSpan={7}><span className="ax-none">No apps in this team yet. Pick a team for an app in its Team column.</span></td></tr>}
               {apps.length === 0 && <tr><td colSpan={6}><span className="ax-none">No apps yet. Add Google Workspace first and mark it as the identity app.</span></td></tr>}
-              {groups.map((g) => [
-                g.name ? <tr key={`g-${g.id}`}><td colSpan={7} style={{ padding: 0 }}><div className="tm-group-h">{g.name}<span className="n">{g.rows.length}</span></div></td></tr> : null,
-                ...g.rows.map((a) => (
+              {apps.map((a) => (
                 <tr key={a.id}>
                   <td>
                     <span className="ax-stack">
@@ -116,9 +93,6 @@ export function AppsManager({ apps, teams = [] }: { apps: AppRow[]; teams?: Team
                       <span className="ax-soft">{plural(a.roleCount, "role")} · {plural(a.grantCount, "grant")}</span>
                     </span>
                   </td>
-                  {teams.length > 0 && (
-                    <td><TeamSelect small teams={teams} value={a.teamId && teamName.has(a.teamId) ? a.teamId : null} label={`Team for ${a.name}`} onChange={(id) => moveTo(a, id)} /></td>
-                  )}
                   <td>
                     <div className="ax-acts">
                       {(a.connector === "google_group" || a.connector === "google_workspace") && (
@@ -129,8 +103,7 @@ export function AppsManager({ apps, teams = [] }: { apps: AppRow[]; teams?: Team
                     </div>
                   </td>
                 </tr>
-                )),
-              ])}
+              ))}
             </tbody>
           </table>
         </div>
@@ -165,11 +138,6 @@ export function AppsManager({ apps, teams = [] }: { apps: AppRow[]; teams?: Team
               <Field label="Access levels" hint="Comma-separated, e.g. member,admin"><input className="ax-input" value={draft.levels} onChange={(e) => setDraft({ ...draft, levels: e.target.value })} /></Field>
               <Field label="Owner email" hint="Gets manual tasks for this tool."><input className="ax-input" type="email" value={draft.ownerEmail} onChange={(e) => setDraft({ ...draft, ownerEmail: e.target.value })} /></Field>
               <Field label="Order"><input className="ax-input" type="number" min={0} max={999} value={draft.sortOrder} onChange={(e) => setDraft({ ...draft, sortOrder: Number(e.target.value) })} /></Field>
-              {teams.length > 0 && (
-                <Field label="Team" hint="Only for sorting the list.">
-                  <TeamSelect teams={teams} value={draft.teamId} label="Team" onChange={(id) => setDraft({ ...draft, teamId: id })} />
-                </Field>
-              )}
             </div>
             <Field label="Config (JSON)" hint={CONNECTOR_HELP[draft.connector]}>
               <textarea className="ax-input" style={monoArea} value={draft.config} onChange={(e) => setDraft({ ...draft, config: e.target.value })} spellCheck={false} />

@@ -56,7 +56,7 @@ import { notifyIntakeSubmitted } from "@/lib/access/approvals";
 import { encryptField, encryptKyc, decryptKyc } from "@/lib/secret-box";
 import { kycSchema, kycFields } from "@/lib/kyc";
 import { putKycFile, deleteKycFile, kycFileProblem, putAgreementFile, agreementScanProblem, type KycKind } from "@/lib/storage";
-import { agreementBlocks, filledText, missingFields, joinValues, parseCustomFields, parseValues } from "@/lib/agreements";
+import { agreementBlocks, filledText, missingFields, joinValues, parseCustomFields, parseValues, parseAmount, COMPANY_LEGAL_NAME } from "@/lib/agreements";
 import { headers } from "next/headers";
 import { agreementPdf } from "@/lib/agreement-pdf";
 import { getDocAccess } from "@/lib/docs";
@@ -1011,6 +1011,7 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
   for (const f of template ? parseCustomFields(template.customFields) : []) {
     const v = (parsed.data.agreementValues?.[f.key] ?? "").trim();
     if (!v) return { ok: false, message: `Fill in "${f.label}": it goes into their agreement.` };
+    if (f.kind === "amount" && parseAmount(v) === null) return { ok: false, message: `"${f.label}" must be an amount in rupees, like 600000.` };
     agreementValues[f.key] = v;
   }
 
@@ -1098,6 +1099,7 @@ const onboardingIntakeSchema = z.object({
   dateOfBirth: z.string().trim().regex(ISO_DATE, "Enter your date of birth."),
   gender: z.enum(["FEMALE", "MALE"], { message: "Choose your gender." }),
   joinDate: z.string().trim().regex(ISO_DATE, "Enter your joining date."),
+  permanentAddress: z.string().trim().min(10, "Enter your full permanent address.").max(400, "Keep the address under 400 characters."),
 });
 
 export type OnboardingIntakeInput = z.infer<typeof onboardingIntakeSchema>;
@@ -1117,8 +1119,8 @@ type SigningResult =
  */
 async function readAgreementSigning(
   form: FormData,
-  template: { version: number; title: string; body: string; signatoryName: string; signatoryTitle: string },
-  p: { name: string; personalEmail: string; dateOfBirth: string; joinDate: string; pan: string; designation: string | null; employmentType: string; custom: Record<string, string> },
+  template: { version: number; title: string; body: string; signatoryName: string; signatoryTitle: string; customFields: string },
+  p: { name: string; personalEmail: string; dateOfBirth: string; joinDate: string; pan: string; designation: string | null; employmentType: string; custom: Record<string, string>; aadhaar: string; permanentAddress: string; workEmail: string },
 ): Promise<SigningResult> {
   if (formText(form, "agreementVersion") !== String(template.version)) {
     return { ok: false, message: "The agreement was updated while you were filling this in. Reload the page to read the new version (your details need filling in again)." };
@@ -1159,7 +1161,7 @@ async function readAgreementSigning(
     const pdf = await agreementPdf({
       title: template.title, blocks,
       employee: method === "DRAWN" ? { method, png: png!, name: p.name } : { method, name: p.name },
-      company: { name: "Aydus", signatory: template.signatoryName, title: template.signatoryTitle },
+      company: { name: COMPANY_LEGAL_NAME, signatory: template.signatoryName, title: template.signatoryTitle },
       signedAtLabel, ip, reference: `v${template.version}-${randomBytes(4).toString("hex")}`,
     });
     return { ok: true, method, text, bytes: pdf, contentType: "application/pdf", originalName: "agreement.pdf", ip, userAgent };
@@ -1170,10 +1172,10 @@ async function readAgreementSigning(
 }
 
 function joinValuesFor(
-  template: { signatoryName: string; signatoryTitle: string },
-  p: { name: string; personalEmail: string; dateOfBirth: string; joinDate: string; pan: string; designation: string | null; employmentType: string; custom: Record<string, string> },
+  template: { signatoryName: string; signatoryTitle: string; customFields: string },
+  p: { name: string; personalEmail: string; dateOfBirth: string; joinDate: string; pan: string; designation: string | null; employmentType: string; custom: Record<string, string>; aadhaar: string; permanentAddress: string; workEmail: string },
 ) {
-  return joinValues({ ...p, signatoryName: template.signatoryName, signatoryTitle: template.signatoryTitle });
+  return joinValues({ ...p, signatoryName: template.signatoryName, signatoryTitle: template.signatoryTitle, customFields: parseCustomFields(template.customFields) });
 }
 
 /**
@@ -1186,7 +1188,7 @@ function joinValuesFor(
 export async function submitOnboardingIntakeAction(rawToken: string, form: FormData): Promise<Result & { workEmail?: string }> {
   const parsed = onboardingIntakeSchema.safeParse({
     name: formText(form, "name"), personalEmail: formText(form, "personalEmail"), dateOfBirth: formText(form, "dateOfBirth"),
-    gender: formText(form, "gender"), joinDate: formText(form, "joinDate"),
+    gender: formText(form, "gender"), joinDate: formText(form, "joinDate"), permanentAddress: formText(form, "permanentAddress"),
   });
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
   const d = parsed.data;
@@ -1227,9 +1229,13 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
   // The agreement for this employment type, when one is switched on: checked
   // before anything is uploaded, so a bad signature costs nothing.
   const template = await prisma.agreementTemplate.findUnique({ where: { employmentType: invite.employmentType } });
+  // The agreement prints their new work email, so it is worked out before signing
+  // and then used as-is (or the submit is refused if someone took it meanwhile).
+  const plannedEmail = template ? await generateUniqueWorkEmail(prisma as unknown as Prisma.TransactionClient, d.name, googleTaken) : null;
   const signing = template ? await readAgreementSigning(form, template, {
     name: d.name, personalEmail: d.personalEmail, dateOfBirth: d.dateOfBirth, joinDate: d.joinDate, pan: kyc.panNumber,
     designation: invite.designation, employmentType: invite.employmentType, custom: parseValues(invite.agreementValues),
+    aadhaar: kyc.aadhaarNumber, permanentAddress: d.permanentAddress, workEmail: plannedEmail ?? "",
   }) : null;
   if (signing && !signing.ok) return { ok: false, message: signing.message };
 
@@ -1264,7 +1270,13 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
       });
       if (claim.count !== 1) throw new Error("INVITE_USED");
 
-      const email = await generateUniqueWorkEmail(tx, d.name, googleTaken);
+      let email: string;
+      if (plannedEmail) {
+        if (await tx.user.findUnique({ where: { email: plannedEmail }, select: { id: true } })) throw new Error("EMAIL_TAKEN");
+        email = plannedEmail;
+      } else {
+        email = await generateUniqueWorkEmail(tx, d.name, googleTaken);
+      }
       const user = await tx.user.create({
         data: {
           name: d.name,
@@ -1306,6 +1318,7 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
           accountNumber: encryptKyc(kyc.accountNumber),
           ifsc: kyc.ifsc,
           branchName: kyc.branchName,
+          permanentAddress: d.permanentAddress,
           emergency1Name: kyc.emergency1Name, emergency1Relation: kyc.emergency1Relation, emergency1Phone: kyc.emergency1Phone,
           emergency2Name: kyc.emergency2Name, emergency2Relation: kyc.emergency2Relation, emergency2Phone: kyc.emergency2Phone,
           aadhaarFileKey: stored.aadhaar!.key, aadhaarFileName: stored.aadhaar!.fileName,
@@ -1329,6 +1342,9 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
     await discardUploads();
     if (e instanceof Error && e.message === "INVITE_USED") {
       return { ok: false, message: "This link has already been used." };
+    }
+    if (e instanceof Error && e.message === "EMAIL_TAKEN") {
+      return { ok: false, message: "Someone with the same name joined at the same moment. Press Sign and submit again." };
     }
     console.error("[onboarding-intake] submit failed:", e);
     return { ok: false, message: "Couldn't submit your details. Try again, or ask for a new link." };

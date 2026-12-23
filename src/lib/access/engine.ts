@@ -7,6 +7,7 @@ import { audit, notify, sendOnboardingCredentialsEmail, sendToolAccessEmail, sen
 import type { Prisma } from "@prisma/client";
 import { encryptField, decryptField } from "@/lib/secret-box";
 import { connectorFor } from "./connectors";
+import { effectiveJobRoleId } from "./designation";
 import { liveCollectionsFor, collectionIdsFromConfig } from "./connectors/bitwarden";
 import { planOnboard, planOffboard, nextRunnable, deriveRunStatus, onboardBlockers, type PlannedStep } from "./plan";
 import {
@@ -94,17 +95,19 @@ export async function loadPlanInputs(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
-      id: true, email: true, name: true, personalEmail: true, status: true, jobRoleId: true,
+      id: true, email: true, name: true, personalEmail: true, status: true, jobRoleId: true, designation: true,
       backgroundCheckAt: true, agreementSignedAt: true, role: { select: { name: true } },
     },
   });
   if (!user) return null;
+  // Their role is their Designation (Administration › Apps and roles).
+  const roleId = await effectiveJobRoleId(user);
   const [apps, assignments, grants] = await Promise.all([
     prisma.accessApp.findMany({
       select: { id: true, key: true, name: true, connector: true, identity: true, enabled: true, sortOrder: true, ownerEmail: true, levels: true },
     }),
-    user.jobRoleId
-      ? prisma.jobRoleApp.findMany({ where: { jobRoleId: user.jobRoleId }, select: { appId: true, level: true, params: true } })
+    roleId
+      ? prisma.jobRoleApp.findMany({ where: { jobRoleId: roleId }, select: { appId: true, level: true, params: true } })
       : Promise.resolve([] as { appId: string; level: string; params: string }[]),
     prisma.accessGrant.findMany({ where: { userId }, select: { appId: true, status: true, level: true, params: true } }),
   ]);

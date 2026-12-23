@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "../../ui";
 import { AgreementDocument } from "@/app/agreement-view";
 import {
-  BUILTIN_FIELDS, EMPLOYMENT_LABEL, agreementBlocks, fieldKey, fieldsUsed, sampleValues,
-  type CustomField, type EmploymentType,
+  BUILTIN_FIELDS, COMPANY_LEGAL_NAME, EMPLOYMENT_LABEL, agreementBlocks, fieldKey, fieldsUsed, knownFieldKeys, sampleValues,
+  type CustomField, type CustomFieldKind, type EmploymentType,
 } from "@/lib/agreements";
 import { saveAgreementTemplateAction, turnOffAgreementAction } from "./actions";
 
@@ -33,6 +33,7 @@ export function AgreementEditor({ initial }: { initial: Initial }) {
   const [body, setBody] = useState(initial.body);
   const [custom, setCustom] = useState<CustomField[]>(initial.customFields);
   const [newField, setNewField] = useState("");
+  const [newKind, setNewKind] = useState<CustomFieldKind>("text");
   const [signatoryName, setSignatoryName] = useState(initial.signatoryName);
   const [signatoryTitle, setSignatoryTitle] = useState(initial.signatoryTitle);
   const [view, setView] = useState<"edit" | "preview">("edit");
@@ -42,7 +43,7 @@ export function AgreementEditor({ initial }: { initial: Initial }) {
   const area = useRef<HTMLTextAreaElement>(null);
 
   const used = useMemo(() => new Set(fieldsUsed(body)), [body]);
-  const known = useMemo(() => new Set([...BUILTIN_FIELDS.map((f) => f.key), ...custom.map((f) => f.key)]), [custom]);
+  const known = useMemo(() => knownFieldKeys(custom), [custom]);
   const unknown = [...used].filter((k) => !known.has(k));
   const dirty = title !== initial.title || body !== initial.body || signatoryName !== initial.signatoryName
     || signatoryTitle !== initial.signatoryTitle || JSON.stringify(custom) !== JSON.stringify(initial.customFields);
@@ -62,8 +63,9 @@ export function AgreementEditor({ initial }: { initial: Initial }) {
     const key = fieldKey(label);
     if (!label || !key) return;
     if (known.has(key)) { setMsg({ ok: false, text: `There's already a field called ${key}.` }); return; }
-    setCustom([...custom, { key, label }]);
+    setCustom([...custom, { key, label, kind: newKind }]);
     setNewField("");
+    setNewKind("text");
     setMsg(null);
   }
 
@@ -117,7 +119,7 @@ export function AgreementEditor({ initial }: { initial: Initial }) {
       {view === "preview" ? (
         <div className="agr-preview-wrap">
           <AgreementDocument blocks={blocks} showFields
-            company={{ name: "Aydus", signatory: signatoryName, title: signatoryTitle }}
+            company={{ name: COMPANY_LEGAL_NAME, signatory: signatoryName, title: signatoryTitle }}
             signer={{ name: "Priya Sharma", date: "Signed 23 December 2026" }} />
         </div>
       ) : (
@@ -160,8 +162,13 @@ export function AgreementEditor({ initial }: { initial: Initial }) {
               {custom.map((f) => (
                 <div key={f.key} style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   <button type="button" className={`agr-chip${used.has(f.key) ? " used" : ""}`} onClick={() => insert(f.key)} title={`Insert {{${f.key}}}`}>
-                    <code>{f.key}</code><span>{f.label}</span>
+                    <code>{f.key}</code><span>{f.kind === "amount" ? "Amount (₹)" : f.label}</span>
                   </button>
+                  {f.kind === "amount" && (
+                    <button type="button" className={`agr-chip${used.has(`${f.key}_words`) ? " used" : ""}`} onClick={() => insert(`${f.key}_words`)} title="Insert the same amount in words">
+                      <code>{f.key}_words</code><span>In words</span>
+                    </button>
+                  )}
                   <button type="button" className="clm-file-x" aria-label={`Remove ${f.label}`} onClick={() => setCustom(custom.filter((c) => c.key !== f.key))}>
                     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
                   </button>
@@ -171,6 +178,11 @@ export function AgreementEditor({ initial }: { initial: Initial }) {
             <div className="agr-custom-row">
               <input value={newField} maxLength={60} placeholder="New field, e.g. Notice period" aria-label="New custom field"
                 onChange={(e) => setNewField(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addField(); } }} />
+              <select aria-label="Field type" value={newKind} onChange={(e) => setNewKind(e.target.value as CustomFieldKind)} style={{ height: 32, borderRadius: 8, border: "1px solid var(--c-line)", font: "inherit", fontSize: 12.5 }}>
+                <option value="text">Text</option>
+                <option value="amount">Amount (₹)</option>
+                <option value="long">Long text</option>
+              </select>
               <button type="button" className="fl-btn ghost sm" onClick={addField} disabled={!newField.trim()}>Add</button>
             </div>
             {unknown.length > 0 && <p className="clm-err">Not a field: {unknown.map((k) => `{{${k}}}`).join(", ")}</p>}
