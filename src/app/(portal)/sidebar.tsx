@@ -11,6 +11,7 @@ import { BoardMembersModal } from "./board-members";
 import { Chevron } from "./chevron";
 import { PersonPhoto } from "./avatar";
 import { QuickAdd } from "./quick-add";
+import { REIMBURSEMENTS_ENABLED } from "@/lib/reimbursement";
 
 function can(user: SessionUser | null, key: string): boolean {
   return !!user?.permissions?.includes(key);
@@ -602,7 +603,7 @@ export function SidebarNav({
     // Leaves & WFH is part of the Attendance page now; the key stays so saved menu orders still read.
     leaveWfh: { href: "/attendance?tab=apply", label: "Leaves & WFH", icon: <IconLeave />, show: false },
     // Every real employee files their own claims; admins also approve and pay them there.
-    reimbursements: { href: "/reimbursements", label: "Reimbursements", icon: <IconWallet />, show: user.userType !== "EXTERNAL" },
+    reimbursements: { href: "/reimbursements", label: "Reimbursements", icon: <IconWallet />, show: REIMBURSEMENTS_ENABLED && user.userType !== "EXTERNAL" },
     tickets: { href: "/tickets", label: "Tickets", icon: <IconTicket />, show: canTickets },
     escalation: { href: "/escalation", label: "Slack escalation", icon: <IconEscalation />, show: canEscalation },
     docs: { href: "/knowledge", label: "Knowledge base", icon: <IconDoc />, show: canDocs },

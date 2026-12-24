@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser, fmtDate } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
-import { CATEGORIES, categoryLabel } from "@/lib/reimbursement";
+import { CATEGORIES, categoryLabel, REIMBURSEMENTS_ENABLED } from "@/lib/reimbursement";
 import { isClaimsAdmin, claimedByMonth } from "@/lib/claims";
 import { razorpaySetup, PAYOUT_LABEL, type PayoutStatus } from "@/lib/razorpay";
 import { NewClaimButton, BudgetMeters, MyClaims, ApprovalQueue, PayoutQueue, type ClaimRow, type CategoryOption } from "./reimbursements-client";
@@ -18,7 +18,8 @@ type Tab = "reimbursements" | "payments" | "approvals" | "payouts";
  */
 export default async function ReimbursementsPage({ searchParams }: { searchParams: Promise<{ tab?: string; focus?: string }> }) {
   const user = await requireUser();
-  if (user.userType === "EXTERNAL") redirect("/");
+  // Hidden until RazorpayX is connected (see REIMBURSEMENTS_ENABLED).
+  if (!REIMBURSEMENTS_ENABLED || user.userType === "EXTERNAL") redirect("/");
   const admin = isClaimsAdmin(user);
   const sp = await searchParams;
   const tabs: Tab[] = admin ? ["reimbursements", "payments", "approvals", "payouts"] : ["reimbursements", "payments"];

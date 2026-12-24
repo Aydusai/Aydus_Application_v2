@@ -142,3 +142,10 @@ export function budgetWindow(
   end.setUTCDate(end.getUTCDate() - 1); // inclusive last day
   return { start, end };
 }
+
+/**
+ * Reimbursements are hidden from everyone until RazorpayX is connected
+ * (asked 2026-12-24: employees were confused by a page that can't pay out yet).
+ * Flip to true to bring back the menu link and the page.
+ */
+export const REIMBURSEMENTS_ENABLED = false;

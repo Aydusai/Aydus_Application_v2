@@ -7,7 +7,7 @@ import {
   requireUser, notify, audit, fmtDate,
   sendClaimFiledEmail, sendClaimDecidedEmail, sendClaimPaidEmail,
 } from "@/lib/core";
-import { category, categoryLabel, claimableFor, money, PAYMENT_CATEGORY, type ClaimKind } from "@/lib/reimbursement";
+import { category, categoryLabel, claimableFor, money, PAYMENT_CATEGORY, REIMBURSEMENTS_ENABLED, type ClaimKind } from "@/lib/reimbursement";
 import { isClaimsAdmin, claimsAdmins, claimedByMonth, monthKey, monthStart, payoutBankFor } from "@/lib/claims";
 import { putReceipt, deleteReceipt, allowedReceiptType } from "@/lib/storage";
 import { razorpaySetup, createPayout } from "@/lib/razorpay";
@@ -37,6 +37,7 @@ const personName = (u: { name: string | null; email: string }) => u.name?.trim()
  */
 export async function submitClaimAction(form: FormData): Promise<Result & { claimable?: number }> {
   const user = await requireUser();
+  if (!REIMBURSEMENTS_ENABLED) return { ok: false, message: "Reimbursements aren't open yet." };
   if (user.userType === "EXTERNAL") return { ok: false, message: "External logins can't file claims." };
 
   const kind = text(form, "kind") as ClaimKind;
