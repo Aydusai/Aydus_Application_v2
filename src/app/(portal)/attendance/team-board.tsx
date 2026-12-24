@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { teamBoardAction, type BoardData } from "@/app/team-board-actions";
 import { BOARD_LABEL, boardDays, mondayOf, type BoardStatus } from "@/lib/team-board";
 
@@ -26,7 +27,11 @@ const ARROW = (d: "l" | "r") => (
  * Who's in: everyone on the team against the next two weeks, one colour-coded
  * status a day (in office, WFH, leave, holiday, Sunday off). Open to everyone.
  */
-export function TeamBoard() {
+export function TeamBoard({ compact = false }: {
+  /** Home page: this week only, no week arrows, a link to the full view. */
+  compact?: boolean;
+} = {}) {
+  const shown = compact ? 7 : DAYS_SHOWN;
   const [start, setStart] = useState(() => mondayOf(todayIST()));
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState("");
@@ -35,13 +40,13 @@ export function TeamBoard() {
   useEffect(() => {
     startT(async () => {
       try {
-        const r = await teamBoardAction(start, DAYS_SHOWN);
+        const r = await teamBoardAction(start, shown);
         if (r.ok) { setData(r.data); setError(""); } else setError(r.message);
       } catch {
         setError("Couldn't load the team board. Reload the page and try again.");
       }
     });
-  }, [start]);
+  }, [start, shown]);
 
   // A week earlier or later (dates are UTC calendar days, so no time-zone drift).
   const shift = (weeks: number) => {
@@ -49,20 +54,24 @@ export function TeamBoard() {
     setStart(new Date(Date.UTC(y, m - 1, d + 7 * weeks)).toISOString().slice(0, 10));
   };
   const isThisWeek = start === mondayOf(todayIST());
-  const first = dayHead(start), last = dayHead(boardDays(start, DAYS_SHOWN)[DAYS_SHOWN - 1]);
+  const first = dayHead(start), last = dayHead(boardDays(start, shown)[shown - 1]);
 
   return (
-    <section className="pg-card tb-card" aria-labelledby="tb-h">
+    <section className={`pg-card tb-card${compact ? " is-compact" : ""}`} aria-labelledby="tb-h">
       <div className="pg-card-head">
         <div className="pg-card-titles">
-          <h2 id="tb-h" className="pg-card-title">Who&rsquo;s in</h2>
+          <h2 id="tb-h" className="pg-card-title">{compact ? "Team this week" : "Who’s in"}</h2>
           <div className="pg-card-sub">{first.date} to {last.date}{data ? ` · ${data.rows.length} people` : ""}</div>
         </div>
+        {compact ? (
+          <div className="tb-nav"><Link href="/attendance?tab=board" className="pg-btn">Open full view</Link></div>
+        ) : (
         <div className="tb-nav">
           <button type="button" className="pg-btn" onClick={() => shift(-1)} aria-label="Previous week" disabled={pending}>{ARROW("l")}</button>
           <button type="button" className="pg-btn" onClick={() => setStart(mondayOf(todayIST()))} disabled={pending || isThisWeek}>This week</button>
           <button type="button" className="pg-btn" onClick={() => shift(1)} aria-label="Next week" disabled={pending}>{ARROW("r")}</button>
         </div>
+        )}
       </div>
 
       <div className="tb-legend" aria-label="Colour key">

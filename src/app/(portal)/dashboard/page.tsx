@@ -9,6 +9,7 @@ import { ActionTimeline, type TimelineItem } from "./action-timeline";
 import { workTodayFor, whosInToday } from "@/lib/work-today";
 import { canClockInToday, today as istToday } from "@/lib/attendance-leave";
 import { WorkTodayBar, ClockButtons, WhosInToday } from "./work-today";
+import { TeamBoard } from "../attendance/team-board";
 
 /**
  * Dashboard: your own tasks (old weekly goals included) and tickets at a glance, then who's
@@ -350,6 +351,9 @@ export default async function DashboardPage() {
         </section>
 
         {whoToday && <WhosInToday dateLabel={whoToday.dateLabel} rows={whoToday.rows} />}
+
+        {/* Everyone: the team's week at a glance (Attendance › Team has two weeks and the arrows). */}
+        {user.userType !== "EXTERNAL" && <TeamBoard compact />}
 
         <div className="hm2-cols">
           <section aria-label="Action items" className="hm2-main">
