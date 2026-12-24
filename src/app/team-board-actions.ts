@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/core";
+import { requireUser, isAdminAccess } from "@/lib/core";
 import { parseISODate, toISODate } from "@/lib/attendance-leave";
 import { boardDays, cellFor, type BoardCell } from "@/lib/team-board";
 
@@ -10,12 +10,12 @@ export type BoardData = { days: string[]; today: string; holidays: Record<string
 
 /**
  * The team board for `count` days from `start`: everyone on the team, one
- * status a day. Open to every employee (not external logins): it shows only
- * who is in, on leave or working from home, never reasons or balances.
+ * status a day. Admins only for now (decided 2026-12-24); it shows who is in,
+ * on leave or working from home, never reasons or balances.
  */
 export async function teamBoardAction(start: string, count = 14): Promise<{ ok: true; data: BoardData } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (user.userType === "EXTERNAL") return { ok: false, message: "This isn't available on this account." };
+  if (user.userType === "EXTERNAL" || !isAdminAccess(user)) return { ok: false, message: "Only admins can see the team board." };
   const from = parseISODate(start);
   if (!from) return { ok: false, message: "Pick a valid week." };
   const days = boardDays(start, Math.min(Math.max(count, 1), 31));

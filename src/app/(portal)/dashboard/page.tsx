@@ -352,8 +352,8 @@ export default async function DashboardPage() {
 
         {whoToday && <WhosInToday dateLabel={whoToday.dateLabel} rows={whoToday.rows} />}
 
-        {/* Everyone: the team's week at a glance (Attendance › Team has two weeks and the arrows). */}
-        {user.userType !== "EXTERNAL" && <TeamBoard compact />}
+        {/* Admins only for now: the team's week at a glance (Attendance › Team has two weeks and the arrows). */}
+        {isAdminAccess(user) && <TeamBoard compact />}
 
         <div className="hm2-cols">
           <section aria-label="Action items" className="hm2-main">

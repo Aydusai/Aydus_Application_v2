@@ -163,8 +163,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   const tabs: { key: AttendanceTab; label: string }[] = [
     { key: "apply", label: "Apply" },
     { key: "me", label: "Attendance" },
-    // Who is in, on leave or working from home, for everyone (team-board.tsx).
-    { key: "board", label: "Team" },
+    // Who is in, on leave or working from home (team-board.tsx). Admins only for now.
+    ...(isAdmin ? [{ key: "board" as const, label: "Team" }] : []),
   ];
 
   return (
@@ -212,7 +212,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
 
         {tab === "me" && <MyDays requests={mine} holidays={holidays} />}
 
-        {tab === "board" && <TeamBoard />}
+        {tab === "board" && isAdmin && <TeamBoard />}
 
         {tab === "apply" && (
           <>
