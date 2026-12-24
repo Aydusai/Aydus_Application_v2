@@ -254,8 +254,9 @@ const TYPE_LABEL: Record<LeaveType, string> = { EL: "Earned Leave", SL: "Sick Le
 /**
  * Submit an EL / SL / ML / WFH request. Routed to the requester's current
  * manager. EL/SL/ML are validated and balance-checked against the leave
- * engine (src/lib/leave-engine.ts) before anything is written. Every type,
- * Menstrual Leave included, waits for the manager's approval.
+ * engine (src/lib/leave-engine.ts) before anything is written. Menstrual Leave
+ * is approved at once (managers are only notified); every other type waits
+ * for the manager's approval.
  */
 export async function applyLeaveWfhAction(input: {
   type: LeaveType;
@@ -289,7 +290,30 @@ export async function applyLeaveWfhAction(input: {
   const check = await validateLeaveApplication({ userId: user.id, type: input.type, start, end });
   if (!check.ok) return check;
 
-  // Every type, Menstrual Leave included, waits for the manager's approval.
+  // Menstrual Leave is approved straight away (policy, 2026-12-24): the days
+  // come off the balance now, and the managers only get a notification, with
+  // nothing to approve.
+  if (input.type === "ML") {
+    const blocked = await approvalBlockReason({ userId: user.id, type: "ML", startDate: start, endDate: end });
+    if (blocked) return { ok: false, message: blocked.replace(/^Their /, "Your ") };
+    const req = await prisma.leaveWfhRequest.create({
+      data: {
+        userId: user.id, type: "ML", startDate: start, endDate: end, reason: input.reason?.trim() || null,
+        status: "APPROVED", decidedAt: new Date(), decisionNote: "Approved automatically (Menstrual Leave)", approverId: null,
+      },
+    });
+    await applyApprovalEffects({ id: req.id, userId: user.id, type: "ML", startDate: start, endDate: end });
+    await audit({
+      actorId: user.id, actorEmail: user.email, action: "leavewfh.auto_approved", target: req.id,
+      meta: { type: "ML", startDate: input.startDate, endDate: input.endDate },
+    });
+    const range = input.startDate === input.endDate ? input.startDate : `${input.startDate} – ${input.endDate}`;
+    await notify(managerIds, `${me.name?.trim() || me.email} is on Menstrual Leave (${range}). Approved automatically, nothing to do.`, { href: "/attendance?tab=board" });
+    revalidatePath("/attendance");
+    return { ok: true, message: "Your Menstrual Leave is approved. Your manager has been told." };
+  }
+
+  // Every other type waits for the manager's approval.
   const req = await prisma.leaveWfhRequest.create({
     data: {
       userId: user.id,

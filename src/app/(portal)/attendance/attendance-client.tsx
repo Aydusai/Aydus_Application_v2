@@ -22,6 +22,7 @@ import {
   type HolidayRow,
 } from "@/app/leave-attendance-actions";
 import { TeamAttendance } from "./team-attendance";
+import { TeamBoard } from "./team-board";
 import { TeamBalances, TeamRecords } from "../leaves/team-leaves";
 import { BalanceCard, ApplyForm, RequestList } from "../leaves/leaves-client";
 import { PersonAvatar } from "../avatar";
@@ -31,7 +32,7 @@ import { DatePicker } from "../timeoff/timeoff-client";
 import { MonthPicker, TimePicker, ConfirmDialog } from "../ui";
 import { TZ, pad2, todayIST, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
 
-export type AttendanceTab = "me" | "apply" | "team";
+export type AttendanceTab = "me" | "apply" | "board" | "team";
 export type TeamView = "attendance" | "balances" | "records";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -88,8 +89,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
 }) {
   const [tab, setTabState] = useState<AttendanceTab>(initialTab);
   // Team is a view of its own; Back returns to the tab you came from.
-  const [lastTab, setLastTab] = useState<"apply" | "me">(initialTab === "me" ? "me" : "apply");
-  const setTab = (t: AttendanceTab) => { if (t === "apply" || t === "me") setLastTab(t); setTabState(t); };
+  const [lastTab, setLastTab] = useState<"apply" | "me" | "board">(initialTab === "me" || initialTab === "board" ? initialTab : "apply");
+  const setTab = (t: AttendanceTab) => { if (t !== "team") setLastTab(t); setTabState(t); };
   const [teamView, setTeamView] = useState<TeamView>(initialTeamView);
   const [balances, setBalances] = useState<LeaveBalances | null>(null);
   const [mine, setMine] = useState<LeaveWfhRow[] | null>(null);
@@ -162,6 +163,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   const tabs: { key: AttendanceTab; label: string }[] = [
     { key: "apply", label: "Apply" },
     { key: "me", label: "Attendance" },
+    // Who is in, on leave or working from home, for everyone (team-board.tsx).
+    { key: "board", label: "Team" },
   ];
 
   return (
@@ -208,6 +211,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
         {isApprover && approveError && !reviewOpen && <div className="rda-note is-err rda-ab-err" role="alert">{approveError}</div>}
 
         {tab === "me" && <MyDays requests={mine} holidays={holidays} />}
+
+        {tab === "board" && <TeamBoard />}
 
         {tab === "apply" && (
           <>

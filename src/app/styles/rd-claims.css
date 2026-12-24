@@ -150,3 +150,41 @@ tr.clm-flash td { background: #FFFBEB !important; transition: background .6s eas
 .tm-filter button, .tm-filter a { display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border: 0; border-radius: 99px; background: #F1F5F9; font: inherit; font-size: 12.5px; color: var(--c-body); text-decoration: none; cursor: pointer; }
 .tm-filter button:hover, .tm-filter a:hover { background: #E2E8F0; color: var(--c-ink); }
 .tm-filter button.on, .tm-filter a.on { background: var(--c-violet); color: #fff; }
+
+/* ─── Attendance › Team: who's in ─────────────────────────────────── */
+
+.tb-nav { margin-left: auto; display: flex; gap: 6px; }
+.tb-nav .pg-btn { min-width: 34px; justify-content: center; }
+.tb-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 20px 14px; font-size: 12.5px; color: var(--c-body); }
+.tb-key { display: inline-flex; align-items: center; gap: 6px; }
+.tb-scroll { overflow-x: auto; border-top: 1px solid #F1F5F9; }
+.tb-t { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 12.5px; }
+.tb-t th, .tb-t td { padding: 6px 4px; border-bottom: 1px solid #F1F5F9; text-align: center; white-space: nowrap; }
+.tb-t thead th { position: sticky; top: 0; z-index: 1; background: #F8FAFC; font-weight: 500; color: var(--c-soft); padding: 8px 4px; }
+.tb-wd { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.tb-dt { display: block; font-size: 12.5px; color: var(--c-ink); }
+.tb-t .is-today { background: #F4F4F5; }
+.tb-t thead th.is-today .tb-dt { font-weight: 700; }
+.tb-t thead th.is-today { box-shadow: inset 0 -2px 0 var(--c-violet); }
+/* The name column stays put while the days scroll. */
+.tb-name-h, .tb-name { position: sticky; left: 0; z-index: 2; background: #fff; text-align: left !important; padding-left: 20px !important; padding-right: 14px !important; min-width: 170px; }
+.tb-t thead .tb-name-h { background: #F8FAFC; z-index: 3; }
+.tb-person { display: block; font-weight: 500; color: var(--c-ink); }
+.tb-role { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 400; color: var(--c-soft); }
+.tb-t tbody tr:hover .tb-name { background: #FAFAFA; }
+
+/* One chip per day, coloured by status. */
+.tb-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 54px; height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; font-weight: 600; box-sizing: border-box; }
+.tb-chip.s-OFFICE { background: #CCFBF1; color: #115E59; }
+.tb-chip.s-WFH { background: #DBEAFE; color: #1D4ED8; }
+.tb-chip.s-REMOTE { background: #EDE9FE; color: #5B21B6; }
+.tb-chip.s-EL { background: #FEF08A; color: #713F12; }
+.tb-chip.s-SL { background: #FED7AA; color: #9A3412; }
+.tb-chip.s-LEAVE { background: #FBCFE8; color: #9D174D; }
+.tb-chip.s-HOLIDAY { background: #BBF7D0; color: #14532D; }
+.tb-chip.s-OFF { background: #27272A; color: #D4D4D8; }
+/* Waiting for approval: same colour, washed out, dashed edge. */
+.tb-chip.is-pending { opacity: .55; outline: 1.5px dashed currentColor; outline-offset: -2px; }
+.tb-in { position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #16A34A; box-shadow: 0 0 0 2px #fff; }
+.tb-legend .tb-chip { min-width: 0; height: 22px; padding: 0 7px; font-size: 11.5px; }
+.tb-foot { padding: 12px 20px 16px; font-size: 12.5px; color: var(--c-soft); border-top: 1px solid #F1F5F9; }

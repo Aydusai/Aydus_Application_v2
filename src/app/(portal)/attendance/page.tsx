@@ -9,7 +9,8 @@ import { AttendanceClient, type AttendanceTab, type TeamView } from "./attendanc
  * - Attendance: this month day by day (office swipes, online clock-ins, and
  *   leave, WFH and holiday labels), with Clock in / Clock out on today's row
  *   for someone working from home.
- * - Team (top right, admins only): everyone's attendance, leave balances and leave records.
+ * - Team: who is in, on leave or working from home, for everyone (two weeks at a time).
+ * - Team Records (top right, admins only): everyone's attendance, leave balances and leave records.
  * - Holidays (top right): a popup with the calendar for everyone; admins press
  *   Edit there to add, rename, move and remove days.
  * Requests waiting on a manager sit at the top. Every action behind the admin
@@ -29,7 +30,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   // and the older ?tab=apply / team links still land where they did. Holidays is a
   // popup now: ?holidays=1 (or the older ?tab=holidays) opens it over Apply.
   const initialTab: AttendanceTab =
-    tab === "me" || tab === "attendance" ? "me" : tab === "team" && isAdmin ? "team" : "apply";
+    tab === "me" || tab === "attendance" ? "me" : tab === "board" ? "board" : tab === "team" && isAdmin ? "team" : "apply";
   const initialHolidays = holidays === "1" || tab === "holidays";
   // Team Records opens on Leave records; ?view=balances / ?view=attendance open those tabs.
   const initialTeamView: TeamView = view === "balances" ? "balances" : view === "attendance" ? "attendance" : "records";

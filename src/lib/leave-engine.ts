@@ -17,8 +17,9 @@
 //     has no duration cap and lets excess spill into EL, then unpaid LOP; the
 //     business capped it at the balance instead. applyApprovalEffects keeps
 //     the spill-over only as a safety net.
-//   - ML: waits for the manager's approval like EL/SL (business decision,
-//     2026-12-10; the policy document had it auto-approved).
+//   - ML: approved automatically when applied for, the managers are only
+//     notified (business decision, 2026-12-24; it had waited for approval
+//     since 2026-12-10).
 //   - ML eligibility: User.gender === "FEMALE", admin-set only.
 
 import { prisma } from "@/lib/prisma";
