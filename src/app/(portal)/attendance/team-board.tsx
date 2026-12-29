@@ -40,18 +40,18 @@ function CellMark({ c }: { c: BoardCell }) {
 }
 
 /**
- * Who's in (admins only): everyone on the team, Monday to Sunday. This week
- * starts at today (past days don't matter); later weeks are whole.
+ * Who's in (admins only): everyone on the team, Monday to Sunday. Arrows move
+ * a week back or forward, so past weeks can be looked at too.
  * A blank cell means in the office; only time away is written, and only
  * leave gets a colour. Holidays and Sundays are shaded columns.
  */
 export function TeamBoard() {
-  // The Monday of the week shown. This week shows today to Sunday.
+  // The Monday of the week shown.
   const [week, setWeek] = useState(() => mondayOf(todayIST()));
   const today = todayIST();
   const thisWeek = week === mondayOf(today);
-  const start = thisWeek ? today : week;
-  const count = thisWeek ? 7 - Math.max(0, boardDays(week, 7).indexOf(today)) : 7;
+  const start = week;
+  const count = 7;
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState("");
   const [pending, startT] = useTransition();
@@ -83,7 +83,7 @@ export function TeamBoard() {
           <div className="wb-sub">{rangeLabel(days[0], days[days.length - 1])}{data ? ` · ${data.rows.length} people` : ""}</div>
         </div>
         <div className="wb-nav">
-          {!thisWeek && <button type="button" className="wb-btn" onClick={() => shift(-1)} aria-label="Previous week" disabled={pending}>{ARROW("l")}</button>}
+          <button type="button" className="wb-btn" onClick={() => shift(-1)} aria-label="Previous week" disabled={pending}>{ARROW("l")}</button>
           {!thisWeek && <button type="button" className="wb-btn wb-today" onClick={() => setWeek(mondayOf(todayIST()))} disabled={pending}>This week</button>}
           <button type="button" className="wb-btn" onClick={() => shift(1)} aria-label="Next week" disabled={pending}>{ARROW("r")}</button>
         </div>
