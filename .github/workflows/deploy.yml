@@ -1,6 +1,6 @@
 # Every push to main goes live on team.aydus.co.
 #   1. Upload the code to S3 and build the images (CodeBuild aydus-v2-build).
-#   2. Roll the portal service onto the new image (and the relay, if its code changed).
+#   2. Roll the portal service onto the new image (and the relay, if it is running or its code changed).
 #      On start the container runs `npm run release`: schema sync WITHOUT
 #      --accept-data-loss, so a change that would drop data fails the deploy
 #      and the old version keeps serving.
@@ -102,7 +102,12 @@ jobs:
         if: steps.setup.outputs.ready == 'true'
         run: |
           SERVICES="portal"
-          [ "${{ steps.changed.outputs.relay }}" = "true" ] && SERVICES="portal relay"
+          # Every build pushes a new relay image and ECR keeps only the newest 15,
+          # so a relay left on an old image can't restart once that image expires
+          # (down 23-29 Dec 2026 that way). Move it onto the new image on every
+          # deploy while it's running; a stopped relay is left stopped.
+          RELAY_RUNNING=$(aws ecs describe-services --cluster "$STACK" --services relay --query 'services[0].runningCount' --output text 2>/dev/null || echo 0)
+          if [ "${{ steps.changed.outputs.relay }}" = "true" ] || [ "${RELAY_RUNNING:-0}" != "0" ]; then SERVICES="portal relay"; fi
           for S in $SERVICES; do
             aws ecs update-service --cluster "$STACK" --service "$S" --force-new-deployment --query service.serviceName --output text
           done
