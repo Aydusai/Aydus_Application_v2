@@ -97,9 +97,11 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
     });
   }
 
-  // Roles nobody has stay out of the way unless asked for (or just added).
-  const unusedCount = data.roles.filter((r) => r.people === 0).length;
-  const shownRoles = roleNames.filter((n) => showUnused || added.includes(n) || (data.roles.find((r) => r.designation === n)?.people ?? 0) > 0 || editing === n);
+  // A role shows when someone has it or it gives apps; empty roles (and the
+  // built-in fallback for people with no role) stay out of the way unless asked for.
+  const inUse = (r: AppsAndRolesData["roles"][number]) => !r.isDefault && (r.people > 0 || r.apps.length > 0);
+  const unusedCount = data.roles.filter((r) => !inUse(r)).length;
+  const shownRoles = roleNames.filter((n) => { const r = data.roles.find((x) => x.designation === n); return showUnused || added.includes(n) || editing === n || (r ? inUse(r) : false); });
   const rolesFor = (appId: string) => roleNames.filter((n) => (state[n] ?? []).some((x) => x.appId === appId));
 
   return (
@@ -239,7 +241,7 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
         <div className="ar-foot">
           <span className="ar-foot-note">
             {dirty ? `${plural(changed.length, "role")} changed` : "Change a role’s apps from its menu, then save."}
-            {unusedCount > 0 && <> · <button type="button" className="ar-lnk" onClick={() => setShowUnused(!showUnused)}>{showUnused ? "Hide" : "Show"} {plural(unusedCount, "role")} nobody has</button></>}
+            {unusedCount > 0 && <> · <button type="button" className="ar-lnk" onClick={() => setShowUnused(!showUnused)}>{showUnused ? "Hide" : "Show"} {plural(unusedCount, "unused role")}</button></>}
           </span>
           <button type="button" className="pg-btn" onClick={cancel} disabled={pending || !dirty}>Cancel</button>
           <button type="button" className="pg-btn primary" onClick={save} disabled={pending || !dirty}>{pending ? "Saving…" : "Save changes"}</button>

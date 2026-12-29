@@ -219,7 +219,7 @@ export type Person = { id: string; name: string };
 export type AppsAndRolesData = {
   apps: (AppRow & { levelList: string[]; holders: Person[] })[];
   categories: string[];
-  roles: { designation: string; jobRoleId: string | null; people: number; members: Person[]; apps: { appId: string; level: string }[] }[];
+  roles: { designation: string; jobRoleId: string | null; isDefault: boolean; people: number; members: Person[]; apps: { appId: string; level: string }[] }[];
 };
 
 /**
@@ -248,13 +248,13 @@ export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
     if (!key) continue;
     const row = rows.get(key);
     if (row) { row.people++; row.members.push(personOf(p)); }
-    else rows.set(key, { designation: p.designation!.trim().replace(/\s+/g, " "), jobRoleId: null, people: 1, members: [personOf(p)], apps: [] });
+    else rows.set(key, { designation: p.designation!.trim().replace(/\s+/g, " "), jobRoleId: null, isDefault: false, people: 1, members: [personOf(p)], apps: [] });
   }
   for (const r of roles) {
     const key = designationKey(r.name);
     const row = rows.get(key);
-    if (row) { row.jobRoleId = r.id; row.apps = r.apps; }
-    else rows.set(key, { designation: r.name, jobRoleId: r.id, people: 0, members: [], apps: r.apps });
+    if (row) { row.jobRoleId = r.id; row.isDefault = r.isDefault; row.apps = r.apps; }
+    else rows.set(key, { designation: r.name, jobRoleId: r.id, isDefault: r.isDefault, people: 0, members: [], apps: r.apps });
   }
   const holders = new Map<string, Map<string, Person>>();
   for (const g of grants) {
