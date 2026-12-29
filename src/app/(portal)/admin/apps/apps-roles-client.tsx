@@ -473,7 +473,7 @@ function AppForm({ app, roles, onClose, onSaved }: {
   return (
     <Modal title={app ? app.name : "Add an app"} onClose={onClose} width={560}
       footer={<>
-        {app && (byHand || isBw) && <button type="button" className="pg-btn ar-del" onClick={remove} disabled={pending}>Delete</button>}
+        {app && app.connector !== "google_workspace" && !app.identity && <button type="button" className="pg-btn ar-del" onClick={remove} disabled={pending}>Delete</button>}
         <span style={{ flex: 1 }} />
         <button type="button" className="pg-btn" onClick={onClose}>Cancel</button>
         <button type="button" className="pg-btn primary" disabled={pending || (isBw && !vault)} onClick={save}>{pending ? (isBw && (bwMode === "new" || changeLogin) ? "Saving to Bitwarden…" : "Saving…") : app ? "Save" : "Add app"}</button>
