@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireUser, isAdminAccess } from "@/lib/core";
 import { parseISODate, toISODate } from "@/lib/attendance-leave";
-import { boardDays, cellFor, type BoardCell } from "@/lib/team-board";
+import { boardDays, cellFor, type BoardCell, type BoardTaps } from "@/lib/team-board";
 
 export type BoardRow = { id: string; name: string; designation: string | null; cells: BoardCell[]; inToday: boolean | null };
 export type BoardData = { days: string[]; today: string; holidays: Record<string, string>; rows: BoardRow[] };
@@ -36,10 +36,12 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
       where: { status: { in: ["APPROVED", "PENDING"] }, startDate: { lte: to }, endDate: { gte: from } },
       select: { userId: true, type: true, status: true, startDate: true, endDate: true },
     }),
-    // Who has clocked in or badged in today, for the "in today" dot.
-    days.includes(today)
-      ? prisma.attendanceEvent.findMany({ where: { date: parseISODate(today)!, deletedAt: null }, select: { userId: true }, distinct: ["userId"] })
-      : Promise.resolve([] as { userId: string }[]),
+    // Every tap in these days: office swipes (the uploaded export) and app clock-ins.
+    prisma.attendanceEvent.findMany({
+      where: { date: { gte: from, lte: to }, deletedAt: null },
+      select: { userId: true, date: true, time: true, source: true },
+      orderBy: { time: "asc" },
+    }),
   ]);
 
   const holidayOn: Record<string, string> = Object.fromEntries(holidays.map((h) => [toISODate(h.date), h.label]));
@@ -49,7 +51,28 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
     list.push({ type: r.type, status: r.status, start: toISODate(r.startDate), end: toISODate(r.endDate) });
     byPerson.set(r.userId, list);
   }
-  const inToday = new Set(todays.map((t) => t.userId));
+  const inToday = new Set(todays.filter((t) => toISODate(t.date) === today).map((t) => t.userId));
+  // Per person per day: first and last tap, and where they came from.
+  const hhmm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+  const taps = new Map<string, BoardTaps>();
+  const daysWithData = new Set<string>();
+  for (const t of todays) {
+    const day = toISODate(t.date);
+    daysWithData.add(day);
+    const key = `${t.userId}|${day}`;
+    const at = hhmm(t.time);
+    const office = t.source === "OFFLINE";
+    const cur = taps.get(key);
+    if (!cur) taps.set(key, { first: at, last: null, office, app: !office });
+    else { if (at !== cur.first) cur.last = at; cur.office ||= office; cur.app ||= !office; }
+  }
+  const withTaps = (personId: string, day: string, c: BoardCell): BoardCell => {
+    const t = taps.get(`${personId}|${day}`);
+    if (t) return { ...c, taps: t };
+    // Only claim "no tap" on a past working day the team has data for, where they were expected in.
+    if (day < today && daysWithData.has(day) && c.status === "OFFICE") return { ...c, noTap: true };
+    return c;
+  };
 
   return {
     ok: true,
@@ -59,7 +82,7 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
         id: p.id,
         name: p.name?.trim() || p.email,
         designation: p.designation,
-        cells: days.map((day) => cellFor({ day, workMode: p.workMode, holiday: holidayOn[day] ?? null, requests: byPerson.get(p.id) ?? [] })),
+        cells: days.map((day) => withTaps(p.id, day, cellFor({ day, workMode: p.workMode, holiday: holidayOn[day] ?? null, requests: byPerson.get(p.id) ?? [] }))),
         inToday: days.includes(today) ? inToday.has(p.id) : null,
       })),
     },

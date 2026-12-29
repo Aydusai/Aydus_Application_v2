@@ -26,8 +26,22 @@ const ARROW = (d: "l" | "r") => (
   </svg>
 );
 
-/** What a cell shows. Office is the normal case, so it stays blank. */
+/** The day's taps under the status: "10:12–18:40". */
+function Taps({ c }: { c: BoardCell }) {
+  if (c.taps) return <span className="wb-tap">{c.taps.first}{c.taps.last ? `–${c.taps.last}` : ""}</span>;
+  if (c.noTap) return <span className="wb-notap">No tap</span>;
+  return null;
+}
+
+/** What a cell shows: time away, then the day's office swipes or clock-ins. */
 function CellMark({ c }: { c: BoardCell }) {
+  const mark = <StatusMark c={c} />;
+  const taps = <Taps c={c} />;
+  if (!c.taps && !c.noTap) return mark;
+  return <span className="wb-stack">{mark}{taps}</span>;
+}
+
+function StatusMark({ c }: { c: BoardCell }) {
   const p = c.pending ? " is-pending" : "";
   switch (c.status) {
     case "WFH": return <span className={`wb-soft${p}`}>WFH</span>;
@@ -123,7 +137,8 @@ export function TeamBoard() {
                   {r.cells.map((c, i) => {
                     const day = data.days[i];
                     const h = parts(day);
-                    const tip = `${r.name}, ${h.weekday} ${h.day} ${h.month}: ${BOARD_LABEL[c.status].long}${c.note ? ` (${c.note})` : ""}${c.pending ? ", waiting for approval" : ""}`;
+                    const tapTip = c.taps ? `. ${c.taps.office ? "Office swipe" : "Clocked in"}${c.taps.office && c.taps.app ? " and app" : ""} ${c.taps.first}${c.taps.last ? `, last ${c.taps.last}` : ""}` : c.noTap ? ". No office swipe or clock-in recorded" : "";
+                    const tip = `${r.name}, ${h.weekday} ${h.day} ${h.month}: ${BOARD_LABEL[c.status].long}${c.note ? ` (${c.note})` : ""}${c.pending ? ", waiting for approval" : ""}${tapTip}`;
                     return (
                       <td key={day} className={shaded(day) ? "is-shade" : day === data.today ? "is-today" : undefined} title={tip} aria-label={tip}>
                         <CellMark c={c} />
@@ -137,7 +152,7 @@ export function TeamBoard() {
         </div>
       )}
       <p className="wb-foot">
-        A blank cell means in the office. <b>WFH</b> means working from home. Leave is shown by type; menstrual leave shows as sick leave.
+        Times are the day&rsquo;s first and last office swipe or clock-in (India time); <b>No tap</b> means none was recorded that day. <b>WFH</b> means working from home. Leave is shown by type; menstrual leave shows as sick leave.
         Faded means waiting for approval.
       </p>
     </section>

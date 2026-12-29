@@ -29,7 +29,14 @@ export const BOARD_LABEL: Record<BoardStatus, { short: string; long: string }> =
 };
 
 export type BoardRequest = { type: string; status: string; start: string; end: string }; // dates "YYYY-MM-DD"
-export type BoardCell = { status: BoardStatus; pending: boolean; note?: string };
+/** The day's attendance taps: office swipes (uploaded) and clock-ins in the app. Times "HH:MM" in India time. */
+export type BoardTaps = { first: string; last: string | null; office: boolean; app: boolean };
+export type BoardCell = {
+  status: BoardStatus; pending: boolean; note?: string;
+  taps?: BoardTaps;
+  /** A past working day with attendance data for the team, but none for this person. */
+  noTap?: boolean;
+};
 
 /** "2026-12-27" is a Sunday? (dates are calendar days, read in UTC). */
 export function isSunday(iso: string): boolean {
