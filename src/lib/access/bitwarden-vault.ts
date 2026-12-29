@@ -87,6 +87,7 @@ function locked<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 let session: string | null = null;
+let syncedAt = 0;
 let me: { email: string; orgId: string } | null = null;
 
 /** Signs in and unlocks (once), syncs, and returns the session to use. */
@@ -102,7 +103,8 @@ async function ready(c: Creds): Promise<string> {
     session = await bw(["unlock", "--passwordenv", "BW_PASSWORD", "--raw"], c, { timeoutMs: 90_000 });
     if (!session) throw new Error("bw unlock: no session");
   }
-  await bw(["sync"], c, { session });
+  // Sync at most every 30s; creating always syncs first (see createSharedLogin).
+  if (Date.now() - syncedAt > 30_000) { await bw(["sync"], c, { session }); syncedAt = Date.now(); }
   if (!me) {
     const orgs = JSON.parse(await bw(["list", "organizations"], c, { session })) as { id: string; name: string }[];
     // The organization the member connector manages ("organization.<id>"), else the only one.
@@ -127,7 +129,7 @@ async function withVault<T>(fn: (s: string, c: Creds, orgId: string) => Promise<
         const msg = (e as Error).message || "error";
         console.error("[bitwarden-vault]", msg);
         if (attempt === 0 && /not logged in|locked|session|invalid_grant|unauthorized|401/i.test(msg)) {
-          session = null; me = null;
+          session = null; me = null; syncedAt = 0;
           await bw(["logout"], c).catch(() => {});
           continue;
         }
@@ -158,6 +160,7 @@ export async function listCollections(): Promise<{ ok: true; collections: VaultC
 export async function createSharedLogin(input: { appName: string; url: string; username: string; password: string; notes?: string }): Promise<{ ok: true; collection: VaultCollection; itemId: string } | Fail> {
   const name = input.appName.trim();
   return withVault(async (s, c, orgId) => {
+    await bw(["sync"], c, { session: s }); syncedAt = Date.now();
     const existing = JSON.parse(await bw(["list", "org-collections", "--organizationid", orgId], c, { session: s })) as { id: string; name: string }[];
     if (existing.some((x) => x.name.trim().toLowerCase() === name.toLowerCase())) {
       return { ok: false as const, message: `Bitwarden already has a collection called "${name}". Pick it under "Already in Bitwarden", or use another name.` };

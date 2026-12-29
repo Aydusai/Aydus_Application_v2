@@ -343,19 +343,29 @@ function AppForm({ app, roles, onClose, onSaved }: {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
-  const [login, setLogin] = useState<{ username: string; url: string } | null>(null);
+  const [login, setLogin] = useState<{ username: string; url: string; error?: string } | null>(null);
   const [changeLogin, setChangeLogin] = useState(false);
   useEffect(() => {
-    if (!isBw || vault) return;
+    if (!isBw) return;
     let live = true;
     bitwardenVaultAction()
       .then((v) => { if (live) setVault({ configured: v.configured, collections: v.collections, message: v.ok ? undefined : v.message }); })
       .catch(() => { if (live) setVault({ configured: false, collections: [] }); });
-    if (app && savedItem) {
-      readBitwardenLoginAction(app.id).then((r) => { if (live && r.ok) { setLogin({ username: r.username ?? "", url: r.url ?? "" }); setUsername(r.username ?? ""); setUrl(r.url ?? ""); } }).catch(() => {});
-    }
     return () => { live = false; };
-  }, [isBw, vault, app, savedItem]);
+  }, [isBw]);
+  const appId = app?.id;
+  useEffect(() => {
+    if (!appId || !savedItem) return;
+    let live = true;
+    readBitwardenLoginAction(appId)
+      .then((r) => {
+        if (!live) return;
+        if (r.ok) { setLogin({ username: r.username ?? "", url: r.url ?? "" }); setUsername(r.username ?? ""); setUrl(r.url ?? ""); }
+        else setLogin({ username: "", url: "", error: r.message || "Couldn't read the login." });
+      })
+      .catch(() => { if (live) setLogin({ username: "", url: "", error: "Couldn't read the login." }); });
+    return () => { live = false; };
+  }, [appId, savedItem]);
   const canVault = !!vault?.configured && !vault.message;
   const linkedName = (typeof current.cfg.collectionName === "string" && current.cfg.collectionName) || vault?.collections.find((c) => c.id === current.id)?.name || "";
 
@@ -492,7 +502,7 @@ function AppForm({ app, roles, onClose, onSaved }: {
             <>
               <div className="ar-connected">
                 <b>Connected to Bitwarden{linkedName ? ` · ${linkedName}` : ""}</b>
-                <span>{login ? `Login ID ${login.username || "(none)"}${login.url ? ` · ${login.url}` : ""}` : canVault ? "Reading the login…" : vault.message || "Saving logins from here isn't set up yet."}</span>
+                <span>{login ? login.error ?? `Login ID ${login.username || "(none)"}${login.url ? ` · ${login.url}` : ""}` : canVault ? "Reading the login…" : vault.message || "Saving logins from here isn't set up yet."}</span>
               </div>
               {canVault && (changeLogin ? loginFields : (
                 <button type="button" className="pg-btn" style={{ alignSelf: "flex-start" }} onClick={() => setChangeLogin(true)}>Change login</button>
