@@ -125,7 +125,7 @@ html[data-ui-input="pointer"] .ui-field:focus:not(.is-open):not(.ui-tp) { border
 .ui-cf-dim { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,.12); animation: ui-scrim-in .2s ease; }
 .ui-cf { width: 100%; max-width: 400px; box-sizing: border-box; padding: 24px 24px 20px; background: #fff; border-radius: 12px; border: 1px solid #ECEEF2; box-shadow: 0 24px 48px -16px rgba(15,23,42,.22); font-family: var(--font-sans, Geist), sans-serif; text-align: left; color: #0F172A; animation: ui-sheet-in .25s var(--ease-out, ease); }
 .ui-cf-title { margin: 0 0 6px; font-size: 16px; font-weight: 600; line-height: 1.35; letter-spacing: 0; color: #0F172A; font-family: inherit; }
-.ui-cf-body { margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: #64748B; }
+.ui-cf-body { margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: #64748B; white-space: pre-line; max-height: 50vh; overflow-y: auto; }
 .ui-cf-btns { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .ui-cf-title + .ui-cf-btns { margin-top: 18px; }
 

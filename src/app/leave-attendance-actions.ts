@@ -688,6 +688,34 @@ export async function verifyAttendanceNameAction(input: { name: string; email: s
   return { ok: true, message: `Added ${res.added} entr${res.added === 1 ? "y" : "ies"} to ${person.name?.trim() || person.email}. Future uploads will match "${input.name}" to them.` };
 }
 
+/**
+ * Confirm several sheet names at once, each to the person the uploader picked
+ * (the closest match, preselected). Same as confirming them one by one.
+ * Admin only.
+ */
+export async function verifyAttendanceNamesAction(list: { name: string; email: string; userId: string }[]): Promise<Result> {
+  const actor = await requireUser();
+  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  const items = (Array.isArray(list) ? list : []).filter((x) => x && typeof x.userId === "string" && x.userId && typeof x.name === "string" && typeof x.email === "string").slice(0, 200);
+  if (items.length === 0) return { ok: false, message: "Pick who each name is first." };
+  const people = await prisma.user.findMany({ where: { id: { in: items.map((x) => x.userId) } }, select: { id: true, name: true, email: true } });
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const by = actor.name?.trim() || actor.email || "Admin";
+  let added = 0, names = 0;
+  for (const x of items) {
+    const person = byId.get(x.userId);
+    if (!person) continue;
+    const res = await verifyUnverified(x.name, x.email, x.userId, by);
+    added += res.added; names++;
+    await audit({
+      actorId: actor.id, actorEmail: actor.email, action: "attendance.verify_name", target: person.email,
+      meta: { sheetName: x.name, sheetEmail: x.email, bulk: true, ...res },
+    });
+  }
+  revalidatePath("/attendance");
+  return { ok: true, message: `Matched ${names} name${names === 1 ? "" : "s"}: ${added} entr${added === 1 ? "y" : "ies"} added. Future uploads will match these names automatically.` };
+}
+
 /** Mark a sheet name as not staff. Its swipes are dropped and later uploads skip it. Admin only. */
 export async function ignoreAttendanceNameAction(input: { name: string; email: string }): Promise<Result> {
   const actor = await requireUser();

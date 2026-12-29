@@ -8,6 +8,7 @@ import {
   uploadOfficeAttendanceAction,
   listUnverifiedAttendanceAction,
   verifyAttendanceNameAction,
+  verifyAttendanceNamesAction,
   ignoreAttendanceNameAction,
   addAttendanceEventAction,
   updateAttendanceEventAction,
@@ -86,6 +87,10 @@ export function TeamAttendance() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [unverified, setUnverified] = useState<UnverifiedGroup[]>([]);
+  // Who each unmatched sheet name is: the closest account, preselected; "" = leave it for now.
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  const unvRef = useRef<HTMLElement | null>(null);
+  const keyOf = (g: { name: string; email: string }) => `${g.name}|${g.email}`;
   const [open, setOpen] = useState<Set<string>>(new Set());
   // The one day being edited (its key); every other open day shows its read-only timeline.
   const [editing, setEditing] = useState<string | null>(null);
@@ -105,7 +110,10 @@ export function TeamAttendance() {
   function loadUnverified() {
     startTransition(async () => {
       const res = await listUnverifiedAttendanceAction();
-      if (res.ok) setUnverified(res.groups);
+      if (res.ok) {
+        setUnverified(res.groups);
+        setPicks((cur) => Object.fromEntries(res.groups.map((g) => [keyOf(g), cur[keyOf(g)] ?? g.suggestions[0]?.id ?? ""])));
+      }
     });
   }
   useEffect(loadUnverified, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -158,10 +166,11 @@ export function TeamAttendance() {
         const bits = [`${res.inserted} entr${res.inserted === 1 ? "y" : "ies"} added`];
         if (res.duplicates > 0) bits.push(`${res.duplicates} already there`);
         if (res.ignored > 0) bits.push(`${res.ignored} skipped (names you marked as not staff)`);
-        if (res.unmatched.length > 0) bits.push(`${res.unmatched.length} name${res.unmatched.length === 1 ? "" : "s"} need verifying below`);
+        if (res.unmatched.length > 0) bits.push(`${res.unmatched.length} name${res.unmatched.length === 1 ? " doesn't" : "s don't"} match an account: check the closest matches below and confirm`);
         if (res.range) bits.push(`showing ${fmtDay(res.range.from)} to ${fmtDay(res.range.to)}`);
         setNotice(bits.join(" · "));
         loadUnverified();
+        if (res.unmatched.length > 0) setTimeout(() => unvRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 600);
         if (fileRef.current) fileRef.current.value = "";
         // Show what was just uploaded: move the view to its dates, which also reloads it.
         // (If the dates are already in view the effect won't fire, so reload directly.)
@@ -188,20 +197,40 @@ export function TeamAttendance() {
       {notice && <div className="rda-note is-ok" role="status">{notice}</div>}
 
       {unverified.length > 0 && (
-        <section className="pg-card rda-card" aria-labelledby="rda-unv-h">
+        <section className="pg-card rda-card" aria-labelledby="rda-unv-h" ref={unvRef}>
           <div className="pg-card-head">
             <span className="pg-ico" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></svg>
             </span>
             <div className="pg-card-titles">
               <h2 id="rda-unv-h" className="pg-card-title">Needs verification</h2>
-              <div className="pg-card-sub">{unverified.length} name{unverified.length === 1 ? "" : "s"} on the sheet don&rsquo;t match an account. Nothing is added until you confirm.</div>
+              <div className="pg-card-sub">{unverified.length} name{unverified.length === 1 ? "" : "s"} on the sheet don&rsquo;t match an account. The closest person is picked for each; change any that are wrong, then confirm. Nothing is added until you do.</div>
             </div>
+            {(() => {
+              const chosen = unverified.filter((g) => picks[keyOf(g)]);
+              if (chosen.length === 0) return null;
+              const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "?";
+              return (
+                <button type="button" className="pg-btn primary" style={{ marginLeft: "auto" }} disabled={pending} onClick={() => setAsk({
+                  title: `Confirm ${chosen.length} match${chosen.length === 1 ? "" : "es"}?`,
+                  body: chosen.map((g) => `"${g.name || g.email}" → ${nameOf(picks[keyOf(g)])} (${g.count} swipe${g.count === 1 ? "" : "s"})`).join("\n")
+                    + "\n\nTheir swipes go on these people's attendance, and future uploads match these names automatically.",
+                  confirmLabel: "Confirm matches", tone: "primary",
+                  run: () => startTransition(async () => {
+                    const res = await verifyAttendanceNamesAction(chosen.map((g) => ({ name: g.name, email: g.email, userId: picks[keyOf(g)] })));
+                    if (!res.ok) { setError(res.message ?? "Couldn't confirm."); return; }
+                    setNotice(res.message ?? "Matched."); loadUnverified(); load();
+                  }),
+                })}>Confirm all matches ({chosen.length})</button>
+              );
+            })()}
           </div>
           {unverified.map((g) => (
             <UnverifiedRow
               key={`${g.name}|${g.email}`}
               group={g}
+              pick={picks[keyOf(g)] ?? ""}
+              onPick={(id) => setPicks((cur) => ({ ...cur, [keyOf(g)]: id }))}
               people={people}
               pending={pending}
               onVerify={(userId, label) => setAsk({
@@ -503,18 +532,22 @@ function EntryModal({
 /** One unrecognised name from the sheet, with likely accounts to confirm, or a way to pick someone else, or to ignore it. */
 function UnverifiedRow({
   group,
+  pick,
+  onPick,
   people,
   pending,
   onVerify,
   onIgnore,
 }: {
   group: UnverifiedGroup;
+  /** Who this name is, as picked (the closest match to start with); "" = not yet. */
+  pick: string;
+  onPick: (userId: string) => void;
   people: PickerPerson[];
   pending: boolean;
   onVerify: (userId: string, label: string) => void;
   onIgnore: () => void;
 }) {
-  const [other, setOther] = useState("");
   const label = (id: string) => people.find((p) => p.id === id)?.name ?? "";
   return (
     <div className="rda-unv">
@@ -526,19 +559,16 @@ function UnverifiedRow({
         <span className="rda-row-sub">{group.count} swipe{group.count === 1 ? "" : "s"} · {fmtDay(group.from)}{group.from === group.to ? "" : ` to ${fmtDay(group.to)}`}</span>
       </div>
       <div className="rda-unv-btns">
-        {group.suggestions.map((s) => (
-          <button key={s.id} type="button" className="pg-btn primary" disabled={pending} onClick={() => onVerify(s.id, s.label)}>
-            Yes, this is {s.label}
-          </button>
-        ))}
+        {group.suggestions.length > 0 && <span className="rda-soft" style={{ fontSize: 12.5 }}>{pick && pick === group.suggestions[0]?.id ? "Closest match:" : "Is:"}</span>}
         <div style={{ width: 230, maxWidth: "100%" }}>
-          <PersonPicker size="sm" people={people} value={other} onChange={setOther} placeholder={group.suggestions.length ? "Someone else…" : "Who is this?"} aria-label={`Who is ${group.name}?`} />
+          <PersonPicker size="sm" people={people} value={pick} onChange={onPick} placeholder="Who is this?" aria-label={`Who is ${group.name}?`} />
         </div>
-        {other && (
-          <button type="button" className="pg-btn" disabled={pending} onClick={() => onVerify(other, label(other))}>
+        {pick && (
+          <button type="button" className="pg-btn" disabled={pending} onClick={() => onVerify(pick, label(pick))}>
             Confirm
           </button>
         )}
+        {pick && <button type="button" className="rda-lnk" disabled={pending} onClick={() => onPick("")}>Skip for now</button>}
         <button type="button" className="rda-lnk is-danger" disabled={pending} onClick={onIgnore}>Not staff, ignore</button>
       </div>
     </div>
