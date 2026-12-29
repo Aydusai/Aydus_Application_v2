@@ -161,10 +161,11 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   useEffect(() => { if (reviewOpen && toApprove && toApprove.length === 0) setReviewOpen(false); }, [reviewOpen, toApprove]);
 
   const tabs: { key: AttendanceTab; label: string }[] = [
+    // Who is in, on leave or working from home (team-board.tsx): admins only, and
+    // the first thing they see on Attendance.
+    ...(isAdmin ? [{ key: "board" as const, label: "Who’s in" }] : []),
     { key: "apply", label: "Apply" },
     { key: "me", label: "Attendance" },
-    // Who is in, on leave or working from home (team-board.tsx). Admins only for now.
-    ...(isAdmin ? [{ key: "board" as const, label: "Team" }] : []),
   ];
 
   return (

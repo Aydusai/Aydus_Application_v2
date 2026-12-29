@@ -30,7 +30,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   // and the older ?tab=apply / team links still land where they did. Holidays is a
   // popup now: ?holidays=1 (or the older ?tab=holidays) opens it over Apply.
   const initialTab: AttendanceTab =
-    tab === "me" || tab === "attendance" ? "me" : tab === "board" && isAdmin ? "board" : tab === "team" && isAdmin ? "team" : "apply";
+    tab === "me" || tab === "attendance" ? "me" : tab === "board" && isAdmin ? "board" : tab === "team" && isAdmin ? "team"
+      // Admins open on Who's in; everyone else on Apply.
+      : tab === "apply" ? "apply" : isAdmin ? "board" : "apply";
   const initialHolidays = holidays === "1" || tab === "holidays";
   // Team Records opens on Leave records; ?view=balances / ?view=attendance open those tabs.
   const initialTeamView: TeamView = view === "balances" ? "balances" : view === "attendance" ? "attendance" : "records";
