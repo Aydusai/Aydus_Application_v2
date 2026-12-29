@@ -204,3 +204,13 @@ export async function updateSharedLogin(itemId: string, input: { url: string; us
     return { ok: true as const };
   });
 }
+
+/** Undoes createSharedLogin: the login goes to Bitwarden's trash (restorable for 30 days) and its collection is removed. */
+export async function deleteSharedLogin(itemId: string, collectionId: string): Promise<{ ok: true } | Fail> {
+  return withVault(async (s, c, orgId) => {
+    await bw(["delete", "item", itemId], c, { session: s });
+    await bw(["delete", "org-collection", collectionId, "--organizationid", orgId], c, { session: s });
+    syncedAt = 0;
+    return { ok: true as const };
+  });
+}

@@ -67,4 +67,13 @@ describe("saving logins into Bitwarden", () => {
     const res = await vault.readSharedLogin("00000000-0000-0000-0000-000000000000");
     expect(res).toEqual({ ok: false, message: "Bitwarden said: Not found." });
   });
+
+  it("deletes a login it saved: item to the trash, collection removed", async () => {
+    const created = await vault.createSharedLogin({ appName: "Temp", url: "", username: "t", password: "p" });
+    if (!created.ok) throw new Error(created.message);
+    expect(await vault.deleteSharedLogin(created.itemId, created.collection.id)).toEqual({ ok: true });
+    const s = state();
+    expect(s.items[created.itemId].deletedDate).toBe("now");
+    expect(s.collections.some((c: { id: string }) => c.id === created.collection.id)).toBe(false);
+  });
 });

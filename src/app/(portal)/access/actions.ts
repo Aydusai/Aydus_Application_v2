@@ -228,9 +228,20 @@ export async function deleteAppAction(id: string): Promise<Result> {
     revalidateAccess();
     return { ok: true, message: "It has history, so it was switched off instead of deleted." };
   }
+  // A login the portal saved into Bitwarden goes with the app (to Bitwarden's trash).
+  let cfg: { itemId?: unknown; collections?: unknown } = {};
+  try { cfg = JSON.parse(app.config || "{}"); } catch { /* none */ }
+  const firstCol = Array.isArray(cfg.collections) ? cfg.collections[0] : undefined;
+  const colId = typeof firstCol === "string" ? firstCol : String((firstCol as { id?: unknown } | undefined)?.id ?? "");
+  if (app.connector === "bitwarden" && typeof cfg.itemId === "string" && cfg.itemId && colId) {
+    const { deleteSharedLogin } = await import("@/lib/access/bitwarden-vault");
+    const res = await deleteSharedLogin(cfg.itemId, colId);
+    if (!res.ok) return { ok: false, message: `Couldn't remove its login from Bitwarden, so the app wasn't deleted. ${res.message}` };
+  }
   await prisma.accessApp.delete({ where: { id } });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.app_delete", target: app.key });
-  return done();
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.app_delete", target: app.key, meta: { bitwarden: typeof cfg.itemId === "string" } });
+  revalidateAccess();
+  return { ok: true, message: `Deleted ${app.name}.` };
 }
 
 /** Record who is already in a Google-group tool (e.g. Claude), so offboarding removes them later. */

@@ -431,7 +431,7 @@ function AppForm({ app, roles, onClose, onSaved }: {
   }
   function remove() {
     if (!app) return;
-    if (!confirm(`Delete ${app.name}? If anyone has had access through it, it's switched off instead.`)) return;
+    if (!confirm(`Delete ${app.name}?${savedItem ? " Its login is moved to Bitwarden's trash and its collection removed." : ""} If anyone has had access through it, it's switched off instead.`)) return;
     startT(async () => {
       const res = await deleteAppAction(app.id).catch(() => ({ ok: false, message: "Couldn't delete it." }));
       if (!res.ok) { setError(res.message || "Couldn't delete it."); return; }
@@ -473,7 +473,7 @@ function AppForm({ app, roles, onClose, onSaved }: {
   return (
     <Modal title={app ? app.name : "Add an app"} onClose={onClose} width={560}
       footer={<>
-        {app && byHand && <button type="button" className="pg-btn ar-del" onClick={remove} disabled={pending}>Delete</button>}
+        {app && (byHand || isBw) && <button type="button" className="pg-btn ar-del" onClick={remove} disabled={pending}>Delete</button>}
         <span style={{ flex: 1 }} />
         <button type="button" className="pg-btn" onClick={onClose}>Cancel</button>
         <button type="button" className="pg-btn primary" disabled={pending || (isBw && !vault)} onClick={save}>{pending ? (isBw && (bwMode === "new" || changeLogin) ? "Saving to Bitwarden…" : "Saving…") : app ? "Save" : "Add app"}</button>

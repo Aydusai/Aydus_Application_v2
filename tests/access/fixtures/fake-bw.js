@@ -32,5 +32,7 @@ switch (args.slice(0, 2).join(" ")) {
   case "create item": { const it = decode(); it.id = uid(); st.items[it.id] = it; save(); out(it); break; }
   case "get item": { const it = st.items[args[2]]; if (!it) { process.stderr.write("Not found."); process.exit(1); } out(it); break; }
   case "edit item": { const it = decode(); st.items[args[2]] = it; save(); out(it); break; }
+  case "delete item": if (!st.items[args[2]]) { process.stderr.write("Not found."); process.exit(1); } st.items[args[2]].deletedDate = "now"; save(); break;
+  case "delete org-collection": st.collections = st.collections.filter((c) => c.id !== args[2]); save(); break;
   default: process.stderr.write("unknown command " + args.join(" ")); process.exit(1);
 }

@@ -114,7 +114,13 @@ jobs:
           # Waits until the new tasks pass health checks (the release step runs first).
           # If they never do, ECS rolls back by itself and this step fails.
           aws ecs wait services-stable --cluster "$STACK" --services $SERVICES
-          STATE=$(aws ecs describe-services --cluster "$STACK" --services portal --query 'services[0].deployments[?status==`PRIMARY`].rolloutState' --output text)
+          # "Stable" can be reported a few seconds before ECS marks the rollout COMPLETED
+          # (false failure on 29 Dec 2026), so give it up to a minute.
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            STATE=$(aws ecs describe-services --cluster "$STACK" --services portal --query 'services[0].deployments[?status==`PRIMARY`].rolloutState' --output text)
+            [ "$STATE" = "IN_PROGRESS" ] || break
+            sleep 5
+          done
           if [ "$STATE" != "COMPLETED" ]; then
             echo "::error title=Rollout $STATE::The new version did not come up; the previous version is still serving. Check the /$STACK/portal logs."
             exit 1
