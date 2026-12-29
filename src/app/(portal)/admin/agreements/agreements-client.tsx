@@ -102,6 +102,19 @@ export function AgreementEditor({ initial, types }: {
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + token.length, a + token.length); });
   }
 
+  /** Turn the line the cursor is on into a section heading, or back into text. */
+  function toggleHeading() {
+    const el = area.current;
+    if (!el) return;
+    const at = el.selectionStart ?? 0;
+    const lineStart = body.lastIndexOf("\n", at - 1) + 1;
+    const isHeading = body.startsWith("## ", lineStart);
+    const next = isHeading ? body.slice(0, lineStart) + body.slice(lineStart + 3) : body.slice(0, lineStart) + "## " + body.slice(lineStart);
+    const moved = at + (isHeading ? -3 : 3);
+    setBody(next);
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(Math.max(lineStart, moved), Math.max(lineStart, moved)); });
+  }
+
   function addField() {
     const name = newField.trim();
     const key = fieldKey(name);
@@ -168,6 +181,18 @@ export function AgreementEditor({ initial, types }: {
 
       <div className={`agx-grid${preview ? " is-preview" : ""}`}>
         <div className="agx-paper">
+          <div className="agx-tools" role="toolbar" aria-label="Formatting">
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggleHeading} title="Make this line a section heading (##)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 5v14M15 5v14M5 12h10M19 9v10" /></svg>Heading
+            </button>
+            <span className="agx-tsep" aria-hidden="true" />
+            <select aria-label="Insert a field" value="" onChange={(e) => { if (e.target.value) insert(e.target.value); }}>
+              <option value="">{"{ }"} Insert field</option>
+              {BUILTIN_FIELDS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+              {custom.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+            </select>
+            <span className="agx-tnote">{fieldCount} {fieldCount === 1 ? "field" : "fields"} in use</span>
+          </div>
           <input className="agx-title" value={title} maxLength={120} aria-label="Title" onChange={(e) => setTitle(e.target.value)} />
           <div className="agx-ed">
             <div className="agx-mirror" aria-hidden="true"><Highlighted text={body} known={known} /></div>

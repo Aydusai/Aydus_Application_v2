@@ -17,3 +17,19 @@ export async function effectiveJobRoleId(u: { jobRoleId: string | null; designat
   }
   return u.jobRoleId;
 }
+
+/**
+ * Make sure a role exists under Apps and roles, so a role typed in once (a
+ * new hire, a joining link) can be given apps straight away. Matched without
+ * case or extra spaces, so "content strategist" never makes a second one.
+ */
+export async function ensureJobRole(name: string | null | undefined): Promise<void> {
+  const clean = (name ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+  if (!clean) return;
+  const roles = await prisma.jobRole.findMany({ select: { name: true, key: true } });
+  if (roles.some((r) => designationKey(r.name) === designationKey(clean))) return;
+  const base = clean.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "role";
+  let key = base;
+  for (let i = 2; roles.some((r) => r.key === key); i++) key = `${base}-${i}`;
+  await prisma.jobRole.create({ data: { key, name: clean } }).catch(() => undefined); // a race with another save is fine
+}

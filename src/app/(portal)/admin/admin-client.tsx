@@ -176,7 +176,7 @@ export function EmployeeForm({
       workMode,
       gender,
       ...(isCreate && isEmployee ? { access } : {}),
-      ...(!isCreate ? { designation } : {}),
+      designation,
     };
 
     startT(async () => {
@@ -234,7 +234,7 @@ export function EmployeeForm({
       <>
         <div key={formKey} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {typeField}
-          {nameField}
+          <div className="adm2-row2">{nameField}<label className="adm2-field"><span>Role</span><RolePicker className="adm2-input" value={designation} onChange={setDesignation} /></label></div>
           <div className="adm2-row2">{workField}{personalField}</div>
           <div className="adm2-row2">{dobField}{joinField}</div>
           {isEmployee && canGrantAdmin && (

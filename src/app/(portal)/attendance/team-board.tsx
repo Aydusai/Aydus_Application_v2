@@ -2,9 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { teamBoardAction, type BoardData } from "@/app/team-board-actions";
-import { BOARD_LABEL, boardDays, isSunday, type BoardCell } from "@/lib/team-board";
-
-const DAYS_SHOWN = 7;
+import { BOARD_LABEL, boardDays, isSunday, mondayOf, type BoardCell } from "@/lib/team-board";
 
 const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const parts = (iso: string) => {
@@ -34,20 +32,26 @@ function CellMark({ c }: { c: BoardCell }) {
   switch (c.status) {
     case "WFH": return <span className={`wb-soft${p}`}>WFH</span>;
     case "REMOTE": return <span className="wb-soft">Remote</span>;
-    case "EL": return <span className={`wb-leave${p}`}>EL</span>;
-    case "SL": return <span className={`wb-leave${p}`}>SL</span>;
+    case "EL": return <span className={`wb-leave${p}`}>Earned leave</span>;
+    case "SL": return <span className={`wb-leave${p}`}>Sick leave</span>;
     case "LEAVE": return <span className={`wb-leave${p}`}>Leave</span>;
     default: return null; // in office, holiday, Sunday
   }
 }
 
 /**
- * Who's in (admins only): everyone on the team for a week, starting today.
+ * Who's in (admins only): everyone on the team, Monday to Sunday. This week
+ * starts at today (past days don't matter); later weeks are whole.
  * A blank cell means in the office; only time away is written, and only
  * leave gets a colour. Holidays and Sundays are shaded columns.
  */
 export function TeamBoard() {
-  const [start, setStart] = useState(todayIST);
+  // The Monday of the week shown. This week shows today to Sunday.
+  const [week, setWeek] = useState(() => mondayOf(todayIST()));
+  const today = todayIST();
+  const thisWeek = week === mondayOf(today);
+  const start = thisWeek ? today : week;
+  const count = thisWeek ? 7 - Math.max(0, boardDays(week, 7).indexOf(today)) : 7;
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState("");
   const [pending, startT] = useTransition();
@@ -55,21 +59,20 @@ export function TeamBoard() {
   useEffect(() => {
     startT(async () => {
       try {
-        const r = await teamBoardAction(start, DAYS_SHOWN);
+        const r = await teamBoardAction(start, count);
         if (r.ok) { setData(r.data); setError(""); } else setError(r.message);
       } catch {
         setError("Couldn't load the team. Reload the page and try again.");
       }
     });
-  }, [start]);
+  }, [start, count]);
 
   // A week earlier or later (dates are UTC calendar days, so no time-zone drift).
   const shift = (weeks: number) => {
-    const [y, m, d] = start.split("-").map(Number);
-    setStart(new Date(Date.UTC(y, m - 1, d + 7 * weeks)).toISOString().slice(0, 10));
+    const [y, m, d] = week.split("-").map(Number);
+    setWeek(new Date(Date.UTC(y, m - 1, d + 7 * weeks)).toISOString().slice(0, 10));
   };
-  const days = boardDays(start, DAYS_SHOWN);
-  const fromToday = start === todayIST();
+  const days = boardDays(start, count);
   const shaded = (d: string) => isSunday(d) || !!data?.holidays[d];
 
   return (
@@ -80,8 +83,8 @@ export function TeamBoard() {
           <div className="wb-sub">{rangeLabel(days[0], days[days.length - 1])}{data ? ` · ${data.rows.length} people` : ""}</div>
         </div>
         <div className="wb-nav">
-          <button type="button" className="wb-btn" onClick={() => shift(-1)} aria-label="Previous week" disabled={pending}>{ARROW("l")}</button>
-          {!fromToday && <button type="button" className="wb-btn wb-today" onClick={() => setStart(todayIST())} disabled={pending}>Today</button>}
+          {!thisWeek && <button type="button" className="wb-btn" onClick={() => shift(-1)} aria-label="Previous week" disabled={pending}>{ARROW("l")}</button>}
+          {!thisWeek && <button type="button" className="wb-btn wb-today" onClick={() => setWeek(mondayOf(todayIST()))} disabled={pending}>This week</button>}
           <button type="button" className="wb-btn" onClick={() => shift(1)} aria-label="Next week" disabled={pending}>{ARROW("r")}</button>
         </div>
       </div>
@@ -134,8 +137,7 @@ export function TeamBoard() {
         </div>
       )}
       <p className="wb-foot">
-        A blank cell means in the office. <b>WFH</b> work from home · <span className="wb-leave">EL</span> earned leave ·{" "}
-        <span className="wb-leave">SL</span> sick leave (menstrual leave shows here) · <span className="wb-leave">Leave</span> other leave.
+        A blank cell means in the office. <b>WFH</b> means working from home. Leave is shown by type; menstrual leave shows as sick leave.
         Faded means waiting for approval.
       </p>
     </section>

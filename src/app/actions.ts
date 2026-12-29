@@ -64,6 +64,7 @@ import { spaceHref } from "@/lib/space-url";
 import { lookupIfsc, type IfscResult } from "@/lib/ifsc";
 import { googleAddressInUse } from "@/lib/access/connectors/googleAuth";
 import { applyJoiningCredit, computeExitSettlement } from "@/lib/leave-engine";
+import { ensureJobRole } from "@/lib/access/designation";
 import {
   fetchEscalationChannels,
   saveEscalationChannels,
@@ -479,6 +480,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
       status: d.status,
       workMode: d.workMode,
       gender: d.gender || null,
+      designation: d.designation || null,
       ...hrFields(d),
       passwordHash: hashPassword(tempPassword),
       mustChangePassword: true,
@@ -506,6 +508,7 @@ export async function createEmployee(input: EmployeeInput): Promise<Result> {
     }
   }
 
+  if (d.designation) await ensureJobRole(d.designation);
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.create", target: email, meta: { userType: d.userType } });
   revalidatePath("/admin/employees");
   const label = d.userType === "EXTERNAL" ? "External login" : "Employee";
@@ -762,6 +765,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
       ...hrFields(d),
     },
   });
+  if (d.designation) await ensureJobRole(d.designation);
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.update", target: email,
     meta: { roleChanged, status: d.status } });
   if (settlement) {
@@ -1023,11 +1027,13 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
       inviteName: parsed.data.name,
       designation: parsed.data.designation,
       agreementValues: JSON.stringify(agreementValues),
+      // (the role is added under Apps and roles below, so it can be given apps right away)
       createdById: actor.id,
       createdByEmail: actor.email,
       expiresAt: new Date(Date.now() + ONBOARD_INVITE_DAYS * 24 * 3600 * 1000),
     },
   });
+  await ensureJobRole(parsed.data.designation);
 
   const base = process.env.AUTH_URL || "http://localhost:3000";
   const url = `${base}/join?token=${encodeURIComponent(rawToken)}`;

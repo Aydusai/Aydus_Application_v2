@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { saveRoleAppsAction, saveAppAction, deleteAppAction, deleteRoleAction } from "@/app/(portal)/access/actions";
 import type { AppsAndRolesData, Person } from "@/lib/access/queries";
-import { CONNECTOR_KEYS, CONNECTOR_LABELS, CONNECTOR_HELP, TIERS, TIER_LABELS, type ConnectorKey, type Tier } from "@/lib/access/types";
+import { CONNECTOR_HELP, TIERS, TIER_LABELS, type ConnectorKey, type Tier } from "@/lib/access/types";
 import { Modal, Field, Toggle, Banner, monoArea } from "@/app/(portal)/access/ui";
 import { PersonAvatar } from "@/app/(portal)/avatar";
 
@@ -16,6 +16,20 @@ const PLUS = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke=
 const DOTS = <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>;
 const X = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>;
 const NEW_CAT = "__new__";
+
+/** How access is given, in plain words, most used first. */
+const PLATFORMS: { key: ConnectorKey; label: string; help: string }[] = [
+  { key: "manual", label: "Someone gives access by hand", help: "Creates a to-do for the person below when someone needs access." },
+  { key: "google_login", label: "Sign in with Google", help: "They sign in with their Aydus Google account. Nothing to set up per person." },
+  { key: "bitwarden", label: "Shared login (Bitwarden)", help: "Shares the login through a Bitwarden collection, set under More settings." },
+  { key: "google_workspace", label: "Google Workspace account", help: "Creates their Aydus Google account. Only for Google Workspace itself." },
+  { key: "google_group", label: "Google Group", help: "Adds them to a Google Group, set under More settings." },
+  { key: "sideshift", label: "SideShift (connected)", help: "Only for the SideShift app: adds them to the SideShift team through its API." },
+  { key: "instantly", label: "Instantly (connected)", help: "Only for the Instantly app: adds them to the Instantly workspace through its API." },
+  { key: "scim", label: "SCIM (advanced)", help: "For tools that support SCIM. Needs settings under More settings." },
+  { key: "mock", label: "Test only (simulated)", help: "Pretends to give access. For testing; gives no real access." },
+];
+const tierFor = (c: ConnectorKey): Tier => (c === "manual" || c === "mock" ? "C" : c.startsWith("google") ? "A" : "B");
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -51,6 +65,7 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
   const [menu, setMenu] = useState<{ role: string; rect: DOMRect } | null>(null);
   const [appForm, setAppForm] = useState<App | "new" | null>(null);
   const [roleForm, setRoleForm] = useState(false);
+  const [showUnused, setShowUnused] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startT] = useTransition();
   useEffect(() => { setState(initial); setAdded([]); }, [initial]);
@@ -82,6 +97,9 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
     });
   }
 
+  // Roles nobody has stay out of the way unless asked for (or just added).
+  const unusedCount = data.roles.filter((r) => r.people === 0).length;
+  const shownRoles = roleNames.filter((n) => showUnused || added.includes(n) || (data.roles.find((r) => r.designation === n)?.people ?? 0) > 0 || editing === n);
   const rolesFor = (appId: string) => roleNames.filter((n) => (state[n] ?? []).some((x) => x.appId === appId));
 
   return (
@@ -117,7 +135,7 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
                 </tr>
               </thead>
               <tbody>
-                {roleNames.map((name) => {
+                {shownRoles.map((name) => {
                   const row = data.roles.find((r) => r.designation === name);
                   const members = row?.members ?? [];
                   const apps = state[name] ?? [];
@@ -218,7 +236,10 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
 
       {view === "roles" && roleNames.length > 0 && (
         <div className="ar-foot">
-          <span className="ar-foot-note">{dirty ? `${plural(changed.length, "role")} changed` : "Change a role’s apps from its menu, then save."}</span>
+          <span className="ar-foot-note">
+            {dirty ? `${plural(changed.length, "role")} changed` : "Change a role’s apps from its menu, then save."}
+            {unusedCount > 0 && <> · <button type="button" className="ar-lnk" onClick={() => setShowUnused(!showUnused)}>{showUnused ? "Hide" : "Show"} {plural(unusedCount, "role")} nobody has</button></>}
+          </span>
           <button type="button" className="pg-btn" onClick={cancel} disabled={pending || !dirty}>Cancel</button>
           <button type="button" className="pg-btn primary" onClick={save} disabled={pending || !dirty}>{pending ? "Saving…" : "Save changes"}</button>
         </div>
@@ -311,6 +332,7 @@ function AppForm({ app, categories, roles, rolesWithApp, onClose, onSaved, onDel
   const [more, setMore] = useState(false);
   const [connector, setConnector] = useState<ConnectorKey>((app?.connector as ConnectorKey) ?? "manual");
   const [tier, setTier] = useState<Tier>((app?.tier as Tier) ?? "C");
+  const platform = PLATFORMS.find((p) => p.key === connector);
   const [levels, setLevels] = useState(app?.levels ?? "member");
   const [config, setConfig] = useState(app?.config ?? "{}");
   const [identity, setIdentity] = useState(app?.identity ?? false);
@@ -355,26 +377,16 @@ function AppForm({ app, categories, roles, rolesWithApp, onClose, onSaved, onDel
         <Field label="App name">
           <input className="ax-input" autoFocus={!app} value={name} maxLength={80} placeholder="e.g. Notion" onChange={(e) => setName(e.target.value)} />
         </Field>
-        <div className="ax-grid">
-          <Field label="Category">
-            {newCat ? (
-              <span style={{ display: "flex", gap: 6 }}>
-                <input className="ax-input" autoFocus value={category} maxLength={40} placeholder="e.g. Design" style={{ flex: 1, minWidth: 0 }} onChange={(e) => setCategory(e.target.value)} />
-                <button type="button" className="pg-btn" onClick={() => { setNewCat(false); setCategory(categories[0] ?? "General"); }}>Cancel</button>
-              </span>
-            ) : (
-              <select className="ax-input" value={categories.includes(category) ? category : ""}
-                onChange={(e) => { if (e.target.value === NEW_CAT) { setNewCat(true); setCategory(""); } else setCategory(e.target.value); }}>
-                {!categories.includes(category) && <option value="">{category || "Choose"}</option>}
-                {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-                <option value={NEW_CAT}>+ New category…</option>
-              </select>
-            )}
-          </Field>
-          <Field label="Who looks after it" hint="Optional. Gets the to-do when someone needs access.">
+        <Field label="How they get access" hint={platform?.help}>
+          <select className="ax-input" value={connector} onChange={(e) => { const c = e.target.value as ConnectorKey; setConnector(c); setTier(tierFor(c)); }}>
+            {PLATFORMS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+        </Field>
+        {connector === "manual" && (
+          <Field label="Who gives access" hint="Gets the to-do when someone joins or leaves.">
             <input className="ax-input" type="email" value={owner} placeholder="name@aydus.co" onChange={(e) => setOwner(e.target.value)} />
           </Field>
-        </div>
+        )}
         <fieldset className="ar-roles">
           <legend>Roles that get it</legend>
           {roles.length === 0 ? <span className="ar-none">No roles yet. Add one first.</span> : (
@@ -393,16 +405,31 @@ function AppForm({ app, categories, roles, rolesWithApp, onClose, onSaved, onDel
         </fieldset>
 
         <button type="button" className="ar-more" aria-expanded={more} onClick={() => setMore(!more)}>
-          {more ? "Hide" : "More"} settings <span className="ar-more-sub">{CONNECTOR_LABELS[connector]}{enabled ? "" : " · Off"}</span>
+          {more ? "Hide" : "More"} settings <span className="ar-more-sub">{category}{enabled ? "" : " · Off"}</span>
         </button>
         {more && (
           <div className="ar-more-body">
             <div className="ax-grid">
-              <Field label="How access is given">
-                <select className="ax-input" value={connector} onChange={(e) => { const c = e.target.value as ConnectorKey; setConnector(c); if (c === "manual") setTier("C"); }}>
-                  {CONNECTOR_KEYS.map((k) => <option key={k} value={k}>{CONNECTOR_LABELS[k]}</option>)}
-                </select>
+              <Field label="Category">
+                {newCat ? (
+                  <span style={{ display: "flex", gap: 6 }}>
+                    <input className="ax-input" autoFocus value={category} maxLength={40} placeholder="e.g. Design" style={{ flex: 1, minWidth: 0 }} onChange={(e) => setCategory(e.target.value)} />
+                    <button type="button" className="pg-btn" onClick={() => { setNewCat(false); setCategory(categories[0] ?? "General"); }}>Cancel</button>
+                  </span>
+                ) : (
+                  <select className="ax-input" value={categories.includes(category) ? category : ""}
+                    onChange={(e) => { if (e.target.value === NEW_CAT) { setNewCat(true); setCategory(""); } else setCategory(e.target.value); }}>
+                    {!categories.includes(category) && <option value="">{category || "Choose"}</option>}
+                    {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                    <option value={NEW_CAT}>+ New category…</option>
+                  </select>
+                )}
               </Field>
+              {connector !== "manual" && (
+                <Field label="Owner (optional)" hint="Gets told about problems with this app.">
+                  <input className="ax-input" type="email" value={owner} placeholder="name@aydus.co" onChange={(e) => setOwner(e.target.value)} />
+                </Field>
+              )}
               <Field label="Tier">
                 <select className="ax-input" value={tier} onChange={(e) => setTier(e.target.value as Tier)}>
                   {TIERS.map((t) => <option key={t} value={t}>{TIER_LABELS[t]}</option>)}
