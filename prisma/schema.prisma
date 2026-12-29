@@ -551,6 +551,10 @@ model Board {
   // Set for SPACE boards: the space whose goals and tasks this board holds
   // (one per space). Its people are the space's members.
   campaignId  String?       @unique
+  // Personal (DEFAULT) boards an admin made private: hidden from "Team boards"
+  // access. Only its owner, the Super Admin and the people on members (for a
+  // personal board: the people an admin gave access) see it.
+  isPrivate   Boolean       @default(false)
   owner       User?         @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   createdById String?
   members     BoardMember[]

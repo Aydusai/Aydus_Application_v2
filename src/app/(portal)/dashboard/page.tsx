@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { requireUser, can, fmtDate, isAdminAccess, ticketVisibleWhere } from "@/lib/core";
+import { requireUser, can, fmtDate, isAdminAccess, ticketVisibleWhere, personalBoardsVisibleWhere } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { Notices, AddTaskButton, type NoticeItem } from "./dashboard-client";
 import { canManageAccess } from "@/lib/access/guard";
@@ -227,6 +227,7 @@ export default async function DashboardPage() {
         type: "DEFAULT",
         ownerId: { not: user.id },
         owner: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
+        ...personalBoardsVisibleWhere(user),
       },
       select: {
         slug: true,

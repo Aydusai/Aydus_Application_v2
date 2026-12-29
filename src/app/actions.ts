@@ -2104,8 +2104,11 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   // Staff boards only - never the Super Admin's, never an external login's.
   const viewableOwner =
     !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
+  // A private board is closed to team access; people an admin gave access (its
+  // members) open and edit it like team access does.
   const viewsTeam =
-    board.type === "DEFAULT" && viewableOwner && actor.permissions.includes("kanban.view_team");
+    board.type === "DEFAULT" && (board.members.some((m) => m.userId === actor.id) ||
+      (viewableOwner && !board.isPrivate && actor.permissions.includes("kanban.view_team")));
   const canView = isSuper || own || viewsTeam;
   // Shared boards work like Spaces: every member has full access - view it, edit
   // its tasks, rename it, and add or remove people. Whoever you trust with the

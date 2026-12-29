@@ -1,4 +1,4 @@
-import { can, boardSwitcherOptions, defaultBoardName, fmtDate, namesByIds, weekMondayOf, loadGoalStatuses, goalStatusIdFor, priorityIdFor, type SessionUser } from "@/lib/core";
+import { can, boardSwitcherOptions, personalBoardsVisibleWhere, defaultBoardName, fmtDate, namesByIds, weekMondayOf, loadGoalStatuses, goalStatusIdFor, priorityIdFor, type SessionUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import type { BoardTask } from "./kanban/kanban-client";
 import type { PersonNote } from "./weekly-goals/weekly-goals-client";
@@ -100,9 +100,11 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
       ? !!(await prisma.campaignMember.findFirst({ where: { campaignId: board.campaignId, userId: user.id }, select: { userId: true } }))
       : board.members.some((m) => m.userId === user.id);
   // "View team boards" edits anyone's personal board (staff only), like its owner.
+  // A private board is closed to that; people an admin gave access edit it too.
   const viewsTeam =
-    board.type === "DEFAULT" && !!board.owner && board.owner.role.name !== "SUPER_ADMIN" &&
-    board.owner.userType === "EMPLOYEE" && can(user, "kanban.view_team");
+    board.type === "DEFAULT" && (board.members.some((m) => m.userId === user.id) || (
+      !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && !board.isPrivate &&
+      board.owner.userType === "EMPLOYEE" && can(user, "kanban.view_team")));
   const canEdit = isSuper || own || viewsTeam;
   const selfId = board.type === "DEFAULT" ? board.ownerId : user.id;
   const raisers = await namesByIds([...board.tasks.map((t) => t.createdById), ...board.tasks.flatMap((t) => idsOf(t.assignedTo))]);
@@ -175,6 +177,8 @@ export async function loadTeamBoardTasks(user: SessionUser) {
       // Staff only: never the Super Admin's own account, never external logins,
       // and people who have left drop out (their work stays in the database).
       owner: { role: { name: { not: "SUPER_ADMIN" } }, status: "ACTIVE", userType: "EMPLOYEE" },
+      // Private boards only for the people an admin gave access (and their owner).
+      OR: [personalBoardsVisibleWhere(user), { ownerId: user.id }],
     },
     select: { id: true, ownerId: true, owner: { select: { id: true, name: true, email: true } } },
   });

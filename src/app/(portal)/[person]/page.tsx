@@ -22,7 +22,7 @@ export default async function PersonBoardPage({
 
   const board = await prisma.board.findFirst({
     where: { slug: person, type: "DEFAULT" },
-    select: { id: true, slug: true, ownerId: true, owner: { select: { id: true, name: true, email: true, userType: true, status: true, role: { select: { name: true } } } } },
+    select: { id: true, slug: true, ownerId: true, isPrivate: true, members: { where: { userId: user.id }, select: { userId: true } }, owner: { select: { id: true, name: true, email: true, userType: true, status: true, role: { select: { name: true } } } } },
   });
   if (!board) {
     // Projects share this address space: team.aydus.co/<project>.
@@ -42,10 +42,12 @@ export default async function PersonBoardPage({
 
   const isSuper = user.role === "SUPER_ADMIN";
   const isOwn = owner.id === user.id;
-  const staffOwner = owner.role.name !== "SUPER_ADMIN" && owner.userType === "EMPLOYEE";
+  // A private board is closed to team access; people an admin gave access see all of it.
+  const staffOwner = owner.role.name !== "SUPER_ADMIN" && owner.userType === "EMPLOYEE" && !board.isPrivate;
+  const granted = board.members.length > 0;
   // Weekly goals: Team Weekly Goals access, or View team boards (which covers the whole Board).
-  const canGoals = isOwn || isSuper || (staffOwner && (can(user, "weeklygoals.manage") || can(user, "kanban.view_team")));
-  const canTasks = isOwn || isSuper || (staffOwner && can(user, "kanban.view_team"));
+  const canGoals = isOwn || isSuper || granted || (staffOwner && (can(user, "weeklygoals.manage") || can(user, "kanban.view_team")));
+  const canTasks = isOwn || isSuper || granted || (staffOwner && can(user, "kanban.view_team"));
   if (!canGoals && !canTasks) redirect("/?denied=1");
 
   const [goals, tasks, switcher] = await Promise.all([

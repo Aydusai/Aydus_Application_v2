@@ -1,11 +1,10 @@
 import { redirect } from "next/navigation";
-import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, accessOf, ticketVisibleWhere } from "@/lib/core";
+import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, accessOf, ticketVisibleWhere, personalBoardsVisibleWhere } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
 import { PortalTopbar, NotificationBell, SidebarProfile, type NotificationItem } from "./notifications";
 import { EnvBanner } from "./env-banner";
 import { AvatarPhotosProvider } from "./avatar";
-import { canSeeTeamBoards } from "./board-data";
 import { avatarSrc } from "@/lib/avatar";
 import { canManageAccess } from "@/lib/access/guard";
 import { isPeopleManager, pendingApprovalsFor } from "@/lib/access/approvals";
@@ -44,11 +43,13 @@ export default async function PortalLayout({ children }: { children: React.React
     }),
     // Personal boards belong to their owner alone - only the Super Admin and
     // anyone holding "View team boards" or "Team Weekly Goals access" sees the rest.
-    canSeeTeamBoards(user)
+    // A private board shows only to the people an admin gave access.
+    !isExternal
       ? prisma.board.findMany({
           where: {
             type: "DEFAULT",
             ownerId: { not: user.id },
+            ...personalBoardsVisibleWhere(user),
             owner: {
               // The Super Admin is the portal's own account, not a member of
               // staff - its board is left out here as it is from every other

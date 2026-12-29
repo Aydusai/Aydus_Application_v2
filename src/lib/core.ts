@@ -182,6 +182,22 @@ export function isAdminAccess(user: { role: string; permissions: string[] }): bo
   return user.role === "SUPER_ADMIN" || user.permissions.includes("users.manage") || user.permissions.includes("permissions.manage");
 }
 
+/** Holds team-board access by permission: "Team boards" or "Team Weekly Goals access". */
+export function hasTeamBoardPermission(user: { role: string; permissions: string[] }): boolean {
+  return user.role === "SUPER_ADMIN" || user.permissions.includes("kanban.view_team") || user.permissions.includes("weeklygoals.manage");
+}
+
+/**
+ * Which other people's personal boards this person may see, as a Prisma filter
+ * on Board. Team access sees every board that isn't private; anyone sees the
+ * boards an admin gave them access to (members). The Super Admin sees all.
+ */
+export function personalBoardsVisibleWhere(user: { id: string; role: string; permissions: string[] }) {
+  if (user.role === "SUPER_ADMIN") return {};
+  const granted = { members: { some: { userId: user.id } } };
+  return hasTeamBoardPermission(user) ? { OR: [{ isPrivate: false }, granted] } : granted;
+}
+
 /** Everyone on the team can create a space; external logins can't. */
 export function canCreateSpaces(user: { role: string; userType?: string | null }): boolean {
   return user.role === "SUPER_ADMIN" || user.userType !== "EXTERNAL";
@@ -343,8 +359,10 @@ export async function boardSwitcherOptions(
   user: SessionUser
 ): Promise<{ id: string; label: string; href: string }[] | null> {
   const isSuper = user.role === "SUPER_ADMIN";
-  // Either team permission opens other people's Boards (each its own half).
-  if (!isSuper && !user.permissions.includes("kanban.view_team") && !user.permissions.includes("weeklygoals.manage")) return null;
+  // Either team permission opens other people's Boards (each its own half), and
+  // so does an admin giving someone access to a board.
+  const granted = await prisma.board.count({ where: { type: "DEFAULT", members: { some: { userId: user.id } } } });
+  if (!hasTeamBoardPermission(user) && granted === 0) return null;
   // A person's Board lives at /<slug>; a shared board at /kanban/<slug>.
   const personHref = (b: { id: string; slug: string | null }) => (b.slug ? `/${b.slug}` : `/kanban?b=${b.id}`);
   const href = (b: { id: string; slug: string | null }) => (b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`);
@@ -361,6 +379,7 @@ export async function boardSwitcherOptions(
         type: "DEFAULT",
         ownerId: { not: user.id },
         owner: { role: { name: { not: "SUPER_ADMIN" } }, status: "ACTIVE", ...(isSuper ? {} : { userType: "EMPLOYEE" }) },
+        ...personalBoardsVisibleWhere(user),
       },
       select: { id: true, slug: true, owner: { select: { name: true, email: true } } },
     }),
