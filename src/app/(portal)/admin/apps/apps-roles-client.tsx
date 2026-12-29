@@ -140,7 +140,8 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
                   const members = row?.members ?? [];
                   const apps = state[name] ?? [];
                   const isEditing = editing === name;
-                  const unused = data.apps.filter((a) => a.enabled && !apps.some((x) => x.appId === a.id));
+                  // Switched-off apps can be mapped too; they are handed out once switched on.
+                  const unused = data.apps.filter((a) => !apps.some((x) => x.appId === a.id));
                   return (
                     <tr key={name} className={isEditing ? "is-editing" : undefined}>
                       <td>
@@ -167,7 +168,7 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
                                 <button type="button" aria-label={`Remove ${app.name}`} onClick={() => setApps(name, apps.filter((y) => y.appId !== x.appId))}>{X}</button>
                               </span>
                             ) : (
-                              <span key={x.appId} className="ar-chip">{app.name}{showLevel && <em>{x.level}</em>}</span>
+                              <span key={x.appId} className="ar-chip" title={app.enabled ? undefined : "Switched off: handed out once it is switched on"}>{app.name}{showLevel && <em>{x.level}</em>}{!app.enabled && <em>off</em>}</span>
                             );
                           })}
                           {isEditing && unused.length > 0 && (
@@ -177,7 +178,7 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
                                 if (app) setApps(name, [...apps, { appId: app.id, level: app.levelList[0] ?? "member" }]);
                               }}>
                               <option value="">+ Add app</option>
-                              {unused.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                              {unused.map((a) => <option key={a.id} value={a.id}>{a.name}{a.enabled ? "" : " (off)"}</option>)}
                             </select>
                           )}
                         </div>
