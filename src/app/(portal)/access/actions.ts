@@ -402,3 +402,89 @@ export async function checkBitwardenCollectionAction(id: string): Promise<{ ok: 
   const { collectionExists } = await import("@/lib/access/connectors/bitwarden");
   return { ok: true, found: await collectionExists(id) };
 }
+
+// ─── Logins saved into Bitwarden ─────────────────────────────────────
+// Add app › Shared login: the admin types the login once; it goes straight
+// into Bitwarden (a collection named after the app) and is never stored here.
+
+const vaultLoginSchema = z.object({
+  url: z.string().trim().max(500).default(""),
+  username: z.string().max(300).default(""),
+  password: z.string().max(1000).default(""),
+});
+
+/** Whether the form can save logins into Bitwarden, and the collections already there (by name) with the app using each. */
+export async function bitwardenVaultAction(): Promise<{ ok: boolean; configured: boolean; collections: { id: string; name: string; usedBy: string | null }[]; message?: string }> {
+  const actor = await manager();
+  if (!actor) return { ...DENIED, configured: false, collections: [] };
+  const vault = await import("@/lib/access/bitwarden-vault");
+  if (!(await vault.vaultConfigured())) return { ok: true, configured: false, collections: [] };
+  const res = await vault.listCollections();
+  if (!res.ok) return { ok: false, configured: true, collections: [], message: res.message };
+  const apps = await prisma.accessApp.findMany({ where: { connector: "bitwarden" }, select: { name: true, config: true } });
+  const usedBy = new Map<string, string>();
+  for (const a of apps) {
+    try {
+      const cols = (JSON.parse(a.config || "{}") as { collections?: unknown }).collections;
+      for (const c of Array.isArray(cols) ? cols : []) {
+        const id = typeof c === "string" ? c : String((c as { id?: unknown })?.id ?? "");
+        if (id) usedBy.set(id.toLowerCase(), a.name);
+      }
+    } catch { /* skip */ }
+  }
+  return { ok: true, configured: true, collections: res.collections.map((c) => ({ ...c, usedBy: usedBy.get(c.id.toLowerCase()) ?? null })) };
+}
+
+/** Saves a new login into Bitwarden for an app that's about to be added. */
+export async function createBitwardenLoginAction(input: { appName: string; url?: string; username?: string; password?: string }): Promise<Result & { collectionId?: string; collectionName?: string; itemId?: string }> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const appName = String(input?.appName ?? "").trim().slice(0, 80);
+  const p = vaultLoginSchema.safeParse(input ?? {});
+  if (!appName) return { ok: false, message: "Name the app." };
+  if (!p.success) return { ok: false, message: "Check the login details." };
+  if (!p.data.username.trim() || !p.data.password) return { ok: false, message: "Enter the login ID and password." };
+  const key = toSlug(appName);
+  if (await prisma.accessApp.findUnique({ where: { key }, select: { id: true } })) return { ok: false, message: "There's already an app with that name." };
+  const { createSharedLogin } = await import("@/lib/access/bitwarden-vault");
+  const res = await createSharedLogin({ appName, url: p.data.url, username: p.data.username.trim(), password: p.data.password });
+  if (!res.ok) return res;
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.bitwarden_login_create", target: key, meta: { collection: res.collection.id } });
+  return { ok: true, collectionId: res.collection.id, collectionName: res.collection.name, itemId: res.itemId };
+}
+
+/** The login saved in Bitwarden for an app: its ID and page, never the password. */
+export async function readBitwardenLoginAction(appId: string): Promise<Result & { username?: string; url?: string }> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const itemId = await appItemId(appId);
+  if (!itemId) return { ok: false, message: "This app's login wasn't saved from here." };
+  const { readSharedLogin } = await import("@/lib/access/bitwarden-vault");
+  const res = await readSharedLogin(itemId);
+  return res.ok ? { ok: true, username: res.login.username, url: res.login.url } : res;
+}
+
+/** Changes an app's login in Bitwarden. A blank password keeps the current one. */
+export async function updateBitwardenLoginAction(appId: string, input: { url?: string; username?: string; password?: string }): Promise<Result> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const p = vaultLoginSchema.safeParse(input ?? {});
+  if (!p.success || !p.data.username.trim()) return { ok: false, message: "Enter the login ID." };
+  const itemId = await appItemId(appId);
+  if (!itemId) return { ok: false, message: "This app's login wasn't saved from here." };
+  const { updateSharedLogin } = await import("@/lib/access/bitwarden-vault");
+  const res = await updateSharedLogin(itemId, { url: p.data.url, username: p.data.username.trim(), password: p.data.password || undefined });
+  if (!res.ok) return res;
+  const app = await prisma.accessApp.findUnique({ where: { id: appId }, select: { key: true } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.bitwarden_login_update", target: app?.key ?? appId, meta: { passwordChanged: !!p.data.password } });
+  return { ok: true };
+}
+
+async function appItemId(appId: string): Promise<string | null> {
+  const app = await prisma.accessApp.findUnique({ where: { id: String(appId ?? "") }, select: { connector: true, config: true } });
+  if (!app || app.connector !== "bitwarden") return null;
+  try {
+    const id = (JSON.parse(app.config || "{}") as { itemId?: unknown }).itemId;
+    return typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+  } catch { return null; }
+}

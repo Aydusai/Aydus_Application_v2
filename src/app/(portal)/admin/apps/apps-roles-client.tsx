@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { saveRoleAppsAction, saveAppAction, deleteAppAction, deleteRoleAction, checkBitwardenCollectionAction } from "@/app/(portal)/access/actions";
+import { saveRoleAppsAction, saveAppAction, deleteAppAction, deleteRoleAction, checkBitwardenCollectionAction, bitwardenVaultAction, createBitwardenLoginAction, readBitwardenLoginAction, updateBitwardenLoginAction } from "@/app/(portal)/access/actions";
 import type { AppsAndRolesData, Person } from "@/lib/access/queries";
 import { CONNECTOR_LABELS, type ConnectorKey, type Tier } from "@/lib/access/types";
 import { Modal, Field, Toggle, Banner } from "@/app/(portal)/access/ui";
@@ -37,8 +37,14 @@ function collectionOf(config: string | undefined): { id: string; cfg: Record<str
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const same = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+/** "Bitwarden · Canva" once linked to a collection. */
+function bitwardenLabel(a: App): string {
+  const { id, cfg } = collectionOf(a.config);
+  if (!/^[0-9a-f]{8}-/i.test(id)) return "Bitwarden · not connected yet";
+  return typeof cfg.collectionName === "string" && cfg.collectionName ? `Bitwarden · ${cfg.collectionName}` : "Shared login (Bitwarden)";
+}
 /** How an app is given, in plain words. Connections other than "by hand" are set up by the tech team. */
-const howGiven = (a: App) => (a.connector === "manual" ? "Given by hand" : a.connector === "google_login" ? "Sign in with Google" : a.connector === "bitwarden" ? (/^[0-9a-f]{8}-/i.test(collectionOf(a.config).id) ? "Shared login (Bitwarden)" : "Bitwarden · collection not linked yet") : CONNECTOR_LABELS[a.connector as ConnectorKey] ?? a.connector);
+const howGiven = (a: App) => (a.connector === "manual" ? "Given by hand" : a.connector === "google_login" ? "Sign in with Google" : a.connector === "bitwarden" ? bitwardenLabel(a) : CONNECTOR_LABELS[a.connector as ConnectorKey] ?? a.connector);
 
 /** Up to five faces, then names. Hover shows every name. */
 function People({ list, empty }: { list: Person[]; empty: string }) {
@@ -311,11 +317,12 @@ function AppForm({ app, roles, onClose, onSaved }: {
   app: App | null; roles: Role[];
   onClose: () => void; onSaved: (message: string) => void;
 }) {
-  const [kind, setKind] = useState<"hand" | "bitwarden">(app?.connector === "bitwarden" ? "bitwarden" : "hand");
+  const [kind, setKind] = useState<"hand" | "bitwarden">("bitwarden");
   const byHand = app ? app.connector === "manual" : kind === "hand";
   const isBw = app ? app.connector === "bitwarden" : kind === "bitwarden";
   const current = collectionOf(app?.config);
   const linkedNow = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(current.id);
+  const savedItem = typeof current.cfg.itemId === "string" ? current.cfg.itemId : "";
   const [colText, setColText] = useState(linkedNow ? current.id : "");
   const colId = collectionIdFrom(colText);
   const [name, setName] = useState(app?.name ?? "");
@@ -327,15 +334,54 @@ function AppForm({ app, roles, onClose, onSaved }: {
   const [pending, startT] = useTransition();
   const pickable = roles.filter((r) => !r.isDefault);
 
+  // Bitwarden: what's there (by name), and the login typed here.
+  type Vault = { configured: boolean; collections: { id: string; name: string; usedBy: string | null }[]; message?: string };
+  const [vault, setVault] = useState<Vault | null>(null);
+  const [bwMode, setBwMode] = useState<"new" | "existing">(app ? "existing" : "new");
+  const [colPick, setColPick] = useState(linkedNow ? current.id : "");
+  const [url, setUrl] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [login, setLogin] = useState<{ username: string; url: string } | null>(null);
+  const [changeLogin, setChangeLogin] = useState(false);
+  useEffect(() => {
+    if (!isBw || vault) return;
+    let live = true;
+    bitwardenVaultAction()
+      .then((v) => { if (live) setVault({ configured: v.configured, collections: v.collections, message: v.ok ? undefined : v.message }); })
+      .catch(() => { if (live) setVault({ configured: false, collections: [] }); });
+    if (app && savedItem) {
+      readBitwardenLoginAction(app.id).then((r) => { if (live && r.ok) { setLogin({ username: r.username ?? "", url: r.url ?? "" }); setUsername(r.username ?? ""); setUrl(r.url ?? ""); } }).catch(() => {});
+    }
+    return () => { live = false; };
+  }, [isBw, vault, app, savedItem]);
+  const canVault = !!vault?.configured && !vault.message;
+  const linkedName = (typeof current.cfg.collectionName === "string" && current.cfg.collectionName) || vault?.collections.find((c) => c.id === current.id)?.name || "";
+
   function save() {
     setError("");
     if (!name.trim()) { setError("Name the app."); return; }
     if (byHand && owner.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(owner.trim())) { setError("Who gives access must be an email address."); return; }
-    if (isBw && colText.trim() && !colId) { setError("That isn't a Bitwarden collection ID or link."); return; }
-    if (isBw && !colId && (enabled || !app)) { setError("Paste the Bitwarden collection first. Without it nobody can be given access."); return; }
+    const newLogin = isBw && !app && canVault && bwMode === "new";
+    const pickExisting = isBw && canVault && bwMode === "existing" && !savedItem;
+    const pasteLink = isBw && !canVault && !savedItem;
+    if (newLogin && (!username.trim() || !password)) { setError("Enter the login ID and password. They're saved in Bitwarden, not here."); return; }
+    if (pickExisting && !colPick && (enabled || !app)) { setError("Pick the Bitwarden collection that holds this login."); return; }
+    if (pasteLink && colText.trim() && !colId) { setError("That isn't a Bitwarden collection ID or link."); return; }
+    if (pasteLink && !colId && (enabled || !app)) { setError("Paste the Bitwarden collection first. Without it nobody can be given access."); return; }
+    if (app && savedItem && changeLogin && !username.trim()) { setError("Enter the login ID."); return; }
     startT(async () => {
       let config = app?.config ?? "{}";
-      if (isBw && colId && colId !== current.id) {
+      if (newLogin) {
+        const r = await createBitwardenLoginAction({ appName: name.trim(), url, username, password }).catch(() => ({ ok: false, message: "Couldn't reach Bitwarden. Try again." } as { ok: boolean; message?: string; collectionId?: string; collectionName?: string; itemId?: string }));
+        if (!r.ok || !r.collectionId) { setError(r.message || "Couldn't save the login in Bitwarden."); return; }
+        config = JSON.stringify({ collections: [r.collectionId], collectionName: r.collectionName, itemId: r.itemId });
+        setPassword("");
+      } else if (pickExisting && colPick && colPick !== current.id) {
+        const col = vault!.collections.find((c) => c.id === colPick);
+        config = JSON.stringify({ ...current.cfg, collections: [colPick], collectionName: col?.name ?? "" });
+      } else if (pasteLink && colId && colId !== current.id) {
         const chk = await checkBitwardenCollectionAction(colId).catch(() => ({ ok: false, found: null as boolean | null, message: "Couldn't check the collection." }));
         if (!chk.ok) { setError(chk.message || "Couldn't check the collection."); return; }
         if (chk.found === false) { setError("Bitwarden has no collection with that ID. Copy it again from the collection's page."); return; }
@@ -343,13 +389,18 @@ function AppForm({ app, roles, onClose, onSaved }: {
         const entry = prev && typeof prev === "object" ? { ...(prev as object), id: colId } : colId;
         config = JSON.stringify({ ...current.cfg, collections: [entry] });
       }
+      if (app && savedItem && changeLogin) {
+        const r = await updateBitwardenLoginAction(app.id, { url, username, password }).catch(() => ({ ok: false, message: "Couldn't reach Bitwarden. Try again." }));
+        if (!r.ok) { setError(r.message || "Couldn't change the login in Bitwarden."); return; }
+        setPassword("");
+      }
       const res = await saveAppAction({
         id: app?.id, name: name.trim(), key: app?.key, category: app?.category ?? (isBw ? "Shared login" : "General"),
         tier: (app?.tier as Tier) ?? (isBw ? "B" : "C"), connector: (app?.connector as ConnectorKey) ?? (isBw ? "bitwarden" : "manual"), config,
         levels: app?.levels ?? "member", ownerEmail: owner.trim() || undefined, identity: app?.identity ?? false, enabled,
         notes: app?.notes ?? undefined, sortOrder: app?.sortOrder ?? 100,
       }).catch(() => ({ ok: false, message: "The app was just updated. Reload the page and try again.", id: undefined }));
-      if (!res.ok || !res.id) { setError(res.message || "Couldn't save the app."); return; }
+      if (!res.ok || !res.id) { setError(newLogin ? `The login is saved in Bitwarden, but the app couldn't be added: ${res.message || "try again"}. Add it again and pick the collection under "Already in Bitwarden".` : res.message || "Couldn't save the app."); return; }
       const appId = res.id;
       const level = (app?.levelList[0]) ?? "member";
       // Give the app to the ticked roles and take it from the unticked ones.
@@ -365,7 +416,7 @@ function AppForm({ app, roles, onClose, onSaved }: {
         const r2 = await saveRoleAppsAction(rows).catch(() => ({ ok: false, message: "Saved the app, but couldn't update the roles." }));
         if (!r2.ok) { setError(r2.message || "Saved the app, but couldn't update the roles."); return; }
       }
-      onSaved(app ? `Saved ${name.trim()}.` : `Added ${name.trim()}.`);
+      onSaved(app ? `Saved ${name.trim()}.` : newLogin ? `Added ${name.trim()}. Its login is saved in Bitwarden.` : `Added ${name.trim()}.`);
     });
   }
   function remove() {
@@ -378,25 +429,56 @@ function AppForm({ app, roles, onClose, onSaved }: {
     });
   }
 
+  const loginFields = (
+    <>
+      <Field label="Login page" hint="Optional. Where they sign in.">
+        <input className="ax-input" value={url} placeholder="https://app.example.com/login" spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
+      </Field>
+      <div className="ar-two">
+        <Field label="Login ID">
+          <input className="ax-input" value={username} autoComplete="off" spellCheck={false} placeholder="Email or username" onChange={(e) => setUsername(e.target.value)} />
+        </Field>
+        <Field label="Password" hint={app ? "Leave blank to keep the current one." : undefined}>
+          <span className="ar-pw">
+            <input className="ax-input" type={showPw ? "text" : "password"} value={password} autoComplete="new-password" spellCheck={false} onChange={(e) => setPassword(e.target.value)} />
+            <button type="button" className="ar-pw-eye" onClick={() => setShowPw(!showPw)}>{showPw ? "Hide" : "Show"}</button>
+          </span>
+        </Field>
+      </div>
+    </>
+  );
+  const collectionSelect = (
+    <Field label="Bitwarden collection" hint="The collection that holds this login. People given the app are added to it.">
+      <select className="ax-input" value={colPick} onChange={(e) => setColPick(e.target.value)}>
+        <option value="">Pick a collection…</option>
+        {vault?.collections.map((c) => (
+          <option key={c.id} value={c.id} disabled={!!c.usedBy && c.id !== current.id}>
+            {c.name}{c.usedBy && c.id !== current.id ? ` (used by ${c.usedBy})` : ""}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+
   return (
     <Modal title={app ? app.name : "Add an app"} onClose={onClose} width={560}
       footer={<>
         {app && byHand && <button type="button" className="pg-btn ar-del" onClick={remove} disabled={pending}>Delete</button>}
         <span style={{ flex: 1 }} />
         <button type="button" className="pg-btn" onClick={onClose}>Cancel</button>
-        <button type="button" className="pg-btn primary" disabled={pending} onClick={save}>{pending ? "Saving…" : app ? "Save" : "Add app"}</button>
+        <button type="button" className="pg-btn primary" disabled={pending || (isBw && !vault)} onClick={save}>{pending ? (isBw && (bwMode === "new" || changeLogin) ? "Saving to Bitwarden…" : "Saving…") : app ? "Save" : "Add app"}</button>
       </>}>
       <div className="ax-form">
         {!app && (
           <>
             <div className="agr-modes" role="radiogroup" aria-label="How access is given" style={{ margin: 0, alignSelf: "flex-start" }}>
-              <button type="button" role="radio" aria-checked={kind === "bitwarden"} className={kind === "bitwarden" ? "on" : ""} onClick={() => setKind("bitwarden")}>Shared login (Bitwarden)</button>
-              <button type="button" role="radio" aria-checked={kind === "hand"} className={kind === "hand" ? "on" : ""} onClick={() => setKind("hand")}>Given by hand</button>
+              <button type="button" role="radio" aria-checked={kind === "bitwarden"} className={kind === "bitwarden" ? "on" : ""} onClick={() => setKind("bitwarden")}>Shared login</button>
+              <button type="button" role="radio" aria-checked={kind === "hand"} className={kind === "hand" ? "on" : ""} onClick={() => setKind("hand")}>Own account per person</button>
             </div>
             <p className="ar-explain">
               {kind === "bitwarden"
-                ? "The login is saved in a Bitwarden collection. When a person with one of the roles below joins, they're added to that collection automatically, and removed when they leave. Nobody sees the password in this app."
-                : "For a tool someone sets up by hand. When a person with one of the roles below joins, the person who gives access gets a to-do to add them, and another to remove them when they leave."}
+                ? "One login the team shares. It's kept in Bitwarden: people with the roles below are added to it when they join and removed when they leave. The password is never stored in this portal."
+                : "Each person gets their own account in the tool (like Notion), added by hand. When someone with these roles joins, the person below gets a to-do to add them, and another to remove them when they leave."}
             </p>
           </>
         )}
@@ -404,11 +486,42 @@ function AppForm({ app, roles, onClose, onSaved }: {
           <input className="ax-input" autoFocus={!app} value={name} maxLength={80} placeholder="e.g. Canva" onChange={(e) => setName(e.target.value)} />
         </Field>
         {isBw ? (
-          <Field label="Bitwarden collection" hint={colId ? (linkedNow && colId === current.id ? "Linked." : "Checked with Bitwarden when you save.") : "In Bitwarden, open the collection that holds this login, copy the page address and paste it here."}>
-            <input className="ax-input" value={colText} placeholder="Paste the collection's link or ID" spellCheck={false} onChange={(e) => setColText(e.target.value)} />
-          </Field>
+          !vault ? (
+            <p className="ar-explain">Checking Bitwarden…</p>
+          ) : app && savedItem ? (
+            <>
+              <div className="ar-connected">
+                <b>Connected to Bitwarden{linkedName ? ` · ${linkedName}` : ""}</b>
+                <span>{login ? `Login ID ${login.username || "(none)"}${login.url ? ` · ${login.url}` : ""}` : canVault ? "Reading the login…" : vault.message || "Saving logins from here isn't set up yet."}</span>
+              </div>
+              {canVault && (changeLogin ? loginFields : (
+                <button type="button" className="pg-btn" style={{ alignSelf: "flex-start" }} onClick={() => setChangeLogin(true)}>Change login</button>
+              ))}
+            </>
+          ) : canVault ? (
+            <>
+              {app && linkedNow && (
+                <div className="ar-connected"><b>Connected to Bitwarden{linkedName ? ` · ${linkedName}` : ""}</b><span>Its login is kept in that collection.</span></div>
+              )}
+              {!app && (
+                <div className="agr-modes" role="radiogroup" aria-label="Login" style={{ margin: 0, alignSelf: "flex-start" }}>
+                  <button type="button" role="radio" aria-checked={bwMode === "new"} className={bwMode === "new" ? "on" : ""} onClick={() => setBwMode("new")}>New login</button>
+                  <button type="button" role="radio" aria-checked={bwMode === "existing"} className={bwMode === "existing" ? "on" : ""} onClick={() => setBwMode("existing")}>Already in Bitwarden</button>
+                </div>
+              )}
+              {!app && bwMode === "new" ? loginFields : collectionSelect}
+            </>
+          ) : (
+            <>
+              {vault.message && <Banner kind="err">{vault.message}</Banner>}
+              {!vault.message && !app && <p className="ar-explain">Saving new logins from here isn&rsquo;t switched on yet. For now, put the login in a Bitwarden collection and paste its link.</p>}
+              <Field label="Bitwarden collection" hint={colId ? (linkedNow && colId === current.id ? "Linked." : "Checked with Bitwarden when you save.") : "In Bitwarden, open the collection that holds this login, copy the page address and paste it here."}>
+                <input className="ax-input" value={colText} placeholder="Paste the collection's link or ID" spellCheck={false} onChange={(e) => setColText(e.target.value)} />
+              </Field>
+            </>
+          )
         ) : byHand ? (
-          <Field label="Who gives access" hint="Their email. They get the to-do. Leave blank and the admin who onboards the person gets it.">
+          <Field label="Who adds them" hint="Their email. They get the to-do. Leave blank and the admin who onboards the person gets it.">
             <input className="ax-input" type="email" value={owner} placeholder="name@aydus.co" onChange={(e) => setOwner(e.target.value)} />
           </Field>
         ) : (

@@ -392,6 +392,15 @@ Resources:
               - Effect: Allow
                 Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
                 Resource: !Sub "${ReceiptsBucket.Arn}/*"
+        # Add app saves logins into Bitwarden: the portal reads that account's
+        # details from this secret (src/lib/access/bitwarden-vault.ts).
+        - PolicyName: bitwarden-vault
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:aydus-v2/bitwarden-vault-*"
   RelayTaskRole:
     Type: AWS::IAM::Role
     Properties:

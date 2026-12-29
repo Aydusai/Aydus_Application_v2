@@ -1,6 +1,8 @@
 FROM public.ecr.aws/docker/library/node:22-slim
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
+# Bitwarden CLI: saves logins typed in Add app into Bitwarden (src/lib/access/bitwarden-vault.ts).
+RUN npm install -g --no-audit --no-fund @bitwarden/cli@2026.11.2 && bw --version
 WORKDIR /app
 
 COPY package.json package-lock.json .npmrc ./
