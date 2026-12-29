@@ -397,3 +397,4 @@ tr.clm-flash td { background: #FFFBEB !important; transition: background .6s eas
 .agx-acts .pg-btn.ghost.is-on { background: #F3E8FF; color: #7E22CE; border-color: transparent; }
 .agx-acts a.pg-btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .agx-acts .pg-btn svg { margin-right: 2px; }
+.agx-tfield { width: 132px; }
