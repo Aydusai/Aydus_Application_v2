@@ -9,7 +9,7 @@ import { PersonPhoto } from "@/app/(portal)/avatar";
 import { Select, ConfirmDialog } from "@/app/(portal)/ui";
 import { RolePicker } from "@/app/(portal)/role-picker";
 import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
-import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
+import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, revokeOnboardingInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
 import { agreementFormatsForInviteAction, agreementSignersAction } from "./agreements/actions";
 import { parseAmount, rupeesInWords, type CustomField } from "@/lib/agreements";
 
@@ -579,11 +579,11 @@ export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
   const total = forms.length + invites.length + intakeLinks.length;
   if (total === 0) return null;
 
-  function revoke(id: string, email: string) {
-    if (!confirm(`Revoke the invite for ${email}? The link will stop working.`)) return;
+  function revoke(id: string, email: string, joiningLink = false) {
+    if (!confirm(joiningLink ? `Revoke the joining link for ${email}? It will stop working.` : `Revoke the invite for ${email}? The link will stop working.`)) return;
     setErr(""); setBusyId(id);
     startT(async () => {
-      const res = await revokeInviteAction(id);
+      const res = joiningLink ? await revokeOnboardingInviteAction(id) : await revokeInviteAction(id);
       setBusyId("");
       if (!res.ok) { setErr(res.message || "Couldn't revoke."); return; }
       router.refresh();
@@ -627,6 +627,11 @@ export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
       ))}
       {intakeLinks.map((i) => {
         const when = i.expired ? "Expired" : `Created ${i.createdAt}`;
+        const revokeBtn = (
+          <button type="button" className="pg-btn" disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.name || "this person", true)}>
+            {pending && busyId === i.id ? "Revoking…" : "Revoke"}
+          </button>
+        );
         // Older links (made before Name and Designation were asked) keep their old look.
         return i.name ? (
           <div key={i.id} className="adm2-wk">
@@ -634,6 +639,7 @@ export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
               <span className="adm2-wk-title" title={i.name}>{i.name}</span>
               <span className="adm2-wk-sub">{[i.designation, typeOf(i.employmentType), when].filter(Boolean).join(" · ")}</span>
             </span>
+            {revokeBtn}
           </div>
         ) : (
           <div key={i.id} className="adm2-wk">
@@ -641,6 +647,7 @@ export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
               <span className="adm2-wk-title">{typeOf(i.employmentType)}</span>
               <span className="adm2-wk-sub">Intake link · {when}</span>
             </span>
+            {revokeBtn}
           </div>
         );
       })}
