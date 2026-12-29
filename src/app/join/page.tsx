@@ -2,6 +2,7 @@ import { findUsableOnboardingInvite, onboardingInviteProblem } from "@/lib/invit
 import { JoinForm } from "./join-form";
 import { AuthShell, AuthTitle } from "@/app/login/auth-ui";
 import { prisma } from "@/lib/prisma";
+import { templateForInvite } from "@/lib/agreement-formats";
 import { parseValues, parseCustomFields } from "@/lib/agreements";
 
 // What to tell someone whose link can't be used. New hires have no portal
@@ -32,8 +33,8 @@ export default async function JoinPage({
   const { token } = await searchParams;
   const invite = token ? await findUsableOnboardingInvite(token) : null;
   const problem = !invite ? PROBLEM[await onboardingInviteProblem(token ?? "")] : null;
-  // The agreement they sign after their details, when one is on for this type.
-  const template = invite ? await prisma.agreementTemplate.findUnique({ where: { employmentType: invite.employmentType } }) : null;
+  // The agreement they sign after their details, when the link has one.
+  const template = invite ? await templateForInvite(invite) : null;
   const agreement = invite && template ? {
     version: template.version, title: template.title, body: template.body,
     signatoryName: template.signatoryName, signatoryTitle: template.signatoryTitle,

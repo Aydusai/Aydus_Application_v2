@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { templateForInvite } from "@/lib/agreement-formats";
 import {
   requireUser,
   can,
@@ -994,6 +995,8 @@ const onboardingInviteSchema = z.object({
   // Only a label for Pending invites; the person types their own name on the form.
   name: z.string().trim().min(1, "Enter the person's name.").max(120, "That name is too long."),
   designation: z.string().trim().min(1, "Choose a role.").max(80, "Keep the role under 80 characters."),
+  // The agreement format they sign; "" for none.
+  agreementTemplateId: z.string().max(40),
   // The agreement template's custom fields (stipend, notice period...), when it has any.
   agreementValues: z.record(z.string(), z.string().max(500)).optional(),
 });
@@ -1008,9 +1011,12 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
   const parsed = onboardingInviteSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
 
-  // Every custom field the agreement for this type asks for must be filled
-  // here, or the new joiner would hit a blank they can't fill themselves.
-  const template = await prisma.agreementTemplate.findUnique({ where: { employmentType: parsed.data.employmentType }, select: { customFields: true } });
+  // Every custom field the chosen agreement asks for must be filled here, or
+  // the new joiner would hit a blank they can't fill themselves.
+  const template = parsed.data.agreementTemplateId
+    ? await prisma.agreementTemplate.findFirst({ where: { id: parsed.data.agreementTemplateId, archived: false }, select: { customFields: true } })
+    : null;
+  if (parsed.data.agreementTemplateId && !template) return { ok: false, message: "That agreement format was just deleted. Choose another." };
   const agreementValues: Record<string, string> = {};
   for (const f of template ? parseCustomFields(template.customFields) : []) {
     const v = (parsed.data.agreementValues?.[f.key] ?? "").trim();
@@ -1026,6 +1032,7 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
       employmentType: parsed.data.employmentType,
       inviteName: parsed.data.name,
       designation: parsed.data.designation,
+      agreementTemplateId: parsed.data.agreementTemplateId,
       agreementValues: JSON.stringify(agreementValues),
       // (the role is added under Apps and roles below, so it can be given apps right away)
       createdById: actor.id,
@@ -1232,9 +1239,9 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
   if (!invite) return { ok: false, message: "This link is invalid, expired or already used. Ask for a new one." };
   if (!role) return { ok: false, message: "The portal isn't set up to add employees yet. Contact the admin." };
 
-  // The agreement for this employment type, when one is switched on: checked
-  // before anything is uploaded, so a bad signature costs nothing.
-  const template = await prisma.agreementTemplate.findUnique({ where: { employmentType: invite.employmentType } });
+  // The agreement this link asks them to sign, if any: checked before
+  // anything is uploaded, so a bad signature costs nothing.
+  const template = await templateForInvite(invite);
   // The agreement prints their new work email, so it is worked out before signing
   // and then used as-is (or the submit is refused if someone took it meanwhile).
   const plannedEmail = template ? await generateUniqueWorkEmail(prisma as unknown as Prisma.TransactionClient, d.name, googleTaken) : null;
@@ -1335,7 +1342,7 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
       if (signing?.ok && agreementFile && template) {
         await tx.signedAgreement.create({
           data: {
-            userId: user.id, employmentType: invite.employmentType, templateVersion: template.version, title: template.title,
+            userId: user.id, employmentType: invite.employmentType, templateId: template.id, templateVersion: template.version, title: template.title,
             body: signing.text, method: signing.method, signedName: d.name, fileKey: agreementFile.key, fileName: agreementFile.fileName,
             ip: signing.ip, userAgent: signing.userAgent,
           },

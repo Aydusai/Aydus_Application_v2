@@ -455,6 +455,9 @@ model OnboardingInvite {
   // own name); designation carries over to User.designation when they join.
   inviteName     String?
   designation    String?
+  // The agreement format they sign: an AgreementTemplate id, "" for none.
+  // Null on links sent before formats: they use their employment type's one.
+  agreementTemplateId String?
   // Values for the agreement template's custom fields, as a JSON object.
   agreementValues String  @default("{}") @db.Text
   createdById    String?
@@ -1322,7 +1325,14 @@ model ReimbursementFile {
 // every signed copy keeps the exact text it was signed against.
 model AgreementTemplate {
   id             String   @id @default(cuid())
-  employmentType String   @unique // "FULL_TIME" | "INTERNSHIP" | "FREELANCE"
+  // Agreement formats aren't tied to an employment type: the sender picks one
+  // per joining link. Set only on formats saved before that (one per type),
+  // which links sent back then still use.
+  employmentType String?
+  // The format's own name, e.g. "Full time - sales". Shown when picking one.
+  name           String   @default("")
+  // Deleted formats are kept so links already sent with them still work.
+  archived       Boolean  @default(false)
   title          String
   body           String   @db.Text
   version        Int      @default(1)
@@ -1344,6 +1354,7 @@ model SignedAgreement {
   userId          String
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   employmentType  String
+  templateId      String?
   templateVersion Int
   title           String
   body            String   @db.Text // the filled-in text they saw

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser, can, isAdminAccess, audit } from "@/lib/core";
-import { EMPLOYMENT_TYPES, parseCustomFields, fieldKey, type EmploymentType, type CustomField } from "@/lib/agreements";
+import { parseCustomFields, fieldKey, type CustomField } from "@/lib/agreements";
+import { formatName } from "@/lib/agreement-formats";
 
 type Result = { ok: boolean; message?: string };
 
@@ -14,18 +15,19 @@ async function requireAgreementsAdmin() {
 }
 
 /**
- * Save (and publish) one employment type's agreement. A change to the title
- * or text is a new version; people who already signed keep the text they
- * signed. Everyone sent a joining link of this type from now on signs it.
+ * Save an agreement format, or create one (no id). A change to the title or
+ * text is a new version; people who already signed keep the text they signed.
+ * Joining links sent with this format from now on sign the new version.
  */
 export async function saveAgreementTemplateAction(input: {
-  employmentType: EmploymentType; title: string; body: string; customFields: CustomField[]; signatoryName: string; signatoryTitle: string;
-}): Promise<Result & { version?: number }> {
+  id?: string; name: string; title: string; body: string; customFields: CustomField[]; signatoryName: string; signatoryTitle: string;
+}): Promise<Result & { version?: number; id?: string }> {
   const actor = await requireAgreementsAdmin();
   if (!actor) return { ok: false, message: "Only admins who manage employees can edit agreements." };
-  if (!EMPLOYMENT_TYPES.includes(input.employmentType)) return { ok: false, message: "Unknown employment type." };
+  const name = input.name.trim().replace(/\s+/g, " ").slice(0, 80);
   const title = input.title.trim().slice(0, 120);
   const body = input.body.replace(/\r\n/g, "\n").trim().slice(0, 200_000);
+  if (!name) return { ok: false, message: "Name the format, e.g. Full time - sales." };
   if (title.length < 3) return { ok: false, message: "Give the agreement a title." };
   if (body.length < 40) return { ok: false, message: "The agreement text is too short." };
   const customFields = parseCustomFields(JSON.stringify(input.customFields.map((f) => ({ key: f.key || fieldKey(f.label), label: f.label, kind: f.kind }))));
@@ -33,36 +35,41 @@ export async function saveAgreementTemplateAction(input: {
   const signatoryTitle = input.signatoryTitle.trim().slice(0, 80);
   if (!signatoryName) return { ok: false, message: "Enter who signs for Aydus." };
 
-  const existing = await prisma.agreementTemplate.findUnique({ where: { employmentType: input.employmentType } });
+  const others = await prisma.agreementTemplate.findMany({ where: { archived: false, ...(input.id ? { id: { not: input.id } } : {}) }, select: { name: true, title: true } });
+  if (others.some((o) => formatName(o).toLowerCase() === name.toLowerCase())) return { ok: false, message: `There's already a format called ${name}.` };
+
+  const existing = input.id ? await prisma.agreementTemplate.findFirst({ where: { id: input.id, archived: false } }) : null;
+  if (input.id && !existing) return { ok: false, message: "This format was deleted. Reload the page." };
   const changed = !existing || existing.title !== title || existing.body !== body;
   const version = existing ? existing.version + (changed ? 1 : 0) : 1;
-  const data = {
-    title, body, version, customFields: JSON.stringify(customFields), signatoryName, signatoryTitle, updatedById: actor.id,
-  };
-  await prisma.agreementTemplate.upsert({
-    where: { employmentType: input.employmentType },
-    create: { employmentType: input.employmentType, ...data },
-    update: data,
-  });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "agreement.template_saved", target: input.employmentType, meta: { version } });
+  const data = { name, title, body, version, customFields: JSON.stringify(customFields), signatoryName, signatoryTitle, updatedById: actor.id };
+  const row = existing
+    ? await prisma.agreementTemplate.update({ where: { id: existing.id }, data })
+    : await prisma.agreementTemplate.create({ data });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: existing ? "agreement.template_saved" : "agreement.template_created", target: name, meta: { id: row.id, version } });
   revalidatePath("/admin/agreements");
-  return { ok: true, version, message: existing ? (changed ? `Saved as version ${version}.` : "Saved.") : "Saved. New joiners of this type will sign it." };
+  return {
+    ok: true, version, id: row.id,
+    message: existing ? (changed ? `Saved as version ${version}.` : "Saved.") : `Saved. Pick ${name} when you send a joining link.`,
+  };
 }
 
-/** Stop asking this employment type to sign anything. Signed copies are kept. */
-export async function turnOffAgreementAction(employmentType: EmploymentType): Promise<Result> {
+/** Delete a format: it's no longer offered for new links. Signed copies, and links already sent with it, are kept. */
+export async function deleteAgreementTemplateAction(id: string): Promise<Result> {
   const actor = await requireAgreementsAdmin();
   if (!actor) return { ok: false, message: "Only admins who manage employees can edit agreements." };
-  await prisma.agreementTemplate.deleteMany({ where: { employmentType } });
-  await audit({ actorId: actor.id, actorEmail: actor.email, action: "agreement.template_off", target: employmentType });
+  const t = await prisma.agreementTemplate.findFirst({ where: { id, archived: false } });
+  if (!t) return { ok: false, message: "It was already deleted." };
+  await prisma.agreementTemplate.update({ where: { id }, data: { archived: true } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "agreement.template_deleted", target: formatName(t), meta: { id } });
   revalidatePath("/admin/agreements");
-  return { ok: true };
+  return { ok: true, message: `Deleted ${formatName(t)}.` };
 }
 
-/** The custom fields to ask for when sending a joining link of this type. */
-export async function agreementFieldsForInviteAction(employmentType: string): Promise<CustomField[]> {
+/** The formats to choose from when sending a joining link, with the fields each asks the sender for. */
+export async function agreementFormatsForInviteAction(): Promise<{ id: string; name: string; customFields: CustomField[] }[]> {
   const actor = await requireAgreementsAdmin();
-  if (!actor || !EMPLOYMENT_TYPES.includes(employmentType as EmploymentType)) return [];
-  const t = await prisma.agreementTemplate.findUnique({ where: { employmentType }, select: { customFields: true } });
-  return t ? parseCustomFields(t.customFields) : [];
+  if (!actor) return [];
+  const rows = await prisma.agreementTemplate.findMany({ where: { archived: false }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, title: true, customFields: true } });
+  return rows.map((r) => ({ id: r.id, name: formatName(r), customFields: parseCustomFields(r.customFields) }));
 }

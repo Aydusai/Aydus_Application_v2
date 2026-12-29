@@ -10,7 +10,7 @@ import { Select, ConfirmDialog } from "@/app/(portal)/ui";
 import { RolePicker } from "@/app/(portal)/role-picker";
 import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
 import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
-import { agreementFieldsForInviteAction } from "./agreements/actions";
+import { agreementFormatsForInviteAction } from "./agreements/actions";
 import { parseAmount, rupeesInWords, type CustomField } from "@/lib/agreements";
 
 // ==========================================
@@ -664,21 +664,22 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
   const [result, setResult] = useState<{ url: string; message: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, startT] = useTransition();
-  // The agreement for the chosen type may ask for values only the sender knows (a stipend, a notice period).
-  const [agreementFields, setAgreementFields] = useState<CustomField[]>([]);
+  // The agreement format they sign ("none" = no agreement). It may ask for
+  // values only the sender knows (a stipend, a notice period).
+  const [formats, setFormats] = useState<{ id: string; name: string; customFields: CustomField[] }[] | null>(null);
+  const [formatId, setFormatId] = useState("");
   const [agreementValues, setAgreementValues] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
-    setAgreementFields([]);
-    if (!employmentType) return;
-    agreementFieldsForInviteAction(employmentType).then((f) => { if (live) setAgreementFields(f); }).catch(() => {});
+    agreementFormatsForInviteAction().then((f) => { if (live) setFormats(f); }).catch(() => { if (live) setFormats([]); });
     return () => { live = false; };
-  }, [employmentType]);
+  }, []);
+  const agreementFields = formats?.find((f) => f.id === formatId)?.customFields ?? [];
   // Everything is required; Create link stays off until it's filled.
-  const ready = !!employmentType && !!name.trim() && !!designation.trim() && agreementFields.every((f) => !!agreementValues[f.key]?.trim() && (f.kind !== "amount" || parseAmount(agreementValues[f.key]) !== null));
+  const ready = !!employmentType && !!name.trim() && !!designation.trim() && !!formatId && agreementFields.every((f) => !!agreementValues[f.key]?.trim() && (f.kind !== "amount" || parseAmount(agreementValues[f.key]) !== null));
 
   function reset() {
-    setEmploymentType(""); setName(""); setDesignation(""); setError(""); setResult(null); setCopied(false); setAgreementValues({});
+    setEmploymentType(""); setName(""); setDesignation(""); setFormatId(""); setError(""); setResult(null); setCopied(false); setAgreementValues({});
   }
 
   function submit() {
@@ -686,11 +687,13 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
     if (!name.trim()) { setError("Enter the person's name."); return; }
     if (!designation.trim()) { setError("Choose a role."); return; }
     if (!employmentType) { setError("Choose an employment type."); return; }
+    if (!formatId) { setError("Choose the agreement they sign, or No agreement."); return; }
     startT(async () => {
       const res = await createOnboardingInviteAction({
         employmentType: employmentType as "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
         name: name.trim(),
         designation: designation.trim(),
+        agreementTemplateId: formatId === "none" ? "" : formatId,
         agreementValues: Object.fromEntries(agreementFields.map((f) => [f.key, (agreementValues[f.key] ?? "").trim()])),
       });
       if (!res.ok || !res.url) { setError(res.message || "Couldn't create the link."); return; }
@@ -740,6 +743,15 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
         <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
         <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>They fill in their own details, KYC and bank details. HR gets an email at talent@aydus.co when they submit.</span>
       </Field>
+      <label className="adm2-field">
+        Agreement
+        <select className="adm2-input" value={formatId} aria-required="true" onChange={(e) => { setFormatId(e.target.value); setAgreementValues({}); }}>
+          <option value="" disabled>{formats === null ? "Loading…" : "Choose the agreement they sign"}</option>
+          {(formats ?? []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          <option value="none">No agreement</option>
+        </select>
+        <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>Make or change formats under Administration › Agreements.</span>
+      </label>
       {agreementFields.map((f) => {
         const v = agreementValues[f.key] ?? "";
         const set = (val: string) => setAgreementValues({ ...agreementValues, [f.key]: val });

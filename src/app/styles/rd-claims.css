@@ -228,11 +228,11 @@ tr.clm-flash td { background: #FFFBEB !important; transition: background .6s eas
 .agx-grid.is-preview .agx-paper { padding: 32px 32px 24px; }
 .agx-title { width: 100%; box-sizing: border-box; margin: 0 0 18px; padding: 0; border: 0; background: none; font: inherit; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; color: #0A0A0A; }
 .agx-title:focus { outline: none; }
-.agx-ed { position: relative; }
+.agx-ed { position: relative; min-height: 420px; }
 /* Text layer and highlight layer: identical metrics, or the highlights drift. */
 .agx-ta, .agx-mirror { margin: 0; padding: 0; border: 0; font-family: inherit; font-size: 14.5px; line-height: 1.75; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 4; }
-.agx-mirror { position: absolute; inset: 0; overflow: hidden; color: #262626; pointer-events: none; }
-.agx-ta { position: relative; display: block; width: 100%; min-height: 420px; box-sizing: border-box; overflow: hidden; resize: none; background: transparent; color: transparent; caret-color: #0A0A0A; }
+.agx-mirror { position: relative; color: #262626; pointer-events: none; }
+.agx-ta { position: absolute; inset: 0; display: block; width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; resize: none; background: transparent; color: transparent; caret-color: #0A0A0A; }
 .agx-ta:focus { outline: none; }
 .agx-ta::selection { background: rgba(124, 58, 237, .18); color: transparent; }
 .agx-h { color: #0A0A0A; text-shadow: .35px 0 0 currentColor, -.35px 0 0 currentColor; }
@@ -303,3 +303,6 @@ tr.clm-flash td { background: #FFFBEB !important; transition: background .6s eas
 .ar-connected { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 10px; background: #FAFAFA; font-size: 13px; color: var(--c-soft); }
 .ar-connected b { font-weight: 500; color: var(--c-ink); }
 @media (max-width: 640px) { .ar-apps { grid-template-columns: 1fr; } }
+
+.agx-del { margin-top: 18px; color: #B42318; }
+.agx-del:hover { color: #912018; }

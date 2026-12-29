@@ -8,7 +8,7 @@ import { DEFAULT_TEMPLATES } from "../src/lib/agreements";
 const db = new PrismaClient();
 
 async function main() {
-  const existing = await db.agreementTemplate.findUnique({ where: { employmentType: "FULL_TIME" } });
+  const existing = await db.agreementTemplate.findFirst({ where: { employmentType: "FULL_TIME" } });
   if (existing) {
     console.log(`Full time agreement already on (version ${existing.version}, saved ${existing.updatedAt.toISOString()}); not changed.`);
     return;
