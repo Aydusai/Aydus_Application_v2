@@ -743,15 +743,12 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
         <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
         <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>They fill in their own details, KYC and bank details. HR gets an email at talent@aydus.co when they submit.</span>
       </Field>
-      <label className="adm2-field">
-        Agreement
-        <select className="adm2-input" value={formatId} aria-required="true" onChange={(e) => { setFormatId(e.target.value); setAgreementValues({}); }}>
-          <option value="" disabled>{formats === null ? "Loading…" : "Choose the agreement they sign"}</option>
-          {(formats ?? []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          <option value="none">No agreement</option>
-        </select>
+      <Field label="Agreement">
+        <Select aria-label="Agreement" value={formatId} placeholder={formats === null ? "Loading…" : "Choose the agreement they sign"}
+          options={[...(formats ?? []).map((f) => ({ value: f.id, label: f.name })), { value: "none", label: "No agreement" }]}
+          onChange={(v) => { setFormatId(v); setAgreementValues({}); }} />
         <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>Make or change formats under Administration › Agreements.</span>
-      </label>
+      </Field>
       {agreementFields.map((f) => {
         const v = agreementValues[f.key] ?? "";
         const set = (val: string) => setAgreementValues({ ...agreementValues, [f.key]: val });
