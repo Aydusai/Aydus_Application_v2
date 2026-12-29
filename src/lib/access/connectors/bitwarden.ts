@@ -188,3 +188,17 @@ async function revokeNow(ctx: ConnectorContext, email: string) {
     return { outcome: "done" as const, externalId: id, message: "Removed from the organization." };
   }
 }
+
+/** Whether a collection id exists in the organization. Null: couldn't tell (not configured, API down). */
+export async function collectionExists(id: string): Promise<boolean | null> {
+  if (!process.env.BITWARDEN_CLIENT_ID || !process.env.BITWARDEN_CLIENT_SECRET) return null;
+  try {
+    const h = { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" };
+    const res = await callApi(`${api()}/public/collections/${encodeURIComponent(id)}`, { headers: h });
+    if (res.status === 200) return true;
+    if (res.status === 404 || res.status === 400) return false;
+    return null;
+  } catch {
+    return null;
+  }
+}

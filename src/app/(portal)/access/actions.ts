@@ -393,3 +393,12 @@ export async function deleteRoleAction(name: string): Promise<Result> {
   revalidateAccess();
   return { ok: true };
 }
+
+/** Checks a pasted Bitwarden collection id against the live organization before an app is linked to it. */
+export async function checkBitwardenCollectionAction(id: string): Promise<{ ok: boolean; found: boolean | null; message?: string }> {
+  const actor = await manager();
+  if (!actor) return { ok: false, found: null, message: DENIED.message };
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return { ok: false, found: false, message: "That isn't a collection ID." };
+  const { collectionExists } = await import("@/lib/access/connectors/bitwarden");
+  return { ok: true, found: await collectionExists(id) };
+}
