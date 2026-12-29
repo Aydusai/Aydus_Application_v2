@@ -337,7 +337,7 @@ function AppForm({ app, roles, onClose, onSaved }: {
   // Bitwarden: what's there (by name), and the login typed here.
   type Vault = { configured: boolean; collections: { id: string; name: string; usedBy: string | null }[]; message?: string };
   const [vault, setVault] = useState<Vault | null>(null);
-  const [bwMode, setBwMode] = useState<"new" | "existing">(app ? "existing" : "new");
+  const [bwMode, setBwMode] = useState<"new" | "existing">(app && linkedNow ? "existing" : "new");
   const [colPick, setColPick] = useState(linkedNow ? current.id : "");
   const [url, setUrl] = useState("");
   const [username, setUsername] = useState("");
@@ -363,7 +363,7 @@ function AppForm({ app, roles, onClose, onSaved }: {
     setError("");
     if (!name.trim()) { setError("Name the app."); return; }
     if (byHand && owner.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(owner.trim())) { setError("Who gives access must be an email address."); return; }
-    const newLogin = isBw && !app && canVault && bwMode === "new";
+    const newLogin = isBw && (!app || (!linkedNow && !savedItem)) && canVault && bwMode === "new";
     const pickExisting = isBw && canVault && bwMode === "existing" && !savedItem;
     const pasteLink = isBw && !canVault && !savedItem;
     if (newLogin && (!username.trim() || !password)) { setError("Enter the login ID and password. They're saved in Bitwarden, not here."); return; }
@@ -374,9 +374,9 @@ function AppForm({ app, roles, onClose, onSaved }: {
     startT(async () => {
       let config = app?.config ?? "{}";
       if (newLogin) {
-        const r = await createBitwardenLoginAction({ appName: name.trim(), url, username, password }).catch(() => ({ ok: false, message: "Couldn't reach Bitwarden. Try again." } as { ok: boolean; message?: string; collectionId?: string; collectionName?: string; itemId?: string }));
+        const r = await createBitwardenLoginAction({ appName: name.trim(), appId: app?.id, url, username, password }).catch(() => ({ ok: false, message: "Couldn't reach Bitwarden. Try again." } as { ok: boolean; message?: string; collectionId?: string; collectionName?: string; itemId?: string }));
         if (!r.ok || !r.collectionId) { setError(r.message || "Couldn't save the login in Bitwarden."); return; }
-        config = JSON.stringify({ collections: [r.collectionId], collectionName: r.collectionName, itemId: r.itemId });
+        config = JSON.stringify({ ...current.cfg, collections: [r.collectionId], collectionName: r.collectionName, itemId: r.itemId });
         setPassword("");
       } else if (pickExisting && colPick && colPick !== current.id) {
         const col = vault!.collections.find((c) => c.id === colPick);
@@ -438,7 +438,7 @@ function AppForm({ app, roles, onClose, onSaved }: {
         <Field label="Login ID">
           <input className="ax-input" value={username} autoComplete="off" spellCheck={false} placeholder="Email or username" onChange={(e) => setUsername(e.target.value)} />
         </Field>
-        <Field label="Password" hint={app ? "Leave blank to keep the current one." : undefined}>
+        <Field label="Password" hint={app && savedItem ? "Leave blank to keep the current one." : undefined}>
           <span className="ar-pw">
             <input className="ax-input" type={showPw ? "text" : "password"} value={password} autoComplete="new-password" spellCheck={false} onChange={(e) => setPassword(e.target.value)} />
             <button type="button" className="ar-pw-eye" onClick={() => setShowPw(!showPw)}>{showPw ? "Hide" : "Show"}</button>
@@ -503,13 +503,13 @@ function AppForm({ app, roles, onClose, onSaved }: {
               {app && linkedNow && (
                 <div className="ar-connected"><b>Connected to Bitwarden{linkedName ? ` · ${linkedName}` : ""}</b><span>Its login is kept in that collection.</span></div>
               )}
-              {!app && (
+              {(!app || !linkedNow) && (
                 <div className="agr-modes" role="radiogroup" aria-label="Login" style={{ margin: 0, alignSelf: "flex-start" }}>
                   <button type="button" role="radio" aria-checked={bwMode === "new"} className={bwMode === "new" ? "on" : ""} onClick={() => setBwMode("new")}>New login</button>
                   <button type="button" role="radio" aria-checked={bwMode === "existing"} className={bwMode === "existing" ? "on" : ""} onClick={() => setBwMode("existing")}>Already in Bitwarden</button>
                 </div>
               )}
-              {!app && bwMode === "new" ? loginFields : collectionSelect}
+              {(!app || !linkedNow) && bwMode === "new" ? loginFields : collectionSelect}
             </>
           ) : (
             <>

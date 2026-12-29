@@ -436,7 +436,7 @@ export async function bitwardenVaultAction(): Promise<{ ok: boolean; configured:
 }
 
 /** Saves a new login into Bitwarden for an app that's about to be added. */
-export async function createBitwardenLoginAction(input: { appName: string; url?: string; username?: string; password?: string }): Promise<Result & { collectionId?: string; collectionName?: string; itemId?: string }> {
+export async function createBitwardenLoginAction(input: { appName: string; appId?: string; url?: string; username?: string; password?: string }): Promise<Result & { collectionId?: string; collectionName?: string; itemId?: string }> {
   const actor = await manager();
   if (!actor) return DENIED;
   const appName = String(input?.appName ?? "").trim().slice(0, 80);
@@ -445,7 +445,8 @@ export async function createBitwardenLoginAction(input: { appName: string; url?:
   if (!p.success) return { ok: false, message: "Check the login details." };
   if (!p.data.username.trim() || !p.data.password) return { ok: false, message: "Enter the login ID and password." };
   const key = toSlug(appName);
-  if (await prisma.accessApp.findUnique({ where: { key }, select: { id: true } })) return { ok: false, message: "There's already an app with that name." };
+  const clash = await prisma.accessApp.findUnique({ where: { key }, select: { id: true } });
+  if (clash && clash.id !== input.appId) return { ok: false, message: "There's already an app with that name." };
   const { createSharedLogin } = await import("@/lib/access/bitwarden-vault");
   const res = await createSharedLogin({ appName, url: p.data.url, username: p.data.username.trim(), password: p.data.password });
   if (!res.ok) return res;
