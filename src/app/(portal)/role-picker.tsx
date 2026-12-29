@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { roleOptionsAction } from "@/app/role-options-action";
+import { Select } from "@/app/(portal)/ui";
 
 const NEW = "__new__";
 
@@ -42,11 +43,8 @@ export function RolePicker({ value, onChange, className, ariaLabel = "Role", max
     );
   }
   return (
-    <select className={className} aria-label={ariaLabel} value={selected}
-      onChange={(e) => { if (e.target.value === NEW) { setTyping(true); onChange(""); } else onChange(e.target.value); }}>
-      <option value="">{options === null ? "Loading roles…" : "Choose a role"}</option>
-      {shown.map((o) => <option key={o} value={o}>{o}</option>)}
-      <option value={NEW}>+ New role…</option>
-    </select>
+    <Select aria-label={ariaLabel} value={selected} placeholder={options === null ? "Loading roles…" : "Choose a role"}
+      options={[...shown.map((o) => ({ value: o, label: o })), { value: NEW, label: "+ New role…" }]}
+      onChange={(v) => { if (v === NEW) { setTyping(true); onChange(""); } else onChange(v); }} />
   );
 }

@@ -38,9 +38,15 @@ export default async function DashboardPage() {
       select: { id: true, endDate: true, user: { select: { id: true, name: true, email: true } } },
       orderBy: { startDate: "asc" },
     }),
-    prisma.leaveRequest.findMany({
-      // From today to the end of this month: ongoing leave counts, finished leave doesn't.
-      where: { status: "APPROVED", startDate: { lte: monthEnd }, endDate: { gte: todayDate } },
+    prisma.leaveWfhRequest.findMany({
+      // Approved leave from today to the end of this month (or the next 7 days, if
+      // that reaches further): ongoing leave counts, finished leave doesn't. Leave
+      // lives in LeaveWfhRequest now; work from home and comp off aren't leave.
+      where: {
+        status: "APPROVED", type: { in: ["EL", "SL", "ML", "LEAVE"] },
+        startDate: { lte: new Date(Math.max(monthEnd.getTime(), todayDate.getTime() + 7 * 86400000)) }, endDate: { gte: todayDate },
+        user: { deletedAt: null, status: "ACTIVE" },
+      },
       select: { id: true, startDate: true, endDate: true, user: { select: { id: true, name: true, email: true } } },
       orderBy: { startDate: "asc" },
       take: 100,
