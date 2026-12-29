@@ -48,23 +48,15 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   return (
     <div className="pg">
       <AdminHead userPermissions={user.permissions} {...tabs}
-        sub="What new joiners sign on their joining link, after their details. Each employment type has its own agreement." />
+        sub="What new joiners sign on their joining link. One agreement per employment type." />
       <div className="pg-body">
-        <nav className="tm-filter" aria-label="Employment type" style={{ padding: 0 }}>
-          {EMPLOYMENT_TYPES.map((k) => (
-            <Link key={k} href={`/admin/agreements?type=${k}`} aria-current={k === type ? "page" : undefined} className={k === type ? "on" : ""}>
-              {EMPLOYMENT_LABEL[k]}{byType.has(k) ? "" : " · off"}
-            </Link>
-          ))}
-        </nav>
-
-        <AgreementEditor key={`${type}-${editor.version}`} initial={editor} />
+        <AgreementEditor key={`${type}-${editor.version}`} initial={editor} types={EMPLOYMENT_TYPES.map((k) => ({ type: k, on: byType.has(k) }))} />
 
         <section className="pg-card" aria-labelledby="signed-h">
           <div className="pg-card-head">
             <div className="pg-card-titles">
               <h2 id="signed-h" className="pg-card-title">Signed</h2>
-              <div className="pg-card-sub">{EMPLOYMENT_LABEL[type]} agreements signed on the joining link</div>
+              <div className="pg-card-sub">{signed.length ? `${signed.length} ${EMPLOYMENT_LABEL[type].toLowerCase()} ${signed.length === 1 ? "agreement" : "agreements"}` : EMPLOYMENT_LABEL[type]}</div>
             </div>
           </div>
           {signed.length === 0 ? <p className="pg-empty">Nobody has signed this one yet.</p> : (

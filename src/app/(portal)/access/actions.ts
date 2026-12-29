@@ -368,3 +368,28 @@ export async function saveRoleAppsAction(rows: { designation: string; apps: { ap
   revalidateAccess();
   return { ok: true };
 }
+
+/**
+ * Delete a role nobody has. People are matched to roles by name, so a role
+ * still set on anyone (active or joining) stays.
+ */
+export async function deleteRoleAction(name: string): Promise<Result> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const key = designationKey(name);
+  if (!key) return { ok: false, message: "Pick a role." };
+  const people = await prisma.user.findMany({
+    where: { deletedAt: null, status: { in: ["ACTIVE", "REQUESTED"] }, designation: { not: null } },
+    select: { designation: true },
+  });
+  if (people.some((p) => designationKey(p.designation) === key)) return { ok: false, message: "Someone still has this role. Change their role first." };
+  const roles = await prisma.jobRole.findMany({ select: { id: true, key: true, name: true, _count: { select: { users: true } } } });
+  const hit = roles.filter((r) => designationKey(r.name) === key);
+  if (hit.some((r) => r._count.users > 0)) return { ok: false, message: "Someone is still linked to this role. Change their role first." };
+  for (const r of hit) {
+    await prisma.jobRole.delete({ where: { id: r.id } });
+    await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.role_delete", target: r.key, meta: { name: r.name } });
+  }
+  revalidateAccess();
+  return { ok: true };
+}

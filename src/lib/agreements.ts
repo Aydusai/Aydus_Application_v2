@@ -31,7 +31,7 @@ export const BUILTIN_FIELDS: FieldDef[] = [
   { key: "pan_number", label: "PAN", source: "Joining form", sample: "ABCPS1234F" },
   { key: "aadhaar_number", label: "Aadhaar", source: "Joining form", sample: "2345 6789 0123" },
   { key: "permanent_address", label: "Permanent address", source: "Joining form", sample: "12 MG Road, Bengaluru, Karnataka 560001" },
-  { key: "designation", label: "Designation", source: "Joining link", sample: "Video Editor" },
+  { key: "designation", label: "Role", source: "Joining link", sample: "Video Editor" },
   { key: "employment_type", label: "Employment type", source: "Joining link", sample: "Full time" },
   { key: "company_name", label: "Company name", source: "Settings", sample: "Aydus" },
   { key: "company_signatory", label: "Signs for Aydus", source: "Settings", sample: "Sathya Bhargav" },

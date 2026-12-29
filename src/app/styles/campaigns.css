@@ -416,6 +416,8 @@ h1, h2, h3 { font-family: var(--font-text); font-weight: 600; letter-spacing: -0
 .hm-need-ico.t-amber { background: #FFFAEB; color: #B54708; }
 .hm-ntext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hm-nname { font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+.hm-nsent { font-weight: 400; color: var(--c-body); line-height: 1.45; }
+.hm-nsent b { font-weight: 600; color: var(--c-ink); }
 .hm-nwhen { font-size: 12px; color: var(--c-soft); }
 .hm-nwhen.is-red { color: #B42318; }
 .hm-need-link { font-size: 13px; font-weight: 500; color: var(--c-violet-text); text-decoration: none; }

@@ -391,7 +391,7 @@ const employeeSchema = z.object({
   gender: z.enum(["", "FEMALE", "MALE"]).default(""),
   // Job title, e.g. "Creator Manager". Editing it here is optional: left out,
   // the stored one stays. Blank clears it.
-  designation: z.string().max(200).transform((v) => v.trim().replace(/\s+/g, " ")).pipe(z.string().max(60, "Keep the designation under 60 characters.")).optional(),
+  designation: z.string().max(200).transform((v) => v.trim().replace(/\s+/g, " ")).pipe(z.string().max(60, "Keep the role under 60 characters.")).optional(),
   // Only when adding someone: the permissions they start with.
   access: z.enum(["ADMIN", "EMPLOYEE"]).optional(),
 }).superRefine((d, ctx) => {
@@ -989,7 +989,7 @@ const onboardingInviteSchema = z.object({
   employmentType: z.enum(["FULL_TIME", "INTERNSHIP", "FREELANCE"], { message: "Choose an employment type." }),
   // Only a label for Pending invites; the person types their own name on the form.
   name: z.string().trim().min(1, "Enter the person's name.").max(120, "That name is too long."),
-  designation: z.string().trim().min(1, "Enter a designation.").max(80, "Keep the designation under 80 characters."),
+  designation: z.string().trim().min(1, "Choose a role.").max(80, "Keep the role under 80 characters."),
   // The agreement template's custom fields (stipend, notice period...), when it has any.
   agreementValues: z.record(z.string(), z.string().max(500)).optional(),
 });

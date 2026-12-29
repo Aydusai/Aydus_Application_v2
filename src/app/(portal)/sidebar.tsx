@@ -1110,7 +1110,7 @@ function DesignationEditor({ initial, fallback }: { initial: string | null; fall
     setValue(next);
     startSave(async () => {
       const res = await setMyDesignationAction(next);
-      if (!res.ok) { setValue(before); alert(res.message || "Couldn't save your designation."); }
+      if (!res.ok) { setValue(before); alert(res.message || "Couldn't save your role."); }
     });
   }
 
@@ -1120,7 +1120,7 @@ function DesignationEditor({ initial, fallback }: { initial: string | null; fall
         autoFocus
         value={draft}
         maxLength={60}
-        placeholder="Your designation"
+        placeholder="Your role"
         onChange={(e) => setDraft(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => {
@@ -1135,7 +1135,7 @@ function DesignationEditor({ initial, fallback }: { initial: string | null; fall
     <button
       type="button"
       onClick={() => { setDraft(value); setEditing(true); }}
-      title="Edit your designation"
+      title="Edit your role"
       style={{ ...line, display: "block", maxWidth: "100%", background: "none", border: "none", padding: 0, cursor: "text", fontFamily: "var(--font-studio)", textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
     >
       {value || fallback}

@@ -782,7 +782,11 @@ export function AddTaskButton() {
  * The notice board: time off and birthdays from today to the end of the
  * month, in date order. Today's are marked.
  */
-export type NoticeItem = { kind: "leave" | "birthday" | "holiday"; id: string; userId?: string; name: string; when: string; sortKey: string; now: boolean; past: boolean };
+export type NoticeItem = {
+  kind: "leave" | "birthday" | "holiday"; id: string; userId?: string; name: string; when: string; sortKey: string; now: boolean; past: boolean;
+  /** Words around the name, making one short sentence ("It’s " Priya "’s birthday today."). */
+  lead?: string; tail?: string;
+};
 
 export function Notices({ monthLabel, items }: { monthLabel: string; items: NoticeItem[] }) {
   return (
@@ -807,7 +811,9 @@ export function Notices({ monthLabel, items }: { monthLabel: string; items: Noti
               </span>
             ) : <PersonAvatar name={it.name} userId={it.userId} size={30} />}
             <span className="hm-ntext">
-              <span className="hm-nname">{it.name}</span>
+              {it.lead || it.tail
+                ? <span className="hm-nname hm-nsent">{it.lead}<b>{it.name}</b>{it.tail}</span>
+                : <span className="hm-nname">{it.name}</span>}
               <span className="hm-nwhen">{it.when}</span>
             </span>
             {it.now && <span className="hm-pill violet">Today</span>}

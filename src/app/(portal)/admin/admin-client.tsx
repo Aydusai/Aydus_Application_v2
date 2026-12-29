@@ -7,6 +7,7 @@ import Link from "next/link";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { PersonPhoto } from "@/app/(portal)/avatar";
 import { Select, ConfirmDialog } from "@/app/(portal)/ui";
+import { RolePicker } from "@/app/(portal)/role-picker";
 import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
 import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
 import { agreementFieldsForInviteAction } from "./agreements/actions";
@@ -283,9 +284,8 @@ export function EmployeeForm({
           </Field>
         )}
         <label className="adm2-field">
-          <span>Designation</span>
-          <input className="adm2-input" value={designation} maxLength={60} placeholder="e.g. Creator Manager" autoComplete="off"
-            onChange={(e) => setDesignation(e.target.value.replace(/\s{2,}/g, " ").slice(0, 60))} />
+          <span>Role</span>
+          <RolePicker className="adm2-input" value={designation} onChange={setDesignation} />
         </label>
         {status === "EXITED" && (
           <Field label="Exit date">
@@ -684,7 +684,7 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
   function submit() {
     setError("");
     if (!name.trim()) { setError("Enter the person's name."); return; }
-    if (!designation.trim()) { setError("Enter a designation."); return; }
+    if (!designation.trim()) { setError("Choose a role."); return; }
     if (!employmentType) { setError("Choose an employment type."); return; }
     startT(async () => {
       const res = await createOnboardingInviteAction({
@@ -733,9 +733,8 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
           onChange={(e) => setName(e.target.value)} aria-required="true" />
       </label>
       <label className="adm2-field">
-        Designation
-        <input className="adm2-input" value={designation} maxLength={80} placeholder="e.g. Video Editor" autoComplete="off"
-          onChange={(e) => setDesignation(e.target.value)} aria-required="true" />
+        Role
+        <RolePicker className="adm2-input" value={designation} onChange={setDesignation} maxLength={80} />
       </label>
       <Field label="Employment type">
         <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />

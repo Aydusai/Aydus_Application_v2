@@ -9,7 +9,6 @@ import { ActionTimeline, type TimelineItem } from "./action-timeline";
 import { workTodayFor, whosInToday } from "@/lib/work-today";
 import { canClockInToday, today as istToday } from "@/lib/attendance-leave";
 import { WorkTodayBar, ClockButtons, WhosInToday } from "./work-today";
-import { TeamBoard } from "../attendance/team-board";
 
 /**
  * Dashboard: your own tasks (old weekly goals included) and tickets at a glance, then who's
@@ -294,11 +293,16 @@ export default async function DashboardPage() {
       const startISO = l.startDate.toISOString().slice(0, 10);
       const endISO = l.endDate.toISOString().slice(0, 10);
       const one = startISO === endISO;
+      const now = startISO <= todayISO && endISO >= todayISO;
+      // A short, formal line for everyone. Never the kind of leave.
+      const tail = now
+        ? (endISO === todayISO ? " is on leave today." : ` is on leave until ${shortDay(l.endDate)}.`)
+        : one ? ` will be on leave on ${shortDay(l.startDate)}.` : ` will be on leave from ${shortDay(l.startDate)} to ${shortDay(l.endDate)}.`;
       return {
-        kind: "leave" as const, id: l.id, userId: l.user.id, name: l.user.name?.trim() || l.user.email,
-        when: one ? `On leave ${shortDay(l.startDate)}` : `On leave ${shortDay(l.startDate)} - ${shortDay(l.endDate)}`,
+        kind: "leave" as const, id: l.id, userId: l.user.id, name: l.user.name?.trim() || l.user.email, tail,
+        when: one ? `${DOW_SHORT[l.startDate.getUTCDay()]} ${shortDay(l.startDate)}` : `${shortDay(l.startDate)} – ${shortDay(l.endDate)}`,
         sortKey: startISO,
-        now: startISO <= todayISO && endISO >= todayISO,
+        now,
         past: endISO < todayISO,
       };
     }),
@@ -307,7 +311,9 @@ export default async function DashboardPage() {
       .filter((bd) => bd.days <= 1)
       .map((bd) => ({
         kind: "birthday" as const, id: bd.id, userId: bd.id, name: bd.name,
-        when: bd.days === 0 ? `Birthday today, ${bd.label}` : `Birthday tomorrow, ${bd.label}`,
+        lead: bd.days === 0 ? "It’s " : "",
+        tail: bd.days === 0 ? "’s birthday today. Wish them well!" : "’s birthday is tomorrow.",
+        when: bd.label,
         sortKey: bd.nextISO, now: bd.days === 0, past: false,
       })),
     ...monthHolidays.map((h) => {
@@ -351,9 +357,6 @@ export default async function DashboardPage() {
         </section>
 
         {whoToday && <WhosInToday dateLabel={whoToday.dateLabel} rows={whoToday.rows} />}
-
-        {/* Admins only for now: the team's week at a glance (Attendance › Team has two weeks and the arrows). */}
-        {isAdminAccess(user) && <TeamBoard compact />}
 
         <div className="hm2-cols">
           <section aria-label="Action items" className="hm2-main">

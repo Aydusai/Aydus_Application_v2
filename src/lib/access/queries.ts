@@ -213,43 +213,61 @@ export async function getRolesMatrix(): Promise<RolesMatrixData> {
   };
 }
 
-// ─── Apps and roles: a person's role is their Designation ────────────
+// ─── Apps and roles: a person's role (stored as User.designation) ────
 
+export type Person = { id: string; name: string };
 export type AppsAndRolesData = {
-  apps: { id: string; name: string; levels: string[]; enabled: boolean }[];
-  roles: { designation: string; jobRoleId: string | null; people: number; apps: { appId: string; level: string }[] }[];
+  apps: (AppRow & { levelList: string[]; holders: Person[] })[];
+  categories: string[];
+  roles: { designation: string; jobRoleId: string | null; people: number; members: Person[]; apps: { appId: string; level: string }[] }[];
 };
 
 /**
- * One row per designation in use (people who are active or joining), with
- * the apps that role gets. Job roles that already have apps but match no
- * one's designation are listed too, so nothing set up earlier goes missing.
+ * One row per role: every role set up under Apps and roles, and every role
+ * someone has (people who are active or joining), with who has it and the
+ * apps it gets. Each app comes with the people who have access to it now.
  */
 export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
-  const [people, roles, apps] = await Promise.all([
+  const [people, roles, apps, grants] = await Promise.all([
     prisma.user.findMany({
       where: { userType: "EMPLOYEE", status: { in: ["ACTIVE", "REQUESTED"] }, deletedAt: null, designation: { not: null }, role: { name: { not: "SUPER_ADMIN" } } },
-      select: { designation: true },
+      select: { id: true, name: true, email: true, designation: true },
+      orderBy: { name: "asc" },
     }),
     prisma.jobRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { apps: { select: { appId: true, level: true } } } }),
-    prisma.accessApp.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, levels: true, enabled: true } }),
+    listApps(),
+    prisma.accessGrant.findMany({
+      where: { status: { in: ["ACTIVE", "MANUAL_PENDING", "PROVISIONING", "PENDING"] }, user: { deletedAt: null, status: { not: "EXITED" } } },
+      select: { appId: true, user: { select: { id: true, name: true, email: true } } },
+    }),
   ]);
+  const personOf = (u: { id: string; name: string | null; email: string }): Person => ({ id: u.id, name: u.name?.trim() || u.email });
   const rows = new Map<string, AppsAndRolesData["roles"][number]>();
   for (const p of people) {
     const key = designationKey(p.designation);
     if (!key) continue;
     const row = rows.get(key);
-    if (row) row.people++;
-    else rows.set(key, { designation: p.designation!.trim().replace(/\s+/g, " "), jobRoleId: null, people: 1, apps: [] });
+    if (row) { row.people++; row.members.push(personOf(p)); }
+    else rows.set(key, { designation: p.designation!.trim().replace(/\s+/g, " "), jobRoleId: null, people: 1, members: [personOf(p)], apps: [] });
   }
   for (const r of roles) {
     const key = designationKey(r.name);
     const row = rows.get(key);
     if (row) { row.jobRoleId = r.id; row.apps = r.apps; }
-    else if (r.apps.length > 0) rows.set(key, { designation: r.name, jobRoleId: r.id, people: 0, apps: r.apps });
+    else rows.set(key, { designation: r.name, jobRoleId: r.id, people: 0, members: [], apps: r.apps });
+  }
+  const holders = new Map<string, Map<string, Person>>();
+  for (const g of grants) {
+    const m = holders.get(g.appId) ?? new Map<string, Person>();
+    m.set(g.user.id, personOf(g.user));
+    holders.set(g.appId, m);
   }
   return {
-    apps: apps.map((a) => ({ id: a.id, name: a.name, levels: levelList(a.levels), enabled: a.enabled })),
+    apps: apps.map((a) => ({
+      ...a, levelList: levelList(a.levels),
+      holders: [...(holders.get(a.id)?.values() ?? [])].sort((x, y) => x.name.localeCompare(y.name)),
+    })),
+    categories: [...new Set(["General", ...apps.map((a) => a.category.trim()).filter(Boolean)])].sort((a, b) => a.localeCompare(b)),
     roles: [...rows.values()].sort((a, b) => a.designation.localeCompare(b.designation)),
   };
 }
