@@ -10,7 +10,7 @@ import { Select, ConfirmDialog } from "@/app/(portal)/ui";
 import { RolePicker } from "@/app/(portal)/role-picker";
 import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
 import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
-import { agreementFormatsForInviteAction } from "./agreements/actions";
+import { agreementFormatsForInviteAction, agreementSignersAction } from "./agreements/actions";
 import { parseAmount, rupeesInWords, type CustomField } from "@/lib/agreements";
 
 // ==========================================
@@ -669,9 +669,13 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
   const [formats, setFormats] = useState<{ id: string; name: string; customFields: CustomField[] }[] | null>(null);
   const [formatId, setFormatId] = useState("");
   const [agreementValues, setAgreementValues] = useState<Record<string, string>>({});
+  // Whose saved signature goes on the Aydus side; yours first.
+  const [signers, setSigners] = useState<{ userId: string; name: string; title: string; mine: boolean }[]>([]);
+  const [signerId, setSignerId] = useState("");
   useEffect(() => {
     let live = true;
     agreementFormatsForInviteAction().then((f) => { if (live) setFormats(f); }).catch(() => { if (live) setFormats([]); });
+    agreementSignersAction().then((s) => { if (live) { setSigners(s); setSignerId(s[0]?.userId ?? ""); } }).catch(() => {});
     return () => { live = false; };
   }, []);
   const agreementFields = formats?.find((f) => f.id === formatId)?.customFields ?? [];
@@ -694,6 +698,7 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
         name: name.trim(),
         designation: designation.trim(),
         agreementTemplateId: formatId === "none" ? "" : formatId,
+        signerUserId: formatId !== "none" && signerId ? signerId : undefined,
         agreementValues: Object.fromEntries(agreementFields.map((f) => [f.key, (agreementValues[f.key] ?? "").trim()])),
       });
       if (!res.ok || !res.url) { setError(res.message || "Couldn't create the link."); return; }
@@ -749,6 +754,18 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
           onChange={(v) => { setFormatId(v); setAgreementValues({}); }} />
         <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>Make or change formats under Administration › Agreements.</span>
       </Field>
+      {formatId && formatId !== "none" && (
+        <Field label="Signs for Aydus">
+          {signers.length > 0 ? (
+            <Select aria-label="Signs for Aydus" value={signerId}
+              options={signers.map((s) => ({ value: s.userId, label: `${s.name}${s.title ? `, ${s.title}` : ""}${s.mine ? " (you)" : ""}` }))}
+              onChange={setSignerId} />
+          ) : (
+            <span style={{ fontSize: 13, color: "#64748B" }}>Nobody has saved a signature yet, so the agreement shows the name printed in the format. Add yours under Agreements › Signatures.</span>
+          )}
+          {signers.length > 0 && <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>Their signature goes on the agreement now, with today&rsquo;s date and time.</span>}
+        </Field>
+      )}
       {agreementFields.map((f) => {
         const v = agreementValues[f.key] ?? "";
         const set = (val: string) => setAgreementValues({ ...agreementValues, [f.key]: val });

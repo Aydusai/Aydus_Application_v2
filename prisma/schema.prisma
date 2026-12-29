@@ -458,6 +458,14 @@ model OnboardingInvite {
   // The agreement format they sign: an AgreementTemplate id, "" for none.
   // Null on links sent before formats: they use their employment type's one.
   agreementTemplateId String?
+  // Aydus's side of the agreement, signed when the link is sent: a JSON
+  // snapshot { name, title, email, method, image, signedAt } of the sender's
+  // chosen signature, so a later change to it never alters this link.
+  companySignature String? @db.Text
+  // For the signing certificate: when the link was first opened, and when
+  // they first reached the agreement.
+  openedAt          DateTime?
+  agreementViewedAt DateTime?
   // Values for the agreement template's custom fields, as a JSON object.
   agreementValues String  @default("{}") @db.Text
   createdById    String?
@@ -1355,6 +1363,10 @@ model SignedAgreement {
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   employmentType  String
   templateId      String?
+  // The signing certificate (who, when, how, from where) as JSON rows, and
+  // the SHA-256 of the signed text.
+  certificate     String   @default("[]") @db.Text
+  fingerprint     String?
   templateVersion Int
   title           String
   body            String   @db.Text // the filled-in text they saw
@@ -1368,4 +1380,33 @@ model SignedAgreement {
   signedAt        DateTime @default(now())
 
   @@index([userId])
+}
+
+// Every saved version of an agreement format, for its History.
+model AgreementTemplateVersion {
+  id             String   @id @default(cuid())
+  templateId     String
+  version        Int
+  title          String
+  body           String   @db.Text
+  customFields   String   @default("[]") @db.Text
+  signatoryName  String   @default("")
+  signatoryTitle String   @default("")
+  savedByName    String?
+  createdAt      DateTime @default(now())
+
+  @@index([templateId])
+}
+
+// An admin's signature, put on the Aydus side of agreements they send.
+model AgreementSignature {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  name      String
+  title     String   @default("")
+  method    String // "DRAWN" | "TYPED" | "UPLOADED"
+  // A PNG data URL for drawn and uploaded signatures; typed ones are drawn in script.
+  image     String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

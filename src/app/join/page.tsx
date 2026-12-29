@@ -2,7 +2,7 @@ import { findUsableOnboardingInvite, onboardingInviteProblem } from "@/lib/invit
 import { JoinForm } from "./join-form";
 import { AuthShell, AuthTitle } from "@/app/login/auth-ui";
 import { prisma } from "@/lib/prisma";
-import { templateForInvite } from "@/lib/agreement-formats";
+import { templateForInvite, parseCompanySignature, istLabel } from "@/lib/agreement-formats";
 import { parseValues, parseCustomFields } from "@/lib/agreements";
 
 // What to tell someone whose link can't be used. New hires have no portal
@@ -35,9 +35,13 @@ export default async function JoinPage({
   const problem = !invite ? PROBLEM[await onboardingInviteProblem(token ?? "")] : null;
   // The agreement they sign after their details, when the link has one.
   const template = invite ? await templateForInvite(invite) : null;
+  // First time the link is opened, for the signing certificate.
+  if (invite && !invite.openedAt) await prisma.onboardingInvite.updateMany({ where: { id: invite.id, openedAt: null }, data: { openedAt: new Date() } }).catch(() => {});
+  const company = invite ? parseCompanySignature(invite.companySignature) : null;
   const agreement = invite && template ? {
     version: template.version, title: template.title, body: template.body,
-    signatoryName: template.signatoryName, signatoryTitle: template.signatoryTitle,
+    signatoryName: company?.name || template.signatoryName, signatoryTitle: company ? company.title : template.signatoryTitle,
+    companyImage: company?.image ?? null, companySignedAt: company ? `Signed ${istLabel(company.signedAt)}` : null,
     employmentType: invite.employmentType, designation: invite.designation, custom: parseValues(invite.agreementValues), customFields: parseCustomFields(template.customFields),
   } : null;
   // A link sent before this agreement asked for something only the sender

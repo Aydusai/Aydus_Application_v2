@@ -169,6 +169,30 @@ describe("full-time employment agreement", () => {
   });
 });
 
+describe("rich agreement text", () => {
+  it("reads the editor's document: headings, marks, lists, alignment, fields", () => {
+    const doc = JSON.stringify({ type: "doc", content: [
+      { type: "heading", attrs: { level: 2, textAlign: "center" }, content: [{ type: "text", text: "1. Role" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Hi " }, { type: "text", text: "{{full_name}}", marks: [{ type: "bold" }] }, { type: "hardBreak" }, { type: "text", text: "{{joining_date}}" }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "One" }] }] }] },
+      { type: "orderedList", attrs: { start: 3 }, content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Three" }] }] }] },
+    ] });
+    const blocks = fillTemplate(doc, { full_name: "Priya" });
+    expect(blocks[0]).toMatchObject({ kind: "h2", align: "center" });
+    expect(blocks[1].segments[1]).toMatchObject({ field: "full_name", value: "Priya", b: true });
+    expect(blocks[2]).toMatchObject({ kind: "li", bullet: "•", depth: 1 });
+    expect(blocks[3]).toMatchObject({ kind: "li", bullet: "3." });
+    expect(missingFields(blocks)).toEqual(["joining_date"]);
+    expect(fieldsUsed(doc)).toEqual(["full_name", "joining_date"]);
+  });
+
+  it("turns plain-text agreements into an editor document that reads the same", async () => {
+    const { textToDoc } = await import("@/lib/agreements");
+    const body = "## 1. Role\nHi {{full_name}}.\nSecond line.\n\nNext.";
+    expect(filledText(fillTemplate(JSON.stringify(textToDoc(body)), { full_name: "A" }))).toBe(filledText(fillTemplate(body, { full_name: "A" })));
+  });
+});
+
 describe("agreement pdf", () => {
   it("keeps text the standard fonts can draw", () => {
     expect(pdfSafe("₹20,000 a month — “ok”")).toBe("Rs. 20,000 a month — “ok”");
@@ -181,10 +205,28 @@ describe("agreement pdf", () => {
     const bytes = await agreementPdf({
       title: t.title, blocks, employee: { method: "TYPED", name: "Priya Sharma" },
       company: { name: "Aydus", signatory: "Sathya Bhargav", title: "Founder" },
-      signedAtLabel: "23 December 2026, 4:15 pm", ip: "203.0.113.7", reference: "v1-test",
+      employeeSignedAt: "Signed 23 Dec 2026, 16:15 IST", reference: "v1-test",
     });
     expect(Buffer.from(bytes.slice(0, 5)).toString()).toBe("%PDF-");
     expect(bytes.length).toBeGreaterThan(1500);
+  });
+
+  it("makes a formatted, signed PDF with a certificate page, and an unsigned copy", async () => {
+    const doc = JSON.stringify({ type: "doc", content: [
+      { type: "heading", attrs: { level: 2, textAlign: "center" }, content: [{ type: "text", text: "1. Terms" }] },
+      { type: "paragraph", attrs: { textAlign: "justify" }, content: [{ type: "text", text: "Hello " }, { type: "text", text: "{{full_name}}", marks: [{ type: "bold" }] }, { type: "text", text: " and welcome to the team, this line is long enough to wrap and be justified across the page width.", marks: [{ type: "underline" }] }] },
+      { type: "orderedList", attrs: { start: 1 }, content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "First", marks: [{ type: "italic" }, { type: "strike" }] }] }] }] },
+      { type: "horizontalRule" },
+    ] });
+    const blocks = agreementBlocks("Offer", doc, { full_name: "Priya Sharma" });
+    const signed = await agreementPdf({
+      title: "Offer", blocks, employee: { method: "TYPED", name: "Priya Sharma" }, employeeSignedAt: "Signed 1 Jan 2027, 10:00 IST",
+      company: { name: "Aydus", signatory: "Eashan", title: "CEO", mark: { typedName: "Eashan" }, signedAt: "Signed 1 Jan 2027, 09:00 IST" },
+      certificate: [["Agreement", "Offer v1"], ["Fingerprint (SHA-256)", "a".repeat(64)]],
+    });
+    const plain = await agreementPdf({ title: "Offer", blocks, company: { name: "Aydus", signatory: "Eashan", title: "CEO" } });
+    expect(Buffer.from(signed.slice(0, 5)).toString()).toBe("%PDF-");
+    expect(signed.length).toBeGreaterThan(plain.length);
   });
 });
 

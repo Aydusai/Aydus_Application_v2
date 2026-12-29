@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "../../ui";
 import { AgreementDocument } from "@/app/agreement-view";
@@ -8,7 +8,8 @@ import {
   BUILTIN_FIELDS, COMPANY_LEGAL_NAME, agreementBlocks, fieldKey, fieldsUsed, knownFieldKeys, sampleValues,
   type CustomField, type CustomFieldKind,
 } from "@/lib/agreements";
-import { saveAgreementTemplateAction, deleteAgreementTemplateAction } from "./actions";
+import { saveAgreementTemplateAction, deleteAgreementTemplateAction, agreementHistoryAction } from "./actions";
+import { RichEditor, type RichEditorHandle } from "./rich-editor";
 
 export type Initial = {
   id: string | null;
@@ -21,54 +22,34 @@ export type Initial = {
   signatoryTitle: string;
 };
 
-const EYE = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
+type Version = Awaited<ReturnType<typeof agreementHistoryAction>>[number];
+
+const svg = (d: React.ReactNode) => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const EYE = svg(<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>);
+const CLOCK = svg(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>);
+const DOWN = svg(<path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" />);
 const CHECK = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
 const X = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>;
 const PEN = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>;
-const FIELD_RE = /(\{\{\s*[a-z0-9_]+\s*\}\})/g;
 const KIND_LABEL: Record<CustomFieldKind, string> = { text: "Text", amount: "Amount (₹)", long: "Long text" };
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
 
 /**
- * The agreement text with its {{fields}} highlighted. It sits in the page
- * flow and sets the height; the textarea lies on top of it, transparent, with
- * exactly the same type and wrapping, so you edit plain text but see the
- * fields stand out, and the box never has to be measured or resized.
- */
-function Highlighted({ text, known }: { text: string; known: Set<string> }) {
-  const lines = text.split("\n");
-  return (
-    <>
-      {lines.map((line, i) => {
-        const heading = /^#{1,2}\s/.test(line);
-        const parts = line.split(FIELD_RE).map((p, j) => {
-          const m = /^\{\{\s*([a-z0-9_]+)\s*\}\}$/.exec(p);
-          if (!m) return <Fragment key={j}>{p}</Fragment>;
-          return <mark key={j} className={`agx-f${known.has(m[1]) ? "" : " is-bad"}`}>{p}</mark>;
-        });
-        return (
-          <Fragment key={i}>
-            {heading ? <span className="agx-h">{parts}</span> : parts}
-            {i < lines.length - 1 ? "\n" : "​\n"}
-          </Fragment>
-        );
-      })}
-    </>
-  );
-}
-
-/**
- * One agreement format, laid out like a document: the text on the left with
- * fields highlighted, the fields on the right (click one to put it where you
- * last clicked in the text). Preview shows it filled in, in the right half.
+ * One agreement format, edited like a document: formatting toolbar across the
+ * top, the page on a grey canvas, and on the right the fields (click one to
+ * put it where the cursor is), a preview filled with sample details, or the
+ * format's history.
  */
 export function AgreementEditor({ initial, formats }: {
   initial: Initial;
   formats: { id: string; name: string }[];
 }) {
   const router = useRouter();
+  const ed = useRef<RichEditorHandle>(null);
   const [name, setName] = useState(initial.name);
   const [title, setTitle] = useState(initial.title);
   const [body, setBody] = useState(initial.body);
+  const [touched, setTouched] = useState(false);
   const [custom, setCustom] = useState<CustomField[]>(initial.customFields);
   const [adding, setAdding] = useState(false);
   const [newField, setNewField] = useState("");
@@ -76,51 +57,26 @@ export function AgreementEditor({ initial, formats }: {
   const [editing, setEditing] = useState<{ key: string; label: string; kind: CustomFieldKind } | null>(null);
   const [signatoryName, setSignatoryName] = useState(initial.signatoryName);
   const [signatoryTitle, setSignatoryTitle] = useState(initial.signatoryTitle);
-  const [preview, setPreview] = useState(false);
+  const [side, setSide] = useState<"fields" | "preview" | "history">("fields");
+  const [history, setHistory] = useState<Version[] | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [pending, startT] = useTransition();
-  const area = useRef<HTMLTextAreaElement>(null);
-  // Where the cursor was last put in the text. Null until someone clicks in it:
-  // before that the browser reports the very end, which is why inserting used
-  // to drop fields at the bottom and jump the page there.
-  const caret = useRef<{ a: number; b: number } | null>(null);
-  const remember = () => { const el = area.current; if (el) caret.current = { a: el.selectionStart, b: el.selectionEnd }; };
 
   const isNew = !initial.id;
   const used = useMemo(() => new Set(fieldsUsed(body)), [body]);
   const known = useMemo(() => knownFieldKeys(custom), [custom]);
   const unknown = [...used].filter((k) => !known.has(k));
-  const dirty = isNew || name !== initial.name || title !== initial.title || body !== initial.body || signatoryName !== initial.signatoryName
+  const dirty = isNew || touched || name !== initial.name || title !== initial.title || signatoryName !== initial.signatoryName
     || signatoryTitle !== initial.signatoryTitle || JSON.stringify(custom) !== JSON.stringify(initial.customFields);
+  const fieldCount = [...used].filter((k) => known.has(k)).length;
+  const pickable = useMemo(() => [
+    ...BUILTIN_FIELDS.map((f) => ({ key: f.key, label: f.label })),
+    ...custom.flatMap((f) => [{ key: f.key, label: f.label }, ...(f.kind === "amount" ? [{ key: `${f.key}_words`, label: `${f.label} in words` }] : [])]),
+  ], [custom]);
 
-  /** Put the cursor back without scrolling the page. */
-  function placeCaret(at: number) {
-    const el = area.current;
-    if (!el) return;
-    requestAnimationFrame(() => { el.focus({ preventScroll: true }); el.setSelectionRange(at, at); caret.current = { a: at, b: at }; });
-  }
-
-  function insert(key: string) {
-    const c = caret.current;
-    if (!c) { setMsg({ ok: false, text: "Click in the text where the field should go, then pick it." }); return; }
-    const token = `{{${key}}}`;
-    setBody(body.slice(0, c.a) + token + body.slice(c.b));
-    setMsg(null);
-    placeCaret(c.a + token.length);
-  }
-
-  /** Turn the line the cursor is on into a section heading, or back into text. */
-  function toggleHeading() {
-    const c = caret.current;
-    if (!c) { setMsg({ ok: false, text: "Click in the line you want as a heading first." }); return; }
-    const lineStart = body.lastIndexOf("\n", c.a - 1) + 1;
-    const isHeading = body.startsWith("## ", lineStart);
-    const next = isHeading ? body.slice(0, lineStart) + body.slice(lineStart + 3) : body.slice(0, lineStart) + "## " + body.slice(lineStart);
-    setBody(next);
-    setMsg(null);
-    placeCaret(Math.max(lineStart, c.a + (isHeading ? -3 : 3)));
-  }
+  const onBody = useCallback((b: string) => { setBody(b); setTouched(true); }, []);
+  const insert = (key: string) => { ed.current?.insertField(key); setMsg(null); };
 
   function addField() {
     const label = newField.trim();
@@ -140,8 +96,9 @@ export function AgreementEditor({ initial, formats }: {
     if (key !== editing.key && known.has(key)) { setMsg({ ok: false, text: `There's already a field called ${key}.` }); return; }
     setCustom(custom.map((f) => (f.key === editing.key ? { key, label, kind: editing.kind } : f)));
     if (key !== editing.key) {
+      // The body is the editor's JSON: {{key}} sits inside text, so a plain replace is safe.
       const re = (k: string) => new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, "g");
-      setBody(body.replace(re(`${editing.key}_words`), `{{${key}_words}}`).replace(re(editing.key), `{{${key}}}`));
+      ed.current?.setBody(body.replace(re(`${editing.key}_words`), `{{${key}_words}}`).replace(re(editing.key), `{{${key}}}`));
     }
     setEditing(null); setMsg(null);
   }
@@ -150,6 +107,21 @@ export function AgreementEditor({ initial, formats }: {
     if (!value || value === initial.id) return;
     if (dirty && !isNew && !confirm("You have changes that aren't saved. Leave without saving?")) return;
     router.push(value.startsWith("new:") ? `/admin/agreements?new=${encodeURIComponent(value.slice(4))}` : `/admin/agreements?id=${value}`);
+  }
+
+  function openHistory() {
+    if (side === "history") { setSide("fields"); return; }
+    setSide("history");
+    if (initial.id) agreementHistoryAction(initial.id).then(setHistory).catch(() => setHistory([]));
+    else setHistory([]);
+  }
+
+  function restore(v: Version) {
+    if (dirty && !confirm(`Load version ${v.version} into the editor? Your unsaved changes are replaced. Nothing changes until you save.`)) return;
+    setTitle(v.title); setCustom(v.customFields); setSignatoryName(v.signatoryName); setSignatoryTitle(v.signatoryTitle);
+    ed.current?.setBody(v.body);
+    setSide("fields");
+    setMsg({ ok: true, text: `Loaded version ${v.version}. Save to make it the current version.` });
   }
 
   function save() {
@@ -176,8 +148,6 @@ export function AgreementEditor({ initial, formats }: {
     });
   }
 
-  const fieldCount = [...used].filter((k) => known.has(k)).length;
-
   return (
     <div className="agx">
       <div className="agx-bar">
@@ -197,48 +167,55 @@ export function AgreementEditor({ initial, formats }: {
               <option value="new:draft:FREELANCE">+ From the freelance draft</option>
             </optgroup>
           </select>
-          <span className={`agx-state${isNew ? "" : " is-on"}`}>{isNew ? "New, not saved" : `v${initial.version}`}</span>
-          {!isNew && dirty && <span className="agx-dirty">Unsaved changes</span>}
+          <span className={`agx-state${isNew ? "" : " is-on"}`}>{isNew ? "New, not saved" : dirty ? `v${initial.version} · unsaved changes` : `v${initial.version} · saved`}</span>
         </div>
         <div className="agx-acts">
-          <button type="button" className={`pg-btn${preview ? " is-on" : ""}`} aria-pressed={preview} onClick={() => setPreview(!preview)}>{EYE}{preview ? "Close preview" : "Preview"}</button>
+          <button type="button" className={`pg-btn ghost${side === "history" ? " is-on" : ""}`} aria-pressed={side === "history"} onClick={openHistory}>{CLOCK}History</button>
+          <button type="button" className={`pg-btn ghost${side === "preview" ? " is-on" : ""}`} aria-pressed={side === "preview"} onClick={() => setSide(side === "preview" ? "fields" : "preview")}>{EYE}{side === "preview" ? "Close preview" : "Preview"}</button>
+          {initial.id
+            ? <a className="pg-btn ghost" href={`/api/agreements/formats/${initial.id}`} target="_blank" rel="noopener noreferrer" title={dirty ? "Exports the saved version. Save first to include your changes." : "Opens a PDF with sample details"}>{DOWN}Export PDF</a>
+            : <button type="button" className="pg-btn ghost" disabled title="Save the format first">{DOWN}Export PDF</button>}
           <button type="button" className="pg-btn primary" onClick={save} disabled={pending || !dirty}>
-            {pending ? "Saving…" : isNew ? "Save format" : `Save as v${initial.version + 1}`}
+            {pending ? "Saving…" : isNew ? "Save format" : dirty ? `Save as v${initial.version + 1}` : "Saved"}
           </button>
         </div>
       </div>
       {msg && <div className={msg.ok ? "clm-ok" : "ops-alert"} role="status" style={{ marginBottom: 14 }}>{msg.text}</div>}
 
-      <div className={`agx-grid${preview ? " is-preview" : ""}`}>
-        <div className="agx-paper">
-          <div className="agx-tools" role="toolbar" aria-label="Formatting">
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggleHeading} title="Make the line you're on a section heading (##)">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 5v14M15 5v14M5 12h10M19 9v10" /></svg>Heading
-            </button>
-            <span className="agx-tsep" aria-hidden="true" />
-            <select aria-label="Insert a field" value="" onChange={(e) => { if (e.target.value) insert(e.target.value); }}>
-              <option value="">{"{ }"} Insert field</option>
-              {BUILTIN_FIELDS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-              {custom.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-            </select>
-            <span className="agx-tnote">{fieldCount} {fieldCount === 1 ? "field" : "fields"} in use</span>
-          </div>
-          <input className="agx-title" value={title} maxLength={120} aria-label="Title" onChange={(e) => setTitle(e.target.value)} />
-          <div className="agx-ed">
-            <div className="agx-mirror" aria-hidden="true"><Highlighted text={body} known={known} /></div>
-            <textarea ref={area} className="agx-ta" value={body} aria-label="Agreement text" spellCheck
-              onChange={(e) => { setBody(e.target.value); remember(); }} onSelect={remember} onKeyUp={remember} onMouseUp={remember} />
-          </div>
-          <p className="agx-hint">Start a line with ## for a heading. Leave a blank line between paragraphs.</p>
-        </div>
+      <div className={`agx-shell${side === "preview" ? " is-preview" : ""}`}>
+        <RichEditor ref={ed} body={initial.body} known={known} fields={pickable} onChange={onBody}
+          title={<input className="agx-title" value={title} maxLength={120} aria-label="Title" onChange={(e) => setTitle(e.target.value)} />} />
 
-        {preview ? (
+        {side === "preview" ? (
           <div className="agx-preview" aria-label="Preview">
             <div className="agx-preview-head">Preview, with sample details</div>
             <AgreementDocument blocks={agreementBlocks(title, body, sampleValues(custom))} showFields
-              company={{ name: COMPANY_LEGAL_NAME, signatory: signatoryName, title: signatoryTitle }}
-              signer={{ name: "Priya Sharma", date: "Signed 5 January 2027" }} />
+              company={{ name: COMPANY_LEGAL_NAME, signatory: signatoryName, title: signatoryTitle, date: "Signed 4 Jan 2027, 11:20 IST" }}
+              signer={{ name: "Priya Sharma", typed: "Priya Sharma", date: "Signed 5 Jan 2027, 10:05 IST" }} />
           </div>
+        ) : side === "history" ? (
+          <aside className="agx-side" aria-label="History">
+            <div className="agx-side-h">History</div>
+            <p className="agx-side-p">Every saved version. Agreements already signed keep the text they were signed with.</p>
+            {history === null ? <span className="agx-none">Loading…</span>
+              : history.length === 0 ? <span className="agx-none">{isNew ? "Save the format to start its history." : "Saved before history was kept. Your next save starts it."}</span>
+                : (
+                  <div className="agx-hist">
+                    {history.map((v) => (
+                      <div key={v.version} className={`agx-hist-row${v.version === initial.version ? " is-current" : ""}`}>
+                        <span>
+                          <b>Version {v.version}{v.version === initial.version ? " · current" : ""}</b>
+                          <small>{when(v.savedAt)}{v.savedByName ? ` · ${v.savedByName}` : ""}</small>
+                        </span>
+                        <span className="agx-hist-acts">
+                          <a href={`/api/agreements/formats/${initial.id}?v=${v.version}`} target="_blank" rel="noopener noreferrer">View</a>
+                          {v.version !== initial.version && <button type="button" onClick={() => restore(v)}>Restore</button>}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+          </aside>
         ) : (
           <aside className="agx-side" aria-label="Format details and fields">
             <div className="agx-side-h">Format name</div>
@@ -248,7 +225,7 @@ export function AgreementEditor({ initial, formats }: {
             <p className="agx-side-p">Shown when you pick an agreement for a joining link.</p>
 
             <div className="agx-side-h agx-sub">Fields <span>· {fieldCount} used</span></div>
-            <p className="agx-side-p">Click in the text, then click a field to put it there. Signing is blocked while a field is empty.</p>
+            <p className="agx-side-p">Type {"{{"} in the text, or click one to put it where the cursor is. Signing is blocked while a field is empty.</p>
             <div className="agx-list">
               {BUILTIN_FIELDS.map((f) => (
                 <button key={f.key} type="button" className="agx-row" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(f.key)} title={`Insert {{${f.key}}}: ${f.label}`}>
@@ -309,7 +286,8 @@ export function AgreementEditor({ initial, formats }: {
               <button type="button" className="agx-add" onClick={() => setAdding(true)}>+ New field</button>
             )}
 
-            <div className="agx-side-h agx-sub">Signs for Aydus</div>
+            <div className="agx-side-h agx-sub">Name printed for Aydus</div>
+            <p className="agx-side-p">Used when whoever sends the link has no saved signature (see Signatures).</p>
             <div className="agx-sign">
               <input value={signatoryName} maxLength={80} placeholder="Name, e.g. Eashan Shetty" aria-label="Signs for Aydus" onChange={(e) => setSignatoryName(e.target.value)} />
               <input value={signatoryTitle} maxLength={80} placeholder="Title, e.g. Founder" aria-label="Their title" onChange={(e) => setSignatoryTitle(e.target.value)} />

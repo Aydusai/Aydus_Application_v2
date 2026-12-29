@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { templateForInvite } from "@/lib/agreement-formats";
+import { templateForInvite, formatName, parseCompanySignature, istLabel, deviceOf, pngBytes, type CompanySignature } from "@/lib/agreement-formats";
 import {
   requireUser,
   can,
@@ -997,6 +997,8 @@ const onboardingInviteSchema = z.object({
   designation: z.string().trim().min(1, "Choose a role.").max(80, "Keep the role under 80 characters."),
   // The agreement format they sign; "" for none.
   agreementTemplateId: z.string().max(40),
+  // Whose saved signature goes on the Aydus side (a user id); the sender's own if left out.
+  signerUserId: z.string().max(40).optional(),
   // The agreement template's custom fields (stipend, notice period...), when it has any.
   agreementValues: z.record(z.string(), z.string().max(500)).optional(),
 });
@@ -1017,6 +1019,18 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
     ? await prisma.agreementTemplate.findFirst({ where: { id: parsed.data.agreementTemplateId, archived: false }, select: { customFields: true } })
     : null;
   if (parsed.data.agreementTemplateId && !template) return { ok: false, message: "That agreement format was just deleted. Choose another." };
+  // Aydus signs when the link is sent: a copy of the chosen saved signature,
+  // stamped with now, goes on the link.
+  let companySignature: string | null = null;
+  if (template) {
+    const signerId = parsed.data.signerUserId || actor.id;
+    const sig = await prisma.agreementSignature.findUnique({ where: { userId: signerId } });
+    if (parsed.data.signerUserId && !sig) return { ok: false, message: "That person has no saved signature any more. Choose another." };
+    if (sig) {
+      const who = await prisma.user.findUnique({ where: { id: signerId }, select: { email: true } });
+      companySignature = JSON.stringify({ name: sig.name, title: sig.title, email: who?.email ?? "", method: sig.method, image: sig.image, signedAt: new Date().toISOString() });
+    }
+  }
   const agreementValues: Record<string, string> = {};
   for (const f of template ? parseCustomFields(template.customFields) : []) {
     const v = (parsed.data.agreementValues?.[f.key] ?? "").trim();
@@ -1033,6 +1047,7 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
       inviteName: parsed.data.name,
       designation: parsed.data.designation,
       agreementTemplateId: parsed.data.agreementTemplateId,
+      companySignature,
       agreementValues: JSON.stringify(agreementValues),
       // (the role is added under Apps and roles below, so it can be given apps right away)
       createdById: actor.id,
@@ -1123,7 +1138,14 @@ const formFile = (f: FormData, k: string) => { const v = f.get(k); return v inst
 
 type SigningResult =
   | { ok: false; message: string }
-  | { ok: true; method: "DRAWN" | "TYPED" | "UPLOADED"; text: string; bytes: Uint8Array; contentType: string; originalName: string; ip: string | null; userAgent: string | null };
+  | { ok: true; method: "DRAWN" | "TYPED" | "UPLOADED"; text: string; bytes: Uint8Array; contentType: string; originalName: string; ip: string | null; userAgent: string | null; certificate: [string, string][]; fingerprint: string };
+
+/** Who and when, for the signing certificate. */
+type SigningContext = {
+  formatLabel: string;
+  company: CompanySignature | null;
+  sentAt: Date; sentTo: string; openedAt: Date | null; viewedAt: Date | null;
+};
 
 /**
  * The joining agreement step: checks what they signed against the current
@@ -1134,6 +1156,7 @@ async function readAgreementSigning(
   form: FormData,
   template: { version: number; title: string; body: string; signatoryName: string; signatoryTitle: string; customFields: string },
   p: { name: string; personalEmail: string; dateOfBirth: string; joinDate: string; pan: string; designation: string | null; employmentType: string; custom: Record<string, string>; aadhaar: string; permanentAddress: string; workEmail: string },
+  ctx: SigningContext,
 ): Promise<SigningResult> {
   if (formText(form, "agreementVersion") !== String(template.version)) {
     return { ok: false, message: "The agreement was updated while you were filling this in. Reload the page to read the new version (your details need filling in again)." };
@@ -1148,12 +1171,31 @@ async function readAgreementSigning(
   const userAgent = h.get("user-agent")?.slice(0, 400) ?? null;
   const method = formText(form, "agreementMethod");
   const text = filledText(blocks);
+  const fingerprint = createHash("sha256").update(text, "utf8").digest("hex");
+  const signedAt = new Date();
+  const companyName = ctx.company?.name || template.signatoryName;
+  const certificate = (how: string): [string, string][] => [
+    ["Agreement", ctx.formatLabel],
+    ["Signed for Aydus by", ctx.company ? `${ctx.company.name}${ctx.company.email ? ` (${ctx.company.email})` : ""}` : `${companyName} (name printed)`],
+    ["Aydus signed", ctx.company ? istLabel(ctx.company.signedAt) : "-"],
+    ["Link sent for", ctx.sentTo || "-"],
+    ["Link sent", istLabel(ctx.sentAt)],
+    ["Link opened", istLabel(ctx.openedAt)],
+    ["Agreement first viewed", istLabel(ctx.viewedAt)],
+    ["Signed by", `${p.name} (${p.personalEmail})`],
+    ["Signed", istLabel(signedAt)],
+    ["Signature", how],
+    ["Consent", how === "Uploaded signed copy" ? "Signed on paper and uploaded" : "Ticked: \u201cI have read this agreement and agree to it\u201d"],
+    ["IP address", ip ?? "-"],
+    ["Device", deviceOf(userAgent)],
+    ["Fingerprint (SHA-256)", fingerprint],
+  ];
 
   if (method === "UPLOADED") {
     const file = formFile(form, "agreementFile");
     const problem = agreementScanProblem(file);
     if (problem || !file) return { ok: false, message: problem ?? "Upload the signed agreement." };
-    return { ok: true, method, text, bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type, originalName: file.name, ip, userAgent };
+    return { ok: true, method, text, bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type, originalName: file.name, ip, userAgent, certificate: certificate("Uploaded signed copy"), fingerprint };
   }
   if (method !== "DRAWN" && method !== "TYPED") return { ok: false, message: "Sign the agreement to continue." };
   if (formText(form, "agreementAccepted") !== "yes") return { ok: false, message: "Tick the box to confirm you agree to the agreement." };
@@ -1169,15 +1211,23 @@ async function readAgreementSigning(
     if (typed !== p.name.trim().replace(/\s+/g, " ").toLowerCase()) return { ok: false, message: "Type your full name exactly as you entered it above to sign." };
   }
 
-  const signedAtLabel = new Date().toLocaleString("en-IN", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
+  const cert = certificate(method === "DRAWN" ? "Drawn on screen" : "Typed");
   try {
     const pdf = await agreementPdf({
       title: template.title, blocks,
       employee: method === "DRAWN" ? { method, png: png!, name: p.name } : { method, name: p.name },
-      company: { name: COMPANY_LEGAL_NAME, signatory: template.signatoryName, title: template.signatoryTitle },
-      signedAtLabel, ip, reference: `v${template.version}-${randomBytes(4).toString("hex")}`,
+      employeeSignedAt: `Signed ${istLabel(signedAt)}`,
+      company: {
+        name: COMPANY_LEGAL_NAME,
+        signatory: ctx.company?.name || template.signatoryName,
+        title: ctx.company ? ctx.company.title : template.signatoryTitle,
+        mark: ctx.company ? { png: pngBytes(ctx.company.image), typedName: ctx.company.name } : null,
+        signedAt: ctx.company ? `Signed ${istLabel(ctx.company.signedAt)}` : undefined,
+      },
+      certificate: cert,
+      reference: `v${template.version}-${fingerprint.slice(0, 8)}`,
     });
-    return { ok: true, method, text, bytes: pdf, contentType: "application/pdf", originalName: "agreement.pdf", ip, userAgent };
+    return { ok: true, method, text, bytes: pdf, contentType: "application/pdf", originalName: "agreement.pdf", ip, userAgent, certificate: cert, fingerprint };
   } catch (e) {
     console.error("[agreement] pdf failed:", e);
     return { ok: false, message: "Couldn't prepare your signed agreement. Try again, or sign on paper and upload it instead." };
@@ -1249,6 +1299,10 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
     name: d.name, personalEmail: d.personalEmail, dateOfBirth: d.dateOfBirth, joinDate: d.joinDate, pan: kyc.panNumber,
     designation: invite.designation, employmentType: invite.employmentType, custom: parseValues(invite.agreementValues),
     aadhaar: kyc.aadhaarNumber, permanentAddress: d.permanentAddress, workEmail: plannedEmail ?? "",
+  }, {
+    formatLabel: `${formatName(template)} v${template.version}`,
+    company: parseCompanySignature(invite.companySignature),
+    sentAt: invite.createdAt, sentTo: invite.inviteName ?? "", openedAt: invite.openedAt, viewedAt: invite.agreementViewedAt,
   }) : null;
   if (signing && !signing.ok) return { ok: false, message: signing.message };
 
@@ -1344,7 +1398,7 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
           data: {
             userId: user.id, employmentType: invite.employmentType, templateId: template.id, templateVersion: template.version, title: template.title,
             body: signing.text, method: signing.method, signedName: d.name, fileKey: agreementFile.key, fileName: agreementFile.fileName,
-            ip: signing.ip, userAgent: signing.userAgent,
+            ip: signing.ip, userAgent: signing.userAgent, certificate: JSON.stringify(signing.certificate), fingerprint: signing.fingerprint,
           },
         });
         await tx.user.update({ where: { id: user.id }, data: { agreementSignedAt: new Date() } });
@@ -4006,4 +4060,11 @@ export async function adminSaveKycAction(userId: string, form: FormData): Promis
   revalidatePath(`/admin/employees/${userId}`);
   revalidatePath("/dashboard");
   return { ok: true, message: "KYC saved." };
+}
+
+/** Public: the joiner reached the agreement step (for the signing certificate). Only the first time counts. */
+export async function markAgreementViewedAction(rawToken: string): Promise<void> {
+  const invite = await findUsableOnboardingInvite(rawToken);
+  if (!invite || invite.agreementViewedAt) return;
+  await prisma.onboardingInvite.updateMany({ where: { id: invite.id, agreementViewedAt: null }, data: { agreementViewedAt: new Date() } });
 }

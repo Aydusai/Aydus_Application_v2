@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { submitOnboardingIntakeAction, checkIfscAction } from "@/app/actions";
+import { submitOnboardingIntakeAction, checkIfscAction, markAgreementViewedAction } from "@/app/actions";
 import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { DobInput } from "@/app/(portal)/admin/admin-client";
 import { Select } from "@/app/(portal)/ui";
 import { kycSchema, COUNTRY_CODES } from "@/lib/kyc";
 import { AuthTitle, AuthBanner } from "@/app/login/auth-ui";
 import { AgreementDocument } from "@/app/agreement-view";
+import { SignaturePad } from "@/app/signature-pad";
 import { agreementBlocks, missingFields, joinValues, COMPANY_LEGAL_NAME, type CustomField } from "@/lib/agreements";
 
 const MAX_MB = 5;
@@ -58,6 +59,8 @@ const ORDER: Key[] = [
 /** The agreement this link's employment type signs, when one is switched on. */
 export type JoinAgreement = {
   version: number; title: string; body: string; signatoryName: string; signatoryTitle: string;
+  /** Aydus's signature (drawn or uploaded), and when it was made, if the sender has one saved. */
+  companyImage?: string | null; companySignedAt?: string | null;
   employmentType: string; designation: string | null; custom: Record<string, string>; customFields: CustomField[];
 } | null;
 
@@ -224,6 +227,7 @@ export function JoinForm({ token, agreement = null }: { token: string; typeLabel
   if (agreement && step === "agreement") {
     return (
       <AgreementStep
+        token={token}
         agreement={agreement}
         values={joinValues({
           name, personalEmail, dateOfBirth, joinDate, pan: kyc.panNumber, designation: agreement.designation,
@@ -402,7 +406,8 @@ function Steps({ on }: { on: 1 | 2 }) {
  * what they typed. They sign on screen (draw or type their name), or print
  * it, sign on paper and upload the scan.
  */
-function AgreementStep({ agreement, values, name, pending, err, onBack, onSubmit }: {
+function AgreementStep({ token, agreement, values, name, pending, err, onBack, onSubmit }: {
+  token: string;
   agreement: NonNullable<JoinAgreement>;
   values: Record<string, string>;
   name: string;
@@ -412,6 +417,8 @@ function AgreementStep({ agreement, values, name, pending, err, onBack, onSubmit
   onSubmit: (add: (f: FormData) => void) => void;
 }) {
   const blocks = useMemo(() => agreementBlocks(agreement.title, agreement.body, values), [agreement, values]);
+  // When they first reach the agreement, for the signing certificate.
+  useEffect(() => { markAgreementViewedAction(token).catch(() => {}); }, [token]);
   const missing = missingFields(blocks);
   const [mode, setMode] = useState<"draw" | "type" | "upload">("draw");
   const [drawn, setDrawn] = useState<string | null>(null);
@@ -450,7 +457,7 @@ function AgreementStep({ agreement, values, name, pending, err, onBack, onSubmit
       <AuthTitle title={agreement.title} sub="Read your agreement, then sign it to finish. It's filled in with the details you just gave." />
       <Steps on={2} />
       <AgreementDocument blocks={blocks}
-        company={{ name: COMPANY_LEGAL_NAME, signatory: agreement.signatoryName, title: agreement.signatoryTitle }}
+        company={{ name: COMPANY_LEGAL_NAME, signatory: agreement.signatoryName, title: agreement.signatoryTitle, image: agreement.companyImage, date: agreement.companySignedAt ?? undefined }}
         signer={{ name, image: mode === "draw" ? drawn : null, typed: mode === "type" && typed.trim() ? typed.trim() : null, date: `Signed ${today}` }} />
 
       <section className="agr-sign" aria-labelledby="sign-h">
@@ -495,63 +502,3 @@ function AgreementStep({ agreement, values, name, pending, err, onBack, onSubmit
   );
 }
 
-/** A box to sign in with a finger, pen or mouse. Hands back a PNG, or null when cleared. */
-function SignaturePad({ onChange }: { onChange: (png: string | null) => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const drawing = useRef(false);
-  const last = useRef<{ x: number; y: number } | null>(null);
-  const [empty, setEmpty] = useState(true);
-
-  useEffect(() => {
-    const c = canvas.current;
-    if (!c) return;
-    const ratio = Math.max(1, window.devicePixelRatio || 1);
-    c.width = c.offsetWidth * ratio;
-    c.height = c.offsetHeight * ratio;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(ratio, ratio);
-    ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0F172A";
-  }, []);
-
-  const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-  function down(e: React.PointerEvent<HTMLCanvasElement>) {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drawing.current = true;
-    last.current = point(e);
-  }
-  function move(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (!drawing.current || !last.current) return;
-    const ctx = canvas.current?.getContext("2d");
-    if (!ctx) return;
-    const p = point(e);
-    ctx.beginPath(); ctx.moveTo(last.current.x, last.current.y); ctx.lineTo(p.x, p.y); ctx.stroke();
-    last.current = p;
-    if (empty) setEmpty(false);
-  }
-  function up() {
-    if (!drawing.current) return;
-    drawing.current = false;
-    last.current = null;
-    if (!empty && canvas.current) onChange(canvas.current.toDataURL("image/png"));
-  }
-  function clear() {
-    const c = canvas.current;
-    const ctx = c?.getContext("2d");
-    if (c && ctx) ctx.clearRect(0, 0, c.width, c.height);
-    setEmpty(true);
-    onChange(null);
-  }
-
-  return (
-    <div className="agr-pad">
-      <canvas ref={canvas} aria-label="Signature box: draw your signature" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} />
-      <span className="agr-pad-line" aria-hidden="true" />
-      {empty && <span className="agr-pad-hint">Sign here</span>}
-      {!empty && <button type="button" className="agr-pad-clear" onClick={clear}>Clear</button>}
-    </div>
-  );
-}

@@ -104,9 +104,23 @@ export function fieldsUsed(body: string): string[] {
   return out;
 }
 
+/** Text styling carried through to the page and the PDF. */
+export type Marks = { b?: boolean; i?: boolean; u?: boolean; s?: boolean };
 /** A piece of a filled paragraph: plain text, or a field (with its value, or missing). */
-export type Segment = { text: string } | { field: string; value: string | null };
-export type Block = { kind: "h1" | "h2" | "p"; segments: Segment[] };
+export type Segment = ({ text: string } | { field: string; value: string | null }) & Marks;
+export type Align = "left" | "center" | "right" | "justify";
+/**
+ * One line-level piece of the agreement. List items carry their own bullet
+ * ("•" or "3.") and depth, so every renderer lays lists out the same way.
+ */
+export type Block = { kind: "h1" | "h2" | "h3" | "p" | "li" | "hr"; segments: Segment[]; align?: Align; bullet?: string; depth?: number };
+
+/** Agreements written in the editor are stored as its document (JSON); older ones are plain text with ## headings. */
+export function isRichBody(body: string): boolean {
+  return body.trimStart().startsWith('{"type":"doc"');
+}
+
+type PMNode = { type: string; attrs?: Record<string, unknown>; content?: PMNode[]; text?: string; marks?: { type: string }[] };
 
 /**
  * The template as headings and paragraphs, with every field looked up in
@@ -114,6 +128,9 @@ export type Block = { kind: "h1" | "h2" | "p"; segments: Segment[] };
  * silently disappearing from the text.
  */
 export function fillTemplate(body: string, values: Record<string, string>): Block[] {
+  if (isRichBody(body)) {
+    try { return docBlocks(JSON.parse(body) as PMNode, values); } catch { /* fall through: shown as text */ }
+  }
   const blocks: Block[] = [];
   const paras = body.replace(/\r\n/g, "\n").split(/\n{2,}/);
   for (const para of paras) {
@@ -124,10 +141,10 @@ export function fillTemplate(body: string, values: Record<string, string>): Bloc
       buffer = [];
     };
     for (const line of lines) {
-      const h = /^(#{1,2})\s+(.*)$/.exec(line.trim());
+      const h = /^(#{1,3})\s+(.*)$/.exec(line.trim());
       if (h) {
         flush();
-        blocks.push({ kind: h[1].length === 1 ? "h1" : "h2", segments: segmentsOf(h[2], values) });
+        blocks.push({ kind: (["h1", "h2", "h3"] as const)[h[1].length - 1], segments: segmentsOf(h[2], values) });
       } else if (line.trim()) {
         buffer.push(line.trimEnd());
       }
@@ -135,6 +152,75 @@ export function fillTemplate(body: string, values: Record<string, string>): Bloc
     flush();
   }
   return blocks;
+}
+
+function alignOf(n: PMNode): Align | undefined {
+  const a = n.attrs?.textAlign;
+  return a === "center" || a === "right" || a === "justify" ? a : undefined;
+}
+
+function inline(nodes: PMNode[] | undefined, values: Record<string, string>): Segment[] {
+  const out: Segment[] = [];
+  for (const n of nodes ?? []) {
+    if (n.type === "hardBreak") { out.push({ text: "\n" }); continue; }
+    if (n.type !== "text" || !n.text) continue;
+    const m: Marks = {};
+    for (const k of n.marks ?? []) {
+      if (k.type === "bold") m.b = true;
+      else if (k.type === "italic") m.i = true;
+      else if (k.type === "underline") m.u = true;
+      else if (k.type === "strike") m.s = true;
+    }
+    for (const s of segmentsOf(n.text, values)) out.push({ ...s, ...m });
+  }
+  return out;
+}
+
+function docBlocks(doc: PMNode, values: Record<string, string>): Block[] {
+  const out: Block[] = [];
+  const walk = (nodes: PMNode[] | undefined, depth: number, bullet: { next: string | null }) => {
+    for (const n of nodes ?? []) {
+      if (n.type === "paragraph" || n.type === "heading") {
+        const segments = inline(n.content, values);
+        const kind: Block["kind"] = n.type === "heading" ? (["h1", "h2", "h3"] as const)[Math.min(3, Math.max(1, Number(n.attrs?.level) || 2)) - 1] : depth ? "li" : "p";
+        if (!segments.length && !depth) { out.push({ kind: "p", segments: [] }); continue; }
+        out.push({ kind, segments, align: alignOf(n), ...(depth ? { depth, bullet: bullet.next ?? "" } : {}) });
+        bullet.next = null;
+      } else if (n.type === "bulletList" || n.type === "orderedList") {
+        const start = Number(n.attrs?.start) || 1;
+        (n.content ?? []).forEach((item, i) => walk(item.content, depth + 1, { next: n.type === "bulletList" ? "•" : `${start + i}.` }));
+      } else if (n.type === "horizontalRule") {
+        out.push({ kind: "hr", segments: [] });
+      } else if (n.content) {
+        walk(n.content, depth, bullet);
+      }
+    }
+  };
+  walk(doc.content, 0, { next: null });
+  // Empty paragraphs only space things out: keep none at the ends, at most one in a row.
+  return out.filter((b, i, a) => !(b.kind === "p" && !b.segments.length && (i === 0 || i === a.length - 1 || (a[i - 1].kind === "p" && !a[i - 1].segments.length))));
+}
+
+/** Plain-text agreement bodies (## headings, blank lines) as an editor document. */
+export function textToDoc(body: string): object {
+  const content: PMNode[] = [];
+  for (const para of body.replace(/\r\n/g, "\n").split(/\n{2,}/)) {
+    let buffer: string[] = [];
+    const flush = () => {
+      if (!buffer.length) return;
+      const parts: PMNode[] = [];
+      buffer.forEach((l, i) => { if (i) parts.push({ type: "hardBreak" }); if (l) parts.push({ type: "text", text: l }); });
+      content.push({ type: "paragraph", content: parts });
+      buffer = [];
+    };
+    for (const line of para.split("\n")) {
+      const h = /^(#{1,3})\s+(.*)$/.exec(line.trim());
+      if (h) { flush(); content.push({ type: "heading", attrs: { level: h[1].length }, content: h[2] ? [{ type: "text", text: h[2] }] : [] }); }
+      else if (line.trim()) buffer.push(line.trimEnd());
+    }
+    flush();
+  }
+  return { type: "doc", content: content.length ? content : [{ type: "paragraph" }] };
 }
 
 function segmentsOf(text: string, values: Record<string, string>): Segment[] {
@@ -152,14 +238,16 @@ function segmentsOf(text: string, values: Record<string, string>): Segment[] {
 
 /** The whole agreement, title first, filled with `values`. */
 export function agreementBlocks(title: string, body: string, values: Record<string, string>): Block[] {
-  return fillTemplate(`# ${title.trim()}\n\n${body}`, values);
+  return [{ kind: "h1", segments: segmentsOf(title.trim(), values) }, ...fillTemplate(body, values)];
 }
 
 /** The filled agreement as plain text: what gets stored with the signature. */
 export function filledText(blocks: Block[]): string {
   return blocks.map((b) => {
     const t = b.segments.map((s) => ("text" in s ? s.text : s.value ?? `[${s.field}]`)).join("");
-    return b.kind === "h1" ? `# ${t}` : b.kind === "h2" ? `## ${t}` : t;
+    if (b.kind === "hr") return "---";
+    if (b.kind === "li") return `${"  ".repeat((b.depth ?? 1) - 1)}${b.bullet ? `${b.bullet} ` : "  "}${t}`;
+    return b.kind === "h1" ? `# ${t}` : b.kind === "h2" ? `## ${t}` : b.kind === "h3" ? `### ${t}` : t;
   }).join("\n\n");
 }
 

@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser, can, isAdminAccess, fmtDate } from "@/lib/core";
+import { requireUser, can, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AdminHead } from "../admin-client";
 import { adminTabsFor } from "../tabs";
 import { DEFAULT_TEMPLATES, EMPLOYMENT_TYPES, parseCustomFields, type EmploymentType } from "@/lib/agreements";
 import { formatName } from "@/lib/agreement-formats";
 import { AgreementEditor, type Initial } from "./agreements-client";
+import { Signatures } from "./signatures-client";
+import { istLabel } from "@/lib/agreement-formats";
 
 export const dynamic = "force-dynamic";
 
@@ -19,15 +21,95 @@ const BLANK_BODY = "This agreement is made on {{agreement_date}} between {{compa
  *   ?id=<format>  edit a format
  *   ?new=blank | draft:<TYPE> | copy:<id>  start a new one
  */
-export default async function AgreementsPage({ searchParams }: { searchParams: Promise<{ id?: string; new?: string }> }) {
+export default async function AgreementsPage({ searchParams }: { searchParams: Promise<{ id?: string; new?: string; tab?: string }> }) {
   const user = await requireUser();
   if (!can(user, "users.manage") || !isAdminAccess(user)) redirect("/?denied=1");
   const sp = await searchParams;
-
-  const [formats, tabs] = await Promise.all([
-    prisma.agreementTemplate.findMany({ where: { archived: false }, orderBy: { createdAt: "asc" } }),
-    adminTabsFor(user),
+  const tab = sp.tab === "signatures" || sp.tab === "signed" ? sp.tab : "formats";
+  const [formatCount, signedCount] = await Promise.all([
+    prisma.agreementTemplate.count({ where: { archived: false } }),
+    prisma.signedAgreement.count(),
   ]);
+  const tabs2 = (
+    <nav className="agt-tabs" aria-label="Agreements">
+      <Link href="/admin/agreements" className={tab === "formats" ? "on" : ""} aria-current={tab === "formats" ? "page" : undefined}>Formats <span>{formatCount}</span></Link>
+      <Link href="/admin/agreements?tab=signatures" className={tab === "signatures" ? "on" : ""} aria-current={tab === "signatures" ? "page" : undefined}>Signatures</Link>
+      <Link href="/admin/agreements?tab=signed" className={tab === "signed" ? "on" : ""} aria-current={tab === "signed" ? "page" : undefined}>Signed <span>{signedCount}</span></Link>
+    </nav>
+  );
+  const METHOD: Record<string, string> = { DRAWN: "Signed on screen", TYPED: "Typed signature", UPLOADED: "Signed on paper, uploaded" };
+  const head = (
+    <AdminHead userPermissions={user.permissions} {...(await adminTabsFor(user))}
+      sub="Agreement formats new joiners sign. Make as many as you need, then pick one when you send a joining link." />
+  );
+
+  if (tab === "signatures") {
+    const rows = await prisma.agreementSignature.findMany({ orderBy: { name: "asc" } });
+    const view = (r: (typeof rows)[number]) => ({ userId: r.userId, name: r.name, title: r.title, method: r.method, image: r.image, savedAt: istLabel(r.updatedAt) });
+    const mine = rows.find((r) => r.userId === user.id);
+    const me = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true, designation: true } });
+    return (
+      <div className="pg">
+        {head}
+        <div className="pg-body">
+          {tabs2}
+          <Signatures mine={mine ? view(mine) : null} team={rows.filter((r) => r.userId !== user.id).map(view)} me={{ name: me?.name ?? "", title: me?.designation ?? "" }} />
+        </div>
+      </div>
+    );
+  }
+
+  if (tab === "signed") {
+    const all = await prisma.signedAgreement.findMany({
+      orderBy: { signedAt: "desc" },
+      take: 200,
+      select: { id: true, title: true, signedAt: true, method: true, templateVersion: true, fingerprint: true, user: { select: { id: true, name: true, email: true } } },
+    });
+    return (
+      <div className="pg">
+        {head}
+        <div className="pg-body">
+          {tabs2}
+          <section className="pg-card" aria-labelledby="signed-all-h">
+            <div className="pg-card-head">
+              <div className="pg-card-titles">
+                <h2 id="signed-all-h" className="pg-card-title">Signed agreements</h2>
+                <div className="pg-card-sub">Each opens as the signed PDF, with its signing certificate on the last page. Also on each person&rsquo;s page under Employees.</div>
+              </div>
+            </div>
+            {all.length === 0 ? <p className="pg-empty">Nobody has signed an agreement yet.</p> : (
+              <div className="sb-scroll">
+                <table className="sb-t">
+                  <thead>
+                    <tr>
+                      <th scope="col">Person</th>
+                      <th scope="col">Agreement</th>
+                      <th scope="col">Signed</th>
+                      <th scope="col">How</th>
+                      <th scope="col"><span className="sr-only">Open</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {all.map((s) => (
+                      <tr key={s.id}>
+                        <td><Link href={`/admin/employees/${s.user.id}`} className="clm-strong" style={{ textDecoration: "none" }}>{s.user.name?.trim() || s.user.email}</Link></td>
+                        <td>{s.title} <span className="clm-sub">v{s.templateVersion}</span></td>
+                        <td className="clm-nowrap">{istLabel(s.signedAt)}</td>
+                        <td className="clm-nowrap">{METHOD[s.method] ?? s.method}</td>
+                        <td className="clm-acts"><a className="fl-btn ghost sm" href={`/api/agreements/${s.id}`} target="_blank" rel="noopener noreferrer">View</a></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  const formats = await prisma.agreementTemplate.findMany({ where: { archived: false }, orderBy: { createdAt: "asc" } });
   const list = formats.map((f) => ({ id: f.id, name: formatName(f) }));
 
   let editor: Initial;
@@ -63,13 +145,12 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
     take: 50,
     select: { id: true, signedAt: true, method: true, templateVersion: true, user: { select: { id: true, name: true, email: true } } },
   }) : [];
-  const METHOD: Record<string, string> = { DRAWN: "Signed on screen", TYPED: "Typed signature", UPLOADED: "Signed on paper, uploaded" };
 
   return (
     <div className="pg">
-      <AdminHead userPermissions={user.permissions} {...tabs}
-        sub="Agreement formats new joiners sign. Make as many as you need, then pick one when you send a joining link." />
+      {head}
       <div className="pg-body">
+        {tabs2}
         <AgreementEditor key={`${editor.id ?? sp.new}-${editor.version}`} initial={editor} formats={list} />
 
         {current && (
@@ -96,7 +177,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                     {signed.map((s) => (
                       <tr key={s.id}>
                         <td><Link href={`/admin/employees/${s.user.id}`} className="clm-strong" style={{ textDecoration: "none" }}>{s.user.name?.trim() || s.user.email}</Link></td>
-                        <td className="clm-nowrap">{fmtDate(s.signedAt)}</td>
+                        <td className="clm-nowrap">{istLabel(s.signedAt)}</td>
                         <td className="clm-nowrap">{METHOD[s.method] ?? s.method}</td>
                         <td>v{s.templateVersion}</td>
                         <td className="clm-acts"><a className="fl-btn ghost sm" href={`/api/agreements/${s.id}`} target="_blank" rel="noopener noreferrer">View</a></td>

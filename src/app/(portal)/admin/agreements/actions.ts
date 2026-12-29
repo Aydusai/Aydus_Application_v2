@@ -46,6 +46,19 @@ export async function saveAgreementTemplateAction(input: {
   const row = existing
     ? await prisma.agreementTemplate.update({ where: { id: existing.id }, data })
     : await prisma.agreementTemplate.create({ data });
+  // History: every saved version. The first edit of a format saved before
+  // History existed also keeps what it replaced.
+  if (changed) {
+    if (existing && (await prisma.agreementTemplateVersion.count({ where: { templateId: existing.id } })) === 0) {
+      await prisma.agreementTemplateVersion.create({ data: {
+        templateId: existing.id, version: existing.version, title: existing.title, body: existing.body, customFields: existing.customFields,
+        signatoryName: existing.signatoryName, signatoryTitle: existing.signatoryTitle, createdAt: existing.updatedAt,
+      } });
+    }
+    await prisma.agreementTemplateVersion.create({ data: {
+      templateId: row.id, version, title, body, customFields: data.customFields, signatoryName, signatoryTitle, savedByName: actor.name || actor.email,
+    } });
+  }
   await audit({ actorId: actor.id, actorEmail: actor.email, action: existing ? "agreement.template_saved" : "agreement.template_created", target: name, meta: { id: row.id, version } });
   revalidatePath("/admin/agreements");
   return {
@@ -72,4 +85,59 @@ export async function agreementFormatsForInviteAction(): Promise<{ id: string; n
   if (!actor) return [];
   const rows = await prisma.agreementTemplate.findMany({ where: { archived: false }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, title: true, customFields: true } });
   return rows.map((r) => ({ id: r.id, name: formatName(r), customFields: parseCustomFields(r.customFields) }));
+}
+
+/** Save (or replace) your own signature: put on the Aydus side of agreements you send. */
+export async function saveMySignatureAction(input: { name: string; title: string; method: "DRAWN" | "TYPED" | "UPLOADED"; image: string | null }): Promise<Result> {
+  const actor = await requireAgreementsAdmin();
+  if (!actor) return { ok: false, message: "Only admins who manage employees can sign agreements." };
+  const name = input.name.trim().replace(/\s+/g, " ").slice(0, 80);
+  const title = input.title.trim().slice(0, 80);
+  if (!name) return { ok: false, message: "Enter your name as signed." };
+  if (!["DRAWN", "TYPED", "UPLOADED"].includes(input.method)) return { ok: false, message: "Draw, type or upload your signature." };
+  let image: string | null = null;
+  if (input.method !== "TYPED") {
+    const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(input.image ?? "");
+    const bytes = m ? Buffer.from(m[1], "base64") : null;
+    if (!bytes || bytes.length < 200 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return { ok: false, message: input.method === "DRAWN" ? "Draw your signature in the box." : "Upload a picture of your signature." };
+    if (bytes.length > 400_000) return { ok: false, message: "That signature picture is too large. Try a smaller one." };
+    image = input.image;
+  }
+  await prisma.agreementSignature.upsert({
+    where: { userId: actor.id },
+    create: { userId: actor.id, name, title, method: input.method, image },
+    update: { name, title, method: input.method, image },
+  });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "agreement.signature_saved", target: actor.email, meta: { method: input.method } });
+  revalidatePath("/admin/agreements");
+  return { ok: true, message: "Saved. It goes on agreements you send from now on." };
+}
+
+/** Remove your saved signature. Links already sent keep the one they were signed with. */
+export async function removeMySignatureAction(): Promise<Result> {
+  const actor = await requireAgreementsAdmin();
+  if (!actor) return { ok: false, message: "Only admins who manage employees can sign agreements." };
+  await prisma.agreementSignature.deleteMany({ where: { userId: actor.id } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "agreement.signature_removed", target: actor.email });
+  revalidatePath("/admin/agreements");
+  return { ok: true, message: "Removed." };
+}
+
+/** Who can sign for Aydus when a link is sent: everyone with a saved signature, you first. */
+export async function agreementSignersAction(): Promise<{ userId: string; name: string; title: string; mine: boolean }[]> {
+  const actor = await requireAgreementsAdmin();
+  if (!actor) return [];
+  const rows = await prisma.agreementSignature.findMany({ orderBy: { name: "asc" }, select: { userId: true, name: true, title: true } });
+  return rows.map((r) => ({ ...r, mine: r.userId === actor.id })).sort((a, b) => Number(b.mine) - Number(a.mine));
+}
+
+/** A format's saved versions, newest first, for History. */
+export async function agreementHistoryAction(templateId: string): Promise<{ version: number; title: string; body: string; customFields: CustomField[]; signatoryName: string; signatoryTitle: string; savedByName: string | null; savedAt: string }[]> {
+  const actor = await requireAgreementsAdmin();
+  if (!actor) return [];
+  const rows = await prisma.agreementTemplateVersion.findMany({ where: { templateId }, orderBy: { version: "desc" }, take: 50 });
+  return rows.map((r) => ({
+    version: r.version, title: r.title, body: r.body, customFields: parseCustomFields(r.customFields),
+    signatoryName: r.signatoryName, signatoryTitle: r.signatoryTitle, savedByName: r.savedByName, savedAt: r.createdAt.toISOString(),
+  }));
 }
