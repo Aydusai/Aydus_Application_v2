@@ -13,7 +13,7 @@ import { getRunSnapshot, type RunSnapshot } from "@/lib/access/queries";
 import { approveRun, rejectRun } from "@/lib/access/approvals";
 import { syncGroupMembers } from "@/lib/access/sync";
 import { CONNECTOR_KEYS, TIERS, isJsonObject, secretLookingKey, levelList, type PreviewStep, type RunKind } from "@/lib/access/types";
-import { designationKey } from "@/lib/access/designation";
+import { designationKey, ensureJobRole } from "@/lib/access/designation";
 
 type Result = { ok: boolean; message?: string };
 const DENIED = { ok: false, message: "You can't manage access." };
@@ -421,6 +421,42 @@ export async function deleteRoleAction(name: string): Promise<Result> {
   }
   revalidateAccess();
   return { ok: true };
+}
+
+/**
+ * Rename a role. People are matched to roles by name, so everyone with the old
+ * name (and open joining links for it) moves to the new name with it, keeping
+ * the role's apps. Nobody's current access changes. A name another role
+ * already has is refused rather than merging two roles.
+ */
+export async function renameRoleAction(from: string, to: string): Promise<Result> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const oldKey = designationKey(from);
+  const name = (to ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+  if (!oldKey) return { ok: false, message: "Pick a role." };
+  if (!name) return { ok: false, message: "Name the role." };
+  const newKey = designationKey(name);
+  const roles = await prisma.jobRole.findMany({ select: { id: true, key: true, name: true } });
+  const users = await prisma.user.findMany({ where: { designation: { not: null } }, select: { id: true, designation: true } });
+  const invites = await prisma.onboardingInvite.findMany({ where: { designation: { not: null } }, select: { id: true, designation: true } });
+  if (newKey !== oldKey && (
+    roles.some((r) => designationKey(r.name) === newKey) ||
+    users.some((u) => designationKey(u.designation) === newKey) ||
+    invites.some((i) => designationKey(i.designation) === newKey)
+  )) return { ok: false, message: `There's already a role called ${name}.` };
+  const roleIds = roles.filter((r) => designationKey(r.name) === oldKey).map((r) => r.id);
+  const userIds = users.filter((u) => designationKey(u.designation) === oldKey).map((u) => u.id);
+  const inviteIds = invites.filter((i) => designationKey(i.designation) === oldKey).map((i) => i.id);
+  await prisma.$transaction([
+    ...(roleIds.length ? [prisma.jobRole.updateMany({ where: { id: { in: roleIds } }, data: { name } })] : []),
+    ...(userIds.length ? [prisma.user.updateMany({ where: { id: { in: userIds } }, data: { designation: name } })] : []),
+    ...(inviteIds.length ? [prisma.onboardingInvite.updateMany({ where: { id: { in: inviteIds } }, data: { designation: name } })] : []),
+  ]);
+  if (!roleIds.length) await ensureJobRole(name);
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.role_rename", target: name, meta: { from, to: name, people: userIds.length, links: inviteIds.length } });
+  revalidateAccess();
+  return { ok: true, message: `Renamed to ${name}. ${userIds.length} ${userIds.length === 1 ? "person" : "people"} moved with it.` };
 }
 
 /** Checks a pasted Bitwarden collection id against the live organization before an app is linked to it. */

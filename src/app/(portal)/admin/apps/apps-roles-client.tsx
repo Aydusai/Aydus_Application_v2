@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ConfirmDialog } from "@/app/(portal)/confirm";
-import { revokeToolAction, saveRoleAppsAction, saveAppAction, deleteAppAction, deleteRoleAction, checkBitwardenCollectionAction, bitwardenVaultAction, createBitwardenLoginAction, readBitwardenLoginAction, updateBitwardenLoginAction } from "@/app/(portal)/access/actions";
+import { revokeToolAction, saveRoleAppsAction, renameRoleAction, saveAppAction, deleteAppAction, deleteRoleAction, checkBitwardenCollectionAction, bitwardenVaultAction, createBitwardenLoginAction, readBitwardenLoginAction, updateBitwardenLoginAction } from "@/app/(portal)/access/actions";
 import type { AppsAndRolesData, Person } from "@/lib/access/queries";
 import { CONNECTOR_LABELS, type ConnectorKey, type Tier } from "@/lib/access/types";
 import { Modal, Field, Toggle, Banner } from "@/app/(portal)/access/ui";
@@ -317,13 +317,14 @@ function RoleForm({ role, apps, roles, onClose, onSaved }: {
   role: Role | null; apps: App[]; roles: Role[];
   onClose: () => void; onSaved: (message: string) => void;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(role?.designation ?? "");
   const [picked, setPicked] = useState<Pick[]>(role?.apps ?? []);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
   const [pending, startT] = useTransition();
-  const clean = (role?.designation ?? name).trim().replace(/\s+/g, " ");
-  const clash = !role && !!clean && roles.some((r) => same(r.designation, clean));
+  const clean = name.trim().replace(/\s+/g, " ");
+  const renamed = !!role && clean !== role.designation;
+  const clash = !!clean && roles.some((r) => r !== role && same(r.designation, clean));
   const list = apps.filter((a) => !q.trim() || a.name.toLowerCase().includes(q.trim().toLowerCase()));
 
   const toggle = (a: App) => setPicked((p) => (p.some((x) => x.appId === a.id) ? p.filter((x) => x.appId !== a.id) : [...p, { appId: a.id, level: a.levelList[0] ?? "member" }]));
@@ -333,30 +334,36 @@ function RoleForm({ role, apps, roles, onClose, onSaved }: {
     if (!clean) { setError("Name the role."); return; }
     if (clash) { setError("That role already exists. Click it in the list to change its apps."); return; }
     startT(async () => {
+      if (role && renamed) {
+        const rn = await renameRoleAction(role.designation, clean)
+          .catch(() => ({ ok: false, message: "The app was just updated. Reload the page and try again." }));
+        if (!rn.ok) { setError(rn.message || "Couldn't rename the role."); return; }
+      }
       const res = await saveRoleAppsAction([{ designation: clean, apps: picked }])
         .catch(() => ({ ok: false, message: "The app was just updated. Reload the page and try again." }));
       if (!res.ok) { setError(res.message || "Couldn't save."); return; }
-      onSaved(role ? `Saved. New joiners with the ${clean} role get ${plural(picked.length, "app")}.` : `Added the ${clean} role with ${plural(picked.length, "app")}. Pick it as someone's role under Employees.`);
+      onSaved(role ? `Saved${renamed ? ` and renamed from ${role.designation}` : ""}. New joiners with the ${clean} role get ${plural(picked.length, "app")}.` : `Added the ${clean} role with ${plural(picked.length, "app")}. Pick it as someone's role under Employees.`);
     });
   }
 
   return (
-    <Modal title={role ? role.designation : "Add a role"} onClose={onClose} width={600}
+    <Modal title={role ? `Edit role: ${role.designation}` : "Add a role"} onClose={onClose} width={600}
       footer={<>
         <span className="ar-modal-note">{plural(picked.length, "app")} ticked</span>
         <button type="button" className="pg-btn" onClick={onClose}>Cancel</button>
         <button type="button" className="pg-btn primary" disabled={pending || !clean || clash} onClick={save}>{pending ? "Saving…" : role ? "Save" : "Add role"}</button>
       </>}>
       <div className="ax-form">
-        {role ? (
+        {(!role || !role.isDefault) && (
+          <Field label="Role name" hint={clash ? "That role already exists." : renamed ? `Everyone with ${role!.designation} moves to the new name. Their access stays as it is.` : undefined}>
+            <input className="ax-input" autoFocus={!role} value={name} maxLength={60} placeholder="e.g. Video Editor" onChange={(e) => setName(e.target.value)} />
+          </Field>
+        )}
+        {role && (
           <div className="ar-role-who">
             <span className="ar-role-who-h">People in this role</span>
             <People list={role.members} empty="Nobody yet. Pick this role for someone under Employees." />
           </div>
-        ) : (
-          <Field label="Role name" hint={clash ? "That role already exists." : undefined}>
-            <input className="ax-input" autoFocus value={name} maxLength={60} placeholder="e.g. Video Editor" onChange={(e) => setName(e.target.value)} />
-          </Field>
         )}
         <div className="ar-apps-h">
           <span>Apps this role gets</span>
