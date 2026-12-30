@@ -4,11 +4,9 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { setUserAccessAction } from "@/app/actions";
 import { setEmployeeManagersAction } from "@/app/leave-attendance-actions";
 import { PersonAvatar } from "../avatar";
 
-export type Access = "ADMIN" | "EMPLOYEE";
 export type PersonRow = {
   id: string;
   name: string;
@@ -25,15 +23,16 @@ export type PersonRow = {
   exited: boolean;
   /** Exited but still holding this many tools ("Exited, access left"); 0 otherwise. */
   toolsLeft?: number;
-  access: Access;
   /** Who approves their Leave / WFH requests. */
   managerIds: string[];
-  /** The viewer: they can raise themselves to Admin, never lower themselves. */
+  /** The viewer's own row ("· you"). */
   isMe: boolean;
 };
 export type ManagerOption = { id: string; name: string; email: string };
 /** Which row-menu items the viewer gets: each opens the person's page at that section. */
-export type RowMenuRights = { details: boolean; kyc: boolean; permissions: boolean; tools: boolean };
+// Tools access left this menu: tools are managed on Apps and roles (the person's
+// page still has its #tools section, which Apps and roles links to).
+export type RowMenuRights = { details: boolean; kyc: boolean; permissions: boolean };
 
 export const TYPE_LABEL: Record<string, string> = { FULL_TIME: "Full time", INTERNSHIP: "Internship", FREELANCE: "Freelance" };
 
@@ -67,11 +66,14 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
 
 /**
  * Administration's people list: search, a filter per employment type, and a
- * table of name (role and type under it), access, managers, both emails,
+ * table of name (role and type under it), managers, both emails,
  * joined and birthday. People who've left fold away underneath.
  */
-export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, managerOptions, managerNames }: {
-  people: PersonRow[]; canOpen: RowMenuRights; canSetAccess: boolean; canSetManagers: boolean;
+export function PeopleSection({ people, canOpen, canOpenTools = false, canSetManagers, managerOptions, managerNames }: {
+  people: PersonRow[]; canOpen: RowMenuRights;
+  /** May open a person's tools (offboarding): the "access left" pill links there. */
+  canOpenTools?: boolean;
+  canSetManagers: boolean;
   managerOptions: ManagerOption[]; managerNames: Record<string, string>;
 }) {
   const [q, setQ] = useState("");
@@ -116,9 +118,9 @@ export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, m
         </div>
       </div>
       {onAccessLeft
-        ? <Table rows={accessLeft.filter(matchQuery)} canOpen={canOpen} managerNames={managerNames} canSetAccess={false} last="left" empty="No one matches." />
-        : <Table rows={active.filter(match)} canOpen={canOpen} managerNames={managerNames} onManagers={canSetManagers ? setEditing : undefined}
-            canSetAccess={canSetAccess} last="birthday" empty={query || type !== "all" ? "No one matches." : "No one here yet."} />}
+        ? <Table rows={accessLeft.filter(matchQuery)} canOpen={canOpen} canOpenTools={canOpenTools} managerNames={managerNames} last="left" empty="No one matches." />
+        : <Table rows={active.filter(match)} canOpen={canOpen} canOpenTools={canOpenTools} managerNames={managerNames} onManagers={canSetManagers ? setEditing : undefined}
+            last="birthday" empty={query || type !== "all" ? "No one matches." : "No one here yet."} />}
       {exited.length > 0 && !onAccessLeft && (
         <>
           <div className="adm2-fold-foot">
@@ -133,7 +135,7 @@ export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, m
           </div>
           {showExited && (
             <div className="adm2-exited">
-              <Table rows={exited.filter(match)} canOpen={canOpen} managerNames={managerNames} canSetAccess={false} last="left" empty="No one matches." />
+              <Table rows={exited.filter(match)} canOpen={canOpen} canOpenTools={canOpenTools} managerNames={managerNames} last="left" empty="No one matches." />
             </div>
           )}
         </>
@@ -145,8 +147,8 @@ export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, m
   );
 }
 
-function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManagers }: {
-  rows: PersonRow[]; canOpen: RowMenuRights; canSetAccess: boolean; last: "birthday" | "left"; empty: string;
+function Table({ rows, canOpen, canOpenTools, last, empty, managerNames, onManagers }: {
+  rows: PersonRow[]; canOpen: RowMenuRights; canOpenTools: boolean; last: "birthday" | "left"; empty: string;
   managerNames: Record<string, string>; onManagers?: (p: PersonRow) => void;
 }) {
   return (
@@ -154,17 +156,16 @@ function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManag
       <table className="sb-t adm2-t">
         <thead>
           <tr>
-            <th scope="col" style={{ width: "25%" }}>Name</th>
-            <th scope="col" style={{ width: "13%" }}>Access</th>
-            <th scope="col" style={{ width: "17%" }}>Managers</th>
-            <th scope="col" style={{ width: "22%" }}>Email</th>
+            <th scope="col" style={{ width: "30%" }}>Name</th>
+            <th scope="col" style={{ width: "20%" }}>Managers</th>
+            <th scope="col" style={{ width: "25%" }}>Email</th>
             <th scope="col" style={{ width: "11%" }}>Joined</th>
             <th scope="col" style={{ width: "9%" }}>{last === "left" ? "Left" : "Birthday"}</th>
             <th scope="col" style={{ width: 56 }}><span className="sr-only">Options</span></th>
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={7} className="adm2-empty-cell">{empty}</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={6} className="adm2-empty-cell">{empty}</td></tr>}
           {rows.map((p) => {
             const sub = [p.role, p.type ? TYPE_LABEL[p.type] ?? p.type : null].filter(Boolean).join(" · ");
             return (
@@ -175,15 +176,16 @@ function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManag
                     <span className="adm2-who-txt">
                       <span className="adm2-who-name">{p.name}{p.isMe && <em> · you</em>}</span>
                       {sub && <span className="adm2-who-sub">{sub}</span>}
-                      {(p.toolsLeft ?? 0) > 0 && (
-                        <span className="adm2-left-pill" title={`Left, but still has ${p.toolsLeft} ${p.toolsLeft === 1 ? "tool" : "tools"}. Open them to offboard.`}>
-                          {WARN_ICON}Offboarded, access left
-                        </span>
-                      )}
+                      {(p.toolsLeft ?? 0) > 0 && (canOpenTools
+                        ? <Link href={`/admin/employees/${p.id}#tools`} className="adm2-left-pill" title={`Left, but still has ${p.toolsLeft} ${p.toolsLeft === 1 ? "tool" : "tools"}. Open to offboard.`}>
+                            {WARN_ICON}Offboarded, access left
+                          </Link>
+                        : <span className="adm2-left-pill" title={`Left, but still has ${p.toolsLeft} ${p.toolsLeft === 1 ? "tool" : "tools"}. Open them to offboard.`}>
+                            {WARN_ICON}Offboarded, access left
+                          </span>)}
                     </span>
                   </span>
                 </td>
-                <td><AccessChip person={p} canSet={canSetAccess && !p.exited && !(p.isMe && p.access === "ADMIN")} isMe={p.isMe} /></td>
                 <td><ManagersCell person={p} names={managerNames} onEdit={onManagers} /></td>
                 <td>
                   <span className="adm2-mails">
@@ -276,81 +278,9 @@ function ManagersDialog({ person, options, onClose }: { person: PersonRow; optio
   );
 }
 
-const SHIELD = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" /></svg>;
-const PERSON = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6" /></svg>;
-const DOWN = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
-
-/** Admin (shield) or Employee (person), all the same width. Click to switch, where allowed. */
-export function AccessChip({ person, canSet, isMe = false }: { person: { id: string; access: Access }; canSet: boolean; isMe?: boolean }) {
-  const router = useRouter();
-  const [access, setAccess] = useState<Access>(person.access);
-  useEffect(() => setAccess(person.access), [person.access]);
-  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
-  const [, startT] = useTransition();
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    document.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", esc); };
-  }, [menu]);
-
-  const cls = `adm2-acc ${access === "ADMIN" ? "admin" : "employee"}`;
-  const inner = <>{access === "ADMIN" ? SHIELD : PERSON}<span>{access === "ADMIN" ? "Admin" : "Employee"}</span></>;
-  if (!canSet) return <span className={cls}>{inner}</span>;
-
-  const pick = (to: Access) => {
-    setMenu(null);
-    if (to === access) return;
-    const before = access;
-    setAccess(to);
-    startT(async () => {
-      const res = await setUserAccessAction(person.id, to);
-      if (!res.ok) { setAccess(before); alert(res.message || "Couldn't change access."); return; }
-      router.refresh();
-    });
-  };
-  return (
-    <>
-      <button type="button" className={`${cls} is-btn`} aria-haspopup="menu" aria-expanded={!!menu} title="Change access"
-        onClick={(e) => {
-          if (menu) { setMenu(null); return; }
-          const r = e.currentTarget.getBoundingClientRect();
-          setMenu({ top: r.bottom + 118 > window.innerHeight ? r.top - 118 : r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 228)) });
-        }}>
-        {inner}{DOWN}
-      </button>
-      {menu && createPortal(
-        <>
-          <div onClick={() => setMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 79 }} />
-          <div role="menu" aria-label="Access" className="adm2-menu" style={{ top: menu.top, left: menu.left, width: 220 }}>
-            {(["ADMIN", "EMPLOYEE"] as const).map((k) => (
-              <button key={k} type="button" role="menuitemradio" aria-checked={access === k} onClick={() => pick(k)}
-                disabled={isMe && k === "EMPLOYEE" && access === "ADMIN"}>
-                <span className="adm2-menu-ico">{k === "ADMIN" ? SHIELD16 : PERSON16}</span>
-                <span className="adm2-menu-txt">
-                  <span>{k === "ADMIN" ? "Admin" : "Employee"}</span>
-                  <small>{k === "ADMIN" ? "Full admin access" : "Standard access"}</small>
-                </span>
-                {access === k && <span className="adm2-menu-tick">{TICK16}</span>}
-              </button>
-            ))}
-          </div>
-        </>,
-        document.body
-      )}
-    </>
-  );
-}
-
 const SHIELD16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" /></svg>;
-const PERSON16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6" /></svg>;
-const TICK16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>;
 const EDIT16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>;
 const ID16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2.5" /><path d="M14 10h4M14 14h4" /></svg>;
-const TOOLS16 = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
 
 /** ⋯ on a row: jump to a section of the person's page (only the ones the viewer may use). */
 function RowMenu({ id, name, rights }: { id: string; name: string; rights: RowMenuRights }) {
@@ -368,7 +298,6 @@ function RowMenu({ id, name, rights }: { id: string; name: string; rights: RowMe
     ["details", "Edit details", EDIT16, rights.details],
     ["kyc", "KYC details", ID16, rights.kyc],
     ["permissions", "Permissions", SHIELD16, rights.permissions],
-    ["tools", "Tools access", TOOLS16, rights.tools],
   ] as const).filter((i) => i[3]);
   if (items.length === 0) return null;
   const h = items.length * 36 + 8 + (items.length - 1) * 2;
@@ -397,20 +326,5 @@ function RowMenu({ id, name, rights }: { id: string; name: string; rights: RowMe
         document.body
       )}
     </>
-  );
-}
-
-/** Admin / Employee, side by side, for the Add form. */
-export function AccessPicker({ value, onChange }: { value: Access; onChange: (a: Access) => void }) {
-  return (
-    <div className="adm2-pick" role="radiogroup" aria-label="Access">
-      {(["EMPLOYEE", "ADMIN"] as const).map((k) => (
-        <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => onChange(k)}
-          className={`adm2-acc${value === k && k === "ADMIN" ? " admin" : ""}`}>
-          {k === "ADMIN" ? SHIELD : PERSON}
-          {k === "ADMIN" ? "Admin" : "Employee"}
-        </button>
-      ))}
-    </div>
   );
 }

@@ -92,6 +92,10 @@ export const PERMISSIONS = [
   { key: "timeoff.approve", label: "Approve / deny leave", category: "Time Off", description: "See every pending request and decide on it." },
   { key: "timeoff.view_records", label: "View leave records", category: "Time Off", description: "Open the Leave records tab - the history of decided leave for everyone." },
 
+  // Reimbursements - deciding claims moves money, so it's its own switch (was
+  // "anyone with Admin access" before the Admin preset went away).
+  { key: "claims.approve", label: "Approve reimbursements", category: "Reimbursements", description: "Approve or reject reimbursement claims and mark them paid. They also get an email for each new claim." },
+
   // Kanban - boards are private by default: a personal board belongs to its
   // owner alone, and a shared board is visible only to the people added to it.
   // Nothing grants a view across other people's boards, so creating them is the
@@ -114,7 +118,7 @@ export const PERMISSIONS = [
 
   // Tickets - visible only to the raiser and the assignees now (see
   // ticketVisibleWhere), so this grants nothing any more. Hidden but kept so
-  // the seed doesn't delete existing grants; Admin access still carries it.
+  // the seed doesn't delete existing grants.
   { key: "tickets.view_all", label: "See all tickets", category: "Tickets", description: "See every ticket anyone raises, and resolve or comment on them. Without it, people see only the tickets they raised. Everyone can raise tickets.", hidden: true },
 
 
@@ -154,29 +158,12 @@ export const VISIBLE_PERMISSIONS = PERMISSIONS
   .filter((p) => !("hidden" in p && p.hidden))
   .sort((a, b) => Number(a.category === "Administration") - Number(b.category === "Administration"));
 
-/**
- * Access presets on the Administration page. Admin: every permission on the
- * permissions screen. Employee: Request leave only. Older hidden toggles that
- * a visible one took over go with it when someone is set to Employee.
- */
-export type AccessLevel = "ADMIN" | "EMPLOYEE";
-// Admin access is every visible permission, Access provisioning included, plus
-// "See all tickets", which is hidden now but was part of Admin before and still
-// decides who reads as Admin (so hiding it promotes no one).
-export const ADMIN_ACCESS_KEYS: string[] = [...new Set([...VISIBLE_PERMISSIONS.map((p) => p.key as string), "tickets.view_all"])];
-/** What makes someone read as Admin. Access provisioning is left out so people
- *  made Admin before it was part of Admin still read as Admin. */
-export const ADMIN_CORE_KEYS: string[] = ADMIN_ACCESS_KEYS.filter((k) => k !== "access.manage");
-export const EMPLOYEE_ACCESS_KEYS: string[] = ["timeoff.request", "sheets.manage"];
-export const FOLDED_PERMISSION_KEYS: string[] = ["weeklygoals.manage", "dashboard.alerts", "users.view"];
-/** Admin when they hold every visible permission; anything less reads as Employee. */
-export function accessOf(keys: string[]): AccessLevel {
-  return ADMIN_CORE_KEYS.every((k) => keys.includes(k)) ? "ADMIN" : "EMPLOYEE";
-}
+// There's no Admin / Employee access preset any more: what someone can do is
+// just the switches turned on for them on the permissions screen.
 
 /**
  * Who sees Administration: anyone with an Administration permission switched
- * on (Employees or Toggle permissions), which Admin access always includes.
+ * on (Employees or Toggle permissions).
  */
 export function isAdminAccess(user: { role: string; permissions: string[] }): boolean {
   return user.role === "SUPER_ADMIN" || user.permissions.includes("users.manage") || user.permissions.includes("permissions.manage");

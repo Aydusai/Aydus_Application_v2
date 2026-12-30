@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireUser, can, isAdminAccess, toISODate, fmtDate, VISIBLE_PERMISSIONS, ADMIN_CORE_KEYS } from "@/lib/core";
+import { requireUser, can, isAdminAccess, toISODate, fmtDate, VISIBLE_PERMISSIONS } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
 import Link from "next/link";
@@ -181,7 +181,6 @@ export default async function EditEmployeePage({ params, searchParams }: {
             employees={[{ id: employee.id, name: employee.name, email: employee.email }]}
             permissions={VISIBLE_PERMISSIONS.filter((p) => !(isRequest && p.key === "access.manage")).map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
             grants={grants}
-            adminIncluded={{ keys: ["access.manage"], core: ADMIN_CORE_KEYS, note: "Included with Admin access: they can manage tool access and onboard or offboard people." }}
           />
         </section>
       )}

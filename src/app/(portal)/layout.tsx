@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, accessOf, ticketVisibleWhere, personalBoardsVisibleWhere } from "@/lib/core";
+import { requireUser, ensureDefaultBoard, defaultBoardName, canCreateSpaces, ticketVisibleWhere, personalBoardsVisibleWhere } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { SidebarNav } from "./sidebar";
 import { PortalTopbar, NotificationBell, SidebarProfile, type NotificationItem } from "./notifications";
@@ -152,12 +152,18 @@ export default async function PortalLayout({ children }: { children: React.React
     if (src) photos[r.id] = src;
   }
 
+  // The line under your name: your designation (External for external logins;
+  // the Super Admin account reads "Super Admin" until it has a designation).
+  // No designation, no line. There's no Admin / Employee preset any more.
+  const meLabel = user.userType === "EXTERNAL"
+    ? "External"
+    : account?.designation?.trim() || (user.role === "SUPER_ADMIN" ? "Super Admin" : "");
   const me = {
     id: user.id,
     photo: avatarSrc(user.id, account.image),
     name: user.name?.trim() || user.email || "You",
     initials: (user.name?.trim() || user.email || "U").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
-    label: user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee",
+    label: meLabel,
     designation: account?.designation ?? null,
   };
 
@@ -172,7 +178,7 @@ export default async function PortalLayout({ children }: { children: React.React
         sidebarLinkOrder={account?.sidebarLinkOrder ?? null}
         teamBoardOrder={account?.teamBoardOrder ?? null}
         designation={account?.designation ?? null}
-        accessLabel={user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN" ? "Admin" : user.userType === "EXTERNAL" ? "External" : "Employee"}
+        accessLabel={meLabel}
         openTicketCount={openTickets}
         assignees={assignees.map((a) => ({ id: a.id, name: a.name?.trim() || a.email }))}
         toolAccess={toolAccess}
