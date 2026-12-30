@@ -207,7 +207,7 @@ export function TaskList({
                     style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--soft)", fontFamily: "var(--font-sans)", fontSize: 12, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase" }}
                   >
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
-                      style={{ transform: showDone ? "none" : "rotate(-90deg)", transition: "transform .15s" }}>
+                      style={{ transform: showDone ? "none" : "rotate(-90deg)" }}>
                       <path d="M6 9l6 6 6-6" />
                     </svg>
                     Completed tasks ({doneCount})

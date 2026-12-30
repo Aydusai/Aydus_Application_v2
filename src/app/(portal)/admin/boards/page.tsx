@@ -11,8 +11,14 @@ export const dynamic = "force-dynamic";
  * Team boards access (admins): make a person's board private, so only they
  * (and whoever is given access) see it, and give named people access to it.
  */
+// Hidden: the tab is gone and the page sends people to Administration. Each
+// person now shares their own board from the menu (who can see your board).
+// The code below is kept in case it comes back; set this to true to show it.
+const SHOW_ADMIN_BOARDS = false;
+
 export default async function AdminBoardsPage() {
   const user = await requireUser();
+  if (!SHOW_ADMIN_BOARDS) redirect("/admin");
   if (!isAdminAccess(user)) redirect("/?denied=1");
 
   const staff = await prisma.user.findMany({

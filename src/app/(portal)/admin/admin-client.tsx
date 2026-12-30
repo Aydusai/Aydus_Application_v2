@@ -39,8 +39,9 @@ export function AdminNav({ userPermissions, accessTabs = false, approvalsTab = f
     { href: "/admin/apps", label: "Apps and roles", show: accessTabs },
     // What new joiners sign on their joining link (users.manage, like the links themselves).
     { href: "/admin/agreements", label: "Agreements", show: userPermissions.includes("users.manage") },
-    // Who sees each person's board: private boards and people given access (admins).
-    { href: "/admin/boards", label: "Team boards", show: userPermissions.includes("users.manage") || userPermissions.includes("permissions.manage") },
+    // Team boards (private boards, give access) is hidden: each person shares
+    // their own board from the menu now. The page redirects here.
+    { href: "/admin/boards", label: "Team boards", show: false },
     { href: "/admin/approvals", label: "Approvals", show: false, count: approvalsPending },
   ].filter((t) => t.show);
   if (items.length === 0) return null;

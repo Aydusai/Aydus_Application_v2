@@ -100,7 +100,7 @@ export const PERMISSIONS = [
   // board is trusted to keep it moving too, the same as a shared board's
   // members. Deleting the board itself is still out of reach: only its owner
   // and the Super Admin can do that.
-  { key: "kanban.view_team", label: "Team boards", category: "Team Boards", description: "Open anyone's board and edit their tasks." },
+  { key: "kanban.view_team", label: "All team boards", category: "Team Boards", description: "See and edit every teammate's board." },
 
   // Weekly Goals - the page under Dashboard where goals are set for anyone.
   // Covers weekly goals only; other tasks on someone's board stay theirs.
@@ -182,20 +182,37 @@ export function isAdminAccess(user: { role: string; permissions: string[] }): bo
   return user.role === "SUPER_ADMIN" || user.permissions.includes("users.manage") || user.permissions.includes("permissions.manage");
 }
 
-/** Holds team-board access by permission: "Team boards" or "Team Weekly Goals access". */
+/** Holds team-board access by permission: "All team boards" (or the older "Team Weekly Goals access" folded into it). */
 export function hasTeamBoardPermission(user: { role: string; permissions: string[] }): boolean {
   return user.role === "SUPER_ADMIN" || user.permissions.includes("kanban.view_team") || user.permissions.includes("weeklygoals.manage");
 }
 
+/** People someone manages: their direct reports (User.managerId) and anyone listing them among several managers. */
+export function managedByWhere(managerId: string) {
+  return { OR: [{ managerId }, { managers: { some: { managerId } } }] };
+}
+
+/** Whether `managerId` is one of `userId`'s managers. */
+export async function isManagerOf(managerId: string, userId: string): Promise<boolean> {
+  if (!managerId || !userId || managerId === userId) return false;
+  return (await prisma.user.count({ where: { id: userId, ...managedByWhere(managerId) } })) > 0;
+}
+
+// What one person may do on someone's personal board (pure, so it can be tested).
+export { personalBoardLevel, boardLevelOf, type BoardLevel } from "@/lib/board-access";
+
 /**
  * Which other people's personal boards this person may see, as a Prisma filter
- * on Board. Team access sees every board that isn't private; anyone sees the
- * boards an admin gave them access to (members). The Super Admin sees all.
+ * on Board. "All team boards" sees every board that isn't private; everyone
+ * else sees the boards of the people they manage (if not private). Anyone sees
+ * the boards they were given access to (members). The Super Admin sees all.
  */
 export function personalBoardsVisibleWhere(user: { id: string; role: string; permissions: string[] }) {
   if (user.role === "SUPER_ADMIN") return {};
   const granted = { members: { some: { userId: user.id } } };
-  return hasTeamBoardPermission(user) ? { OR: [{ isPrivate: false }, granted] } : granted;
+  return hasTeamBoardPermission(user)
+    ? { OR: [{ isPrivate: false }, granted] }
+    : { OR: [{ isPrivate: false, owner: managedByWhere(user.id) }, granted] };
 }
 
 /** Everyone on the team can create a space; external logins can't. */
@@ -353,16 +370,14 @@ export async function uniqueCampaignSlug(name: string): Promise<string> {
 /**
  * The boards someone with team access can jump between from a board's title:
  * their own, shared boards they're on, then everyone else's personal board.
- * Null for people without "View team boards" - they get a plain title.
+ * Null for people who see no one else's board - they get a plain title.
  */
 export async function boardSwitcherOptions(
   user: SessionUser
 ): Promise<{ id: string; label: string; href: string }[] | null> {
   const isSuper = user.role === "SUPER_ADMIN";
-  // Either team permission opens other people's Boards (each its own half), and
-  // so does an admin giving someone access to a board.
-  const granted = await prisma.board.count({ where: { type: "DEFAULT", members: { some: { userId: user.id } } } });
-  if (!hasTeamBoardPermission(user) && granted === 0) return null;
+  // "All team boards" opens other people's Boards; so does managing someone
+  // (their boards) or being given access to a board by its owner.
   // A person's Board lives at /<slug>; a shared board at /kanban/<slug>.
   const personHref = (b: { id: string; slug: string | null }) => (b.slug ? `/${b.slug}` : `/kanban?b=${b.id}`);
   const href = (b: { id: string; slug: string | null }) => (b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`);
@@ -385,6 +400,7 @@ export async function boardSwitcherOptions(
     }),
   ]);
 
+  if (!hasTeamBoardPermission(user) && team.length === 0) return null;
   return [
     ...(mine ? [{ id: mine.id, label: "Your board", href: personHref(mine) }] : []),
     ...shared.map((b) => ({ id: b.id, label: b.name, href: href(b) })),

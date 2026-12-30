@@ -158,6 +158,38 @@ a.rds-notif-text:hover .rds-notif-msg { color: #18181B; }
 .fx-team-link:focus-visible, .fx-team-chev:focus-visible { outline: 2px solid #18181B; outline-offset: -2px; }
 .fx-team-chev { display: grid; place-items: center; align-self: stretch; width: 32px; flex-shrink: 0; padding: 0; border: 0; border-radius: 0 6px 6px 0; background: none; color: inherit; cursor: pointer; }
 .fx-team-chev:hover { background: #E2E8F0; }
+/* Your own board in the menu, with the "Who can see your board" button beside it. */
+.fx-share-btn { color: #64748B; }
+.fx-share-btn:hover, .fx-share-btn[aria-expanded="true"] { color: #0F172A; }
+.flt-pop.fx-share { padding: 0; }
+.fx-share-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 16px; font-size: 13.5px; color: #0F172A; }
+.flt-pop .fx-share-title { font-size: 14px; font-weight: 600; }
+.flt-sheet .fx-share-title { display: none; }
+.flt-sheet .fx-share-body { padding: 4px 16px 18px; }
+.fx-share-err { padding: 8px 10px; border-radius: 6px; background: #FEF3F2; color: #B42318; font-size: 13px; }
+.fx-share-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+.fx-share-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid #F1F5F9; }
+.fx-share-row:last-child { border-bottom: 0; }
+.fx-share-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fx-share-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-share-why { font-size: 12px; color: #64748B; }
+.fx-share-level { flex: none; font-size: 12.5px; color: #64748B; }
+.fx-share-select { flex: none; height: 30px; padding: 0 6px; border: 1px solid #E2E8F0; border-radius: 6px; background: #fff; font: 500 12.5px var(--font-text); color: #0F172A; cursor: pointer; }
+.fx-share-select:disabled { opacity: .6; cursor: default; }
+.fx-share-x { flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; color: #64748B; cursor: pointer; }
+.fx-share-x:hover:not(:disabled) { background: #F1F5F9; color: #0F172A; }
+.fx-share-note { font-size: 12px; color: #64748B; }
+.fx-share-give { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid #F1F5F9; }
+.fx-share-label { font-size: 12.5px; font-weight: 600; color: #475569; }
+.fx-share-give-row { display: flex; gap: 8px; }
+.fx-share-give-row .fx-share-select { flex: 1; height: 32px; }
+.fx-share-select.fx-share-person { width: 100%; height: 34px; }
+.fx-share-add { flex: none; }
+@media (max-width: 640px) {
+  .fx-share-select, .fx-share-give-row .fx-share-select, .fx-share-select.fx-share-person { height: 40px; font-size: 16px; }
+  .fx-share-x { width: 36px; height: 36px; }
+  .fx-share-add { height: 36px; }
+}
 
 /* ---------- Team boards: one collapsible card per status ---------- */
 .sb-count.sbg-count { font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
@@ -168,8 +200,11 @@ a.rds-notif-text:hover .rds-notif-msg { color: #18181B; }
 .sbg-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 20px; border: 0; border-bottom: 1px solid #F1F5F9; background: #fff; font: inherit; text-align: left; cursor: pointer; }
 .sbg-card.is-folded .sbg-head { border-bottom: 0; }
 .sbg-head:hover { background: #FAFAFA; }
+/* A status group opens and closes at once: no press squash, no turning arrow. */
+.sbg-head { transition: none; }
+.sbg-head:active { scale: none !important; }
 .sbg-head:focus-visible { outline: 2px solid #18181B; outline-offset: -2px; }
-.sbg-chev { flex: none; color: #64748B; transition: transform .2s var(--ease-out, ease); }
+.sbg-chev { flex: none; color: #64748B; transition: none; }
 .sbg-card.is-folded .sbg-chev { transform: rotate(-90deg); }
 .sbg-pill { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .sbg-pill .sb-dot { width: 7px; height: 7px; }
