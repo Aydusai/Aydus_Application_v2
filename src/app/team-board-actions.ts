@@ -5,6 +5,9 @@ import { requireUser, isAdminAccess } from "@/lib/core";
 import { parseISODate, toISODate } from "@/lib/attendance-leave";
 import { boardDays, cellFor, withTapsCell, type BoardCell, type BoardTaps } from "@/lib/team-board";
 
+// Shared logins that aren't a person: left out of the Who's in tables.
+const NOT_A_PERSON = ["admin@aydus.co"];
+
 export type BoardRow = { id: string; name: string; designation: string | null; cells: BoardCell[]; inToday: boolean | null };
 export type BoardData = { days: string[]; today: string; holidays: Record<string, string>; rows: BoardRow[] };
 
@@ -43,6 +46,7 @@ async function buildBoard(start: string, count: number, onlyUserId: string | nul
         ? { id: onlyUserId, deletedAt: null }
         : {
           userType: "EMPLOYEE", status: "ACTIVE", deletedAt: null, role: { name: { not: "SUPER_ADMIN" } },
+          email: { notIn: NOT_A_PERSON, mode: "insensitive" },
           OR: [{ joinDate: null }, { joinDate: { lte: to } }],
         },
       select: { id: true, name: true, email: true, designation: true, workMode: true },
