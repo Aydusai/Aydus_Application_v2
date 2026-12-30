@@ -32,7 +32,13 @@ import { DatePicker } from "../timeoff/timeoff-client";
 import { MonthPicker, TimePicker, ConfirmDialog } from "../ui";
 import { TZ, pad2, todayIST, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
 
-export type AttendanceTab = "me" | "apply" | "board" | "team";
+export type AttendanceTab = "me" | "apply" | "team";
+/**
+ * The old clock-in list (MyDays: swipes, Clock in / Clock out, Add clock out).
+ * Hidden for now (30 Dec): no clocking in or out anywhere. The code and the
+ * data stay; set this to true to bring it back on the Attendance tab.
+ */
+const SHOW_CLOCK_LIST = false;
 export type TeamView = "attendance" | "balances" | "records";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -89,7 +95,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
 }) {
   const [tab, setTabState] = useState<AttendanceTab>(initialTab);
   // Team is a view of its own; Back returns to the tab you came from.
-  const [lastTab, setLastTab] = useState<"apply" | "me" | "board">(initialTab === "me" || initialTab === "board" ? initialTab : "apply");
+  const [lastTab, setLastTab] = useState<"apply" | "me">(initialTab === "me" ? initialTab : "apply");
   const setTab = (t: AttendanceTab) => { if (t !== "team") setLastTab(t); setTabState(t); };
   const [teamView, setTeamView] = useState<TeamView>(initialTeamView);
   const [balances, setBalances] = useState<LeaveBalances | null>(null);
@@ -160,10 +166,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
   // The popup closes itself once the last request is decided.
   useEffect(() => { if (reviewOpen && toApprove && toApprove.length === 0) setReviewOpen(false); }, [reviewOpen, toApprove]);
 
+  // Who's in for the whole team is on Home and Team Records > Attendance (admins).
   const tabs: { key: AttendanceTab; label: string }[] = [
-    // Who is in, on leave or working from home (team-board.tsx): admins only, and
-    // the first thing they see on Attendance.
-    ...(isAdmin ? [{ key: "board" as const, label: "Who’s in" }] : []),
     { key: "apply", label: "Apply" },
     { key: "me", label: "Attendance" },
   ];
@@ -211,9 +215,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
         {isApprover && waiting.length > 0 && <ApprovalBar rows={waiting} onReview={() => setReviewOpen(true)} />}
         {isApprover && approveError && !reviewOpen && <div className="rda-note is-err rda-ab-err" role="alert">{approveError}</div>}
 
-        {tab === "me" && <MyDays requests={mine} holidays={holidays} />}
-
-        {tab === "board" && isAdmin && <TeamBoard />}
+        {/* Your own week, the way Who's in shows it: one row, Monday to Sunday. */}
+        {tab === "me" && (SHOW_CLOCK_LIST ? <MyDays requests={mine} holidays={holidays} /> : <TeamBoard mine />)}
 
         {tab === "apply" && (
           <>

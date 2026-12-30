@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { teamBoardAction, type BoardData } from "@/app/team-board-actions";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { teamBoardAction, myBoardAction, type BoardData } from "@/app/team-board-actions";
 import { BOARD_LABEL, boardDays, isSunday, mondayOf, type BoardCell } from "@/lib/team-board";
 
 const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -45,12 +45,25 @@ function StatusMark({ c }: { c: BoardCell }) {
 }
 
 /**
- * Who's in (admins only): everyone on the team, Monday to Sunday. Arrows move
- * a week back or forward, so past weeks can be looked at too.
- * A blank cell means in the office; only time away is written, and only
- * leave gets a colour. Holidays and Sundays are shaded columns.
+ * Who's in: one shared weekly table, Monday to Sunday. Arrows move a week back
+ * or forward, so past weeks can be looked at too. Used in three places:
+ * - Home and Team Records > Attendance (admins only): everyone on the team.
+ * - Attendance > Attendance (`mine`): only the signed-in person's own row.
+ * Only leave gets a colour. Holidays and Sundays are shaded columns with a
+ * grey "-" in every cell.
  */
-export function TeamBoard() {
+export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekChange }: {
+  /** Only the signed-in person's own row (any employee). */
+  mine?: boolean;
+  /** Card heading; "Who's in" for the team, "Your week" for `mine`. */
+  title?: string;
+  /** Buttons shown in the card head, next to the week arrows. */
+  actions?: ReactNode;
+  /** Change it to load the week again (after an upload, say). */
+  reloadKey?: number;
+  /** Told the Monday of the week shown, whenever it changes. */
+  onWeekChange?: (monday: string) => void;
+} = {}) {
   // The Monday of the week shown.
   const [week, setWeek] = useState(() => mondayOf(todayIST()));
   const today = todayIST();
@@ -64,29 +77,33 @@ export function TeamBoard() {
   useEffect(() => {
     startT(async () => {
       try {
-        const r = await teamBoardAction(start, count);
+        const r = await (mine ? myBoardAction(start, count) : teamBoardAction(start, count));
         if (r.ok) { setData(r.data); setError(""); } else setError(r.message);
       } catch {
-        setError("Couldn't load the team. Reload the page and try again.");
+        setError(mine ? "Couldn't load your week. Reload the page and try again." : "Couldn't load the team. Reload the page and try again.");
       }
     });
-  }, [start, count]);
+  }, [start, count, mine, reloadKey]);
+  useEffect(() => { onWeekChange?.(week); }, [week]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A week earlier or later (dates are UTC calendar days, so no time-zone drift).
   const shift = (weeks: number) => {
     const [y, m, d] = week.split("-").map(Number);
     setWeek(new Date(Date.UTC(y, m - 1, d + 7 * weeks)).toISOString().slice(0, 10));
   };
+  const heading = title ?? (mine ? "Your week" : "Who’s in");
+  const headId = mine ? "wb-h-me" : "wb-h";
   const days = boardDays(start, count);
   const shaded = (d: string) => isSunday(d) || !!data?.holidays[d];
 
   return (
-    <section className="pg-card wb" aria-labelledby="wb-h">
+    <section className={`pg-card wb${mine ? " is-mine" : ""}`} aria-labelledby={headId}>
       <div className="wb-head">
-        <div>
-          <h2 id="wb-h" className="wb-title">Who&rsquo;s in</h2>
-          <div className="wb-sub">{rangeLabel(days[0], days[days.length - 1])}{data ? ` · ${data.rows.length} people` : ""}</div>
+        <div className="wb-head-l">
+          <h2 id={headId} className="wb-title">{heading}</h2>
+          <div className="wb-sub">{rangeLabel(days[0], days[days.length - 1])}{data && !mine ? ` · ${data.rows.length} people` : ""}</div>
         </div>
+        {actions && <div className="wb-acts">{actions}</div>}
         <div className="wb-nav">
           <button type="button" className="wb-btn" onClick={() => shift(-1)} aria-label="Previous week" disabled={pending}>{ARROW("l")}</button>
           {!thisWeek && <button type="button" className="wb-btn wb-today" onClick={() => setWeek(mondayOf(todayIST()))} disabled={pending}>This week</button>}
@@ -98,7 +115,7 @@ export function TeamBoard() {
       {!data ? (
         <p className="pg-empty">{pending ? "Loading…" : ""}</p>
       ) : data.rows.length === 0 ? (
-        <p className="pg-empty">Nobody on the team yet.</p>
+        <p className="pg-empty">{mine ? "Nothing to show for this week." : "Nobody on the team yet."}</p>
       ) : (
         <div className="wb-scroll" aria-busy={pending}>
           <table className="wb-t">
@@ -128,11 +145,11 @@ export function TeamBoard() {
                   {r.cells.map((c, i) => {
                     const day = data.days[i];
                     const h = parts(day);
-                    const tapTip = c.taps ? `. ${c.taps.office ? "Office swipe" : "Clocked in"}${c.taps.office && c.taps.app ? " and app" : ""} ${c.taps.first}${c.taps.last ? `, last ${c.taps.last}` : ""}` : "";
+                    const tapTip = c.taps ? `. ${c.taps.office ? "Office swipe" : "App entry"}${c.taps.office && c.taps.app ? " and app" : ""} ${c.taps.first}${c.taps.last ? `, last ${c.taps.last}` : ""}` : "";
                     const tip = `${r.name}, ${h.weekday} ${h.day} ${h.month}: ${BOARD_LABEL[c.status].long}${c.note ? ` (${c.note})` : ""}${c.pending ? ", waiting for approval" : ""}${tapTip}`;
                     return (
                       <td key={day} className={shaded(day) ? "is-shade" : day === data.today ? "is-today" : undefined} title={tip} aria-label={tip}>
-                        <CellMark c={c} />
+                        {shaded(day) ? <span className="wb-dash" aria-hidden="true">-</span> : <CellMark c={c} />}
                       </td>
                     );
                   })}

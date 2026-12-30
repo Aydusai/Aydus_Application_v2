@@ -308,7 +308,7 @@ export async function applyLeaveWfhAction(input: {
       meta: { type: "ML", startDate: input.startDate, endDate: input.endDate },
     });
     const range = input.startDate === input.endDate ? input.startDate : `${input.startDate} – ${input.endDate}`;
-    await notify(managerIds, `${me.name?.trim() || me.email} is on Menstrual Leave (${range}). Approved automatically, nothing to do.`, { href: "/attendance?tab=board" });
+    await notify(managerIds, `${me.name?.trim() || me.email} is on Menstrual Leave (${range}). Approved automatically, nothing to do.`, { href: "/attendance" });
     revalidatePath("/attendance");
     return { ok: true, message: "Your Menstrual Leave is approved. Your manager has been told." };
   }

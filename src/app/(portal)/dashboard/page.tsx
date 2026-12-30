@@ -6,9 +6,16 @@ import { Notices, AddTaskButton, type NoticeItem } from "./dashboard-client";
 import { canManageAccess } from "@/lib/access/guard";
 import { pendingApprovalsFor } from "@/lib/access/approvals";
 import { ActionTimeline, type TimelineItem } from "./action-timeline";
-import { workTodayFor, whosInToday } from "@/lib/work-today";
+import { workTodayFor } from "@/lib/work-today";
 import { canClockInToday, today as istToday } from "@/lib/attendance-leave";
-import { WorkTodayBar, ClockButtons, WhosInToday } from "./work-today";
+import { WorkTodayBar, ClockButtons } from "./work-today";
+import { TeamBoard } from "../attendance/team-board";
+
+/**
+ * Clock in / Clock out in the header. Hidden for now (30 Dec): no clocking in
+ * or out anywhere. The code and data stay; set to true to bring them back.
+ */
+const SHOW_CLOCK_BUTTONS = false;
 
 /**
  * Dashboard: your own tasks (old weekly goals included) and tickets at a glance, then who's
@@ -92,12 +99,14 @@ export default async function DashboardPage() {
     select: { id: true, date: true, label: true },
   });
 
-  const [needs, workToday, whoToday, clockGate, todayEvents] = await Promise.all([
+  // Who's in (the weekly table, admins only) loads itself in the browser.
+  // The old "Who's in today" card (whosInToday, WhosInToday) is no longer shown.
+  const showWhosIn = isAdminAccess(user);
+  const [needs, workToday, clockGate, todayEvents] = await Promise.all([
     loadNeeds(),
     workTodayFor(user),
-    isAdminAccess(user) ? whosInToday() : Promise.resolve(null),
-    canClockInToday(user.id),
-    prisma.attendanceEvent.count({ where: { userId: user.id, date: istToday(), deletedAt: null } }),
+    SHOW_CLOCK_BUTTONS ? canClockInToday(user.id) : Promise.resolve({ allowed: false }),
+    SHOW_CLOCK_BUTTONS ? prisma.attendanceEvent.count({ where: { userId: user.id, date: istToday(), deletedAt: null } }) : Promise.resolve(0),
   ]);
   // What waits on you: tool access to approve, joining forms, and tool runs that got stuck.
   async function loadNeeds(): Promise<Need[]> {
@@ -216,7 +225,7 @@ export default async function DashboardPage() {
   const statOf = () => {
     const todo = countOf("NOT_STARTED"), doing = countOf("IN_PROGRESS"), partly = countOf("PARTLY_DONE"), done = countOf("COMPLETE");
     const open = todo + doing + partly;
-    return { open, pct: open + done ? Math.round((done / (open + done)) * 100) : 0, detail: `${todo} to do · ${doing} in progress${partly ? ` · ${partly} partly done` : ""} · ${done} done` };
+    return { open, pct: open + done ? Math.round((done / (open + done)) * 100) : 0, detail: `${todo} to do · ${doing} in progress · ${partly} partly done · ${done} done` };
   };
   // ── Alerts: everyone else's Boards, for leads ──
   // ── The Team view: everyone else's open work, on the same timeline ──
@@ -342,7 +351,7 @@ export default async function DashboardPage() {
           {summaryLine && <p className="hm2-sum">{summaryLine}</p>}
         </div>
         <div className="wt-head-btns">
-          {clockGate.allowed && <ClockButtons clockedIn={todayEvents % 2 === 1} />}
+          {SHOW_CLOCK_BUTTONS && clockGate.allowed && <ClockButtons clockedIn={todayEvents % 2 === 1} />}
           <AddTaskButton />
         </div>
       </header>
@@ -363,7 +372,8 @@ export default async function DashboardPage() {
           ))}
         </section>
 
-        {whoToday && <WhosInToday dateLabel={whoToday.dateLabel} rows={whoToday.rows} />}
+        {/* Who's in: the same weekly table as Team Records > Attendance. Admins only. */}
+        {showWhosIn && <TeamBoard />}
 
         <div className="hm2-cols">
           <section aria-label="Action items" className="hm2-main">

@@ -71,8 +71,8 @@ export function WorkTodayBar({ wt }: { wt: WorkToday }) {
     ? `${wt.dateLabel} · marked ${justNow ? "just now" : `at ${nowLabel(state.answeredAt)}`} · you can change this until the end of the day`
     : isWfh
       ? state.status === "APPROVED"
-        ? `${wt.dateLabel} · approved · you can clock in now`
-        : `${wt.dateLabel} · waiting for ${mgr} to approve · you can clock in now`
+        ? `${wt.dateLabel} · approved`
+        : `${wt.dateLabel} · waiting for ${mgr} to approve`
       : wt.dateLabel;
 
   return (

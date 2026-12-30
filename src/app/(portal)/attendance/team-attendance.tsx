@@ -22,8 +22,15 @@ import { Modal } from "../people-ui";
 import { PersonAvatar } from "../avatar";
 import { PersonPicker, MonthPicker, TimePicker, ConfirmDialog, type PickerPerson } from "../ui";
 import { TZ, todayISOLocal, pad2, fmtDay, fmtWeekday, spanLabel, hhmmIST } from "./attendance-format";
+import { TeamBoard } from "./team-board";
 
 const MAX_DAYS_SHOWN = 600;
+/**
+ * The per-day entries list (person, date, first and last entry, total, Edit).
+ * Hidden for now (30 Dec): the card shows the weekly Who's in table instead.
+ * The code and the data stay; set this to true to bring the list back.
+ */
+const SHOW_ENTRY_LIST = false;
 
 /** Decodes a base64 .xlsx and triggers a browser download. */
 function downloadBase64(base64: string, fileName: string) {
@@ -59,6 +66,12 @@ function hm(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true });
 }
 /** The month "YYYY-MM" as a from / to range: its first day to its last (or today, for this month). */
+/** "December 2026" */
+function monthLabel(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 function monthRange(ym: string): { from: string; to: string } {
   const [y, m] = ym.split("-").map(Number);
   const last = `${ym}-${pad2(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
@@ -98,6 +111,8 @@ export function TeamAttendance() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
+  // Bumped after an upload or a new entry, so the weekly table loads again.
+  const [boardKey, setBoardKey] = useState(0);
 
   useEffect(() => {
     startTransition(async () => {
@@ -129,12 +144,13 @@ export function TeamAttendance() {
   const ids = () => (personId ? [personId] : ("ALL" as const));
 
   function load() {
+    if (!SHOW_ENTRY_LIST) { setBoardKey((k) => k + 1); return; }
     startTransition(async () => {
       const res = await browseAttendanceAction({ userIds: ids(), startDate: from, endDate: to });
       if (res.ok) { setRows(res.rows); setError(null); } else setError(res.message);
     });
   }
-  useEffect(load, [personId, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (SHOW_ENTRY_LIST) load(); }, [personId, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups: DayGroup[] = useMemo(() => {
     const map = new Map<string, DayGroup>();
@@ -167,14 +183,14 @@ export function TeamAttendance() {
         if (res.duplicates > 0) bits.push(`${res.duplicates} already there`);
         if (res.ignored > 0) bits.push(`${res.ignored} skipped (names you marked as not staff)`);
         if (res.unmatched.length > 0) bits.push(`${res.unmatched.length} name${res.unmatched.length === 1 ? " doesn't" : "s don't"} match an account: check the closest matches below and confirm`);
-        if (res.range) bits.push(`showing ${fmtDay(res.range.from)} to ${fmtDay(res.range.to)}`);
+        if (res.range) bits.push(SHOW_ENTRY_LIST ? `showing ${fmtDay(res.range.from)} to ${fmtDay(res.range.to)}` : `dates ${fmtDay(res.range.from)} to ${fmtDay(res.range.to)}`);
         setNotice(bits.join(" · "));
         loadUnverified();
         if (res.unmatched.length > 0) setTimeout(() => unvRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 600);
         if (fileRef.current) fileRef.current.value = "";
         // Show what was just uploaded: move the view to its dates, which also reloads it.
         // (If the dates are already in view the effect won't fire, so reload directly.)
-        if (res.range && (res.range.from !== from || res.range.to !== to)) setCustom(res.range);
+        if (SHOW_ENTRY_LIST && res.range && (res.range.from !== from || res.range.to !== to)) setCustom(res.range);
         else load();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Upload failed.");
@@ -258,7 +274,23 @@ export function TeamAttendance() {
         </section>
       )}
 
-      <section className="pg-card rda-card" aria-labelledby="rda-team-h">
+      {!SHOW_ENTRY_LIST && (
+        // Everyone's week, the same table as Who's in on Home. Download all
+        // gets the month of the week shown.
+        <TeamBoard
+          title="Attendance"
+          reloadKey={boardKey}
+          onWeekChange={(monday) => { setCustom(null); setMonth(monday.slice(0, 7)); }}
+          actions={<>
+            <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+            <button type="button" className="pg-btn" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
+            <button type="button" className="pg-btn" disabled={pending} onClick={() => setAdding({ userId: "", date: todayISOLocal() })}>Add entry</button>
+            <button type="button" className="pg-btn primary" disabled={pending} title={`Download everyone for ${monthLabel(month)}`} onClick={() => download("all")}>Download all</button>
+          </>}
+        />
+      )}
+
+      {SHOW_ENTRY_LIST && <section className="pg-card rda-card" aria-labelledby="rda-team-h">
         <div className="pg-card-head">
           <span className="pg-ico" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
@@ -389,7 +421,7 @@ export function TeamAttendance() {
             {groups.length > MAX_DAYS_SHOWN && <p className="pg-empty">Showing the newest {MAX_DAYS_SHOWN} days. Pick a person or another month to see the rest.</p>}
           </>
         )}
-      </section>
+      </section>}
 
       {adding && (
         <EntryModal

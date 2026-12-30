@@ -16,6 +16,21 @@ export type BoardData = { days: string[]; today: string; holidays: Record<string
 export async function teamBoardAction(start: string, count = 14): Promise<{ ok: true; data: BoardData } | { ok: false; message: string }> {
   const user = await requireUser();
   if (user.userType === "EXTERNAL" || !isAdminAccess(user)) return { ok: false, message: "Only admins can see the team board." };
+  return buildBoard(start, count, null);
+}
+
+/**
+ * Your own row of the same board (Attendance > Attendance): any employee, and
+ * only ever themselves, so it never shows anyone else's days.
+ */
+export async function myBoardAction(start: string, count = 7): Promise<{ ok: true; data: BoardData } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (user.userType === "EXTERNAL") return { ok: false, message: "Attendance is for employees." };
+  return buildBoard(start, count, user.id);
+}
+
+/** The board's rows for everyone on the team, or just `onlyUserId`. Callers check access first. */
+async function buildBoard(start: string, count: number, onlyUserId: string | null): Promise<{ ok: true; data: BoardData } | { ok: false; message: string }> {
   const from = parseISODate(start);
   if (!from) return { ok: false, message: "Pick a valid week." };
   const days = boardDays(start, Math.min(Math.max(count, 1), 31));
@@ -24,21 +39,23 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
 
   const [people, holidays, requests, todays] = await Promise.all([
     prisma.user.findMany({
-      where: {
-        userType: "EMPLOYEE", status: "ACTIVE", deletedAt: null, role: { name: { not: "SUPER_ADMIN" } },
-        OR: [{ joinDate: null }, { joinDate: { lte: to } }],
-      },
+      where: onlyUserId
+        ? { id: onlyUserId, deletedAt: null }
+        : {
+          userType: "EMPLOYEE", status: "ACTIVE", deletedAt: null, role: { name: { not: "SUPER_ADMIN" } },
+          OR: [{ joinDate: null }, { joinDate: { lte: to } }],
+        },
       select: { id: true, name: true, email: true, designation: true, workMode: true },
       orderBy: { name: "asc" },
     }),
     prisma.publicHoliday.findMany({ where: { deletedAt: null, date: { gte: from, lte: to } }, select: { date: true, label: true } }),
     prisma.leaveWfhRequest.findMany({
-      where: { status: { in: ["APPROVED", "PENDING"] }, startDate: { lte: to }, endDate: { gte: from } },
+      where: { status: { in: ["APPROVED", "PENDING"] }, startDate: { lte: to }, endDate: { gte: from }, ...(onlyUserId ? { userId: onlyUserId } : {}) },
       select: { userId: true, type: true, status: true, startDate: true, endDate: true },
     }),
     // Every tap in these days: office swipes (the uploaded export) and app clock-ins.
     prisma.attendanceEvent.findMany({
-      where: { date: { gte: from, lte: to }, deletedAt: null },
+      where: { date: { gte: from, lte: to }, deletedAt: null, ...(onlyUserId ? { userId: onlyUserId } : {}) },
       select: { userId: true, date: true, time: true, source: true },
       orderBy: { time: "asc" },
     }),
