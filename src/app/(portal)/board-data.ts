@@ -1,4 +1,4 @@
-import { can, boardSwitcherOptions, personalBoardsVisibleWhere, defaultBoardName, fmtDate, namesByIds, weekMondayOf, loadGoalStatuses, goalStatusIdFor, priorityIdFor, type SessionUser } from "@/lib/core";
+import { can, boardSwitcherOptions, personalBoardsVisibleWhere, personalBoardLevel, isManagerOf, managedByWhere, defaultBoardName, fmtDate, namesByIds, weekMondayOf, loadGoalStatuses, goalStatusIdFor, priorityIdFor, type SessionUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import type { BoardTask } from "./kanban/kanban-client";
 import type { PersonNote } from "./weekly-goals/weekly-goals-client";
@@ -7,6 +7,28 @@ import type { PersonNote } from "./weekly-goals/weekly-goals-client";
 export function boardPath(b: { id: string; slug: string | null; type: string }): string {
   if (b.type === "DEFAULT") return b.slug ? `/${b.slug}` : `/kanban?b=${b.id}`;
   return b.slug ? `/kanban/${b.slug}` : `/kanban?b=${b.id}`;
+}
+
+/**
+ * What the viewer may do on someone's personal board: "EDIT", "VIEW" or null.
+ * The same rule the task actions use (personalBoardLevel in core).
+ */
+export async function personalBoardLevelFor(
+  user: SessionUser,
+  board: {
+    ownerId: string | null;
+    isPrivate: boolean;
+    members: { userId: string; level: string }[];
+    owner: { userType: string; role: { name: string } } | null;
+  },
+): Promise<"EDIT" | "VIEW" | null> {
+  const isSuper = user.role === "SUPER_ADMIN";
+  const isOwner = !!board.ownerId && board.ownerId === user.id;
+  const staffOwner = !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
+  const allTeamBoards = can(user, "kanban.view_team");
+  const grant = board.members.find((m) => m.userId === user.id)?.level ?? null;
+  const isManager = !isSuper && !isOwner && staffOwner && !board.isPrivate && !allTeamBoards && !!board.ownerId && (await isManagerOf(user.id, board.ownerId));
+  return personalBoardLevel({ isSuper, isOwner, staffOwner, isPrivate: board.isPrivate, allTeamBoards, isManager, grant });
 }
 
 const idsOf = (v: string | null) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []);
@@ -80,7 +102,7 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
   const board = await prisma.board.findUnique({
     where: { id: boardId },
     include: {
-      members: { select: { userId: true } },
+      members: { select: { userId: true, level: true } },
       owner: { select: { id: true, name: true, email: true, userType: true, role: { select: { name: true } } } },
       tasks: {
         // Weekly goals and tickets have their own pages.
@@ -99,13 +121,11 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
     : board.type === "SPACE" && board.campaignId
       ? !!(await prisma.campaignMember.findFirst({ where: { campaignId: board.campaignId, userId: user.id }, select: { userId: true } }))
       : board.members.some((m) => m.userId === user.id);
-  // "View team boards" edits anyone's personal board (staff only), like its owner.
-  // A private board is closed to that; people an admin gave access edit it too.
-  const viewsTeam =
-    board.type === "DEFAULT" && (board.members.some((m) => m.userId === user.id) || (
-      !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && !board.isPrivate &&
-      board.owner.userType === "EMPLOYEE" && can(user, "kanban.view_team")));
-  const canEdit = isSuper || own || viewsTeam;
+  // Someone else's personal board: managers, "All team boards" and people given
+  // edit access edit it; people given view access only look.
+  const level = board.type === "DEFAULT" && !isOwner ? await personalBoardLevelFor(user, board) : null;
+  const viewOnly = !isSuper && !own && level === "VIEW";
+  const canEdit = isSuper || own || level === "EDIT";
   const selfId = board.type === "DEFAULT" ? board.ownerId : user.id;
   const raisers = await namesByIds([...board.tasks.map((t) => t.createdById), ...board.tasks.flatMap((t) => idsOf(t.assignedTo))]);
 
@@ -130,7 +150,7 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
     weekOf: t.weekOf ?? null,
     isSelfAssigned: !!t.createdById && t.createdById === selfId,
     campaignId: t.weeklyGoalCampaignId ?? null,
-    editable: canEdit || t.createdById === user.id,
+    editable: canEdit || (t.createdById === user.id && !viewOnly),
     isTicket: !!t.ticketId,
     carriedToWeek: t.carriedToId ? t.carriedToWeek : null,
     carriedFromWeek: t.carriedFromWeek ?? null,
@@ -155,9 +175,10 @@ export async function loadBoardTasks(user: SessionUser, boardId: string) {
 }
 
 /**
- * Who sees Team boards: the menu's list of everyone's Boards and the
- * /team-boards page. The Super Admin, "View team boards" and "Team Weekly
- * Goals access" (the same rule the portal layout uses for the menu list).
+ * Who opens /team-boards by permission: the Super Admin and "All team boards"
+ * (or the older "Team Weekly Goals access"). Anyone else gets in when
+ * loadTeamBoardTasks finds someone else's board for them (the people they
+ * manage, or a board shared with them), as the menu does.
  */
 export function canSeeTeamBoards(user: SessionUser): boolean {
   return user.role === "SUPER_ADMIN" || can(user, "kanban.view_team") || can(user, "weeklygoals.manage");
@@ -180,9 +201,22 @@ export async function loadTeamBoardTasks(user: SessionUser) {
       // Private boards only for the people an admin gave access (and their owner).
       OR: [personalBoardsVisibleWhere(user), { ownerId: user.id }],
     },
-    select: { id: true, ownerId: true, owner: { select: { id: true, name: true, email: true } } },
+    select: { id: true, ownerId: true, isPrivate: true, members: { where: { userId: user.id }, select: { userId: true, level: true } }, owner: { select: { id: true, name: true, email: true } } },
   });
   const ownerOf = new Map(boards.filter((b) => b.owner).map((b) => [b.id, b.owner!]));
+  // Which boards the viewer edits: their own, and the boards of the people they
+  // manage, unless only given view access. "All team boards" edits every one.
+  const managed = can(user, "kanban.view_team") || user.role === "SUPER_ADMIN"
+    ? new Set<string>()
+    : new Set((await prisma.user.findMany({ where: managedByWhere(user.id), select: { id: true } })).map((u) => u.id));
+  const editsBoard = new Map(boards.map((b) => {
+    const grant = b.members[0]?.level ?? null;
+    const edits = personalBoardLevel({
+      isSuper: user.role === "SUPER_ADMIN", isOwner: b.ownerId === user.id, staffOwner: true, isPrivate: b.isPrivate,
+      allTeamBoards: can(user, "kanban.view_team"), isManager: !!b.ownerId && managed.has(b.ownerId), grant,
+    }) === "EDIT";
+    return [b.id, edits];
+  }));
   const [rows, taskStatuses, goalStatuses, priorities] = await Promise.all([
     prisma.task.findMany({
       where: { boardId: { in: [...ownerOf.keys()] }, ticketId: null, carriedToId: null, deletedAt: null },
@@ -197,14 +231,17 @@ export async function loadTeamBoardTasks(user: SessionUser) {
   const raisers = await namesByIds([...rows.map((t) => t.createdById), ...rows.flatMap((t) => idsOf(t.assignedTo))]);
 
   const isSuper = user.role === "SUPER_ADMIN";
-  const viewsTeam = can(user, "kanban.view_team");
   const managesGoals = isSuper || can(user, "weeklygoals.manage");
+  // Boards the viewer may only look at (given view access, nothing more).
+  const grantedView = new Set(boards.filter((b) => b.members[0] && !editsBoard.get(b.id)).map((b) => b.id));
 
   const tasks: BoardTask[] = rows.map((t) => {
     const owner = ownerOf.get(t.boardId)!;
     const ownerName = owner.name?.trim() || owner.email;
     const assigned = assigneesOf(t.assignedTo, raisers);
-    const editable = isSuper || owner.id === user.id || viewsTeam || t.createdById === user.id || (t.isWeeklyGoal && managesGoals);
+    // Mirrors the task actions: the board's own access, else whoever raised it
+    // (unless they only have view access here), else weekly-goals access.
+    const editable = (editsBoard.get(t.boardId) ?? false) || (t.createdById === user.id && !grantedView.has(t.boardId)) || (t.isWeeklyGoal && managesGoals);
     return {
       // A task on someone's Board is theirs unless it names other people.
       assignees: assigned.length ? assigned : [{ id: owner.id, name: ownerName }],
@@ -235,5 +272,5 @@ export async function loadTeamBoardTasks(user: SessionUser) {
     };
   });
 
-  return { tasks, priorities };
+  return { tasks, priorities, boardCount: boards.filter((b) => b.ownerId !== user.id).length };
 }

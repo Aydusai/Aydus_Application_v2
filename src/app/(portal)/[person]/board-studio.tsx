@@ -73,7 +73,8 @@ function weekOfItem(t: Item): string {
 }
 
 type TasksView = { boardId: string; canEdit: boolean; tasks: BoardTask[]; priorities: GoalStatus[]; canEditStatuses: boolean };
-type GoalsView = { boardId: string; tasks: BoardTask[]; note?: PersonNote; priorities: GoalStatus[]; canEditPriorities: boolean };
+// canEdit false: view-only access (given by the board's owner), so nothing changes here.
+type GoalsView = { boardId: string; tasks: BoardTask[]; note?: PersonNote; priorities: GoalStatus[]; canEditPriorities: boolean; canEdit?: boolean };
 
 export function BoardStudio(props: {
   title: string;
@@ -116,7 +117,7 @@ function BoardInner({
 
   const incoming: Item[] = useMemo(() => [
     // A carried-forward original is a record now: shown, greyed, not edited.
-    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), createdById: t.createdByName ? t.createdById ?? null : (embedded ? null : ownerId), kind: "goal" as const, canEdit: !t.carriedToWeek })),
+    ...(goals?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), createdById: t.createdByName ? t.createdById ?? null : (embedded ? null : ownerId), kind: "goal" as const, canEdit: goals?.canEdit !== false && !t.carriedToWeek })),
     ...(tasks?.tasks ?? []).map((t) => ({ ...t, createdByName: t.createdByName ?? (embedded ? null : ownerName), createdById: t.createdByName ? t.createdById ?? null : (embedded ? null : ownerId), kind: "task" as const, canEdit: !!(tasks?.canEdit || t.editable) && !t.isTicket && !t.carriedToWeek })),
   ], [goals, tasks, ownerName, ownerId, embedded]);
   const sig = incoming.map((t) => `${t.id}:${t.status}:${t.title}:${t.probability}:${t.weekOf}:${t.description}:${t.deadlineISO}:${t.startDateISO}:${t.priorityId}:${t.starred}:${t.isWeeklyGoal}:${t.carriedToWeek}:${(t.assignees ?? []).map((x) => x.id).join(",")}`).join("|");
@@ -417,7 +418,7 @@ function BoardInner({
     if (upcoming) setOpened((prev) => { const n = new Set(prev); for (const w of upcoming.split(",")) n.add(w); return n; });
   }, [upcoming]);
 
-  const canAdd = !!goals || !!tasks?.canEdit;
+  const canAdd = (!!goals && goals.canEdit !== false) || !!tasks?.canEdit;
   const initials = ownerName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "A";
 
   // Everything on a Board is a task now. Older weekly goals still show (and

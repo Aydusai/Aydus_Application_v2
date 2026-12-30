@@ -22,7 +22,7 @@ export default async function PortalLayout({ children }: { children: React.React
   //  - campaigns  : sidebar campaign list
   //  - myBoardRow : the user's personal board (created on first need)
   //  - sharedRows : shared Kanban boards this person has been added to
-  //  - teamRows   : everyone else's personal boards (Super Admin, or "View team boards")
+  //  - teamRows   : other people's personal boards this person may see (personalBoardsVisibleWhere)
   const [account, campaigns, myBoardRow, sharedRows, teamRows, notifRows, unread, openTickets, assignees, photoRows] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
@@ -41,9 +41,9 @@ export default async function PortalLayout({ children }: { children: React.React
       orderBy: { name: "asc" },
       select: { id: true, name: true, slug: true },
     }),
-    // Personal boards belong to their owner alone - only the Super Admin and
-    // anyone holding "View team boards" or "Team Weekly Goals access" sees the rest.
-    // A private board shows only to the people an admin gave access.
+    // Personal boards: the Super Admin and "All team boards" see everyone's;
+    // anyone else sees the boards of the people they manage, plus boards their
+    // owners shared with them. A private board shows only to the people given access.
     !isExternal
       ? prisma.board.findMany({
           where: {

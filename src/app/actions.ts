@@ -51,6 +51,7 @@ import {
   ensureSpaceBoard,
   sendIntakeSubmittedEmail,
 } from "@/lib/core";
+import { isManagerOf, personalBoardLevel } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@/lib/invites";
 import { notifyIntakeSubmitted } from "@/lib/access/approvals";
@@ -2123,15 +2124,13 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
   const board = await prisma.board.findUnique({
     where: { id: boardId },
     include: {
-      members: { select: { userId: true } },
+      members: { select: { userId: true, level: true } },
       owner: { select: { userType: true, role: { select: { name: true } } } },
     },
   });
   if (!board) return null;
-  // Boards are private: a personal board is its owner's alone, and a shared
-  // board is visible only to its members. The Super Admin oversees everything,
-  // and "View team boards" opens other people's personal boards - to read, not
-  // to change.
+  // Boards are private: a personal board is its owner's, and a shared board is
+  // visible only to its members. The Super Admin oversees everything.
   const isSuper = actor.role === "SUPER_ADMIN";
   const isOwner = board.ownerId === actor.id;
   // A space's board belongs to the space: its members are its people.
@@ -2139,24 +2138,27 @@ async function getBoardAccess(actor: { id: string; role: string; permissions: st
     ? !!(await prisma.campaignMember.findFirst({ where: { campaignId: board.campaignId, userId: actor.id }, select: { userId: true } }))
     : board.members.some((m) => m.userId === actor.id);
   const own = board.type === "DEFAULT" ? isOwner : isMember;
-  // Staff boards only - never the Super Admin's, never an external login's.
-  const viewableOwner =
-    !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
-  // A private board is closed to team access; people an admin gave access (its
-  // members) open and edit it like team access does.
-  const viewsTeam =
-    board.type === "DEFAULT" && (board.members.some((m) => m.userId === actor.id) ||
-      (viewableOwner && !board.isPrivate && actor.permissions.includes("kanban.view_team")));
-  const canView = isSuper || own || viewsTeam;
+  // Someone else's personal board: the owner's managers and "All team boards"
+  // edit it (staff boards only, not private ones); people the owner gave access
+  // view or edit it at the level given (personalBoardLevel).
+  let level: "EDIT" | "VIEW" | null = null;
+  if (board.type === "DEFAULT" && !isOwner && !isSuper) {
+    const staffOwner = !!board.owner && board.owner.role.name !== "SUPER_ADMIN" && board.owner.userType === "EMPLOYEE";
+    const grant = board.members.find((m) => m.userId === actor.id)?.level ?? null;
+    const allTeamBoards = actor.permissions.includes("kanban.view_team");
+    const isManager = staffOwner && !board.isPrivate && !allTeamBoards && !!board.ownerId && (await isManagerOf(actor.id, board.ownerId));
+    level = personalBoardLevel({ isSuper, isOwner, staffOwner, isPrivate: board.isPrivate, allTeamBoards, isManager, grant });
+  }
+  const canView = isSuper || own || level !== null;
   // Shared boards work like Spaces: every member has full access - view it, edit
   // its tasks, rename it, and add or remove people. Whoever you trust with the
   // board you trust with its guest list. Deleting is the exception and also
   // needs the create permission (see deleteBoardAction). Personal boards are
   // never "managed" - they have no member list to begin with.
   const canManage = board.type === "CUSTOM" && (isSuper || isMember);
-  // "View team boards" opens anyone's personal Board to edit as well as view:
-  // its tasks and its weekly goals.
-  return { board, canView, canEdit: isSuper || own || viewsTeam, canManage };
+  // View-only access opens the board and changes nothing on it.
+  const viewOnly = !isSuper && !own && level === "VIEW";
+  return { board, canView, canEdit: isSuper || own || level === "EDIT", canManage, viewOnly };
 }
 
 /** "Weekly Goals access": weekly goals on any staff member's personal board, nothing else. */
@@ -2248,7 +2250,8 @@ async function taskEditAccess(actor: { id: string; role: string; permissions: st
   const allowed =
     !!access &&
     (access.canEdit ||
-      task.createdById === actor.id ||
+      // Whoever raised a task may still change it, unless they only have view access here.
+      (task.createdById === actor.id && !access.viewOnly) ||
       (task.isWeeklyGoal && canManageWeeklyGoals(actor) && isStaffPersonalBoard(access.board)));
   if (!allowed) return { ok: false as const, message: "You can’t change this board." };
   return { ok: true as const, task };
@@ -3005,8 +3008,13 @@ export async function assignTaskAction(
   }
   const isGoal = d.kind === "GOAL";
   // Weekly goals for other people need the same access as on their Board.
-  if (isGoal && owners.some((o) => o.id !== actor.id) && !canManageWeeklyGoals(actor) && !actor.permissions.includes("kanban.view_team")) {
-    return { ok: false, message: "You can add weekly goals only for yourself." };
+  // Managers can add them for the people they manage.
+  if (isGoal && !canManageWeeklyGoals(actor) && !actor.permissions.includes("kanban.view_team")) {
+    for (const o of owners) {
+      if (o.id === actor.id) continue;
+      const ok = await isManagerOf(actor.id, o.id);
+      if (!ok) return { ok: false, message: "You can add weekly goals only for yourself and the people you manage." };
+    }
   }
   // A goal's week: its deadline's, or this week (India time).
   const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);

@@ -11,6 +11,7 @@ import { BoardMembersModal } from "./board-members";
 import { Chevron } from "./chevron";
 import { PersonPhoto } from "./avatar";
 import { QuickAdd } from "./quick-add";
+import { BoardShareButton } from "./board-share";
 import { REIMBURSEMENTS_ENABLED } from "@/lib/reimbursement";
 
 function can(user: SessionUser | null, key: string): boolean {
@@ -283,7 +284,7 @@ type SharedBoardLink = { id: string; slug: string | null; name: string; canManag
 type KanbanData = {
   myBoard: BoardLink | null; // null for external logins (no personal board)
   sharedBoards: SharedBoardLink[];
-  teamBoards: BoardLink[];   // everyone else's Board - with "View team boards" or "Team Weekly Goals access"
+  teamBoards: BoardLink[];   // other people's Boards: the people you manage, boards shared with you, or everyone with "All team boards"
 };
 
 // Spaces is hidden from the menu for now. The pages, data and links still work;
@@ -765,14 +766,18 @@ export function SidebarNav({
           </Link>
         )}
         {/* Board: your weekly goals and tasks on one page (switch at its top right). */}
+        {/* The people button beside it: who can see your board, and give access. */}
         {kanban.myBoard && (
-          <Link href={myBoardHref} className={`sidebar-link ${onPersonBoard && !onTeamBoard ? "active" : ""}`}>
-            <IconBoard />
-            <span>{(user.name?.trim().split(/\s+/)[0] || "My")}&rsquo;s board</span>
-          </Link>
+          <div className={`sidebar-link fx-team-row${onPersonBoard && !onTeamBoard ? " active" : ""}`}>
+            <Link href={myBoardHref} className="fx-team-link" aria-current={onPersonBoard && !onTeamBoard ? "page" : undefined}>
+              <IconBoard />
+              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(user.name?.trim().split(/\s+/)[0] || "My")}&rsquo;s board</span>
+            </Link>
+            <BoardShareButton />
+          </div>
         )}
 
-        {/* Everyone else's Board, for "View team boards" / "Team Weekly Goals access". */}
+        {/* Other people's Boards: the people you manage, boards shared with you, or everyone with "All team boards". */}
         {kanban.teamBoards.length > 0 && (
           <>
             {/* The words open everyone's tasks on one page; only the arrow opens the list. */}

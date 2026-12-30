@@ -551,9 +551,10 @@ model Board {
   // Set for SPACE boards: the space whose goals and tasks this board holds
   // (one per space). Its people are the space's members.
   campaignId  String?       @unique
-  // Personal (DEFAULT) boards an admin made private: hidden from "Team boards"
-  // access. Only its owner, the Super Admin and the people on members (for a
-  // personal board: the people an admin gave access) see it.
+  // Personal (DEFAULT) boards an admin made private: hidden from managers and
+  // "All team boards" access. Only its owner, the Super Admin and the people on
+  // members (for a personal board: the people given access) see it. There's no
+  // screen to change it any more; boards already private stay private.
   isPrivate   Boolean       @default(false)
   owner       User?         @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   createdById String?
@@ -571,6 +572,10 @@ model BoardMember {
   board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+  // On a personal board: what the person its owner gave access may do there.
+  // "EDIT" (default, so older grants keep edit access) or "VIEW" (open it,
+  // change nothing). Shared boards ignore it: their members edit.
+  level     String   @default("EDIT")
 
   @@id([boardId, userId])
   @@index([userId])
