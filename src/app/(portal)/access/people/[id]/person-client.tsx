@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { setCheckAction, previewRunAction, startRunAction } from "@/app/(portal)/access/actions";
+import { setCheckAction, previewRunAction, startRunAction, revokeToolAction } from "@/app/(portal)/access/actions";
+import { ConfirmDialog } from "@/app/(portal)/confirm";
 import type { PersonAccessData, RunSnapshot } from "@/lib/access/queries";
 import { PHASE_LABEL, TIER_LABELS, type PreviewStep, type Tier } from "@/lib/access/types";
 import { Banner, CardHead, Field, Icon, Modal, StatusPill, Toggle, fmtDay, plural } from "@/app/(portal)/access/ui";
@@ -12,6 +13,8 @@ import { RunPanel } from "./run-panel";
 type Dialog = { kind: "ONBOARD" | "OFFBOARD"; steps: PreviewStep[]; blockers: string[] };
 type Res = { ok: boolean; message?: string };
 const OPEN_RUN = ["AWAITING_APPROVAL", "RUNNING", "WAITING"];
+/** A tool they have, or are being given: the ones Remove can take away. */
+const LIVE = ["PENDING", "PROVISIONING", "ACTIVE", "MANUAL_PENDING", "REVOKE_FAILED", "MANUAL_REVOKE_PENDING"];
 
 /** The run shown on the page: their latest, or one picked from the earlier list (?run=). */
 export type ShownRun = { snapshot: RunSnapshot; mayDecide: boolean; latest: boolean };
@@ -23,6 +26,7 @@ export function PersonAccess({ data, run = null }: { data: PersonAccessData; run
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [offAll, setOffAll] = useState<PreviewStep[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{ appId: string; appName: string } | null>(null);
   const p = data.person;
   const busy = data.runs.some((r) => !r.dryRun && OPEN_RUN.includes(r.status));
 
@@ -85,10 +89,11 @@ export function PersonAccess({ data, run = null }: { data: PersonAccessData; run
                 <th scope="col" style={{ width: "24%" }}>Tier</th>
                 <th scope="col" style={{ width: "20%" }}>Status</th>
                 <th scope="col" style={{ width: "26%" }}>Detail</th>
+                <th scope="col" style={{ width: 90 }}><span className="sr-only">Remove</span></th>
               </tr>
             </thead>
             <tbody>
-              {data.tools.length === 0 && <tr><td colSpan={4}><span className="ax-none">No tools switched on yet.</span></td></tr>}
+              {data.tools.length === 0 && <tr><td colSpan={5}><span className="ax-none">No tools switched on yet.</span></td></tr>}
               {data.tools.map((t) => (
                 <tr key={t.appId}>
                   <td><span className="ax-stack"><span>{t.appName}</span><span className="ax-soft">{t.category}{t.enabled ? "" : " · switched off"}</span></span></td>
@@ -100,12 +105,39 @@ export function PersonAccess({ data, run = null }: { data: PersonAccessData; run
                       : t.grant?.revokedAt ? <span className="ax-soft">Removed {fmtDay(t.grant.revokedAt)}</span>
                       : "-"}
                   </td>
+                  <td className="clm-acts">
+                    {t.grant && LIVE.includes(t.grant.status) && (
+                      <button type="button" className="pg-btn ax-danger" disabled={pending || busy}
+                        title={busy ? "A run is already in progress for them." : `Take ${t.appName} away from ${p.name}`}
+                        onClick={() => setRemoving({ appId: t.appId, appName: t.appName })}>Remove</button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </section>
+
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.appName} from ${p.name}?`}
+          body={`Only ${removing.appName} is taken away. ${p.name} stays active in the portal and keeps every other tool.`}
+          confirmLabel={`Remove ${removing.appName}`}
+          pending={pending}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => startT(async () => {
+            const target = removing;
+            const res = await revokeToolAction(p.id, target.appId).catch(() => ({ ok: false, message: "Couldn't start that. Reload and try again." }));
+            setRemoving(null);
+            if (!res.ok) { setError(res.message ?? "Couldn't remove it."); return; }
+            setError("");
+            setNotice(res.message ?? `Removing ${target.appName}.`);
+            router.refresh();
+            [2000, 5000, 10000, 20000].forEach((ms) => setTimeout(() => router.refresh(), ms));
+          })}
+        />
+      )}
 
       {run && <RunPanel key={run.snapshot.id} initial={run.snapshot} mayDecide={run.mayDecide} latest={run.latest} />}
       {data.runs.length > 1 && (

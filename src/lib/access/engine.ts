@@ -3,7 +3,7 @@
 // until nothing is left. Steps are claimed atomically, so two open tabs can't
 // run the same step twice.
 import { prisma } from "@/lib/prisma";
-import { audit, notify, sendOnboardingCredentialsEmail, sendToolAccessEmail, sendBitwardenInviteEmail, sendOnboardingToolsEmail, type ToolHowTo } from "@/lib/core";
+import { audit, notify, sendOnboardingCredentialsEmail, sendToolAccessEmail, sendBitwardenInviteEmail, sendOnboardingToolsEmail, sendPasswordRotationEmail, type ToolHowTo } from "@/lib/core";
 import type { Prisma } from "@prisma/client";
 import { encryptField, decryptField } from "@/lib/secret-box";
 import { connectorFor } from "./connectors";
@@ -131,6 +131,8 @@ export type StartResult = { ok: true; runId: string; awaitingApproval: boolean }
 
 export async function startRun(args: {
   userId: string; kind: RunKind; dryRun: boolean; appIds?: string[]; endDate?: Date | null; actor: Actor;
+  /** Offboarding only: remove just these tools and leave the person active in the portal. */
+  keepActive?: boolean;
   /** Onboarding only: a level picked per app, used when that app offers it. */
   levels?: Record<string, string>;
 }): Promise<StartResult> {
@@ -142,7 +144,7 @@ export async function startRun(args: {
     if (blockers.length) return { ok: false, message: blockers[0] };
   } else {
     if (user.role.name === "SUPER_ADMIN") return { ok: false, message: "The Super Admin account can't be offboarded." };
-    if (user.id === args.actor.id) return { ok: false, message: "You can't offboard yourself." };
+    if (user.id === args.actor.id && !args.keepActive) return { ok: false, message: "You can't offboard yourself." };
   }
   let steps = args.kind === "ONBOARD"
     ? planOnboard(inputs.apps, inputs.assignments, inputs.grants)
@@ -186,7 +188,7 @@ export async function startRun(args: {
       if (!args.dryRun && !needsApproval) {
         await applyStartGrants(tx, user.id, steps);
         // Offboarding locks them out of the portal first, like suspending Google.
-        if (args.kind === "OFFBOARD") {
+        if (args.kind === "OFFBOARD" && !args.keepActive) {
           await tx.user.update({ where: { id: user.id }, data: { status: "EXITED", exitDate: args.endDate ?? new Date() } });
         }
       }
@@ -241,10 +243,36 @@ export async function advanceRun(runId: string, actor: Actor): Promise<{ ok: boo
   return { ok: true, status: await settleRun(runId) };
 }
 
+/** Everyone with Admin access (and the Super Admin) who is active. */
+async function adminRecipients(): Promise<{ id: string; email: string }[]> {
+  return prisma.user.findMany({
+    where: {
+      status: "ACTIVE", deletedAt: null,
+      OR: [
+        { role: { name: "SUPER_ADMIN" } },
+        { userPermissions: { some: { permission: { key: { in: ["users.manage", "access.manage", "permissions.manage"] } } } } },
+      ],
+    },
+    select: { id: true, email: true },
+  });
+}
+
+async function tellAdminsAboutTask(run: RunForStep, task: string): Promise<void> {
+  const admins = await adminRecipients();
+  const who = run.user.name?.trim() || run.user.email;
+  const href = `/admin/employees/${run.userId}?run=${run.id}#last-run`;
+  await notify(admins.map((a) => a.id), `${who} was offboarded: ${task}`, { href });
+  const base = process.env.AUTH_URL || "https://team.aydus.co";
+  await sendPasswordRotationEmail(admins.map((a) => a.email).filter(Boolean), who, task, base + href);
+  await audit({ actorId: null, actorEmail: null, action: "access.rotation_notice", target: run.user.email, meta: { runId: run.id, to: admins.map((a) => a.email) } });
+}
+
 async function executeStep(stepId: string, run: RunForStep, actor: Actor): Promise<void> {
   const step = await prisma.accessRunStep.findUniqueOrThrow({ where: { id: stepId }, include: { app: true } });
   if (step.action === "TASK") {
     await prisma.accessRunStep.update({ where: { id: stepId }, data: { status: "MANUAL", message: step.taskTitle } });
+    // The password-rotation follow-up goes to every admin, in the bell and by email.
+    if (!run.dryRun) await tellAdminsAboutTask(run, step.taskTitle ?? "Rotate the shared passwords this person could open").catch((e) => console.error("rotation notice:", e));
     return;
   }
   const grant = await prisma.accessGrant.findUnique({ where: { userId_appId: { userId: run.userId, appId: step.appId } } });

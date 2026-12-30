@@ -26,10 +26,9 @@ const ARROW = (d: "l" | "r") => (
   </svg>
 );
 
-/** What a cell shows: Office when they tapped in, otherwise time away (or No tap on a missed day). */
+/** What a cell shows: Office when they tapped in, otherwise time away. */
 function CellMark({ c }: { c: BoardCell }) {
   if (c.tapped) return <span className="wb-soft">Office</span>;
-  if (c.noTap) return <span className="wb-notap">No tap</span>;
   return <StatusMark c={c} />;
 }
 
@@ -129,7 +128,7 @@ export function TeamBoard() {
                   {r.cells.map((c, i) => {
                     const day = data.days[i];
                     const h = parts(day);
-                    const tapTip = c.taps ? `. ${c.taps.office ? "Office swipe" : "Clocked in"}${c.taps.office && c.taps.app ? " and app" : ""} ${c.taps.first}${c.taps.last ? `, last ${c.taps.last}` : ""}` : c.noTap ? ". No office swipe or clock-in recorded" : "";
+                    const tapTip = c.taps ? `. ${c.taps.office ? "Office swipe" : "Clocked in"}${c.taps.office && c.taps.app ? " and app" : ""} ${c.taps.first}${c.taps.last ? `, last ${c.taps.last}` : ""}` : "";
                     const tip = `${r.name}, ${h.weekday} ${h.day} ${h.month}: ${BOARD_LABEL[c.status].long}${c.note ? ` (${c.note})` : ""}${c.pending ? ", waiting for approval" : ""}${tapTip}`;
                     return (
                       <td key={day} className={shaded(day) ? "is-shade" : day === data.today ? "is-today" : undefined} title={tip} aria-label={tip}>

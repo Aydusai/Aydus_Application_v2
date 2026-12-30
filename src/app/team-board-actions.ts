@@ -55,10 +55,8 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
   // Per person per day: first and last tap, and where they came from.
   const hhmm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
   const taps = new Map<string, BoardTaps>();
-  const daysWithData = new Set<string>();
   for (const t of todays) {
     const day = toISODate(t.date);
-    daysWithData.add(day);
     const key = `${t.userId}|${day}`;
     const at = hhmm(t.time);
     const office = t.source === "OFFLINE";
@@ -69,8 +67,6 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
   const withTaps = (personId: string, day: string, c: BoardCell): BoardCell => {
     const t = taps.get(`${personId}|${day}`);
     if (t) return { ...withTapsCell(c, true), taps: t };
-    // Only claim "no tap" on a past working day the team has data for, where they were expected in.
-    if (day < today && daysWithData.has(day) && c.status === "OFFICE") return { ...c, noTap: true };
     return c;
   };
 

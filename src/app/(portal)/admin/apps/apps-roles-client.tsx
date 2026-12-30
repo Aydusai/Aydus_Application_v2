@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { saveRoleAppsAction, saveAppAction, deleteAppAction, deleteRoleAction, checkBitwardenCollectionAction, bitwardenVaultAction, createBitwardenLoginAction, readBitwardenLoginAction, updateBitwardenLoginAction } from "@/app/(portal)/access/actions";
+import Link from "next/link";
+import { ConfirmDialog } from "@/app/(portal)/confirm";
+import { revokeToolAction, saveRoleAppsAction, saveAppAction, deleteAppAction, deleteRoleAction, checkBitwardenCollectionAction, bitwardenVaultAction, createBitwardenLoginAction, readBitwardenLoginAction, updateBitwardenLoginAction } from "@/app/(portal)/access/actions";
 import type { AppsAndRolesData, Person } from "@/lib/access/queries";
 import { CONNECTOR_LABELS, type ConnectorKey, type Tier } from "@/lib/access/types";
 import { Modal, Field, Toggle, Banner } from "@/app/(portal)/access/ui";
@@ -47,6 +49,83 @@ function bitwardenLabel(a: App): string {
 const howGiven = (a: App) => (a.connector === "manual" ? "Given by hand" : a.connector === "google_login" ? "Sign in with Google" : a.connector === "bitwarden" ? bitwardenLabel(a) : CONNECTOR_LABELS[a.connector as ConnectorKey] ?? a.connector);
 
 /** Up to five faces, then names. Hover shows every name. */
+/**
+ * Person-based access: each person, their role, and the tools they have now.
+ * The x on a tool takes just that tool away (they stay active and keep the rest).
+ */
+function PeopleView({ persons, appById, onMsg }: {
+  persons: AppsAndRolesData["persons"];
+  appById: Map<string, App>;
+  onMsg: (ok: boolean, text: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const [ask, setAsk] = useState<{ person: AppsAndRolesData["persons"][number]; app: App } | null>(null);
+  const [pending, startT] = useTransition();
+  const shown = persons.filter((p) => !q || `${p.name} ${p.designation ?? ""}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <>
+      <div style={{ padding: "0 24px 12px" }}>
+        <input className="pg-input" style={{ maxWidth: 280 }} placeholder="Search people" aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <div className="sb-scroll">
+        <table className="sb-t ar-t">
+          <thead>
+            <tr>
+              <th scope="col" style={{ width: "26%" }}>Person</th>
+              <th scope="col">Apps they have</th>
+              <th scope="col" style={{ width: 80 }}><span className="sr-only">Open</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.length === 0 && <tr><td colSpan={3}><span className="ar-none">No one matches.</span></td></tr>}
+            {shown.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  <span className="ar-name">{p.name}</span>
+                  <span className="ar-sub">{p.designation ?? "No role yet"}</span>
+                </td>
+                <td>
+                  <div className="ar-chips">
+                    {p.apps.length === 0 && <span className="ar-none">No apps yet</span>}
+                    {p.apps.map((x) => {
+                      const app = appById.get(x.appId);
+                      if (!app) return null;
+                      return (
+                        <span key={x.appId} className="ar-chip is-edit" title={x.status === "ACTIVE" ? undefined : x.status.toLowerCase().replace(/_/g, " ")}>
+                          {app.name}{x.status !== "ACTIVE" && <em>{x.status === "MANUAL_PENDING" ? "pending" : "setting up"}</em>}
+                          <button type="button" aria-label={`Remove ${app.name} from ${p.name}`} disabled={pending} onClick={() => setAsk({ person: p, app })}>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </td>
+                <td className="clm-acts"><Link className="ax-lnk" href={`/admin/employees/${p.id}#tools`}>Open</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {ask && (
+        <ConfirmDialog
+          title={`Remove ${ask.app.name} from ${ask.person.name}?`}
+          body={`Only ${ask.app.name} is taken away. ${ask.person.name} stays active and keeps every other tool. Progress shows on their page under Access.`}
+          confirmLabel={`Remove ${ask.app.name}`}
+          pending={pending}
+          onCancel={() => setAsk(null)}
+          onConfirm={() => startT(async () => {
+            const t = ask;
+            const res = await revokeToolAction(t.person.id, t.app.id).catch(() => ({ ok: false, message: "Couldn't start that. Reload and try again." }));
+            setAsk(null);
+            onMsg(res.ok, res.ok ? `Removing ${t.app.name} from ${t.person.name}. Progress shows on their page under Access.` : res.message ?? "Couldn't remove it.");
+          })}
+        />
+      )}
+    </>
+  );
+}
+
 function People({ list, empty }: { list: Person[]; empty: string }) {
   if (list.length === 0) return <span className="ar-none">{empty}</span>;
   const names = list.map((p) => p.name).join(", ");
@@ -70,7 +149,7 @@ function People({ list, empty }: { list: Person[]; empty: string }) {
  */
 export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
   const router = useRouter();
-  const [view, setView] = useState<"roles" | "apps">("roles");
+  const [view, setView] = useState<"roles" | "people" | "apps">("roles");
   const [roleForm, setRoleForm] = useState<Role | "new" | null>(null);
   const [appForm, setAppForm] = useState<App | "new" | null>(null);
   const [menu, setMenu] = useState<{ role: Role; rect: DOMRect } | null>(null);
@@ -106,16 +185,19 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
         <div className="ar-top-acts">
           <div className="agr-modes" role="tablist" aria-label="View" style={{ margin: 0 }}>
             <button type="button" role="tab" aria-selected={view === "roles"} className={view === "roles" ? "on" : ""} onClick={() => setView("roles")}>Roles</button>
+            <button type="button" role="tab" aria-selected={view === "people"} className={view === "people" ? "on" : ""} onClick={() => setView("people")}>People</button>
             <button type="button" role="tab" aria-selected={view === "apps"} className={view === "apps" ? "on" : ""} onClick={() => setView("apps")}>Apps</button>
           </div>
-          {view === "roles"
+          {view === "people" ? null : view === "roles"
             ? <button type="button" className="pg-btn primary" onClick={() => { setMsg(null); setRoleForm("new"); }}>{PLUS}Add role</button>
             : <button type="button" className="pg-btn primary" onClick={() => { setMsg(null); setAppForm("new"); }}>{PLUS}Add app</button>}
         </div>
       </div>
       {msg && <div className={msg.ok ? "clm-ok" : "ops-alert"} role="status" style={{ margin: "0 24px 14px" }}>{msg.text}</div>}
 
-      {view === "roles" ? (
+      {view === "people" ? (
+        <PeopleView persons={data.persons} appById={appById} onMsg={(ok, text) => { setMsg({ ok, text }); if (ok) router.refresh(); }} />
+      ) : view === "roles" ? (
         shown.length === 0 ? (
           <p className="pg-empty">No roles yet. Add one, then tick the apps it gets.</p>
         ) : (

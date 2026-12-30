@@ -89,7 +89,7 @@ export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, m
     ["all", "All", active.length] as const,
     ...Object.keys(TYPE_LABEL).map((k) => [k, TYPE_LABEL[k], active.filter((p) => p.type === k).length] as const),
     // People who've left but still hold tools: offboard them from their page.
-    ...(accessLeft.length > 0 ? [[ACCESS_LEFT, "Exited, access left", accessLeft.length] as const] : []),
+    ...(accessLeft.length > 0 ? [[ACCESS_LEFT, "Offboarded, access left", accessLeft.length] as const] : []),
   ];
 
   return (
@@ -123,7 +123,7 @@ export function PeopleSection({ people, canOpen, canSetAccess, canSetManagers, m
         <>
           <div className="adm2-fold-foot">
             <button type="button" className="adm2-fold" aria-expanded={showExited} onClick={() => setShowExited((v) => !v)}>
-              {CHEV_RIGHT}Exited <span>{exited.length}</span>
+              {CHEV_RIGHT}Offboarded <span>{exited.length}</span>
             </button>
             {accessLeft.length > 0 && (
               <button type="button" className="adm2-left-badge" onClick={() => setType(ACCESS_LEFT)} title="Show people who've left but still have tools">
@@ -177,7 +177,7 @@ function Table({ rows, canOpen, canSetAccess, last, empty, managerNames, onManag
                       {sub && <span className="adm2-who-sub">{sub}</span>}
                       {(p.toolsLeft ?? 0) > 0 && (
                         <span className="adm2-left-pill" title={`Left, but still has ${p.toolsLeft} ${p.toolsLeft === 1 ? "tool" : "tools"}. Open them to offboard.`}>
-                          {WARN_ICON}Exited, access left
+                          {WARN_ICON}Offboarded, access left
                         </span>
                       )}
                     </span>

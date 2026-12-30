@@ -9,7 +9,7 @@ import { PersonPhoto } from "@/app/(portal)/avatar";
 import { Select, ConfirmDialog } from "@/app/(portal)/ui";
 import { RolePicker } from "@/app/(portal)/role-picker";
 import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
-import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, deleteEmployeeAction, createInviteAction, revokeInviteAction, revokeOnboardingInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
+import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, offboardEmployeeAction, createInviteAction, revokeInviteAction, revokeOnboardingInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
 import { agreementFormatsForInviteAction, agreementSignersAction } from "./agreements/actions";
 import { parseAmount, rupeesInWords, type CustomField } from "@/lib/agreements";
 
@@ -868,17 +868,19 @@ export function ResetPasswordButton({ userId, userEmail }: { userId: string; use
   );
 }
 
-export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; userLabel: string }) {
+export function DeleteEmployeeButton({ userId, userLabel, offboarded = false }: { userId: string; userLabel: string; offboarded?: boolean }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
   const [asking, setAsking] = useState(false);
   const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
 
-  function remove() {
+  function offboard() {
     startT(async () => {
-      const res = await deleteEmployeeAction(userId);
-      if (!res.ok) { setAsking(false); setErr(res.message || "Couldn’t delete this employee."); return; }
-      router.push("/admin/employees");
+      const res = await offboardEmployeeAction(userId);
+      setAsking(false);
+      if (!res.ok) { setErr(res.message || "Couldn’t offboard this employee."); return; }
+      setDone(res.message || "Offboarded.");
       router.refresh();
     });
   }
@@ -887,18 +889,25 @@ export function DeleteEmployeeButton({ userId, userLabel }: { userId: string; us
     <section className="pg-card">
       <div className="pg-card-head" style={{ justifyContent: "space-between" }}>
         <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-          <h2 className="pg-card-title">Delete employee</h2>
-          <div className="pg-card-sub">Removes them from the portal and they can&apos;t sign in. Their leave, attendance and other records are kept.</div>
+          <h2 className="pg-card-title">Offboard employee</h2>
+          <div className="pg-card-sub">
+            {offboarded
+              ? "Offboarded: they can't sign in. Their leave, attendance, documents and other records stay here."
+              : "They can't sign in any more and their tools are removed. Their Google account is suspended, not deleted, so its mail and Drive are kept. All their records stay here, under Employees › Offboarded."}
+          </div>
           {err && <div className="pg-card-sub" role="alert" style={{ color: "#B42318", marginTop: 4 }}>{err}</div>}
+          {done && <div className="pg-card-sub" role="status" style={{ color: "#067647", marginTop: 4 }}>{done}</div>}
         </div>
-        <button type="button" className="pg-btn danger" onClick={() => { setErr(""); setAsking(true); }} disabled={pending}>
-          {pending ? "Deleting…" : "Delete employee"}
-        </button>
+        {!offboarded && (
+          <button type="button" className="pg-btn danger" onClick={() => { setErr(""); setAsking(true); }} disabled={pending}>
+            {pending ? "Offboarding…" : "Offboard employee"}
+          </button>
+        )}
       </div>
       {asking && (
-        <ConfirmDialog title={`Delete ${userLabel}?`} confirmLabel="Delete employee" pending={pending}
-          body="They're removed from the portal and can't sign in. Their leave, attendance and other records are kept."
-          onConfirm={remove} onCancel={() => setAsking(false)} />
+        <ConfirmDialog title={`Offboard ${userLabel}?`} confirmLabel="Offboard" pending={pending}
+          body="They can't sign in any more and every tool they have is removed (Google is suspended, not deleted). Their records are kept and stay under Employees › Offboarded."
+          onConfirm={offboard} onCancel={() => setAsking(false)} />
       )}
     </section>
   );

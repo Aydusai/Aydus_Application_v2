@@ -1376,6 +1376,18 @@ export async function sendToolAccessEmail(to: string, name: string, toolName: st
   await sendMail({ to, subject: `${toolName} access is ready`, html });
 }
 
+/** Offboarding: tell admins which shared passwords the person could see, so they get changed. */
+export async function sendPasswordRotationEmail(to: string[], person: string, task: string, link: string) {
+  if (to.length === 0) return;
+  const html = emailShell(
+    `Change shared passwords: ${person} was offboarded`,
+    `<p style="${EP}">${esc(person)} has been offboarded. They could open shared logins in Bitwarden, and a password someone already knows still works after their access is removed.</p>` +
+    `<p style="${EP}"><b>${esc(task)}</b>, then mark the step done in the portal.</p>` +
+    `${ctaButton(esc(link), "Open the offboarding")}`
+  );
+  await sendMail({ to, subject: `Change shared passwords: ${person} was offboarded`, html });
+}
+
 /**
  * Bitwarden emails the organization invite itself, to the person's work
  * address - this is just the heads-up to their personal inbox so they know

@@ -198,7 +198,7 @@ export default async function EditEmployeePage({ params, searchParams }: {
       )}
 
       {canManage && canDelete && (
-        <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} />
+        <DeleteEmployeeButton userId={employee.id} userLabel={employee.name || employee.email} offboarded={employee.status === "EXITED"} />
       )}
       </div>
     </div>

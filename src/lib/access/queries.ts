@@ -220,6 +220,8 @@ export type AppsAndRolesData = {
   apps: (AppRow & { levelList: string[]; holders: Person[] })[];
   categories: string[];
   roles: { designation: string; jobRoleId: string | null; isDefault: boolean; people: number; members: Person[]; apps: { appId: string; level: string }[] }[];
+  /** Person-based view: everyone active or joining, their role, and the tools they have now. */
+  persons: { id: string; name: string; designation: string | null; apps: { appId: string; status: string }[] }[];
 };
 
 /**
@@ -228,7 +230,7 @@ export type AppsAndRolesData = {
  * apps it gets. Each app comes with the people who have access to it now.
  */
 export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
-  const [people, roles, apps, grants] = await Promise.all([
+  const [people, roles, apps, grants, everyone] = await Promise.all([
     prisma.user.findMany({
       where: { userType: "EMPLOYEE", status: { in: ["ACTIVE", "REQUESTED"] }, deletedAt: null, designation: { not: null }, role: { name: { not: "SUPER_ADMIN" } } },
       select: { id: true, name: true, email: true, designation: true },
@@ -238,7 +240,12 @@ export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
     listApps(),
     prisma.accessGrant.findMany({
       where: { status: { in: ["ACTIVE", "MANUAL_PENDING", "PROVISIONING", "PENDING"] }, user: { deletedAt: null, status: { not: "EXITED" } } },
-      select: { appId: true, user: { select: { id: true, name: true, email: true } } },
+      select: { appId: true, status: true, user: { select: { id: true, name: true, email: true } } },
+    }),
+    prisma.user.findMany({
+      where: { userType: "EMPLOYEE", status: { in: ["ACTIVE", "REQUESTED"] }, deletedAt: null, role: { name: { not: "SUPER_ADMIN" } } },
+      select: { id: true, name: true, email: true, designation: true },
+      orderBy: { name: "asc" },
     }),
   ]);
   const personOf = (u: { id: string; name: string | null; email: string }): Person => ({ id: u.id, name: u.name?.trim() || u.email });
@@ -269,5 +276,9 @@ export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
     })),
     categories: [...new Set(["General", ...apps.map((a) => a.category.trim()).filter(Boolean)])].sort((a, b) => a.localeCompare(b)),
     roles: [...rows.values()].sort((a, b) => a.designation.localeCompare(b.designation)),
+    persons: everyone.map((u) => ({
+      id: u.id, name: u.name?.trim() || u.email, designation: u.designation?.trim() || null,
+      apps: grants.filter((g) => g.user.id === u.id).map((g) => ({ appId: g.appId, status: g.status })),
+    })),
   };
 }

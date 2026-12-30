@@ -6,7 +6,13 @@ import { DIRECTORY, SCOPES, googleHeaders, googlePrecheck } from "./googleAuth";
 const orgUnit = (ctx: ConnectorContext) =>
   String(ctx.params.orgUnitPath ?? ctx.app.config.orgUnitPath ?? process.env.GOOGLE_ORG_UNIT ?? "/");
 
-/** The identity app: creates (or reactivates) the Google account; offboarding suspends, signs out and deletes it. */
+/**
+ * The identity app: creates (or reactivates) the Google account. Offboarding
+ * keeps the account and its data (Drive, mail) for the company: it suspends
+ * it, signs it out everywhere, revokes app tokens, sets a random password the
+ * person never sees and clears their recovery email/phone, so they can't get
+ * back in. An admin can reset the password in Google Admin to reach the data.
+ */
 export const googleWorkspaceConnector: Connector = {
   key: "google_workspace",
   live: true,
@@ -50,12 +56,12 @@ export const googleWorkspaceConnector: Connector = {
     };
   },
   async revoke(ctx) {
-    if (ctx.dryRun) return { outcome: "done", message: `Would suspend, sign out, revoke tokens and DELETE ${ctx.person.email}.` };
+    if (ctx.dryRun) return { outcome: "done", message: `Would suspend ${ctx.person.email}, sign it out, revoke app tokens and lock its password (the account and its data are kept).` };
     const stop = googlePrecheck(ctx);
     if (stop) return stop;
     const h = await googleHeaders([SCOPES.user, SCOPES.security]);
     const key = encodeURIComponent(ctx.person.email);
-    const suspend = await callApi(`${DIRECTORY}/users/${key}`, { method: "PATCH", headers: h, body: JSON.stringify({ suspended: true }) });
+    const suspend = await callApi(`${DIRECTORY}/users/${key}`, { method: "PATCH", headers: h, body: JSON.stringify({ suspended: true, password: randomBytes(24).toString("base64url"), changePasswordAtNextLogin: false, recoveryEmail: "", recoveryPhone: "" }) });
     if (suspend.status === 404) return { outcome: "done", message: `${ctx.person.email} isn't in Google - nothing to remove.` };
     if (suspend.status !== 200) return { outcome: "failed", message: `Suspend: ${apiError(suspend.json, suspend.status)}` };
     const out = await callApi(`${DIRECTORY}/users/${key}/signOut`, { method: "POST", headers: h });
@@ -64,14 +70,7 @@ export const googleWorkspaceConnector: Connector = {
     for (const t of items) {
       await callApi(`${DIRECTORY}/users/${key}/tokens/${encodeURIComponent(t.clientId)}`, { method: "DELETE", headers: h });
     }
-    const del = await callApi(`${DIRECTORY}/users/${key}`, { method: "DELETE", headers: h });
-    if (del.status !== 200 && del.status !== 204 && del.status !== 404) {
-      // Suspended and locked out even though the delete itself failed - report
-      // it as a failure so someone follows up, but they have no working access
-      // in the meantime.
-      return { outcome: "failed", message: `Suspended and signed out, but delete failed: ${apiError(del.json, del.status)}` };
-    }
     const signedOut = out.status === 200 || out.status === 204 ? "signed out" : `sign-out returned ${out.status}`;
-    return { outcome: "done", externalId: ctx.externalId, message: `Deleted ${ctx.person.email} (${signedOut}, ${items.length} app token(s) revoked). Recoverable from the Google Admin console for about 20 days.` };
+    return { outcome: "done", externalId: ctx.externalId, message: `Suspended ${ctx.person.email} (${signedOut}, ${items.length} app token(s) revoked, password locked). The account and its data are kept; an admin can reset its password in Google Admin to reach them.` };
   },
 };

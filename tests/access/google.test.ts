@@ -37,10 +37,11 @@ describe("google workspace connector guards", () => {
     expect((await googleWorkspaceConnector.revoke({ ...ctx("a@aydus.co"), dryRun: true })).outcome).toBe("done");
     expect(f).not.toHaveBeenCalled();
   });
-  it("dry-run revoke describes a delete, not just a suspend", async () => {
+  it("dry-run revoke suspends and keeps the account (never deletes it)", async () => {
     const r = await googleWorkspaceConnector.revoke({ ...ctx("a@aydus.co"), dryRun: true });
     expect(r.outcome).toBe("done");
-    expect("message" in r ? r.message : "").toContain("DELETE");
+    expect("message" in r ? r.message : "").toContain("suspend");
+    expect("message" in r ? r.message : "").not.toContain("DELETE");
   });
   it("revoke stops after a 404 on suspend, without signing out, listing tokens or deleting", async () => {
     Object.assign(process.env, { ACCESS_LIVE_CONNECTORS: "1", GOOGLE_SA_JSON_B64: "e30=", GOOGLE_ADMIN_SUBJECT: "admin@aydus.co", GOOGLE_DOMAIN: "aydus.co" });

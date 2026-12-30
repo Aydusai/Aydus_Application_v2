@@ -111,6 +111,24 @@ export async function startRunAction(input: z.input<typeof startSchema>): Promis
   return { ok: true, runId: res.runId, awaitingApproval };
 }
 
+/**
+ * Take one tool away from one person, at any time, without offboarding them:
+ * they stay active in the portal and keep every other tool. Runs as a small
+ * offboarding run for that tool (so it's logged, retried and shown like any
+ * other run); a Bitwarden tool also brings the change-passwords reminder.
+ */
+export async function revokeToolAction(userId: string, appId: string): Promise<Result & { runId?: string }> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  if (typeof userId !== "string" || typeof appId !== "string" || !userId || !appId) return { ok: false, message: "Pick a tool." };
+  const app = await prisma.accessApp.findUnique({ where: { id: appId }, select: { name: true } });
+  if (!app) return { ok: false, message: "That tool no longer exists." };
+  const res = await startRun({ userId, kind: "OFFBOARD", dryRun: false, appIds: [appId], endDate: null, actor, keepActive: true });
+  if (!res.ok) return { ok: false, message: res.message === "Nothing to revoke." ? `They don't have ${app.name} right now.` : res.message };
+  revalidateAccess();
+  return { ok: true, runId: res.runId, message: `Removing ${app.name}. Progress shows under Last run.` };
+}
+
 // ─── Approvals ───────────────────────────────────────────────────────
 // Open to the new hire's managers as well as access admins; approveRun and
 // rejectRun check that this person may decide this particular request.

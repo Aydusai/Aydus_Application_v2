@@ -780,6 +780,44 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
 }
 
 /** "Delete employee": a soft delete. The account and all its history stay in the database. */
+/**
+ * Offboard someone (replaces Delete): they're marked Exited, so they can't
+ * sign in, and stay in the Employees list under Offboarded with every record
+ * kept and their page still open. If they still hold tools and the admin may
+ * manage access, the tool offboarding starts too (Google is suspended, not
+ * deleted, so the company keeps the account and its data).
+ */
+export async function offboardEmployeeAction(id: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!can(actor, "users.manage")) return { ok: false, message: "You can’t manage employees." };
+  if (id === actor.id) return { ok: false, message: "You can’t offboard yourself." };
+  const target = await prisma.user.findUnique({ where: { id }, include: { role: true } });
+  if (!target || target.deletedAt) return { ok: false, message: "Employee not found." };
+  if (target.role.name === "SUPER_ADMIN") return { ok: false, message: "The Super Admin account can’t be offboarded." };
+  const blocked = await guardTargetAccount(actor, id);
+  if (blocked) return { ok: false, message: blocked };
+
+  const { canManageAccess } = await import("@/lib/access/guard");
+  const { LIVE_GRANT_STATUSES } = await import("@/lib/access/plan");
+  const live = await prisma.accessGrant.count({ where: { userId: id, status: { in: LIVE_GRANT_STATUSES } } });
+  let tools = "";
+  if (live > 0 && canManageAccess(actor)) {
+    const { startRun } = await import("@/lib/access/engine");
+    const res = await startRun({ userId: id, kind: "OFFBOARD", dryRun: false, endDate: null, actor });
+    tools = res.ok ? ` Removing their ${live} tool${live === 1 ? "" : "s"}: progress shows under Access.` : ` Their tools weren’t removed: ${res.message}`;
+  }
+  // startRun marks them Exited; this covers no tools, or no access rights.
+  const now = new Date();
+  const fresh = await prisma.user.findUnique({ where: { id }, select: { status: true, exitDate: true } });
+  if (fresh?.status !== "EXITED") {
+    await prisma.user.update({ where: { id }, data: { status: "EXITED", exitDate: fresh?.exitDate ?? now } });
+  }
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.offboard", target: target.email, meta: { liveTools: live } });
+  revalidatePath("/admin/employees");
+  revalidatePath(`/admin/employees/${id}`);
+  return { ok: true, message: `${target.name?.trim() || target.email} is offboarded and can’t sign in. Their records stay under Employees › Offboarded.${tools}` };
+}
+
 export async function deleteEmployeeAction(id: string): Promise<Result> {
   const actor = await requireUser();
   if (!can(actor, "users.manage")) return { ok: false, message: "You can’t manage employees." };
