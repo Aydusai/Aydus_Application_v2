@@ -166,3 +166,10 @@ A separate module and sidebar tab ("Tool access", `/access`), kept apart from At
 - **Connectors:** Google Workspace (new accounts in `/aydus.co`), Bitwarden (shared-login collections), SideShift (team invite), Google sign-in tools (Wispr Flow, Claude). Keys live in Secrets Manager `aydus-v2/access`; the stack parameter `AccessSecretArn` switches them on.
 - **Catalog:** `prisma/data/access-catalog.json` is loaded once into an empty environment; after that edit tools and job roles in the app.
 - **Testing first:** branch `staging` → App Runner `aydus-v2-staging` (its own database and the sandbox Google folder). Merge to `main` only after it works there.
+
+## Daily reminders
+- **6pm:** office staff with nothing on record for the day (no answer on Home, no leave or WFH request, no clock-in or swipe). Working days only.
+- **11am and 8pm, every day:** managers with leave, WFH or comp-off requests waiting.
+- Each goes out by email and as a Slack DM from the relay's bot. Rules and times are in `src/lib/daily-reminders.ts`; the relay calls `/api/cron/reminders` every minute.
+- **Off until `REMINDERS_ENABLED` is set to `true`** in that file. Check first who would be reminded, which sends nothing:
+  `curl -H "Authorization: Bearer $CRON_SECRET" "https://team.aydus.co/api/cron/reminders?dry=1&kind=status"` (or `kind=approvals-am`).

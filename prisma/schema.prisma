@@ -1414,3 +1414,11 @@ model AgreementSignature {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// One row per daily reminder that has gone out, e.g. "status:2026-12-30".
+// The id is what stops a reminder being sent twice: the job runs every minute,
+// and only the run that manages to create the row sends anything.
+model ReminderRun {
+  id        String   @id
+  createdAt DateTime @default(now())
+}

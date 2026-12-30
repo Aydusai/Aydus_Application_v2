@@ -1572,6 +1572,37 @@ export async function sendLeaveWfhDecisionEmail(opts: {
   await sendMail({ to: opts.to, subject: `Your ${opts.type} request was ${verdict} - ${dates}`, html });
 }
 
+/** 6pm, to someone who hasn't said where they're working from today. */
+export async function sendStatusReminderEmail(opts: { to: string; name: string | null; dateLabel: string }) {
+  const html = emailShell(
+    "Mark where you worked today",
+    greetingFor(opts.name, opts.to) +
+    `<p style="${EP}">You haven't marked your status for ${esc(opts.dateLabel)} yet. Please choose office or work from home, or apply for leave if you were off.</p>` +
+    ctaButton(`${BASE_URL}/dashboard`, "Mark my status"),
+    "Attendance"
+  );
+  await sendMail({ to: opts.to, subject: `Mark your status for ${opts.dateLabel}`, html });
+}
+
+/** 11am and 8pm, to a manager with leave or WFH requests still waiting. */
+export async function sendPendingApprovalsEmail(opts: {
+  to: string;
+  name: string | null;
+  requests: { who: string; summary: string }[];
+}) {
+  const n = opts.requests.length;
+  const title = `${n} request${n === 1 ? "" : "s"} waiting for you`;
+  const html = emailShell(
+    title,
+    greetingFor(opts.name, opts.to) +
+    `<p style="${EP}">Please approve or deny ${n === 1 ? "this request" : "these requests"}.</p>` +
+    detailTable(opts.requests.map((r) => detailRow(r.who, r.summary)).join("")) +
+    ctaButton(`${BASE_URL}/attendance`, "Review requests"),
+    "Attendance"
+  );
+  await sendMail({ to: opts.to, subject: title, html });
+}
+
 export async function sendTaskAssignedEmail(opts: {
   to: string;
   recipientName: string | null;

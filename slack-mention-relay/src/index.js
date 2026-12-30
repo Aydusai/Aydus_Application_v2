@@ -391,24 +391,29 @@ async function refreshChannels() {
 }
 
 /* ------------------------------------------------------------------ *
- * Portal heartbeat: sends the portal's due weekly-goal digests
+ * Portal heartbeat: once a minute, lets the portal send whatever is due
+ * (weekly-goal digests, daily status and approval reminders). The portal
+ * decides what's due and makes sure nothing goes out twice.
  * ------------------------------------------------------------------ */
-let portalFailures = 0;
-async function pingPortal() {
+const PORTAL_JOBS = ['weekly-goals', 'reminders'];
+const portalFailures = {};
+async function pingPortal(job) {
   if (!config.portalUrl || !config.apiToken) return;
   try {
-    const res = await fetch(`${config.portalUrl}/api/cron/weekly-goals`, {
+    const res = await fetch(`${config.portalUrl}/api/cron/${job}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${config.apiToken}` },
       signal: AbortSignal.timeout(50 * 1000),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json().catch(() => ({}));
-    if (body.sent) console.log(`[relay] portal sent ${body.sent} weekly-goal digest(s)`);
-    portalFailures = 0;
+    if (body.sent) console.log(`[relay] portal job ${job} sent ${body.sent}`);
+    portalFailures[job] = 0;
   } catch (err) {
     // Log the first failure and then every 30th, not one line a minute.
-    if (portalFailures++ % 30 === 0) console.warn(`[relay] portal weekly-goal ping failed: ${err.message}`);
+    const n = portalFailures[job] || 0;
+    portalFailures[job] = n + 1;
+    if (n % 30 === 0) console.warn(`[relay] portal job ${job} ping failed: ${err.message}`);
   }
 }
 
@@ -445,7 +450,7 @@ async function pingPortal() {
         : '')
   );
 
-  web.startServer();
+  web.startServer({ sendDm: (email, payload) => slack.sendDm(app.client, email, payload) });
   await refreshChannels();
 
   setInterval(sweep, config.sweepIntervalSeconds * 1000);
@@ -454,7 +459,7 @@ async function pingPortal() {
   setInterval(refreshChannels, 10 * 60 * 1000);
   setInterval(pruneBursts, 5 * 60 * 1000);
   setInterval(() => store.prune(), 60 * 60 * 1000);
-  setInterval(pingPortal, 60 * 1000);
+  for (const job of PORTAL_JOBS) setInterval(() => pingPortal(job), 60 * 1000);
   // Refresh the Slack connection every 6h, in place. This used to exit(0) and
   // rely on the platform to start it again, but Railway only restarts on a
   // non-zero exit, so the bot stopped for good after its first 6 hours.

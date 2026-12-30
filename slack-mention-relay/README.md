@@ -44,6 +44,12 @@ GET  /api/channels   -> { channels: [...], stages: [...], repeat_minutes, allowe
 POST /api/channels   <- { channels: [{ channel_id, stage1_email, ...stage4_email }] }
 ```
 
+```
+POST /api/dm         <- { messages: [{ email, text, button?: { label, url } }] }
+```
+
+Sends direct messages from the bot, to internal addresses only.
+
 A stage field left out of a POST keeps its current value, so partial updates are
 safe. Addresses outside `ALLOWED_EMAIL_DOMAINS` are stored as blank and reported
 back in `rejected` - the API is not a way around the internal-only rule.

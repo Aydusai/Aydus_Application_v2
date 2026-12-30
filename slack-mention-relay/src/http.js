@@ -354,7 +354,34 @@ function apiSave(payload) {
   return { saved, unknown, rejected, timing_rejected: timingRejected };
 }
 
-async function handleApi(req, res, pathname) {
+const MAX_DMS = 200;
+
+/**
+ * Body: { messages: [{ email, text, button?: { label, url } }] }
+ * Sends each one as a direct message from the bot. Internal addresses only,
+ * like everything else here; anyone not reached comes back in `failed`.
+ */
+async function apiDm(payload, sendDm) {
+  const items = Array.isArray(payload && payload.messages) ? payload.messages : null;
+  if (!items || items.length > MAX_DMS) return { error: `expected { messages: [...] }, at most ${MAX_DMS}` };
+  let sent = 0;
+  const failed = [];
+  for (const item of items) {
+    const email = String((item && item.email) || '').trim().toLowerCase();
+    const text = String((item && item.text) || '').slice(0, 2900);
+    if (!isInternal(email) || !text) { failed.push(email); continue; }
+    const blocks = [{ type: 'section', text: { type: 'mrkdwn', text } }];
+    const { label, url } = item.button || {};
+    if (label && /^https:\/\//.test(String(url || ''))) {
+      blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: 'open_message', url, text: { type: 'plain_text', text: String(label).slice(0, 75) } }] });
+    }
+    if (await sendDm(email, { text, blocks })) sent += 1;
+    else failed.push(email);
+  }
+  return { sent, failed };
+}
+
+async function handleApi(req, res, pathname, sendDm) {
   const cors = corsHeaders(req);
 
   if (req.method === 'OPTIONS') {
@@ -376,10 +403,20 @@ async function handleApi(req, res, pathname) {
     console.log(`[relay] api saved escalation settings for ${result.saved.length} channel(s)`);
     return json(res, 200, { ok: true, ...result, channels: store.allChannels().map(apiChannelView) }, cors);
   }
+  if (pathname === '/api/dm' && req.method === 'POST') {
+    let payload;
+    try { payload = JSON.parse((await readBody(req)) || '{}'); }
+    catch { return json(res, 400, { error: 'invalid json' }, cors); }
+    const result = await apiDm(payload, sendDm);
+    if (result.error) return json(res, 400, result, cors);
+    console.log(`[relay] api sent ${result.sent} DM(s), ${result.failed.length} not delivered`);
+    return json(res, 200, { ok: true, ...result }, cors);
+  }
   return json(res, 404, { error: 'unknown endpoint' }, cors);
 }
 
-function startServer() {
+/** `sendDm(email, payload)` sends one Slack direct message and says whether it arrived. */
+function startServer({ sendDm }) {
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -391,7 +428,7 @@ function startServer() {
         return stopPost(res, new URLSearchParams(await readBody(req)).get('t') || '');
       }
 
-      if (p.startsWith('/api/')) return handleApi(req, res, p);
+      if (p.startsWith('/api/')) return await handleApi(req, res, p, sendDm);
 
       if (!config.adminPassword) {
         return send(res, 503, shell('Not configured',
@@ -434,4 +471,4 @@ function startServer() {
   return server;
 }
 
-module.exports = { startServer, newToken, stopUrl };
+module.exports = { startServer, newToken, stopUrl, apiDm };

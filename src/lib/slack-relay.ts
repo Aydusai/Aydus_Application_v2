@@ -125,3 +125,31 @@ export async function saveEscalationChannels(
     return { ok: false, message: "Couldn’t reach the relay. Nothing was saved." };
   }
 }
+
+export type SlackDm = { email: string; text: string; button?: { label: string; url: string } };
+
+/**
+ * Send Slack direct messages through the relay's bot. Best effort: it never
+ * throws, and says how many arrived. Someone whose Slack email doesn't match
+ * their portal email is reported in `failed`.
+ */
+export async function sendSlackDms(messages: SlackDm[]): Promise<{ sent: number; failed: string[] }> {
+  if (messages.length === 0) return { sent: 0, failed: [] };
+  const everyone = messages.map((m) => m.email);
+  if (!relayConfigured()) return { sent: 0, failed: everyone };
+  try {
+    const res = await fetch(`${BASE_URL}/api/dm`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messages }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { sent: number; failed: string[] };
+    return { sent: data.sent, failed: data.failed };
+  } catch (err) {
+    console.error("[slack] DMs through the relay failed:", err);
+    return { sent: 0, failed: everyone };
+  }
+}
