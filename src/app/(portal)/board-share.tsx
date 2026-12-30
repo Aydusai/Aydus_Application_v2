@@ -98,7 +98,6 @@ function ShareBody({ boardId, title }: { boardId?: string; title: string }) {
               </li>
             ))}
           </ul>
-          <div className="fx-share-note">Admins can see every board.</div>
           {data.canManage && data.people.length > 0 && (
             <div className="fx-share-give">
               <div className="fx-share-label">Give access</div>
