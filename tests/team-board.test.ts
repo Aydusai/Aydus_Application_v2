@@ -13,6 +13,7 @@ describe("team board", () => {
   it("defaults to office, or remote for remote workers", () => {
     expect(cellFor({ ...base, day: "2026-12-28" }).status).toBe("OFFICE");
     expect(cellFor({ ...base, day: "2026-12-28", workMode: "REMOTE" }).status).toBe("REMOTE");
+    expect(cellFor({ ...base, day: "2026-12-26", workMode: "REMOTE" }).status).toBe("REMOTE"); // Saturday too
   });
 
   it("shows leave and WFH inside their dates; menstrual leave as sick leave", () => {

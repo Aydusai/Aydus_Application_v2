@@ -853,6 +853,8 @@ export function SidebarNav({
                     <Link href={teamBoardHref(bd)} draggable={false} style={{ flex: 1, display: "flex", alignItems: "center", alignSelf: "stretch", padding: "0 11px 0 10px", textDecoration: "none", color: "inherit", minWidth: 0 }}>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{menuName(bd.name)}</span>
                     </Link>
+                    {/* Who can see this teammate's board (only its owner or an admin can change it). */}
+                    <BoardShareButton boardId={bd.id} ownerName={menuName(bd.name).replace(/\u2019s board$|'s board$/, "")} />
                   </div>
                 );
               })}

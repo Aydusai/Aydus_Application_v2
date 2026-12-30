@@ -284,7 +284,7 @@ export function TeamAttendance() {
           actions={<>
             <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
             <button type="button" className="pg-btn" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
-            <button type="button" className="pg-btn" disabled={pending} onClick={() => setAdding({ userId: "", date: todayISOLocal() })}>Add entry</button>
+            {/* Add entry removed (30 Dec 2026); the entry dialog stays for later. */}
             <button type="button" className="pg-btn primary" disabled={pending} title={`Download everyone for ${monthLabel(month)}`} onClick={() => download("all")}>Download all</button>
           </>}
         />

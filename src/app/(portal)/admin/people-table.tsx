@@ -159,13 +159,14 @@ function Table({ rows, canOpen, canOpenTools, last, empty, managerNames, onManag
             <th scope="col" style={{ width: "30%" }}>Name</th>
             <th scope="col" style={{ width: "20%" }}>Managers</th>
             <th scope="col" style={{ width: "25%" }}>Email</th>
-            <th scope="col" style={{ width: "11%" }}>Joined</th>
-            <th scope="col" style={{ width: "9%" }}>{last === "left" ? "Left" : "Birthday"}</th>
+            <th scope="col" style={{ width: last === "left" ? "11%" : "20%" }}>Joined</th>
+            {/* Birthday is no longer a column (it's on the person's details); offboarded people show when they left. */}
+            {last === "left" && <th scope="col" style={{ width: "9%" }}>Left</th>}
             <th scope="col" style={{ width: 56 }}><span className="sr-only">Options</span></th>
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={6} className="adm2-empty-cell">{empty}</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={last === "left" ? 6 : 5} className="adm2-empty-cell">{empty}</td></tr>}
           {rows.map((p) => {
             const sub = [p.role, p.type ? TYPE_LABEL[p.type] ?? p.type : null].filter(Boolean).join(" · ");
             return (
@@ -196,7 +197,7 @@ function Table({ rows, canOpen, canOpenTools, last, empty, managerNames, onManag
                   </span>
                 </td>
                 <td>{p.joined ?? "-"}</td>
-                <td>{(last === "left" ? p.left : p.birthday) ?? "-"}</td>
+                {last === "left" && <td>{p.left ?? "-"}</td>}
                 <td><RowMenu id={p.id} name={p.name} rights={canOpen} /></td>
               </tr>
             );

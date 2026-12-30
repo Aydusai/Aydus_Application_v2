@@ -1,12 +1,14 @@
 "use server";
 
 // "Who can see your board": the owner of a personal board sees who has access
-// to it and gives anyone else view or edit access. Managers, "All team boards"
+// to it and gives anyone else view or edit access. Anyone who can open a
+// teammate's board sees the same list for it; only its owner or the Super
+// Admin can change it. Managers, "All team boards"
 // and admins are fixed (they come from elsewhere and can't be removed here).
 // Grants reuse BoardMember on the personal board, with its level.
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser, ensureDefaultBoard, audit, boardLevelOf, type BoardLevel } from "@/lib/core";
+import { requireUser, ensureDefaultBoard, audit, boardLevelOf, personalBoardLevel, isManagerOf, can, type BoardLevel } from "@/lib/core";
 
 export type BoardAccessRow = {
   id: string;
@@ -23,6 +25,10 @@ export type BoardAccessData = {
   /** Who the owner can still give access to. */
   people: { id: string; name: string }[];
   isPrivate: boolean;
+  /** Whether the viewer may give, change or take back access (owner or Super Admin). */
+  canManage: boolean;
+  /** Whether this is the viewer's own board. */
+  mine: boolean;
 };
 type Fail = { ok: false; message: string };
 
@@ -33,24 +39,55 @@ const nameOf = (u: { name: string | null; email: string }) => u.name?.trim() || 
 // Staff who can be given access: active, not external, not the Super Admin account.
 const STAFF = { status: "ACTIVE", deletedAt: null, userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } } as const;
 
-async function myBoard() {
+type Target = {
+  user: Awaited<ReturnType<typeof requireUser>>;
+  board: { id: string; isPrivate: boolean; ownerId: string };
+  /** The owner or the Super Admin: may give, change and take back access. */
+  canManage: boolean;
+};
+
+// The board to look at: the signed-in person's own (no boardId), or another
+// person's personal board that they can open (a team board in the menu).
+async function targetBoard(boardId?: string): Promise<Target | null> {
   const user = await requireUser();
-  if (user.userType === "EXTERNAL") return null;
-  const b = await ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" });
-  const board = await prisma.board.findUnique({ where: { id: b.id }, select: { id: true, isPrivate: true } });
-  return board ? { user, board } : null;
+  const isSuper = user.role === "SUPER_ADMIN";
+  if (!boardId) {
+    if (user.userType === "EXTERNAL") return null;
+    const b = await ensureDefaultBoard({ id: user.id, name: user.name, email: user.email ?? "" });
+    const board = await prisma.board.findUnique({ where: { id: b.id }, select: { id: true, isPrivate: true } });
+    return board ? { user, board: { ...board, ownerId: user.id }, canManage: true } : null;
+  }
+  if (typeof boardId !== "string") return null;
+  const board = await prisma.board.findFirst({
+    where: { id: boardId, type: "DEFAULT", ownerId: { not: null } },
+    select: { id: true, isPrivate: true, ownerId: true, owner: { select: { userType: true, role: { select: { name: true } } } }, members: { where: { userId: user.id }, select: { level: true } } },
+  });
+  if (!board?.ownerId) return null;
+  const isOwner = board.ownerId === user.id;
+  const level = personalBoardLevel({
+    isSuper, isOwner,
+    staffOwner: board.owner?.userType === "EMPLOYEE" && board.owner?.role?.name !== "SUPER_ADMIN",
+    isPrivate: board.isPrivate,
+    allTeamBoards: can(user, "kanban.view_team"),
+    isManager: await isManagerOf(user.id, board.ownerId),
+    grant: board.members[0]?.level ?? null,
+  });
+  if (!level) return null;
+  return { user, board: { id: board.id, isPrivate: board.isPrivate, ownerId: board.ownerId }, canManage: isSuper || isOwner };
 }
 
-/** Everyone who can see the signed-in person's own board, and who else they could share it with. */
-export async function listMyBoardAccessAction(): Promise<BoardAccessData | Fail> {
-  const me = await myBoard();
-  if (!me) return { ok: false, message: "You don't have a board." };
-  const { user, board } = me;
+/** Everyone who can see a personal board (yours when no boardId), and who else its owner could share it with. */
+export async function listMyBoardAccessAction(boardId?: string): Promise<BoardAccessData | Fail> {
+  const t = await targetBoard(boardId);
+  if (!t) return { ok: false, message: boardId ? "You can't open that board." : "You don't have a board." };
+  const { user, board, canManage } = t;
+  const ownerId = board.ownerId;
+  const mine = ownerId === user.id;
 
   const teamKey = { permission: { key: "kanban.view_team" } };
   const [self, allTeam, admins, grants, staff] = await Promise.all([
     prisma.user.findUnique({
-      where: { id: user.id },
+      where: { id: ownerId },
       select: {
         manager: { select: { id: true, name: true, email: true, status: true } },
         managers: { select: { manager: { select: { id: true, name: true, email: true, status: true } } } },
@@ -58,18 +95,18 @@ export async function listMyBoardAccessAction(): Promise<BoardAccessData | Fail>
     }),
     // "All team boards", from the person's role or their own toggles.
     prisma.user.findMany({
-      where: { ...STAFF, id: { not: user.id }, OR: [{ userPermissions: { some: teamKey } }, { role: { permissions: { some: teamKey } } }] },
+      where: { ...STAFF, id: { not: ownerId }, OR: [{ userPermissions: { some: teamKey } }, { role: { permissions: { some: teamKey } } }] },
       select: { id: true, name: true, email: true },
     }),
     prisma.user.findMany({
-      where: { status: "ACTIVE", role: { name: "SUPER_ADMIN" }, id: { not: user.id } },
+      where: { status: "ACTIVE", role: { name: "SUPER_ADMIN" }, id: { not: ownerId } },
       select: { id: true, name: true, email: true },
     }),
     prisma.boardMember.findMany({
-      where: { boardId: board.id, userId: { not: user.id } },
+      where: { boardId: board.id, userId: { not: ownerId } },
       select: { level: true, user: { select: { id: true, name: true, email: true, status: true, deletedAt: true } } },
     }),
-    prisma.user.findMany({ where: { ...STAFF, id: { not: user.id } }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { ...STAFF, id: { not: ownerId } }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }),
   ]);
 
   const rows: BoardAccessRow[] = [];
@@ -83,8 +120,8 @@ export async function listMyBoardAccessAction(): Promise<BoardAccessData | Fail>
   // private before this screen existed); only the people given access see it.
   if (!board.isPrivate) {
     const mgrs = [self?.manager, ...(self?.managers ?? []).map((m) => m.manager)]
-      .filter((m): m is { id: string; name: string | null; email: string; status: string } => !!m && m.status === "ACTIVE" && m.id !== user.id);
-    for (const m of mgrs) add(m, "Your manager", "EDIT", true);
+      .filter((m): m is { id: string; name: string | null; email: string; status: string } => !!m && m.status === "ACTIVE" && m.id !== ownerId);
+    for (const m of mgrs) add(m, mine ? "Your manager" : "Manager", "EDIT", true);
     for (const u of allTeam.sort((a, b) => nameOf(a).localeCompare(nameOf(b)))) add(u, "All team boards", "EDIT", true);
   }
   for (const a of admins) if (a.email.toLowerCase() !== SHARED_ADMIN_EMAIL) add(a, "Admin", "EDIT", true);
@@ -93,16 +130,17 @@ export async function listMyBoardAccessAction(): Promise<BoardAccessData | Fail>
     .sort((a, b) => nameOf(a.user).localeCompare(nameOf(b.user)));
   for (const g of given) add(g.user, "Given access", boardLevelOf(g.level), false);
 
-  const people = staff.filter((u) => !seen.has(u.id)).map((u) => ({ id: u.id, name: nameOf(u) }));
-  return { ok: true, rows, people, isPrivate: board.isPrivate };
+  const people = !canManage ? [] : staff.filter((u) => !seen.has(u.id)).map((u) => ({ id: u.id, name: nameOf(u) }));
+  return { ok: true, rows, people, isPrivate: board.isPrivate, canManage, mine };
 }
 
-/** Give someone access to your own board, or change what they can do there. */
-export async function setMyBoardAccessAction(userId: string, level: string): Promise<{ ok: true } | Fail> {
-  const me = await myBoard();
-  if (!me) return { ok: false, message: "You don't have a board." };
-  const { user, board } = me;
-  if (typeof userId !== "string" || !userId || userId === user.id) return { ok: false, message: "Pick someone else." };
+/** Give someone access to a board (yours, or any as Super Admin), or change what they can do there. */
+export async function setMyBoardAccessAction(userId: string, level: string, boardId?: string): Promise<{ ok: true } | Fail> {
+  const t = await targetBoard(boardId);
+  if (!t) return { ok: false, message: "You can't open that board." };
+  if (!t.canManage) return { ok: false, message: "Only the board's owner or an admin can change this." };
+  const { user, board } = t;
+  if (typeof userId !== "string" || !userId || userId === board.ownerId) return { ok: false, message: "Pick someone else." };
   if (level !== "VIEW" && level !== "EDIT") return { ok: false, message: "Pick View only or Can edit." };
   const target = await prisma.user.findFirst({ where: { id: userId, ...STAFF }, select: { id: true, email: true } });
   if (!target) return { ok: false, message: "That person can't be given access." };
@@ -116,11 +154,12 @@ export async function setMyBoardAccessAction(userId: string, level: string): Pro
   return { ok: true };
 }
 
-/** Take back access you gave to your own board. */
-export async function removeMyBoardAccessAction(userId: string): Promise<{ ok: true } | Fail> {
-  const me = await myBoard();
-  if (!me) return { ok: false, message: "You don't have a board." };
-  const { user, board } = me;
+/** Take back access given to a board (yours, or any as Super Admin). */
+export async function removeMyBoardAccessAction(userId: string, boardId?: string): Promise<{ ok: true } | Fail> {
+  const t = await targetBoard(boardId);
+  if (!t) return { ok: false, message: "You can't open that board." };
+  if (!t.canManage) return { ok: false, message: "Only the board's owner or an admin can change this." };
+  const { user, board } = t;
   if (typeof userId !== "string" || !userId) return { ok: false, message: "Pick someone." };
   const gone = await prisma.boardMember.deleteMany({ where: { boardId: board.id, userId } });
   if (gone.count > 0) await audit({ actorId: user.id, actorEmail: user.email, action: "board.unshare", target: userId, meta: { boardId: board.id } });

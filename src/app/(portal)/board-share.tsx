@@ -19,34 +19,40 @@ const LEVEL_LABEL = { EDIT: "Can edit", VIEW: "View only" } as const;
  * back, and "Give access" for anyone else. A popover on desktop, a bottom
  * sheet on a phone.
  */
-export function BoardShareButton() {
+export function BoardShareButton({ boardId, ownerName }: { boardId?: string; ownerName?: string } = {}) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // Your own board (no boardId), or a teammate's board in the Team boards list.
+  const title = boardId ? `Who can see ${ownerName ? `${ownerName}’s` : "this"} board` : "Who can see your board";
   return (
     <>
       <button ref={anchor} type="button" className="fx-team-chev fx-share-btn" aria-haspopup="dialog" aria-expanded={open}
-        aria-label="Who can see your board" title="Who can see your board" onClick={() => setOpen((v) => !v)}>
+        aria-label={title} title={title} onClick={() => setOpen((v) => !v)}>
         {PEOPLE_ICON}
       </button>
       {open && (
-        <Floating anchor={anchor} open={open} onClose={() => setOpen(false)} width={360} sheet sheetTitle="Who can see your board"
-          className="ui-pop fx-share" role="dialog" ariaLabel="Who can see your board">
-          <ShareBody />
+        <Floating anchor={anchor} open={open} onClose={() => setOpen(false)} width={360} sheet sheetTitle={title}
+          className="ui-pop fx-share" role="dialog" ariaLabel={title}>
+          <ShareBody boardId={boardId} title={title} />
         </Floating>
       )}
     </>
   );
 }
 
-function ShareBody() {
+function ShareBody({ boardId, title }: { boardId?: string; title: string }) {
   const router = useRouter();
-  const [data, setData] = useState<{ rows: BoardAccessRow[]; people: { id: string; name: string }[]; isPrivate: boolean } | null>(null);
+  const [data, setData] = useState<{ rows: BoardAccessRow[]; people: { id: string; name: string }[]; isPrivate: boolean; canManage: boolean } | null>(null);
   const [err, setErr] = useState("");
   const [pick, setPick] = useState<string | null>(null);
   const [pickLevel, setPickLevel] = useState<"VIEW" | "EDIT">("VIEW");
   const [busy, startT] = useTransition();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const matches = q ? (data?.people ?? []).filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6) : [];
+  const pickPerson = pick ? data?.people.find((p) => p.id === pick) ?? null : null;
 
-  const load = () => listMyBoardAccessAction()
+  const load = () => listMyBoardAccessAction(boardId)
     .then((res) => { if (res.ok) { setData(res); setErr(""); } else setErr(res.message); })
     .catch(() => setErr("Couldn't load. Try again."));
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -63,31 +69,28 @@ function ShareBody() {
 
   return (
     <div className="fx-share-body">
-      <div className="fx-share-title">Who can see your board</div>
+      <div className="fx-share-title">{title}</div>
       {err && <div className="fx-share-err" role="alert">{err}</div>}
       {!data ? (
         !err && <div className="ui-empty">Loading…</div>
       ) : (
         <>
           <ul className="fx-share-list">
-            {data.rows.length === 0 && <li className="ui-empty">Only you, for now.</li>}
+            {data.rows.length === 0 && <li className="ui-empty">{boardId ? "Only its owner, for now." : "Only you, for now."}</li>}
             {data.rows.map((r) => (
               <li key={r.id} className="fx-share-row">
                 <span className="fx-share-who">
                   <span className="fx-share-name">{r.name}</span>
                   <span className="fx-share-why">{r.reason}</span>
                 </span>
-                {r.fixed ? (
+                {r.fixed || !data.canManage ? (
                   <span className="fx-share-level">{LEVEL_LABEL[r.level]}</span>
                 ) : (
                   <>
-                    <select className="fx-share-select" value={r.level} disabled={busy} aria-label={`What ${r.name} can do`}
-                      onChange={(e) => { const v = e.target.value; run(() => setMyBoardAccessAction(r.id, v)); }}>
-                      <option value="VIEW">View only</option>
-                      <option value="EDIT">Can edit</option>
-                    </select>
+                    <LevelToggle value={r.level} disabled={busy} label={`What ${r.name} can do`}
+                      onChange={(v) => { if (v !== r.level) run(() => setMyBoardAccessAction(r.id, v, boardId)); }} />
                     <button type="button" className="fx-share-x" disabled={busy} aria-label={`Remove ${r.name}`} title="Remove"
-                      onClick={() => run(() => removeMyBoardAccessAction(r.id))}>
+                      onClick={() => run(() => removeMyBoardAccessAction(r.id, boardId))}>
                       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
                     </button>
                   </>
@@ -96,21 +99,40 @@ function ShareBody() {
             ))}
           </ul>
           <div className="fx-share-note">Admins can see every board.</div>
-          {data.people.length > 0 && (
+          {data.canManage && data.people.length > 0 && (
             <div className="fx-share-give">
               <div className="fx-share-label">Give access</div>
-              {/* A plain select: a floating picker inside this popover would close it when its list scrolls. */}
-              <select className="fx-share-select fx-share-person" value={pick ?? ""} aria-label="Person to give access" onChange={(e) => setPick(e.target.value || null)}>
-                <option value="">Choose a person</option>
-                {data.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              {pickPerson ? (
+                <div className="fx-share-chosen">
+                  <span className="fx-share-name">{pickPerson.name}</span>
+                  <button type="button" className="fx-share-x" aria-label="Choose someone else" title="Choose someone else" onClick={() => { setPick(null); setQuery(""); }}>
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* An inline list, not a floating picker: one inside this popover would close it when its list scrolls. */}
+                  <span className="fx-share-search">
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                    <input type="text" autoComplete="off" value={query} placeholder="Find a teammate" aria-label="Find a teammate to give access"
+                      onChange={(e) => setQuery(e.target.value)} />
+                  </span>
+                  {query.trim() && (
+                    <ul className="fx-share-matches" role="listbox" aria-label="Teammates">
+                      {matches.length === 0 && <li className="fx-share-none">No one matches.</li>}
+                      {matches.map((p) => (
+                        <li key={p.id}>
+                          <button type="button" role="option" aria-selected={false} className="fx-share-match" onClick={() => { setPick(p.id); setQuery(""); }}>{p.name}</button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
               <div className="fx-share-give-row">
-                <select className="fx-share-select" value={pickLevel} aria-label="What they can do" onChange={(e) => setPickLevel(e.target.value === "EDIT" ? "EDIT" : "VIEW")}>
-                  <option value="VIEW">View only</option>
-                  <option value="EDIT">Can edit</option>
-                </select>
+                <LevelToggle value={pickLevel} label="What they can do" onChange={setPickLevel} />
                 <button type="button" className="pg-btn primary fx-share-add" disabled={!pick || busy}
-                  onClick={() => { const id = pick; if (!id) return; setPick(null); run(() => setMyBoardAccessAction(id, pickLevel)); }}>
+                  onClick={() => { const id = pick; if (!id) return; setPick(null); run(() => setMyBoardAccessAction(id, pickLevel, boardId)); }}>
                   Give access
                 </button>
               </div>
@@ -119,5 +141,19 @@ function ShareBody() {
         </>
       )}
     </div>
+  );
+}
+
+/** View only / Can edit, as two joined buttons (our own control, not the browser's dropdown). */
+function LevelToggle({ value, onChange, disabled, label }: { value: "VIEW" | "EDIT"; onChange: (v: "VIEW" | "EDIT") => void; disabled?: boolean; label: string }) {
+  return (
+    <span className="fx-share-seg" role="radiogroup" aria-label={label}>
+      {(["VIEW", "EDIT"] as const).map((v) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} disabled={disabled}
+          className={value === v ? "on" : undefined} onClick={() => onChange(v)}>
+          {LEVEL_LABEL[v]}
+        </button>
+      ))}
+    </span>
   );
 }

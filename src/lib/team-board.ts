@@ -10,8 +10,9 @@
  *   3. Leave             → Earned leave / Sick leave / Leave
  *                          (Menstrual leave shows as Sick leave, by request)
  *   4. Work from home    → WFH
- *   5. Saturday          → WFH (unless they tap in; see the server)
- *   6. Otherwise         → In office, or Remote for people who work remotely
+ *   5. Remote people     → Remote (Saturdays too)
+ *   6. Saturday          → WFH (unless they tap in; see the server)
+ *   7. Otherwise         → In office
  * A leave or WFH request still waiting for approval shows the same status,
  * marked as pending.
  */
@@ -89,8 +90,9 @@ export function cellFor(opts: {
     const s = leaveStatus(r.type);
     if (s) return { status: s, pending: r.status === "PENDING" };
   }
+  if (opts.workMode === "REMOTE") return { status: "REMOTE", pending: false };
   if (isSaturday(opts.day)) return { status: "WFH", pending: false };
-  return { status: opts.workMode === "REMOTE" ? "REMOTE" : "OFFICE", pending: false };
+  return { status: "OFFICE", pending: false };
 }
 
 /** The days to show: `count` calendar days from `start` ("YYYY-MM-DD"). */
