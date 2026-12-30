@@ -20,7 +20,7 @@ describe("team board", () => {
     expect(cellFor({ ...base, day: "2026-12-23", requests: req("EL") }).status).toBe("EL");
     expect(cellFor({ ...base, day: "2026-12-24", requests: req("ML") }).status).toBe("SL");
     expect(cellFor({ ...base, day: "2026-12-24", requests: req("WFH") }).status).toBe("WFH");
-    expect(cellFor({ ...base, day: "2026-12-26", requests: req("EL") }).status).toBe("OFFICE");
+    expect(cellFor({ ...base, day: "2026-12-25", requests: req("EL") }).status).toBe("OFFICE");
     expect(cellFor({ ...base, day: "2026-12-23", requests: req("EL", "PENDING") })).toEqual({ status: "EL", pending: true });
     expect(cellFor({ ...base, day: "2026-12-23", requests: req("EL", "DENIED") }).status).toBe("OFFICE");
     expect(leaveStatus("COMPOFF")).toBeNull();
@@ -38,6 +38,20 @@ describe("team board", () => {
     expect(cellFor({ ...base, day: "2026-12-29", requests: rs.slice(1) })).toEqual({ status: "SL", pending: true });
     expect(cellFor({ ...base, day: "2026-12-30", requests: rs }).status).toBe("EL");
     expect(cellFor({ ...base, day: "2026-12-30", holiday: "New Year's Eve", requests: rs }).status).toBe("HOLIDAY");
+  });
+
+  it("makes Saturdays WFH unless someone comes in or is on leave", () => {
+    const sat = { ...base, day: "2026-12-26" };
+    const req = (type: string, status = "APPROVED") => [{ type, status, start: "2026-12-26", end: "2026-12-26" }];
+    expect(cellFor(sat)).toEqual({ status: "WFH", pending: false });
+    expect(cellFor({ ...sat, inOffice: true })).toEqual({ status: "OFFICE", pending: false, cameIn: true });
+    expect(cellFor({ ...sat, requests: req("WFH", "PENDING") })).toEqual({ status: "WFH", pending: false });
+    expect(cellFor({ ...sat, requests: req("WFH"), inOffice: true }).status).toBe("OFFICE");
+    expect(cellFor({ ...sat, requests: req("EL"), inOffice: true }).status).toBe("EL");
+    expect(cellFor({ ...sat, workMode: "REMOTE" }).status).toBe("REMOTE");
+    expect(cellFor({ ...sat, holiday: "Boxing Day" }).status).toBe("HOLIDAY");
+    // Weekdays are unchanged.
+    expect(cellFor({ ...base, day: "2026-12-28", inOffice: true })).toEqual({ status: "OFFICE", pending: false });
   });
 
   it("walks dates and finds the week's Monday", () => {

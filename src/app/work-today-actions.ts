@@ -28,7 +28,7 @@ export async function markOfficeTodayAction(): Promise<Result> {
   const user = await requireUser();
   const wt = await workTodayFor(user);
   if (!wt) return { ok: false, message: "There's nothing to mark today." };
-  if (wt.state.kind === "wfh") {
+  if (wt.state.kind === "wfh" && wt.state.status !== "DEFAULT") {
     if (wt.state.status === "APPROVED") return { ok: false, message: "Your WFH for today is already approved, so it can't be switched." };
     const res = await cancelLeaveWfhAction(wt.state.requestId);
     if (!res.ok) return res;
@@ -43,6 +43,12 @@ export async function requestWfhTodayAction(reason: string): Promise<Result> {
   const user = await requireUser();
   const wt = await workTodayFor(user);
   if (!wt) return { ok: false, message: "There's nothing to mark today." };
+  if (wt.homeByDefault) {
+    // Saturday: no request to send, just undo a WFO marked by mistake.
+    await saveAnswer(user.id, "WFH");
+    revalidatePath("/dashboard");
+    return { ok: true };
+  }
   if (wt.state.kind === "wfh") return { ok: true };
   const iso = toISODate(today());
   const res = await applyLeaveWfhAction({ type: "WFH", startDate: iso, endDate: iso, reason: reason.slice(0, 2000) });

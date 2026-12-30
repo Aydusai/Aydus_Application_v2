@@ -11,6 +11,7 @@ import { IST_OFFSET_MINUTES, toISODate } from "@/lib/attendance-leave";
 import { isWorkingDay, publicHolidaySet, type LeaveType } from "@/lib/leave-engine";
 import { LEAVE_TYPE_LABEL } from "@/lib/leave-wfh-decide";
 import { sendSlackDms, type SlackDm } from "@/lib/slack-relay";
+import { isSaturday } from "@/lib/team-board";
 import { dayLabel } from "@/lib/work-today";
 
 /** Off until someone has checked the preview (?dry=1&kind=...). Flip to true to start sending. */
@@ -52,6 +53,7 @@ type Person = { id: string; name: string | null; email: string };
 
 /** Active office staff with nothing on record for the day: no answer, no request (pending counts), no clock-in or door swipe. */
 export async function peopleWithoutStatus(day: Date): Promise<Person[]> {
+  if (isSaturday(toISODate(day))) return []; // work from home by default, nothing to mark
   if (!isWorkingDay(day, await publicHolidaySet())) return [];
   const covers = { startDate: { lte: day }, endDate: { gte: day } };
   const people = await prisma.user.findMany({

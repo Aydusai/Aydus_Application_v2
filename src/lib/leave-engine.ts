@@ -24,6 +24,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { today, toISODate, parseISODate } from "@/lib/attendance-leave";
+import { isSaturday } from "@/lib/team-board";
 
 /** "LEAVE" is leave taken under the old Time Off module, copied in. It can't be applied for; its paid days count as Earned Leave used (see settleLegacyLeave). */
 export type LeaveType = "EL" | "SL" | "ML" | "WFH" | "COMPOFF" | "LEAVE";
@@ -564,6 +565,10 @@ export async function validateLeaveApplication(opts: {
   // The first and last day must be working days; a holiday inside the range is fine (it just isn't counted).
   if (!isWorkingDay(opts.start, holidays) || !isWorkingDay(opts.end, holidays)) {
     return { ok: false, message: "Start and end on a working day. Sundays and public holidays can't be picked." };
+  }
+
+  if (opts.type === "WFH" && workingDays === 1 && opts.start.getTime() === opts.end.getTime() && isSaturday(toISODate(opts.start))) {
+    return { ok: false, message: "Saturdays are already work from home, so there's no need to apply." };
   }
 
   if (opts.type === "EL") {

@@ -44,8 +44,7 @@ export function WorkTodayBar({ wt }: { wt: WorkToday }) {
     if (state.kind === "wfo" || pending) return;
     if (state.kind === "wfh") {
       if (state.status === "APPROVED") { setErr("Your WFH for today is already approved, so it can't be switched."); return; }
-      setSwitching(true);
-      return;
+      if (state.status === "PENDING") { setSwitching(true); return; }
     }
     doOffice();
   }
@@ -63,6 +62,20 @@ export function WorkTodayBar({ wt }: { wt: WorkToday }) {
     });
   }
 
+  function home() {
+    if (isWfh || pending) return;
+    setErr(null);
+    if (!wt.homeByDefault) { setPopup(true); return; }
+    // Saturday: home needs no approval, so it switches straight back.
+    const before = state;
+    setState({ kind: "wfh", status: "DEFAULT", requestId: "" });
+    start(async () => {
+      const res = await requestWfhTodayAction("");
+      if (!res.ok) { setState(before); setErr(res.message); return; }
+      router.refresh();
+    });
+  }
+
   const isWfo = state.kind === "wfo";
   const isWfh = state.kind === "wfh";
   const mgr = wt.managerName ?? "your manager";
@@ -70,7 +83,9 @@ export function WorkTodayBar({ wt }: { wt: WorkToday }) {
   const sub = isWfo
     ? `${wt.dateLabel} · marked ${justNow ? "just now" : `at ${nowLabel(state.answeredAt)}`} · you can change this until the end of the day`
     : isWfh
-      ? state.status === "APPROVED"
+      ? state.status === "DEFAULT"
+        ? `${wt.dateLabel} · Saturdays are from home by default · tap WFO if you came in`
+        : state.status === "APPROVED"
         ? `${wt.dateLabel} · approved · you can clock in now`
         : `${wt.dateLabel} · waiting for ${mgr} to approve · you can clock in now`
       : wt.dateLabel;
@@ -86,7 +101,7 @@ export function WorkTodayBar({ wt }: { wt: WorkToday }) {
         </div>
         <div className="wt-seg">
           <button type="button" className={`wt-chip${isWfo ? " on" : ""}`} aria-pressed={isWfo} onClick={office}><Ico d={I.office} />WFO</button>
-          <button type="button" className={`wt-chip${isWfh ? " on" : ""}`} aria-pressed={isWfh} onClick={() => { if (!isWfh) { setErr(null); setPopup(true); } }}><Ico d={I.home} />WFH</button>
+          <button type="button" className={`wt-chip${isWfh ? " on" : ""}`} aria-pressed={isWfh} onClick={home}><Ico d={I.home} />WFH</button>
         </div>
       </div>
       {popup && (

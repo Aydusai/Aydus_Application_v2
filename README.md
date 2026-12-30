@@ -167,8 +167,11 @@ A separate module and sidebar tab ("Tool access", `/access`), kept apart from At
 - **Catalog:** `prisma/data/access-catalog.json` is loaded once into an empty environment; after that edit tools and job roles in the app.
 - **Testing first:** branch `staging` → App Runner `aydus-v2-staging` (its own database and the sandbox Google folder). Merge to `main` only after it works there.
 
+## Saturdays
+Working days, from home by default. Nobody needs to mark anything or apply for WFH. Anyone who comes in (an office swipe, or WFO tapped on Home) shows as in the office. Leave still counts Saturday as a day. The rule is `isSaturday` in `src/lib/team-board.ts`.
+
 ## Daily reminders
-- **6pm:** office staff with nothing on record for the day (no answer on Home, no leave or WFH request, no clock-in or swipe). Working days only.
+- **6pm:** office staff with nothing on record for the day (no answer on Home, no leave or WFH request, no clock-in or swipe). Monday to Friday only.
 - **11am and 8pm, every day:** managers with leave, WFH or comp-off requests waiting.
 - Each goes out by email and as a Slack DM from the relay's bot. Rules and times are in `src/lib/daily-reminders.ts`; the relay calls `/api/cron/reminders` every minute.
 - **Off until `REMINDERS_ENABLED` is set to `true`** in that file. Check first who would be reminded, which sends nothing:

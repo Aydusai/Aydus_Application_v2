@@ -12,6 +12,7 @@
 
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
+import { isSaturday } from "@/lib/team-board";
 
 export type RequestType = "LEAVE" | "WFH";
 export type RequestStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
@@ -73,7 +74,8 @@ export type WorkMode = "OFFICE" | "REMOTE";
  * A REMOTE employee always may — the app is their only way to mark
  * attendance. An OFFICE employee only may on a day they hold an APPROVED
  * WFH request covering it; otherwise they're expected to badge in
- * physically, exactly as before this existed. Work mode is admin-set
+ * physically, exactly as before this existed. Saturdays are work from home by
+ * default, so everyone may then. Work mode is admin-set
  * (User.workMode) — never something the employee chooses themselves.
  */
 export async function canClockInToday(userId: string): Promise<{ allowed: boolean; reason?: string }> {
@@ -82,6 +84,7 @@ export async function canClockInToday(userId: string): Promise<{ allowed: boolea
   if (user.workMode === "REMOTE") return { allowed: true };
 
   const day = today();
+  if (isSaturday(toISODate(day))) return { allowed: true }; // work from home by default
   const approvedWfh = await prisma.leaveWfhRequest.findFirst({
     // A WFH day waiting for approval counts too: people clock in from home
     // while their manager gets to it (Home: "you can clock in now").

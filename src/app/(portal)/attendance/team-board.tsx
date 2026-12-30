@@ -44,6 +44,7 @@ function CellMark({ c }: { c: BoardCell }) {
 function StatusMark({ c }: { c: BoardCell }) {
   const p = c.pending ? " is-pending" : "";
   switch (c.status) {
+    case "OFFICE": return c.cameIn ? <span className="wb-soft">Office</span> : null;
     case "WFH": return <span className={`wb-soft${p}`}>WFH</span>;
     case "REMOTE": return <span className="wb-soft">Remote</span>;
     case "EL": return <span className={`wb-leave${p}`}>Earned leave</span>;
@@ -153,7 +154,7 @@ export function TeamBoard() {
       )}
       <p className="wb-foot">
         Times are the day&rsquo;s first and last office swipe or clock-in (India time); <b>No tap</b> means none was recorded that day. <b>WFH</b> means working from home. Leave is shown by type; menstrual leave shows as sick leave.
-        Faded means waiting for approval.
+        Faded means waiting for approval. Saturdays are work from home by default; <b>Office</b> marks anyone who came in.
       </p>
     </section>
   );

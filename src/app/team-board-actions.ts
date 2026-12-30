@@ -22,7 +22,7 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
   const to = parseISODate(days[days.length - 1])!;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
-  const [people, holidays, requests, todays] = await Promise.all([
+  const [people, holidays, requests, todays, wfo] = await Promise.all([
     prisma.user.findMany({
       where: {
         userType: "EMPLOYEE", status: "ACTIVE", deletedAt: null, role: { name: { not: "SUPER_ADMIN" } },
@@ -42,6 +42,7 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
       select: { userId: true, date: true, time: true, source: true },
       orderBy: { time: "asc" },
     }),
+    prisma.workDayAnswer.findMany({ where: { date: { gte: from, lte: to }, answer: "WFO" }, select: { userId: true, date: true } }),
   ]);
 
   const holidayOn: Record<string, string> = Object.fromEntries(holidays.map((h) => [toISODate(h.date), h.label]));
@@ -66,6 +67,8 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
     if (!cur) taps.set(key, { first: at, last: null, office, app: !office });
     else { if (at !== cur.first) cur.last = at; cur.office ||= office; cur.app ||= !office; }
   }
+  const markedOffice = new Set(wfo.map((a) => `${a.userId}|${toISODate(a.date)}`));
+  const inOffice = (personId: string, day: string) => markedOffice.has(`${personId}|${day}`) || !!taps.get(`${personId}|${day}`)?.office;
   const withTaps = (personId: string, day: string, c: BoardCell): BoardCell => {
     const t = taps.get(`${personId}|${day}`);
     if (t) return { ...c, taps: t };
@@ -82,7 +85,7 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
         id: p.id,
         name: p.name?.trim() || p.email,
         designation: p.designation,
-        cells: days.map((day) => withTaps(p.id, day, cellFor({ day, workMode: p.workMode, holiday: holidayOn[day] ?? null, requests: byPerson.get(p.id) ?? [] }))),
+        cells: days.map((day) => withTaps(p.id, day, cellFor({ day, workMode: p.workMode, holiday: holidayOn[day] ?? null, requests: byPerson.get(p.id) ?? [], inOffice: inOffice(p.id, day) }))),
         inToday: days.includes(today) ? inToday.has(p.id) : null,
       })),
     },
