@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cellFor, boardDays, mondayOf, isSunday, leaveStatus } from "@/lib/team-board";
+import { cellFor, boardDays, mondayOf, isSunday, leaveStatus, withTapsCell } from "@/lib/team-board";
 
 describe("team board", () => {
   const base = { workMode: "OFFICE", holiday: null, requests: [] as { type: string; status: string; start: string; end: string }[] };
@@ -20,7 +20,7 @@ describe("team board", () => {
     expect(cellFor({ ...base, day: "2026-12-23", requests: req("EL") }).status).toBe("EL");
     expect(cellFor({ ...base, day: "2026-12-24", requests: req("ML") }).status).toBe("SL");
     expect(cellFor({ ...base, day: "2026-12-24", requests: req("WFH") }).status).toBe("WFH");
-    expect(cellFor({ ...base, day: "2026-12-26", requests: req("EL") }).status).toBe("OFFICE");
+    expect(cellFor({ ...base, day: "2026-12-25", requests: req("EL") }).status).toBe("OFFICE");
     expect(cellFor({ ...base, day: "2026-12-23", requests: req("EL", "PENDING") })).toEqual({ status: "EL", pending: true });
     expect(cellFor({ ...base, day: "2026-12-23", requests: req("EL", "DENIED") }).status).toBe("OFFICE");
     expect(leaveStatus("COMPOFF")).toBeNull();
@@ -45,5 +45,16 @@ describe("team board", () => {
     expect(mondayOf("2026-12-24")).toBe("2026-12-21");
     expect(mondayOf("2026-12-27")).toBe("2026-12-21");
     expect(mondayOf("2026-12-28")).toBe("2026-12-28");
+  });
+
+  it("Saturday is WFH unless they tap in; approved leave beats a tap; a tap beats pending", () => {
+    const sat = cellFor({ ...base, day: "2026-12-26" });
+    expect(sat.status).toBe("WFH");
+    expect(withTapsCell(sat, true)).toMatchObject({ status: "OFFICE", tapped: true });
+    const el = cellFor({ ...base, day: "2026-12-23", requests: [{ type: "EL", status: "APPROVED", start: "2026-12-23", end: "2026-12-23" }] });
+    expect(withTapsCell(el, true).status).toBe("EL");
+    const pend = cellFor({ ...base, day: "2026-12-23", requests: [{ type: "SL", status: "PENDING", start: "2026-12-23", end: "2026-12-23" }] });
+    expect(withTapsCell(pend, true)).toMatchObject({ status: "OFFICE", pending: false });
+    expect(withTapsCell(pend, false)).toEqual(pend);
   });
 });

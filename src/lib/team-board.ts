@@ -10,7 +10,8 @@
  *   3. Leave             → Earned leave / Sick leave / Leave
  *                          (Menstrual leave shows as Sick leave, by request)
  *   4. Work from home    → WFH
- *   5. Otherwise         → In office, or Remote for people who work remotely
+ *   5. Saturday          → WFH (unless they tap in; see the server)
+ *   6. Otherwise         → In office, or Remote for people who work remotely
  * A leave or WFH request still waiting for approval shows the same status,
  * marked as pending.
  */
@@ -34,9 +35,29 @@ export type BoardTaps = { first: string; last: string | null; office: boolean; a
 export type BoardCell = {
   status: BoardStatus; pending: boolean; note?: string;
   taps?: BoardTaps;
+  /** Tapped in that day (shows as Office). */
+  tapped?: boolean;
   /** A past working day with attendance data for the team, but none for this person. */
   noTap?: boolean;
 };
+
+/** "2026-12-26" is a Saturday? */
+export function isSaturday(iso: string): boolean {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 6;
+}
+
+/**
+ * Add the day's taps (office swipes or clock-ins): approved leave beats a
+ * tap; a tap beats everything else (a pending request, approved WFH, the
+ * Saturday WFH default) and shows as Office.
+ */
+export function withTapsCell(c: BoardCell, tapped: boolean): BoardCell {
+  if (!tapped) return c;
+  const approvedLeave = !c.pending && (c.status === "EL" || c.status === "SL" || c.status === "LEAVE");
+  if (approvedLeave) return c;
+  return { status: "OFFICE", pending: false, tapped: true, ...(c.note ? { note: c.note } : {}) };
+}
 
 /** "2026-12-27" is a Sunday? (dates are calendar days, read in UTC). */
 export function isSunday(iso: string): boolean {
@@ -68,6 +89,7 @@ export function cellFor(opts: {
     const s = leaveStatus(r.type);
     if (s) return { status: s, pending: r.status === "PENDING" };
   }
+  if (isSaturday(opts.day)) return { status: "WFH", pending: false };
   return { status: opts.workMode === "REMOTE" ? "REMOTE" : "OFFICE", pending: false };
 }
 

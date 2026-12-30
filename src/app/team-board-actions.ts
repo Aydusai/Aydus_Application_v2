@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireUser, isAdminAccess } from "@/lib/core";
 import { parseISODate, toISODate } from "@/lib/attendance-leave";
-import { boardDays, cellFor, type BoardCell, type BoardTaps } from "@/lib/team-board";
+import { boardDays, cellFor, withTapsCell, type BoardCell, type BoardTaps } from "@/lib/team-board";
 
 export type BoardRow = { id: string; name: string; designation: string | null; cells: BoardCell[]; inToday: boolean | null };
 export type BoardData = { days: string[]; today: string; holidays: Record<string, string>; rows: BoardRow[] };
@@ -68,7 +68,7 @@ export async function teamBoardAction(start: string, count = 14): Promise<{ ok: 
   }
   const withTaps = (personId: string, day: string, c: BoardCell): BoardCell => {
     const t = taps.get(`${personId}|${day}`);
-    if (t) return { ...c, taps: t };
+    if (t) return { ...withTapsCell(c, true), taps: t };
     // Only claim "no tap" on a past working day the team has data for, where they were expected in.
     if (day < today && daysWithData.has(day) && c.status === "OFFICE") return { ...c, noTap: true };
     return c;

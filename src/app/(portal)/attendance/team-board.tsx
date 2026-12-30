@@ -26,19 +26,11 @@ const ARROW = (d: "l" | "r") => (
   </svg>
 );
 
-/** The day's taps under the status: "10:12–18:40". */
-function Taps({ c }: { c: BoardCell }) {
-  if (c.taps) return <span className="wb-tap">{c.taps.first}{c.taps.last ? `–${c.taps.last}` : ""}</span>;
-  if (c.noTap) return <span className="wb-notap">No tap</span>;
-  return null;
-}
-
-/** What a cell shows: time away, then the day's office swipes or clock-ins. */
+/** What a cell shows: Office when they tapped in, otherwise time away (or No tap on a missed day). */
 function CellMark({ c }: { c: BoardCell }) {
-  const mark = <StatusMark c={c} />;
-  const taps = <Taps c={c} />;
-  if (!c.taps && !c.noTap) return mark;
-  return <span className="wb-stack">{mark}{taps}</span>;
+  if (c.tapped) return <span className="wb-soft">Office</span>;
+  if (c.noTap) return <span className="wb-notap">No tap</span>;
+  return <StatusMark c={c} />;
 }
 
 function StatusMark({ c }: { c: BoardCell }) {
@@ -151,10 +143,6 @@ export function TeamBoard() {
           </table>
         </div>
       )}
-      <p className="wb-foot">
-        Times are the day&rsquo;s first and last office swipe or clock-in (India time); <b>No tap</b> means none was recorded that day. <b>WFH</b> means working from home. Leave is shown by type; menstrual leave shows as sick leave.
-        Faded means waiting for approval.
-      </p>
     </section>
   );
 }

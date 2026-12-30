@@ -81,10 +81,12 @@ type SharedBoardProps = {
   members?: Member[];
   /** Team boards: one collapsible section per status (Not started, In Progress, Complete) instead of one table. */
   grouped?: boolean;
+  /** Extra buttons in the header, before search (Team boards: Board access, for admins). */
+  tools?: React.ReactNode;
 };
 
 function SharedBoardInner({
-  boardId, boardName, canEdit, tasks: incoming, switcher = null, priorities = [], members = [], grouped = false,
+  boardId, boardName, canEdit, tasks: incoming, switcher = null, priorities = [], members = [], grouped = false, tools = null,
 }: SharedBoardProps) {
   const router = useRouter();
   const [, startT] = useTransition();
@@ -237,6 +239,7 @@ function SharedBoardInner({
             : <h1 className="pg-title">{boardName}</h1>}
         </div>
         <div className="sb-tools">
+          {tools}
           {searchOpen && (
             <label className="sb-search">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
