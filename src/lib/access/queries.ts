@@ -2,7 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { reconcileBitwardenDrift } from "./engine";
 import { LIVE_GRANT_STATUSES, onboardBlockers, stageOf, type Stage } from "./plan";
 import { levelList, type GrantStatus } from "./types";
-import { designationKey, effectiveJobRoleId } from "./designation";
+import { effectiveJobRoleId } from "./designation";
+import { buildRoleRows, type RoleRow } from "./role-list";
 
 export type AccessPersonRow = {
   id: string; name: string; email: string; jobRole: string | null; stage: Stage;
@@ -219,7 +220,7 @@ export type Person = { id: string; name: string };
 export type AppsAndRolesData = {
   apps: (AppRow & { levelList: string[]; holders: Person[] })[];
   categories: string[];
-  roles: { designation: string; jobRoleId: string | null; isDefault: boolean; people: number; members: Person[]; apps: { appId: string; level: string }[] }[];
+  roles: RoleRow<Person>[];
   /** Person-based view: everyone active or joining, their role, and the tools they have now. */
   persons: { id: string; name: string; designation: string | null; apps: { appId: string; status: string }[] }[];
 };
@@ -230,13 +231,8 @@ export type AppsAndRolesData = {
  * apps it gets. Each app comes with the people who have access to it now.
  */
 export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
-  const [people, roles, apps, grants, everyone] = await Promise.all([
-    prisma.user.findMany({
-      where: { userType: "EMPLOYEE", status: { in: ["ACTIVE", "REQUESTED"] }, deletedAt: null, designation: { not: null }, role: { name: { not: "SUPER_ADMIN" } } },
-      select: { id: true, name: true, email: true, designation: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.jobRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { apps: { select: { appId: true, level: true } } } }),
+  const [roleRows, apps, grants, everyone] = await Promise.all([
+    getRoleRows(),
     listApps(),
     prisma.accessGrant.findMany({
       where: { status: { in: ["ACTIVE", "MANUAL_PENDING", "PROVISIONING", "PENDING"] }, user: { deletedAt: null, status: { not: "EXITED" } } },
@@ -249,20 +245,6 @@ export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
     }),
   ]);
   const personOf = (u: { id: string; name: string | null; email: string }): Person => ({ id: u.id, name: u.name?.trim() || u.email });
-  const rows = new Map<string, AppsAndRolesData["roles"][number]>();
-  for (const p of people) {
-    const key = designationKey(p.designation);
-    if (!key) continue;
-    const row = rows.get(key);
-    if (row) { row.people++; row.members.push(personOf(p)); }
-    else rows.set(key, { designation: p.designation!.trim().replace(/\s+/g, " "), jobRoleId: null, isDefault: false, people: 1, members: [personOf(p)], apps: [] });
-  }
-  for (const r of roles) {
-    const key = designationKey(r.name);
-    const row = rows.get(key);
-    if (row) { row.jobRoleId = r.id; row.isDefault = r.isDefault; row.apps = r.apps; }
-    else rows.set(key, { designation: r.name, jobRoleId: r.id, isDefault: r.isDefault, people: 0, members: [], apps: r.apps });
-  }
   const holders = new Map<string, Map<string, Person>>();
   for (const g of grants) {
     const m = holders.get(g.appId) ?? new Map<string, Person>();
@@ -275,10 +257,40 @@ export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
       holders: [...(holders.get(a.id)?.values() ?? [])].sort((x, y) => x.name.localeCompare(y.name)),
     })),
     categories: [...new Set(["General", ...apps.map((a) => a.category.trim()).filter(Boolean)])].sort((a, b) => a.localeCompare(b)),
-    roles: [...rows.values()].sort((a, b) => a.designation.localeCompare(b.designation)),
+    roles: roleRows,
     persons: everyone.map((u) => ({
       id: u.id, name: u.name?.trim() || u.email, designation: u.designation?.trim() || null,
       apps: grants.filter((g) => g.user.id === u.id).map((g) => ({ appId: g.appId, status: g.status })),
     })),
   };
+}
+
+/**
+ * Every role with who has it, its apps, its open joining links, and whether
+ * it's on the list (role-list.ts isRoleShown). The one source for both Apps
+ * and roles and the Role dropdown, so they always show the same roles.
+ */
+export async function getRoleRows(): Promise<RoleRow<Person>[]> {
+  const [people, jobRoles, joining] = await Promise.all([
+    prisma.user.findMany({
+      where: { userType: "EMPLOYEE", status: { in: ["ACTIVE", "REQUESTED"] }, deletedAt: null, designation: { not: null }, role: { name: { not: "SUPER_ADMIN" } } },
+      select: { id: true, name: true, email: true, designation: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.jobRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, isDefault: true, apps: { select: { appId: true, level: true } } } }),
+    prisma.onboardingInvite.findMany({
+      where: { usedAt: null, revokedAt: null, expiresAt: { gt: new Date() }, designation: { not: null } },
+      select: { designation: true },
+    }),
+  ]);
+  return buildRoleRows<Person>({
+    people: people.map((u) => ({ designation: u.designation, person: { id: u.id, name: u.name?.trim() || u.email } })),
+    jobRoles,
+    joiningDesignations: joining.map((j) => j.designation),
+  });
+}
+
+/** The roles the Role dropdown offers: exactly the ones Apps and roles shows by default. */
+export async function shownRoleNames(): Promise<string[]> {
+  return (await getRoleRows()).filter((r) => r.shown).map((r) => r.designation);
 }

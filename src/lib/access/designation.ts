@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma";
 
+import { roleKey } from "./role-list";
+
 /** "  Video   editor " → "video editor": how designations are matched to job roles. */
-export const designationKey = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+export const designationKey = roleKey;
 
 /**
  * The job role whose apps someone gets: the one named like their Designation

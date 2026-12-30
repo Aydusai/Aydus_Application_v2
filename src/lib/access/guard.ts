@@ -1,11 +1,10 @@
 import { redirect } from "next/navigation";
-import { requireUser, accessOf, type SessionUser } from "@/lib/core";
+import { requireUser, type SessionUser } from "@/lib/core";
 
-/** The Super Admin and every Admin always may (Admin = holds the full Admin
- *  permission set, so whoever is made an Admin gets this too); anyone else
- *  needs the access.manage grant. */
+/** Apps and roles, tool access and onboarding runs: the Super Admin, or anyone
+ *  with the "Access provisioning" (access.manage) switch on. */
 export function canManageAccess(user: Pick<SessionUser, "role" | "permissions"> | null): boolean {
-  return !!user && (user.role === "SUPER_ADMIN" || user.permissions.includes("access.manage") || accessOf(user.permissions) === "ADMIN");
+  return !!user && (user.role === "SUPER_ADMIN" || user.permissions.includes("access.manage"));
 }
 
 export async function requireAccessManager(): Promise<SessionUser> {

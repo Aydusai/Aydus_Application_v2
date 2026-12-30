@@ -1,20 +1,21 @@
 import { prisma } from "@/lib/prisma";
-import { accessOf, type SessionUser } from "@/lib/core";
+import { type SessionUser } from "@/lib/core";
 import { decryptKyc } from "@/lib/secret-box";
 import { CATEGORIES } from "@/lib/reimbursement";
 
 /**
  * Reimbursements and payments: who decides, and the numbers the form needs.
  *
- * Claims are decided by admins only (Super Admin, or anyone with Admin access),
- * not by managers: money leaves the company on an approval.
+ * Claims are decided by the Super Admin and anyone with the "Approve
+ * reimbursements" (claims.approve) switch on, not by managers: money leaves
+ * the company on an approval.
  */
 
 export function isClaimsAdmin(user: Pick<SessionUser, "role" | "permissions"> | null): boolean {
-  return !!user && (user.role === "SUPER_ADMIN" || accessOf(user.permissions) === "ADMIN");
+  return !!user && (user.role === "SUPER_ADMIN" || user.permissions.includes("claims.approve"));
 }
 
-/** Everyone who should hear about a new claim: active admins. */
+/** Everyone who should hear about a new claim: active approvers. */
 export async function claimsAdmins(): Promise<{ id: string; email: string; name: string | null }[]> {
   const rows = await prisma.user.findMany({
     where: { status: "ACTIVE", userType: "EMPLOYEE" },

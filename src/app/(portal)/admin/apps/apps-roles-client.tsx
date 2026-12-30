@@ -158,9 +158,10 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
   const [, startT] = useTransition();
 
   const appById = useMemo(() => new Map(data.apps.map((a) => [a.id, a])), [data.apps]);
-  // A role shows when someone has it or it gives apps; the built-in fallback
-  // for people with no role, and empty roles, stay out of the way.
-  const inUse = (r: Role) => !r.isDefault && (r.people > 0 || r.apps.length > 0);
+  // Which roles show is decided on the server (role-list.ts isRoleShown), the
+  // same rule as the Role dropdown: someone has it, it gives apps, or an open
+  // joining link is for it. The rest wait under "Show unused roles".
+  const inUse = (r: Role) => r.shown;
   const unused = data.roles.filter((r) => !inUse(r));
   const shown = data.roles.filter((r) => showUnused || inUse(r));
   const rolesFor = (appId: string) => data.roles.filter((r) => r.apps.some((x) => x.appId === appId)).map((r) => r.designation);
@@ -291,7 +292,7 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
         <RowMenu rect={menu.rect} onClose={() => setMenu(null)}
           items={[
             { label: "Change apps", onClick: () => { setRoleForm(menu.role); setMenu(null); } },
-            ...(menu.role.people === 0 ? [{ label: "Delete role", danger: true, onClick: () => { const r = menu.role; setMenu(null); removeRole(r); } }] : []),
+            ...(menu.role.people === 0 && menu.role.joining === 0 ? [{ label: "Delete role", danger: true, onClick: () => { const r = menu.role; setMenu(null); removeRole(r); } }] : []),
           ]} />
       )}
 

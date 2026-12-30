@@ -50,7 +50,7 @@ export function PortalTopbar({ items, unread, me }: { items: NotificationItem[];
   return (
     <div className="portal-topbar">
       <NotificationBell items={items} unread={unread} />
-      <button type="button" className="topbar-avatar sbp-av-btn" onClick={() => setPhotoOpen(true)} aria-label="Your photo" title={`${me.name} · ${me.label}`}>
+      <button type="button" className="topbar-avatar sbp-av-btn" onClick={() => setPhotoOpen(true)} aria-label="Your photo" title={me.label ? `${me.name} · ${me.label}` : me.name}>
         <span className="fx-av" style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", borderRadius: "50%" }}>{me.initials}<AvatarPhoto key={me.photo ?? ""} src={me.photo} /></span>
       </button>
       {photoOpen && <MyPhotoPopup me={me} onClose={() => setPhotoOpen(false)} />}
@@ -62,7 +62,7 @@ const LOGOUT_ICON = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 
 
 /**
  * You, at the foot of the menu: your picture (opens your photo), name and
- * access, and a log out button that asks first. `compact` is the collapsed
+ * designation, and a log out button that asks first. `compact` is the collapsed
  * rail: the picture with the log out button under it.
  */
 export function SidebarProfile({ me, compact = false }: { me: MeInfo; compact?: boolean }) {
@@ -72,13 +72,13 @@ export function SidebarProfile({ me, compact = false }: { me: MeInfo; compact?: 
   return (
     <div className={`sb-profile sbp${compact ? " is-compact" : ""}`}>
       <button type="button" className="sbp-av-btn sb-profile-av fx-av" onClick={() => setPhotoOpen(true)}
-        aria-label="Your photo" title={compact ? `${me.name} · ${me.label}` : "Your photo"}>
+        aria-label="Your photo" title={compact ? (me.label ? `${me.name} · ${me.label}` : me.name) : "Your photo"}>
         <span aria-hidden="true">{me.initials}</span><AvatarPhoto key={me.photo ?? ""} src={me.photo} />
       </button>
       {!compact && (
         <span className="sb-profile-text">
           <span className="sb-profile-name">{me.name}</span>
-          <span className="sb-profile-role">{me.label}</span>
+          {me.label && <span className="sb-profile-role">{me.label}</span>}
         </span>
       )}
       <button type="button" className="sbp-out" onClick={() => setConfirmOut(true)} title="Log out" aria-label="Log out">{LOGOUT_ICON}</button>
@@ -116,7 +116,7 @@ function MyPhotoPopup({ me, onClose }: { me: MeInfo; onClose: () => void }) {
           <span className="sbp-pop-av fx-av" aria-hidden="true">{me.initials}<AvatarPhoto key={me.photo ?? ""} src={me.photo} /></span>
           <div className="sbp-pop-who">
             <div className="sbp-pop-name">{me.name}</div>
-            <div className="sbp-pop-role">{me.designation || me.label}</div>
+            {(me.designation || me.label) && <div className="sbp-pop-role">{me.designation || me.label}</div>}
           </div>
           {error && <p className="sbp-pop-err" role="alert">{error}</p>}
           <div className="sbp-pop-btns">

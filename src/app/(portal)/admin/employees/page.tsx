@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, fmtDate, accessOf, isAdminAccess } from "@/lib/core";
+import { requireUser, can, fmtDate, isAdminAccess } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { AddPersonButton, PendingInvites, AdminHead } from "../admin-client";
 import { PeopleSection, type PersonRow, type ManagerOption, type RowMenuRights } from "../people-table";
@@ -25,7 +25,7 @@ export default async function EmployeesPage() {
   // list too (it replaced Tool access › People), and opens people for their tools.
   const canAccess = canManageAccess(user);
   if (!((canView && isAdminAccess(user)) || canAccess)) redirect("/?denied=1");
-  // ⋯ opens a person's page: details and password (manage), permissions (toggle permissions), tools (access).
+  // External logins open a person's page: details and password (manage), permissions (toggle permissions), tools (access).
   const canOpen = canManage || canPermissions || canAccess;
   // The row ⋯ menu jumps to one section each, shown only where the person page shows it.
   const adminView = (canManage || canPermissions) && isAdminAccess(user);
@@ -33,7 +33,6 @@ export default async function EmployeesPage() {
     details: canManage && adminView,
     kyc: canManage && adminView,
     permissions: canPermissions && adminView,
-    tools: canAccess,
   };
   // Who approves whose Leave / WFH (was the Managers tab): the same check as
   // setEmployeeManagersAction, which every Administration viewer passes.
@@ -49,7 +48,6 @@ export default async function EmployeesPage() {
       where: { role: { name: { not: "SUPER_ADMIN" } }, status: { not: "REQUESTED" }, deletedAt: null },
       orderBy: [{ status: "asc" }, { name: "asc" }],
       include: {
-        userPermissions: { select: { permission: { select: { key: true } } } },
         jobRole: { select: { name: true } },
         managers: { select: { managerId: true }, orderBy: { createdAt: "asc" } },
         // For "Exited, access left": people who've left but still hold tools.
@@ -67,14 +65,14 @@ export default async function EmployeesPage() {
       ? prisma.user.findMany({
           where: { status: "REQUESTED", userType: "EMPLOYEE", deletedAt: null },
           orderBy: { createdAt: "desc" },
-          select: { id: true, name: true, email: true, personalEmail: true, employmentType: true, createdAt: true, userPermissions: { select: { permission: { select: { key: true } } } } },
+          select: { id: true, name: true, email: true, personalEmail: true, employmentType: true, createdAt: true },
         })
       : Promise.resolve([]),
     adminTabsFor(user),
   ]);
   const now = new Date();
   const pendingInvites = invites.map((i) => ({
-    id: i.id, email: i.email, employmentType: i.employmentType, sentTo: i.sentTo, access: (i.access === "ADMIN" ? "ADMIN" : "EMPLOYEE") as "ADMIN" | "EMPLOYEE",
+    id: i.id, email: i.email, employmentType: i.employmentType, sentTo: i.sentTo,
     createdAt: dayMonth(i.createdAt), expiresAt: fmtDate(i.expiresAt), expired: i.expiresAt < now,
   }));
   const intakeLinks = onboardingInvites.map((i) => ({
@@ -83,7 +81,7 @@ export default async function EmployeesPage() {
   }));
   const submitted = forms.map((f) => ({
     id: f.id, email: f.email, name: f.name?.trim() || f.email, employmentType: f.employmentType, personalEmail: f.personalEmail,
-    submittedAt: dayMonth(f.createdAt), access: accessOf(f.userPermissions.map((g) => g.permission.key)),
+    submittedAt: dayMonth(f.createdAt),
   }));
   // Super Admin is the portal's own account, not a role to hand out.
   const roleOptions = roles
@@ -106,7 +104,6 @@ export default async function EmployeesPage() {
     exited: u.status === "EXITED",
     // Same rule as the old Tool access › People "Exited, access left" stage.
     toolsLeft: stageOf(u, u.accessGrants) === "ACCESS_LEFT" ? u.accessGrants.length : 0,
-    access: accessOf(u.userPermissions.map((g) => g.permission.key)),
     managerIds: managerIdsOf(u),
     isMe: u.id === user.id,
   }));
@@ -129,12 +126,12 @@ export default async function EmployeesPage() {
     <div className="pg">
       <AdminHead userPermissions={user.permissions} {...tabs}>
         {/* Attendance upload/export, leave balances and public holidays live on the Attendance screen, for admins. */}
-        {canManage && <AddPersonButton roles={roleOptions} canGrantAdmin={canPermissions} />}
+        {canManage && <AddPersonButton roles={roleOptions} />}
       </AdminHead>
       <div className="pg-body">
-        <PeopleSection people={rows} canOpen={rowMenu} canSetAccess={canPermissions} canSetManagers={canSetManagers}
+        <PeopleSection people={rows} canOpen={rowMenu} canOpenTools={canAccess} canSetManagers={canSetManagers}
           managerOptions={managerOptions} managerNames={managerNames} />
-        {canManage && <PendingInvites forms={submitted} invites={pendingInvites} intakeLinks={intakeLinks} canSetAccess={canPermissions} />}
+        {canManage && <PendingInvites forms={submitted} invites={pendingInvites} intakeLinks={intakeLinks} />}
         {externals.length > 0 && <ExternalLogins people={externals} canOpen={canOpen} />}
       </div>
     </div>

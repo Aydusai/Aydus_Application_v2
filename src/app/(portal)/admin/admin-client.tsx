@@ -8,7 +8,7 @@ import { DatePicker } from "@/app/(portal)/timeoff/timeoff-client";
 import { PersonPhoto } from "@/app/(portal)/avatar";
 import { Select, ConfirmDialog } from "@/app/(portal)/ui";
 import { RolePicker } from "@/app/(portal)/role-picker";
-import { AccessPicker, AccessChip, TYPE_LABEL, X_ICON, type Access } from "./people-table";
+import { TYPE_LABEL, X_ICON } from "./people-table";
 import { createEmployee, updateEmployee, setUserGrant, resetEmployeePasswordAction, offboardEmployeeAction, createInviteAction, revokeInviteAction, revokeOnboardingInviteAction, createOnboardingInviteAction, type EmployeeInput } from "@/app/actions";
 import { agreementFormatsForInviteAction, agreementSignersAction } from "./agreements/actions";
 import { parseAmount, rupeesInWords, type CustomField } from "@/lib/agreements";
@@ -105,7 +105,6 @@ export function EmployeeForm({
   mode,
   userId,
   initial,
-  canGrantAdmin = false,
   footer,
 }: {
   roles: RoleOption[];
@@ -113,8 +112,6 @@ export function EmployeeForm({
   userId?: string;
   initial?: Partial<EmployeeInput>;
   canAssignRole?: boolean;
-  /** Offer Admin / Employee when adding someone (needs Toggle permissions). */
-  canGrantAdmin?: boolean;
   /** Create mode: renders the popup footer around the Add button. */
   footer?: (addButton: React.ReactNode) => React.ReactNode;
 }) {
@@ -140,7 +137,6 @@ export function EmployeeForm({
   const [gender, setGender] = useState<"" | "FEMALE" | "MALE">((initial?.gender as "" | "FEMALE" | "MALE") ?? "");
   // Job title, e.g. "Creator Manager". Edit only (the person can also set it from the sidebar).
   const [designation, setDesignation] = useState(initial?.designation ?? "");
-  const [access, setAccess] = useState<Access>("EMPLOYEE");
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
   const [pending, startT] = useTransition();
@@ -177,7 +173,6 @@ export function EmployeeForm({
       personalEmail,
       workMode,
       gender,
-      ...(isCreate && isEmployee ? { access } : {}),
       designation,
     };
 
@@ -188,7 +183,7 @@ export function EmployeeForm({
       if (!res.ok) { setError(res.message || "Couldn't save."); return; }
       if (isCreate) {
         setName(""); setEmail(""); setJoinDate(""); setDateOfBirth("");
-        setEmploymentType(""); setPersonalEmail(""); setAccess("EMPLOYEE"); setFormKey((k) => k + 1);
+        setEmploymentType(""); setPersonalEmail(""); setFormKey((k) => k + 1);
         // Includes the one-time temporary password - share it with the employee.
         setOkMsg(res.message || "Employee added.");
         router.refresh();
@@ -239,9 +234,6 @@ export function EmployeeForm({
           <div className="adm2-row2">{nameField}<label className="adm2-field"><span>Role</span><RolePicker className="adm2-input" value={designation} onChange={setDesignation} /></label></div>
           <div className="adm2-row2">{workField}{personalField}</div>
           <div className="adm2-row2">{dobField}{joinField}</div>
-          {isEmployee && canGrantAdmin && (
-            <div className="adm2-field">Access<AccessPicker value={access} onChange={setAccess} /></div>
-          )}
           {error && <Banner kind="err">{error}</Banner>}
           {/* Carries the one-time temporary password, so the popup stays open until closed. */}
           {okMsg && <Banner kind="ok">{okMsg}</Banner>}
@@ -371,7 +363,7 @@ const PLUS_ICON = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" st
  * the code but no longer offered.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function AddPersonButton({ roles, canGrantAdmin = false }: { roles: RoleOption[]; canGrantAdmin?: boolean }) {
+export function AddPersonButton({ roles }: { roles: RoleOption[] }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   useEffect(() => {
@@ -424,21 +416,20 @@ function FooterPortal({ children }: { children: React.ReactNode }) {
  * they're employed; the person fills in the rest themselves and picks their
  * own password. The link is shown to copy, and emailed when an address is given.
  */
-export function InvitePersonButton({ canGrantAdmin = false }: { canGrantAdmin?: boolean }) {
+export function InvitePersonButton() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [employmentType, setEmploymentType] = useState("");
   const [sendTo, setSendTo] = useState("");
   const [sendToTouched, setSendToTouched] = useState(false);
-  const [access, setAccess] = useState<Access>("EMPLOYEE");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ url: string; message: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, startT] = useTransition();
 
   function reset() {
-    setEmail(""); setEmploymentType(""); setSendTo(""); setSendToTouched(false); setAccess("EMPLOYEE");
+    setEmail(""); setEmploymentType(""); setSendTo(""); setSendToTouched(false);
     setError(""); setResult(null); setCopied(false);
   }
   function close() { setOpen(false); reset(); }
@@ -452,7 +443,6 @@ export function InvitePersonButton({ canGrantAdmin = false }: { canGrantAdmin?: 
         email,
         employmentType: employmentType as "FULL_TIME" | "INTERNSHIP" | "FREELANCE",
         sendTo: sendTo.trim(),
-        access,
       });
       if (!res.ok || !res.url) { setError(res.message || "Couldn't create the invite."); return; }
       setResult({ url: res.url, message: res.message || "Invite created." });
@@ -525,12 +515,6 @@ export function InvitePersonButton({ canGrantAdmin = false }: { canGrantAdmin?: 
                         onChange={(e) => { setSendTo(e.target.value); setSendToTouched(true); }} />
                     </Field>
                   </div>
-                  {canGrantAdmin && (
-                    <div style={{ marginTop: 18 }}>
-                      <div className="ops-label">Access</div>
-                      <AccessPicker value={access} onChange={setAccess} />
-                    </div>
-                  )}
                   <p className="ops-note" style={{ marginTop: 14 }}>
                     Leave &ldquo;Email the invite to&rdquo; blank to just copy the link and send it yourself.
                   </p>
@@ -552,7 +536,7 @@ export function InvitePersonButton({ canGrantAdmin = false }: { canGrantAdmin?: 
 
 export type PendingInvite = {
   id: string; email: string; employmentType: string; sentTo: string | null;
-  createdAt: string; expiresAt: string; expired: boolean; access: Access;
+  createdAt: string; expiresAt: string; expired: boolean;
 };
 export type PendingOnboardingInvite = {
   id: string; employmentType: string; createdAt: string; expiresAt: string; expired: boolean;
@@ -561,7 +545,7 @@ export type PendingOnboardingInvite = {
 };
 /** A joining form that came in: the person waits here until someone presses Onboard. */
 export type SubmittedForm = {
-  id: string; email: string; name: string; employmentType: string | null; personalEmail: string | null; submittedAt: string; access: Access;
+  id: string; email: string; name: string; employmentType: string | null; personalEmail: string | null; submittedAt: string;
 };
 
 const MAIL_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>;
@@ -571,8 +555,8 @@ const MAIL_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" st
  * screen), invite links not used yet (Revoke), and open intake links. Links
  * can't be re-shown (only a hash is kept).
  */
-export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
-  forms: SubmittedForm[]; invites: PendingInvite[]; intakeLinks: PendingOnboardingInvite[]; canSetAccess: boolean;
+export function PendingInvites({ forms, invites, intakeLinks }: {
+  forms: SubmittedForm[]; invites: PendingInvite[]; intakeLinks: PendingOnboardingInvite[];
 }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
@@ -609,7 +593,6 @@ export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
             <span className="adm2-wk-title" title={f.name}>{f.email}</span>
             <span className="adm2-wk-sub">{[typeOf(f.employmentType), `Form submitted ${f.submittedAt}`].filter(Boolean).join(" · ")}</span>
           </span>
-          <AccessChip person={{ id: f.id, access: f.access }} canSet={canSetAccess} />
           <Link href={`/admin/onboard/${f.id}`} className="pg-btn primary">Onboard</Link>
         </div>
       ))}
@@ -621,7 +604,6 @@ export function PendingInvites({ forms, invites, intakeLinks, canSetAccess }: {
               {[typeOf(i.employmentType), i.expired ? "Expired" : `Sent ${i.createdAt}${i.sentTo ? ` to ${i.sentTo}` : ""}`].filter(Boolean).join(" · ")}
             </span>
           </span>
-          <AccessChip person={{ id: i.id, access: i.access }} canSet={false} />
           <button type="button" className="pg-btn" disabled={pending && busyId === i.id} onClick={() => revoke(i.id, i.email)}>
             {pending && busyId === i.id ? "Revoking…" : "Revoke"}
           </button>
@@ -938,16 +920,12 @@ export function PermissionMatrix({
   permissions,
   grants,
   single = false,
-  adminIncluded,
 }: {
   employees: MatrixEmployee[];
   permissions: MatrixPerm[];
   grants: Record<string, string[]>; // userId -> array of permission keys
   /** One person's page: just their switches, no people list or name card. */
   single?: boolean;
-  /** Switches that come with Admin access: shown on and locked while the person
-   *  holds every one of `core` (they read as Admin). */
-  adminIncluded?: { keys: string[]; core: string[]; note: string };
 }) {
   const [state, setState] = useState<Record<string, Set<string>>>(() => {
     const s: Record<string, Set<string>> = {};
@@ -1018,16 +996,15 @@ export function PermissionMatrix({
       <>
         {error && <p className="adm2-err" role="alert">{error}</p>}
         {permissions.map((p) => {
-          const viaAdmin = !!adminIncluded && adminIncluded.keys.includes(p.key) && adminIncluded.core.every((k) => has(selected.id, k));
-          const on = viaAdmin || has(selected.id, p.key);
+          const on = has(selected.id, p.key);
           return (
             <div key={p.key} className="adm2-wk">
               <span className="adm2-wk-main">
                 <span className="adm2-wk-title">{p.label}</span>
-                {(viaAdmin ? adminIncluded?.note : p.description) && <span className="adm2-wk-sub">{viaAdmin ? adminIncluded?.note : p.description}</span>}
+                {p.description && <span className="adm2-wk-sub">{p.description}</span>}
               </span>
-              <button type="button" role="switch" aria-checked={on} aria-label={viaAdmin ? `${p.label} (included with Admin)` : p.label}
-                className={`adm2-sw${on ? " on" : ""}`} disabled={viaAdmin} onClick={() => toggle(selected.id, p.key)} />
+              <button type="button" role="switch" aria-checked={on} aria-label={p.label}
+                className={`adm2-sw${on ? " on" : ""}`} onClick={() => toggle(selected.id, p.key)} />
             </div>
           );
         })}
