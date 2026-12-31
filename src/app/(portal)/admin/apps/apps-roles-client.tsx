@@ -291,7 +291,7 @@ export function AppsAndRoles({ data }: { data: AppsAndRolesData }) {
       {menu && (
         <RowMenu rect={menu.rect} onClose={() => setMenu(null)}
           items={[
-            { label: "Change apps", onClick: () => { setRoleForm(menu.role); setMenu(null); } },
+            { label: "Edit", onClick: () => { setRoleForm(menu.role); setMenu(null); } },
             ...(menu.role.people === 0 && menu.role.joining === 0 ? [{ label: "Delete role", danger: true, onClick: () => { const r = menu.role; setMenu(null); removeRole(r); } }] : []),
           ]} />
       )}
