@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "../../ui";
 import { AgreementDocument } from "@/app/agreement-view";
 import {
-  BUILTIN_FIELDS, COMPANY_LEGAL_NAME, agreementBlocks, fieldKey, fieldsUsed, knownFieldKeys, sampleValues,
-  type CustomField, type CustomFieldKind,
+  BUILTIN_FIELDS, COMPANY_LEGAL_NAME, EMPLOYMENT_LABEL, EMPLOYMENT_TYPES, agreementBlocks, fieldKey, fieldsUsed, knownFieldKeys, sampleValues,
+  type CustomField, type CustomFieldKind, type EmploymentType,
 } from "@/lib/agreements";
 import { saveAgreementTemplateAction, deleteAgreementTemplateAction, agreementHistoryAction } from "./actions";
 import { RichEditor, type RichEditorHandle } from "./rich-editor";
@@ -20,6 +21,8 @@ export type Initial = {
   customFields: CustomField[];
   signatoryName: string;
   signatoryTitle: string;
+  /** Full time / Internship / Freelance; null if never set. */
+  type: EmploymentType | null;
 };
 
 type Version = Awaited<ReturnType<typeof agreementHistoryAction>>[number];
@@ -27,6 +30,7 @@ type Version = Awaited<ReturnType<typeof agreementHistoryAction>>[number];
 const svg = (d: React.ReactNode) => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const EYE = svg(<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>);
 const CLOCK = svg(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>);
+const BACK = svg(<path d="M15 18l-6-6 6-6" />);
 const DOWN = svg(<path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" />);
 const CHECK = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
 const X = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>;
@@ -40,13 +44,11 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "nume
  * put it where the cursor is), a preview filled with sample details, or the
  * format's history.
  */
-export function AgreementEditor({ initial, formats }: {
-  initial: Initial;
-  formats: { id: string; name: string }[];
-}) {
+export function AgreementEditor({ initial }: { initial: Initial }) {
   const router = useRouter();
   const ed = useRef<RichEditorHandle>(null);
   const [name, setName] = useState(initial.name);
+  const [type, setType] = useState<EmploymentType | null>(initial.type);
   const [title, setTitle] = useState(initial.title);
   const [body, setBody] = useState(initial.body);
   const [touched, setTouched] = useState(false);
@@ -67,7 +69,7 @@ export function AgreementEditor({ initial, formats }: {
   const used = useMemo(() => new Set(fieldsUsed(body)), [body]);
   const known = useMemo(() => knownFieldKeys(custom), [custom]);
   const unknown = [...used].filter((k) => !known.has(k));
-  const dirty = isNew || touched || name !== initial.name || title !== initial.title || signatoryName !== initial.signatoryName
+  const dirty = isNew || touched || name !== initial.name || type !== initial.type || title !== initial.title || signatoryName !== initial.signatoryName
     || signatoryTitle !== initial.signatoryTitle || JSON.stringify(custom) !== JSON.stringify(initial.customFields);
   const fieldCount = [...used].filter((k) => known.has(k)).length;
   const pickable = useMemo(() => [
@@ -103,10 +105,11 @@ export function AgreementEditor({ initial, formats }: {
     setEditing(null); setMsg(null);
   }
 
-  function go(value: string) {
-    if (!value || value === initial.id) return;
-    if (dirty && !isNew && !confirm("You have changes that aren't saved. Leave without saving?")) return;
-    router.push(value.startsWith("new:") ? `/admin/agreements?new=${encodeURIComponent(value.slice(4))}` : `/admin/agreements?id=${value}`);
+  /** Leaving for the list or a copy: ask first if there's something unsaved. */
+  function leave(e: React.MouseEvent) {
+    if (!dirty) return;
+    const what = isNew ? "This format isn't saved yet." : "You have changes that aren't saved.";
+    if (!confirm(`${what} Leave without saving?`)) e.preventDefault();
   }
 
   function openHistory() {
@@ -129,7 +132,7 @@ export function AgreementEditor({ initial, formats }: {
     if (!name.trim()) { setMsg({ ok: false, text: "Name the format first, e.g. Full time - sales." }); return; }
     if (unknown.length) { setMsg({ ok: false, text: `Not a field: ${unknown.map((k) => `{{${k}}}`).join(", ")}. Add ${unknown.length > 1 ? "them" : "it"} as a custom field or fix the spelling.` }); return; }
     startT(async () => {
-      const res = await saveAgreementTemplateAction({ id: initial.id ?? undefined, name, title, body, customFields: custom, signatoryName, signatoryTitle })
+      const res = await saveAgreementTemplateAction({ id: initial.id ?? undefined, name, type, title, body, customFields: custom, signatoryName, signatoryTitle })
         .catch(() => ({ ok: false, message: "The app was just updated. Reload the page and try again.", id: undefined }));
       setMsg({ ok: res.ok, text: res.message || (res.ok ? "Saved." : "Couldn't save it.") });
       if (!res.ok) return;
@@ -150,23 +153,10 @@ export function AgreementEditor({ initial, formats }: {
 
   return (
     <div className="agx">
+      <Link href="/admin/agreements" className="agx-back" onClick={leave}>{BACK}Back to formats</Link>
       <div className="agx-bar">
         <div className="agx-crumb">
-          <select className="agx-type" aria-label="Agreement format" value={initial.id ?? ""} onChange={(e) => go(e.target.value)}>
-            {isNew && <option value="">{name.trim() || "New format"}</option>}
-            {formats.length > 0 && (
-              <optgroup label="Formats">
-                {formats.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-              </optgroup>
-            )}
-            <optgroup label="New format">
-              <option value="new:blank">+ Blank</option>
-              {initial.id && <option value={`new:copy:${initial.id}`}>+ Copy of {initial.name}</option>}
-              <option value="new:draft:FULL_TIME">+ From the employment agreement</option>
-              <option value="new:draft:INTERNSHIP">+ From the internship draft</option>
-              <option value="new:draft:FREELANCE">+ From the freelance draft</option>
-            </optgroup>
-          </select>
+          <h2 className="agx-name">{name.trim() || initial.name || "New format"}</h2>
           <span className={`agx-state${isNew ? "" : " is-on"}`}>{isNew ? "New, not saved" : dirty ? `v${initial.version} · unsaved changes` : `v${initial.version} · saved`}</span>
         </div>
         <div className="agx-acts">
@@ -223,6 +213,26 @@ export function AgreementEditor({ initial, formats }: {
               <input value={name} maxLength={80} placeholder="e.g. Full time - sales" aria-label="Format name" onChange={(e) => setName(e.target.value)} />
             </div>
             <p className="agx-side-p">Shown when you pick an agreement for a joining link.</p>
+
+            <div className="agx-side-h" id="agx-type-h" style={{ marginTop: 14, marginBottom: 6 }}>Type</div>
+            <div className="agx-seg" role="radiogroup" aria-labelledby="agx-type-h"
+              onKeyDown={(e) => {
+                if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+                e.preventDefault();
+                const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+                const i = type ? EMPLOYMENT_TYPES.indexOf(type) : step > 0 ? -1 : 0;
+                const next = EMPLOYMENT_TYPES[(i + step + EMPLOYMENT_TYPES.length) % EMPLOYMENT_TYPES.length];
+                setType(next);
+                (e.currentTarget.querySelector(`[data-type="${next}"]`) as HTMLElement | null)?.focus();
+              }}>
+              {EMPLOYMENT_TYPES.map((t) => (
+                <button key={t} type="button" role="radio" data-type={t} aria-checked={type === t}
+                  tabIndex={type ? (type === t ? 0 : -1) : (t === EMPLOYMENT_TYPES[0] ? 0 : -1)} onClick={() => setType(t)}>
+                  {EMPLOYMENT_LABEL[t]}
+                </button>
+              ))}
+            </div>
+            <p className="agx-side-p">Who it&rsquo;s for. Shown in the list of formats.</p>
 
             <div className="agx-side-h agx-sub">Fields <span>· {fieldCount} used</span></div>
             <p className="agx-side-p">Type {"{{"} in the text, or click one to put it where the cursor is. Signing is blocked while a field is empty.</p>
@@ -293,6 +303,7 @@ export function AgreementEditor({ initial, formats }: {
               <input value={signatoryTitle} maxLength={80} placeholder="Title, e.g. Founder" aria-label="Their title" onChange={(e) => setSignatoryTitle(e.target.value)} />
             </div>
             {unknown.length > 0 && <p className="clm-err">Not a field: {unknown.map((k) => `{{${k}}}`).join(", ")}</p>}
+            {!isNew && <Link href={`/admin/agreements?new=${encodeURIComponent(`copy:${initial.id}`)}`} className="agx-add" onClick={leave} title="Starts a new format from the saved version of this one">Make a copy</Link>}
             {!isNew && <button type="button" className="agx-add agx-del" onClick={() => setDeleting(true)} disabled={pending}>Delete this format</button>}
           </aside>
         )}
