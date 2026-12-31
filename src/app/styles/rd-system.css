@@ -161,49 +161,71 @@ a.rds-notif-text:hover .rds-notif-msg { color: #18181B; }
 /* Your own board in the menu, with the "Who can see your board" button beside it. */
 .fx-share-btn { color: #64748B; }
 .fx-share-btn:hover, .fx-share-btn[aria-expanded="true"] { color: #0F172A; }
-.flt-pop.fx-share { padding: 0; }
-.fx-share-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 16px; font-size: 13.5px; color: #0F172A; }
-.flt-pop .fx-share-title { font-size: 14px; font-weight: 600; }
+.flt-pop.ui-pop.fx-share { padding: 0; border-color: #E5E7EB; border-radius: 16px; box-shadow: 0 16px 40px rgba(15,23,42,.12); }
+.fx-share-body { display: flex; flex-direction: column; padding: 0 0 10px; font-size: 13.5px; color: #0F172A; }
+.fx-share-title { padding: 18px 20px 14px; font-size: 15px; font-weight: 600; }
 .flt-sheet .fx-share-title { display: none; }
-.flt-sheet .fx-share-body { padding: 4px 16px 18px; }
-.fx-share-err { padding: 8px 10px; border-radius: 6px; background: #FEF3F2; color: #B42318; font-size: 13px; }
-.fx-share-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
-.fx-share-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid #F1F5F9; }
-.fx-share-row:last-child { border-bottom: 0; }
+.flt-sheet .fx-share-body { padding: 8px 0 18px; }
+.fx-share-err { margin: 0 20px 10px; padding: 8px 10px; border-radius: 6px; background: #FEF3F2; color: #B42318; font-size: 13px; }
+.fx-share-body > .ui-empty { padding: 4px 20px 10px; }
+/* "Add a teammate": the search, or the picked person as a chip, with the level and Add built into the box. */
+.fx-share-add { position: relative; z-index: 2; margin: 0 20px 6px; }
+.fx-share-addrow { display: flex; align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 6px 0 12px; border: 1px solid #E5E7EB; border-radius: 10px; background: #fff; }
+.fx-share-addrow:focus-within, .fx-share-addrow.has-pick { border-color: #0F172A; box-shadow: 0 0 0 3px rgba(15,23,42,.06); }
+.fx-share-addrow.has-pick { padding-left: 6px; }
+.fx-share-srch { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; color: #94A3B8; }
+.fx-share-srch svg { flex: none; }
+.fx-share-srch input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font: 400 13.5px var(--font-text); color: #0F172A; }
+.fx-share-srch input::placeholder { color: #94A3B8; }
+.fx-share-chip { flex: 0 1 auto; min-width: 0; margin-right: auto; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 2px 0 3px; border-radius: 999px; background: #F4F4F5; font-size: 12.5px; font-weight: 500; }
+.fx-share-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-share-chip-x { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: none; color: #94A3B8; cursor: pointer; }
+.fx-share-chip-x:hover { background: #E4E4E7; color: #0F172A; }
+.fx-share-addbtn { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: #18181B; color: #fff; font: 500 12.5px var(--font-text); cursor: pointer; }
+.fx-share-addbtn:hover:not(:disabled) { background: #27272A; }
+.fx-share-addbtn:disabled { opacity: .6; cursor: default; }
+.fx-share-matches { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid #E5E7EB; border-radius: 10px; background: #fff; max-height: 220px; overflow-y: auto; overscroll-behavior: contain; }
+.fx-share-match { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 8px; border: 0; border-radius: 7px; background: none; text-align: left; font: 400 13.5px var(--font-text); color: #0F172A; cursor: pointer; }
+.fx-share-match:hover, .fx-share-match:focus-visible { background: #F4F4F5; outline: 0; }
+.fx-share-none { padding: 8px 10px; font-size: 13px; color: #64748B; }
+/* People with access */
+.fx-share-sec { padding: 14px 20px 4px; font-size: 12px; font-weight: 500; color: #64748B; }
+.fx-share-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fx-share-row { display: flex; align-items: center; gap: 12px; min-height: 50px; box-sizing: border-box; padding: 9px 14px 9px 20px; }
+.fx-share-av { position: relative; overflow: hidden; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 600; line-height: 1; }
 .fx-share-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .fx-share-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-share-why { font-size: 12px; color: #64748B; }
-.fx-share-level { flex: none; font-size: 12.5px; color: #64748B; }
-.fx-share-select { flex: none; height: 30px; padding: 0 6px; border: 1px solid #E2E8F0; border-radius: 6px; background: #fff; font: 500 12.5px var(--font-text); color: #0F172A; cursor: pointer; }
-.fx-share-select:disabled { opacity: .6; cursor: default; }
-.fx-share-x { flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; color: #64748B; cursor: pointer; }
-.fx-share-x:hover:not(:disabled) { background: #F1F5F9; color: #0F172A; }
-.fx-share-note { font-size: 12px; color: #64748B; }
-.fx-share-give { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid #F1F5F9; }
-.fx-share-label { font-size: 12.5px; font-weight: 600; color: #475569; }
-.fx-share-give-row { display: flex; gap: 8px; }
-.fx-share-give-row .fx-share-select { flex: 1; height: 32px; }
-.fx-share-select.fx-share-person { width: 100%; height: 34px; }
-.fx-share-add { flex: none; }
-.fx-share-seg { flex: none; display: inline-flex; padding: 2px; border-radius: 7px; background: #F1F5F9; }
-.fx-share-seg button { height: 26px; padding: 0 9px; border: 0; border-radius: 5px; background: none; font: 500 12.5px var(--font-text); color: #64748B; cursor: pointer; white-space: nowrap; }
-.fx-share-seg button.on { background: #fff; color: #0F172A; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
-.fx-share-seg button:disabled { cursor: default; opacity: .6; }
-.fx-share-give-row .fx-share-seg { flex: 1; }
-.fx-share-give-row .fx-share-seg button { flex: 1; height: 30px; }
-.fx-share-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid #E2E8F0; border-radius: 8px; background: #fff; color: #94A3B8; }
-.fx-share-search:focus-within { border-color: #94A3B8; }
-.fx-share-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: 400 13.5px var(--font-text); color: #0F172A; }
-.fx-share-matches { list-style: none; margin: -2px 0 0; padding: 4px; border: 1px solid #E2E8F0; border-radius: 8px; max-height: 200px; overflow-y: auto; overscroll-behavior: contain; }
-.fx-share-match { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; text-align: left; font: 400 13.5px var(--font-text); color: #0F172A; cursor: pointer; }
-.fx-share-match:hover, .fx-share-match:focus-visible { background: #F1F5F9; outline: 0; }
-.fx-share-none { padding: 8px 10px; font-size: 13px; color: #64748B; }
-.fx-share-chosen { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 10px; border: 1px solid #E2E8F0; border-radius: 8px; background: #F8FAFC; }
-.fx-share-chosen .fx-share-name { flex: 1; min-width: 0; }
+.fx-share-sub { font-size: 12px; color: #64748B; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-share-level { flex: none; padding: 4px 6px; font-size: 12.5px; color: #94A3B8; white-space: nowrap; }
+/* Level menus: "Can view" in the add box (grey pill) and on each row (plain). */
+.fx-share-lvl-wrap { position: relative; flex: none; display: inline-flex; }
+.fx-share-lvl { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; font: 400 12.5px var(--font-text); color: #334155; white-space: nowrap; cursor: pointer; }
+.fx-share-lvl svg { color: #64748B; }
+.fx-share-lvl:hover:not(:disabled), .fx-share-lvl[aria-expanded="true"] { background: #F4F4F5; color: #0F172A; }
+.fx-share-lvl.is-pill { padding: 0 8px; border-radius: 7px; background: #F4F4F5; }
+.fx-share-lvl.is-pill:hover, .fx-share-lvl.is-pill[aria-expanded="true"] { background: #E4E4E7; }
+.fx-share-lvl:disabled { opacity: .6; cursor: default; }
+.fx-share-lvl:focus-visible, .fx-share-mi:focus-visible, .fx-share-chip-x:focus-visible, .fx-share-addbtn:focus-visible { outline: 2px solid #18181B; outline-offset: 1px; }
+.fx-share-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; min-width: 156px; padding: 4px; box-sizing: border-box; background: #fff; border: 1px solid #ECEEF2; border-radius: 10px; box-shadow: 0 12px 32px -12px rgba(15,23,42,.18), 0 2px 6px rgba(15,23,42,.04); animation: ui-pop-in .14s var(--ease-out, ease); }
+.fx-share-menu.is-up { top: auto; bottom: calc(100% + 4px); }
+.fx-share-mi { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: none; text-align: left; font: 400 13px var(--font-text); color: #0F172A; cursor: pointer; white-space: nowrap; }
+.fx-share-mi:hover, .fx-share-mi:focus-visible { background: #F4F5F7; }
+.fx-share-mi[aria-checked="true"] { font-weight: 500; }
+.fx-share-mi svg { flex: none; color: #18181B; }
+.fx-share-mi.is-danger { color: #B42318; }
+.fx-share-mi.is-danger:hover, .fx-share-mi.is-danger:focus-visible { background: #FEF3F2; }
+.fx-share-msep { height: 1px; margin: 4px 2px; background: #F1F5F9; }
 @media (max-width: 640px) {
-  .fx-share-search, .fx-share-chosen { height: 42px; } .fx-share-search input { font-size: 16px; } .fx-share-seg button { height: 32px; } .fx-share-give-row .fx-share-seg button { height: 36px; } .fx-share-match { padding: 11px 10px; }
-  .fx-share-x { width: 36px; height: 36px; }
-  .fx-share-add { height: 36px; }
+  .fx-share-add { margin: 0 16px 6px; }
+  .fx-share-addrow { height: 46px; }
+  .fx-share-srch input { font-size: 16px; }
+  .fx-share-addbtn, .fx-share-lvl { height: 34px; }
+  .fx-share-chip { height: 30px; } .fx-share-chip-x { width: 28px; height: 28px; }
+  .fx-share-match { min-height: 46px; }
+  .fx-share-mi { min-height: 42px; }
+  .fx-share-sec { padding-left: 16px; padding-right: 16px; }
+  .fx-share-row { padding: 9px 10px 9px 16px; min-height: 54px; }
+  .fx-share-err { margin: 0 16px 10px; }
 }
 
 /* ---------- Team boards: one collapsible card per status ---------- */
