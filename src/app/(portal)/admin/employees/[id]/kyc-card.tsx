@@ -12,7 +12,6 @@ import { audit, type SessionUser } from "@/lib/core";
 // link). Opening the card and each document is written to the audit log.
 
 // Paperwork from before the intake link collected KYC lives in this Drive folder.
-const OLD_KYC_FOLDER_URL = "https://drive.google.com/drive/folders/1qzgtAY_GFlnh1fpTYBsvle9XbV_yLK6G?usp=drive_link";
 
 export function reveal(v: string | null): string {
   if (!v) return "";
@@ -33,9 +32,6 @@ export async function KycCard({ userId, viewer, personEmail }: { userId: string;
           sub="New hires fill it in on the joining link. Admins can fill or edit it here."
           chip={<span className="kyc3-chip is-amber">Not filled yet</span>}
         />
-        <p className="adm2-note kyca-note">
-          Older paperwork is in the <a className="link" href={OLD_KYC_FOLDER_URL} target="_blank" rel="noopener noreferrer">KYC folder on Google Drive</a>.
-        </p>
         <AdminKycForm userId={userId} initial={EMPTY} docs={{ aadhaar: "", pan: "", photo: "" }} />
       </section>
     );
