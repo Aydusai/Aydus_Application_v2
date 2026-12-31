@@ -3,11 +3,10 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { setCheckAction, previewRunAction, startRunAction, revokeToolAction } from "@/app/(portal)/access/actions";
-import { ConfirmDialog } from "@/app/(portal)/confirm";
+import { previewRunAction, startRunAction } from "@/app/(portal)/access/actions";
 import type { PersonAccessData, RunSnapshot } from "@/lib/access/queries";
-import { PHASE_LABEL, TIER_LABELS, type PreviewStep, type Tier } from "@/lib/access/types";
-import { Banner, CardHead, Field, Icon, Modal, StatusPill, Toggle, fmtDay, plural } from "@/app/(portal)/access/ui";
+import { PHASE_LABEL, type PreviewStep } from "@/lib/access/types";
+import { Banner, CardHead, Field, Icon, Modal, fmtDay, plural } from "@/app/(portal)/access/ui";
 import { RunPanel } from "./run-panel";
 
 type Dialog = { kind: "ONBOARD" | "OFFBOARD"; steps: PreviewStep[]; blockers: string[] };
@@ -26,9 +25,9 @@ export function PersonAccess({ data, run = null }: { data: PersonAccessData; run
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [offAll, setOffAll] = useState<PreviewStep[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<{ appId: string; appName: string } | null>(null);
   const p = data.person;
   const busy = data.runs.some((r) => !r.dryRun && OPEN_RUN.includes(r.status));
+  const live = data.tools.filter((t) => t.grant && LIVE.includes(t.grant.status)).length;
 
   const openPreview = (kind: Dialog["kind"]) =>
     startT(async () => {
@@ -59,85 +58,17 @@ export function PersonAccess({ data, run = null }: { data: PersonAccessData; run
       {notice && <Banner kind="ok">{notice}</Banner>}
 
       <section className="pg-card">
-        <CardHead icon={Icon.check} title="Before onboarding" />
-        <CheckRow label="Background check complete" at={p.backgroundCheckAt} by={p.backgroundCheckBy} onSave={(on) => setCheckAction(p.id, "background", on)} onSaved={() => router.refresh()} onError={setError} />
-        <CheckRow label="Employment agreement signed" at={p.agreementSignedAt} by={p.agreementSignedBy} onSave={(on) => setCheckAction(p.id, "agreement", on)} onSaved={() => router.refresh()} onError={setError} />
-        {p.status === "ACTIVE" && data.blockers.length > 0 && (
-          <div className="ax-foot">Onboarding unlocks once you: {data.blockers.join(" ")}</div>
-        )}
-      </section>
-
-      <section className="pg-card">
-        <CardHead icon={Icon.key} title="Tools" sub={plural(data.tools.length, "tool")}>
-          {(p.status === "ACTIVE" || data.hasLiveAccess) && (
+        <CardHead icon={Icon.key} title="Offboard employee" sub={live > 0 ? `Takes away all ${plural(live, "tool")} they have` : "They have no tools to take away"}>
+          {data.hasLiveAccess && (
             <div className="ax-wk-btns">
-              {data.hasLiveAccess && (
-                <button type="button" className="pg-btn ax-danger" disabled={pending || busy} onClick={openOffboardAll}
-                  title={busy ? "A run is already in progress for them." : undefined}>
-                  Offboard from all tools
-                </button>
-              )}
-              {p.status === "ACTIVE" && <button type="button" className="pg-btn primary" disabled={pending} onClick={() => openPreview("ONBOARD")}>Onboard…</button>}
+              <button type="button" className="pg-btn ax-danger" disabled={pending || busy} onClick={openOffboardAll}
+                title={busy ? "A run is already in progress for them." : undefined}>
+                Offboard from all tools
+              </button>
             </div>
           )}
         </CardHead>
-        <div className="sb-scroll ax-scroll">
-          <table className="sb-t">
-            <thead>
-              <tr>
-                <th scope="col" style={{ width: "30%" }}>App</th>
-                <th scope="col" style={{ width: "24%" }}>Tier</th>
-                <th scope="col" style={{ width: "20%" }}>Status</th>
-                <th scope="col" style={{ width: "26%" }}>Detail</th>
-                <th scope="col" style={{ width: 90 }}><span className="sr-only">Remove</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.tools.length === 0 && <tr><td colSpan={5}><span className="ax-none">No tools switched on yet.</span></td></tr>}
-              {data.tools.map((t) => (
-                <tr key={t.appId}>
-                  <td><span className="ax-stack"><span>{t.appName}</span><span className="ax-soft">{t.category}{t.enabled ? "" : " · switched off"}</span></span></td>
-                  <td>{TIER_LABELS[t.tier as Tier] ?? t.tier}</td>
-                  <td>{t.grant ? <StatusPill status={t.grant.status} /> : <span className="ax-none">Not granted</span>}</td>
-                  <td>
-                    {t.grant?.lastError ? <span className="ax-err-text">{t.grant.lastError}</span>
-                      : t.grant?.grantedAt && t.grant.status === "ACTIVE" ? <span className="ax-soft">Since {fmtDay(t.grant.grantedAt)}{t.grant.level !== t.roleLevel && t.roleLevel ? ` · level differs (${t.grant.level})` : ""}</span>
-                      : t.grant?.revokedAt ? <span className="ax-soft">Removed {fmtDay(t.grant.revokedAt)}</span>
-                      : "-"}
-                  </td>
-                  <td className="clm-acts">
-                    {t.grant && LIVE.includes(t.grant.status) && (
-                      <button type="button" className="pg-btn ax-danger" disabled={pending || busy}
-                        title={busy ? "A run is already in progress for them." : `Take ${t.appName} away from ${p.name}`}
-                        onClick={() => setRemoving({ appId: t.appId, appName: t.appName })}>Remove</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </section>
-
-      {removing && (
-        <ConfirmDialog
-          title={`Remove ${removing.appName} from ${p.name}?`}
-          body={`Only ${removing.appName} is taken away. ${p.name} stays active in the portal and keeps every other tool.`}
-          confirmLabel={`Remove ${removing.appName}`}
-          pending={pending}
-          onCancel={() => setRemoving(null)}
-          onConfirm={() => startT(async () => {
-            const target = removing;
-            const res = await revokeToolAction(p.id, target.appId).catch(() => ({ ok: false, message: "Couldn't start that. Reload and try again." }));
-            setRemoving(null);
-            if (!res.ok) { setError(res.message ?? "Couldn't remove it."); return; }
-            setError("");
-            setNotice(res.message ?? `Removing ${target.appName}.`);
-            router.refresh();
-            [2000, 5000, 10000, 20000].forEach((ms) => setTimeout(() => router.refresh(), ms));
-          })}
-        />
-      )}
 
       {run && <RunPanel key={run.snapshot.id} initial={run.snapshot} mayDecide={run.mayDecide} latest={run.latest} />}
       {data.runs.length > 1 && (
@@ -169,32 +100,6 @@ export function PersonAccess({ data, run = null }: { data: PersonAccessData; run
         />
       )}
     </>
-  );
-}
-
-// Flips the moment it's clicked and saves in the background, instead of
-// spinning until the whole page has reloaded. Flips back if the save fails.
-function CheckRow({ label, at, by, onSave, onSaved, onError }: {
-  label: string; at: string | null; by: string | null; onSave: (on: boolean) => Promise<Res>; onSaved: () => void; onError: (m: string) => void;
-}) {
-  const [on, setOn] = useState(!!at);
-  const [markedAt, setMarkedAt] = useState(at);
-  const [markedBy, setMarkedBy] = useState(by);
-  const flip = () => {
-    const next = !on;
-    setOn(next); setMarkedAt(next ? new Date().toISOString() : null); setMarkedBy(null); onError("");
-    onSave(next)
-      .then((res) => { if (!res.ok) { setOn(!next); setMarkedAt(at); setMarkedBy(by); onError(res.message ?? "Couldn't save that."); } else onSaved(); })
-      .catch(() => { setOn(!next); setMarkedAt(at); setMarkedBy(by); onError("Couldn't save that. The app may have just been updated: reload the page and try again."); });
-  };
-  return (
-    <div className="ax-wk">
-      <Toggle on={on} label={label} onClick={flip} />
-      <span className="ax-wk-main" style={{ gap: 0 }}>
-        <span className="ax-wk-title">{label}</span>
-        <span className="ax-soft">{on && markedAt ? `Marked ${fmtDay(markedAt)}${markedBy ? ` by ${markedBy}` : ""}` : "Not yet"}</span>
-      </span>
-    </div>
   );
 }
 

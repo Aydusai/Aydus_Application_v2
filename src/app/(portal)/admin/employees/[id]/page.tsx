@@ -185,13 +185,10 @@ export default async function EditEmployeePage({ params, searchParams }: {
         </section>
       )}
 
-      {/* Not on the locked design: tool access (job role, checks, tools, runs) for this person, kept below. */}
+      {/* Offboarding and runs only: checks are asked on the Onboard page, and tools show under Apps and roles. */}
       {showAccess && accessData && (
         <div className="adm2-legacy adm2-sec" id="tools">
-          <div id="access" style={{ scrollMarginTop: 16 }}>
-            <h2 className="pg-card-title">Access</h2>
-            <p className="pg-card-sub" style={{ margin: "2px 0 0" }}>Job role, checks, tool access, and onboarding or offboarding runs.</p>
-          </div>
+          <div id="access" style={{ scrollMarginTop: 16 }} />
           <PersonAccess data={accessData} run={shownRun} />
         </div>
       )}
