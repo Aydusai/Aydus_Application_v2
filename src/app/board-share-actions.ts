@@ -18,12 +18,16 @@ export type BoardAccessRow = {
   level: BoardLevel;
   /** Fixed rows come from elsewhere and can't be changed here. */
   fixed: boolean;
+  /** Their job title, when they've set one. */
+  title: string | null;
 };
 export type BoardAccessData = {
   ok: true;
+  /** The board's owner, shown first (always has full access). */
+  owner: { id: string; name: string; title: string | null };
   rows: BoardAccessRow[];
   /** Who the owner can still give access to. */
-  people: { id: string; name: string }[];
+  people: { id: string; name: string; title: string | null }[];
   isPrivate: boolean;
   /** Whether the viewer may give, change or take back access (owner or Super Admin). */
   canManage: boolean;
@@ -89,38 +93,40 @@ export async function listMyBoardAccessAction(boardId?: string): Promise<BoardAc
     prisma.user.findUnique({
       where: { id: ownerId },
       select: {
-        manager: { select: { id: true, name: true, email: true, status: true } },
-        managers: { select: { manager: { select: { id: true, name: true, email: true, status: true } } } },
+        name: true, email: true, designation: true,
+        manager: { select: { id: true, name: true, email: true, status: true, designation: true } },
+        managers: { select: { manager: { select: { id: true, name: true, email: true, status: true, designation: true } } } },
       },
     }),
     // "All team boards", from the person's role or their own toggles.
     prisma.user.findMany({
       where: { ...STAFF, id: { not: ownerId }, OR: [{ userPermissions: { some: teamKey } }, { role: { permissions: { some: teamKey } } }] },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, designation: true },
     }),
     prisma.user.findMany({
       where: { status: "ACTIVE", role: { name: "SUPER_ADMIN" }, id: { not: ownerId } },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, designation: true },
     }),
     prisma.boardMember.findMany({
       where: { boardId: board.id, userId: { not: ownerId } },
-      select: { level: true, user: { select: { id: true, name: true, email: true, status: true, deletedAt: true } } },
+      select: { level: true, user: { select: { id: true, name: true, email: true, status: true, deletedAt: true, designation: true } } },
     }),
-    prisma.user.findMany({ where: { ...STAFF, id: { not: ownerId } }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { ...STAFF, id: { not: ownerId } }, select: { id: true, name: true, email: true, designation: true }, orderBy: { name: "asc" } }),
   ]);
 
   const rows: BoardAccessRow[] = [];
   const seen = new Set<string>();
-  const add = (u: { id: string; name: string | null; email: string }, reason: string, level: BoardLevel, fixed: boolean) => {
+  const titleOf = (u: { designation?: string | null }) => u.designation?.trim() || null;
+  const add = (u: { id: string; name: string | null; email: string; designation?: string | null }, reason: string, level: BoardLevel, fixed: boolean) => {
     if (seen.has(u.id)) return;
     seen.add(u.id);
-    rows.push({ id: u.id, name: nameOf(u), reason, level, fixed });
+    rows.push({ id: u.id, name: nameOf(u), reason, level, fixed, title: titleOf(u) });
   };
   // A private board is closed to managers and "All team boards" (it was made
   // private before this screen existed); only the people given access see it.
   if (!board.isPrivate) {
     const mgrs = [self?.manager, ...(self?.managers ?? []).map((m) => m.manager)]
-      .filter((m): m is { id: string; name: string | null; email: string; status: string } => !!m && m.status === "ACTIVE" && m.id !== ownerId);
+      .filter((m): m is { id: string; name: string | null; email: string; status: string; designation: string | null } => !!m && m.status === "ACTIVE" && m.id !== ownerId);
     for (const m of mgrs) add(m, mine ? "Your manager" : "Manager", "EDIT", true);
     for (const u of allTeam.sort((a, b) => nameOf(a).localeCompare(nameOf(b)))) add(u, "All team boards", "EDIT", true);
   }
@@ -130,8 +136,9 @@ export async function listMyBoardAccessAction(boardId?: string): Promise<BoardAc
     .sort((a, b) => nameOf(a.user).localeCompare(nameOf(b.user)));
   for (const g of given) add(g.user, "Given access", boardLevelOf(g.level), false);
 
-  const people = !canManage ? [] : staff.filter((u) => !seen.has(u.id)).map((u) => ({ id: u.id, name: nameOf(u) }));
-  return { ok: true, rows, people, isPrivate: board.isPrivate, canManage, mine };
+  const people = !canManage ? [] : staff.filter((u) => !seen.has(u.id)).map((u) => ({ id: u.id, name: nameOf(u), title: titleOf(u) }));
+  const owner = { id: ownerId, name: self ? nameOf(self) : "Owner", title: self ? titleOf(self) : null };
+  return { ok: true, owner, rows, people, isPrivate: board.isPrivate, canManage, mine };
 }
 
 /** Give someone access to a board (yours, or any as Super Admin), or change what they can do there. */
@@ -141,7 +148,7 @@ export async function setMyBoardAccessAction(userId: string, level: string, boar
   if (!t.canManage) return { ok: false, message: "Only the board's owner or an admin can change this." };
   const { user, board } = t;
   if (typeof userId !== "string" || !userId || userId === board.ownerId) return { ok: false, message: "Pick someone else." };
-  if (level !== "VIEW" && level !== "EDIT") return { ok: false, message: "Pick View only or Can edit." };
+  if (level !== "VIEW" && level !== "EDIT") return { ok: false, message: "Pick Can view or Can edit." };
   const target = await prisma.user.findFirst({ where: { id: userId, ...STAFF }, select: { id: true, email: true } });
   if (!target) return { ok: false, message: "That person can't be given access." };
   await prisma.boardMember.upsert({
