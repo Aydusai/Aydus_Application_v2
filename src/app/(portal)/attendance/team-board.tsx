@@ -27,18 +27,19 @@ const ARROW = (d: "l" | "r") => (
 );
 
 /** What a cell shows: Office when they tapped in, otherwise time away. */
-function CellMark({ c }: { c: BoardCell }) {
+function CellMark({ c, plainLeave = false }: { c: BoardCell; plainLeave?: boolean }) {
   if (c.tapped) return <span className="wb-soft">Office</span>;
-  return <StatusMark c={c} />;
+  return <StatusMark c={c} plainLeave={plainLeave} />;
 }
 
-function StatusMark({ c }: { c: BoardCell }) {
+// plainLeave: every kind of leave reads just "Leave" (Home, which everyone sees).
+function StatusMark({ c, plainLeave = false }: { c: BoardCell; plainLeave?: boolean }) {
   const p = c.pending ? " is-pending" : "";
   switch (c.status) {
     case "WFH": return <span className={`wb-soft${p}`}>WFH</span>;
     case "REMOTE": return <span className="wb-soft">Remote</span>;
-    case "EL": return <span className={`wb-leave${p}`}>Earned leave</span>;
-    case "SL": return <span className={`wb-leave${p}`}>Sick leave</span>;
+    case "EL": return <span className={`wb-leave${p}`}>{plainLeave ? "Leave" : "Earned leave"}</span>;
+    case "SL": return <span className={`wb-leave${p}`}>{plainLeave ? "Leave" : "Sick leave"}</span>;
     case "LEAVE": return <span className={`wb-leave${p}`}>Leave</span>;
     default: return null; // in office, holiday, Sunday
   }
@@ -52,7 +53,7 @@ function StatusMark({ c }: { c: BoardCell }) {
  * Only leave gets a colour. Holidays and Sundays are shaded columns with a
  * grey "-" in every cell.
  */
-export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekChange, maxRows }: {
+export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekChange, maxRows, plainLeave = false }: {
   /** Only the signed-in person's own row (any employee). */
   mine?: boolean;
   /** Card heading; "Who's in" for the team, "Your week" for `mine`. */
@@ -65,6 +66,8 @@ export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekC
   onWeekChange?: (monday: string) => void;
   /** Show at most this many people, and scroll inside the card for the rest. */
   maxRows?: number;
+  /** Show every kind of leave as just "Leave". */
+  plainLeave?: boolean;
 } = {}) {
   // The Monday of the week shown.
   const [week, setWeek] = useState(() => mondayOf(todayIST()));
@@ -168,10 +171,10 @@ export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekC
                     const day = data.days[i];
                     const h = parts(day);
                     const tapTip = c.taps ? `. ${c.taps.office ? "Office swipe" : "App entry"}${c.taps.office && c.taps.app ? " and app" : ""} ${c.taps.first}${c.taps.last ? `, last ${c.taps.last}` : ""}` : "";
-                    const tip = `${r.name}, ${h.weekday} ${h.day} ${h.month}: ${BOARD_LABEL[c.status].long}${c.note ? ` (${c.note})` : ""}${c.pending ? ", waiting for approval" : ""}${tapTip}`;
+                    const tip = `${r.name}, ${h.weekday} ${h.day} ${h.month}: ${plainLeave && (c.status === "EL" || c.status === "SL") ? "Leave" : BOARD_LABEL[c.status].long}${c.note ? ` (${c.note})` : ""}${c.pending ? ", waiting for approval" : ""}${tapTip}`;
                     return (
                       <td key={day} className={shaded(day) ? "is-shade" : day === data.today ? "is-today" : undefined} aria-label={tip}>
-                        {shaded(day) ? <span className="wb-dash" aria-hidden="true">-</span> : <CellMark c={c} />}
+                        {shaded(day) ? <span className="wb-dash" aria-hidden="true">-</span> : <CellMark c={c} plainLeave={plainLeave} />}
                       </td>
                     );
                   })}
