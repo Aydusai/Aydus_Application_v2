@@ -87,8 +87,12 @@ const CHEV = (open: boolean) => (
 /** A yes / no question in front of something that can't be taken back. */
 type Ask = { title: string; body: string; confirmLabel: string; tone?: "danger" | "primary"; run: () => void };
 
-/** Admin: the whole team's attendance - office swipes and online taps together - with upload, download and corrections. */
-export function TeamAttendance() {
+/**
+ * The whole team's attendance - office swipes and online taps together - with
+ * download. `canEdit` (Administration too) adds upload, name matching and
+ * corrections; the server checks both.
+ */
+export function TeamAttendance({ canEdit = false }: { canEdit?: boolean }) {
   const [people, setPeople] = useState<PickerPerson[]>([]);
   // Empty means everyone.
   const [personId, setPersonId] = useState("");
@@ -123,6 +127,7 @@ export function TeamAttendance() {
   }, []);
 
   function loadUnverified() {
+    if (!canEdit) return;
     startTransition(async () => {
       const res = await listUnverifiedAttendanceAction();
       if (res.ok) {
@@ -212,7 +217,7 @@ export function TeamAttendance() {
       {error && <div className="rda-note is-err" role="alert">{error}</div>}
       {notice && <div className="rda-note is-ok" role="status">{notice}</div>}
 
-      {unverified.length > 0 && (
+      {canEdit && unverified.length > 0 && (
         <section className="pg-card rda-card" aria-labelledby="rda-unv-h" ref={unvRef}>
           <div className="pg-card-head">
             <span className="pg-ico" aria-hidden="true">
@@ -282,8 +287,10 @@ export function TeamAttendance() {
           reloadKey={boardKey}
           onWeekChange={(monday) => { setCustom(null); setMonth(monday.slice(0, 7)); }}
           actions={<>
-            <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
-            <button type="button" className="pg-btn" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
+            {canEdit && <>
+              <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+              <button type="button" className="pg-btn" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
+            </>}
             {/* Add entry removed (30 Dec 2026); the entry dialog stays for later. */}
             <button type="button" className="pg-btn primary" disabled={pending} title={`Download everyone for ${monthLabel(month)}`} onClick={() => download("all")}>Download all</button>
           </>}
@@ -300,8 +307,10 @@ export function TeamAttendance() {
             {rows && <div className="pg-card-sub">{groups.length} day{groups.length === 1 ? "" : "s"} with entries</div>}
           </div>
           <div className="rda-bal-acts">
-            <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
-            <button type="button" className="pg-btn" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
+            {canEdit && <>
+              <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+              <button type="button" className="pg-btn" disabled={pending} onClick={() => fileRef.current?.click()}>Upload office sheet</button>
+            </>}
             <button type="button" className="pg-btn" disabled={pending} onClick={() => setAdding({ userId: personId, date: todayISOLocal() })}>Add entry</button>
             {personId && (
               <button type="button" className="pg-btn primary" disabled={pending} onClick={() => download("selected")}>Download selected</button>
@@ -371,7 +380,7 @@ export function TeamAttendance() {
                           </td>
                           <td className="rda-nowrap">{span ?? <span className="att-dwk">-</span>}</td>
                           <td style={{ textAlign: "right" }}>
-                            <button type="button" className="rda-lnk" aria-pressed={isEditing} onClick={(e) => { e.stopPropagation(); toggleEdit(g.key); }}>{isEditing ? "Done" : "Edit"}</button>
+                            {canEdit && <button type="button" className="rda-lnk" aria-pressed={isEditing} onClick={(e) => { e.stopPropagation(); toggleEdit(g.key); }}>{isEditing ? "Done" : "Edit"}</button>}
                           </td>
                         </tr>
                         {isOpen && (

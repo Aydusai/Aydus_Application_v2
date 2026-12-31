@@ -90,8 +90,16 @@ function addDays(iso: string, n: number): string {
   return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
 }
 
-export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", initialTeamView = "records", initialHolidays = false }: {
-  isAdmin: boolean; isApprover: boolean; initialTab?: AttendanceTab; initialTeamView?: TeamView; initialHolidays?: boolean;
+export function AttendanceClient({ canRequest = true, canTeam, canEditTeam, canEditHolidays, isApprover, initialTab = "apply", initialTeamView = "records", initialHolidays = false }: {
+  /** May apply for leave or WFH: always for full-time people, "Request leave" for interns and freelancers. */
+  canRequest?: boolean;
+  /** "View team attendance" (or Super Admin): the Team Records views. */
+  canTeam: boolean;
+  /** Changing things inside Team Records (also needs Administration). */
+  canEditTeam: boolean;
+  /** "Edit Holidays" (or Super Admin): the Edit button in the Holidays popup. */
+  canEditHolidays: boolean;
+  isApprover: boolean; initialTab?: AttendanceTab; initialTeamView?: TeamView; initialHolidays?: boolean;
 }) {
   const [tab, setTabState] = useState<AttendanceTab>(initialTab);
   // Team is a view of its own; Back returns to the tab you came from.
@@ -189,8 +197,8 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
           <div className="att-pg-top">
             <h1 className="pg-title">Attendance</h1>
             <div className="rda-head-btns">
-              {/* Admin-only. Not rendered for anyone else, and every action behind it refuses non-admins on the server too. */}
-              {isAdmin && (
+              {/* "View team attendance" only. Not rendered for anyone else, and every action behind it refuses them on the server too. */}
+              {canTeam && (
                 <button type="button" className="pg-btn" onClick={() => setTab("team")}>
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5" /></svg>
                   Team Records
@@ -222,20 +230,22 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
           <>
             {balances && <BalanceCard b={balances} />}
             <div className="rda-apply-cols">
-              <ApplyForm balances={balances} onSubmitted={() => { loadBalances(); loadMine(); }} />
+              {canRequest
+                ? <ApplyForm balances={balances} onSubmitted={() => { loadBalances(); loadMine(); }} />
+                : <div className="rda-note is-info" role="status">Requesting leave isn&rsquo;t turned on for you yet. Ask an admin to turn on Request leave.</div>}
               <RequestList rows={mine} error={mineError} onCancel={cancel} />
             </div>
           </>
         )}
 
-        {tab === "team" && isAdmin && (
+        {tab === "team" && canTeam && (
           <>
             <div className="rda-seg" role="group" aria-label="Team view">
               {([["records", "Leave records"], ["balances", "Leave balances"], ["attendance", "Attendance"]] as const).map(([k, label]) => (
                 <button key={k} type="button" className={teamView === k ? "on" : ""} aria-pressed={teamView === k} onClick={() => setTeamView(k)}>{label}</button>
               ))}
             </div>
-            {teamView === "records" ? <TeamRecords /> : teamView === "balances" ? <TeamBalances /> : <TeamAttendance />}
+            {teamView === "records" ? <TeamRecords canEdit={canEditTeam} /> : teamView === "balances" ? <TeamBalances canEdit={canEditTeam} /> : <TeamAttendance canEdit={canEditTeam} />}
           </>
         )}
 
@@ -243,7 +253,7 @@ export function AttendanceClient({ isAdmin, isApprover, initialTab = "apply", in
       {reviewOpen && waiting.length > 0 && (
         <ReviewPopup rows={waiting} error={approveError} onDecide={decide} onClose={() => setReviewOpen(false)} />
       )}
-      {holOpen && <HolidaysPopup rows={holidays} isAdmin={isAdmin} onChange={loadHolidays} onClose={() => setHolOpen(false)} />}
+      {holOpen && <HolidaysPopup rows={holidays} canEdit={canEditHolidays} onChange={loadHolidays} onClose={() => setHolOpen(false)} />}
     </>
   );
 }
@@ -560,7 +570,7 @@ const CLOCK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke
 
 const DOTS = <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>;
 
-/** The "..." on a holiday row in edit mode: Rename, Change date, Remove (admins only; the server checks that too). */
+/** The "..." on a holiday row in edit mode: Rename, Change date, Remove ("Edit Holidays" only; the server checks that too). */
 function HolidayMenu({ label, pending, onRename, onMove, onRemove }: { label: string; pending: boolean; onRename: () => void; onMove: () => void; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
@@ -579,11 +589,11 @@ function HolidayMenu({ label, pending, onRename, onMove, onRemove }: { label: st
 
 /**
  * The holiday calendar as a centred popup over the Attendance page. Everyone
- * sees the same read-only list; admins get "Edit", which shows the add row
- * and each row's "..." menu, and turns into "Done". The server checks admin
- * on every change, and removing a holiday is soft (the row is kept).
+ * sees the same read-only list; "Edit Holidays" holders (and the Super Admin)
+ * get "Edit", which shows the add row and each row's "..." menu, and turns
+ * into "Done". The server checks the same on every change, and removing a holiday is soft (the row is kept).
  */
-function HolidaysPopup({ rows, isAdmin, onChange, onClose }: { rows: HolidayRow[] | null; isAdmin: boolean; onChange: () => void; onClose: () => void }) {
+function HolidaysPopup({ rows, canEdit, onChange, onClose }: { rows: HolidayRow[] | null; canEdit: boolean; onChange: () => void; onClose: () => void }) {
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState("");
   const [name, setName] = useState("");
@@ -639,7 +649,7 @@ function HolidaysPopup({ rows, isAdmin, onChange, onClose }: { rows: HolidayRow[
         <div className="flt-dialog-head">
           <h3 id="rdm-hol-h" className="flt-dialog-title">Holidays</h3>
           <span className="rdm-hol-acts">
-            {isAdmin && (
+            {canEdit && (
               <button type="button" className="pg-btn" aria-pressed={editing} onClick={() => { setEditing((v) => !v); setEdit(null); setError(null); }}>
                 {editing ? "Done" : (
                   <>
@@ -654,7 +664,7 @@ function HolidaysPopup({ rows, isAdmin, onChange, onClose }: { rows: HolidayRow[
         </div>
         <div className="flt-dialog-body">
           {error && <div className="rda-note is-err rdm-hol-note" role="alert">{error}</div>}
-          {isAdmin && editing && (
+          {canEdit && editing && (
             <div className="rdm-hol-add">
               <div className="rda-field rdm-hol-add-date">
                 <label htmlFor="rdm-hol-date">Date</label>
@@ -698,7 +708,7 @@ function HolidaysPopup({ rows, isAdmin, onChange, onClose }: { rows: HolidayRow[
                     <span className="rda-hol-date"><span className="rda-hol-d">{dayMonth(r.date)}</span> <span className="rda-hol-wk">{fmtWeekday(r.date).slice(0, 3)}</span></span>
                     <span className="rda-hol-name">{r.label}</span>
                     {r.id === nextId && <span className="att-tag is-holiday">Next</span>}
-                    {isAdmin && editing && (
+                    {canEdit && editing && (
                       <HolidayMenu label={r.label} pending={pending}
                         onRename={() => setEdit({ id: r.id, focus: "name", date: r.date, label: r.label })}
                         onMove={() => setEdit({ id: r.id, focus: "date", date: r.date, label: r.label })}

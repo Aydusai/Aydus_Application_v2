@@ -4,7 +4,7 @@ import Google from "next-auth/providers/google";
 import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPasswordAsync, burnPasswordCheck, needsRehash } from "@/lib/password";
-import { ROLES, PERMISSIONS, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS } from "@/lib/core";
+import { ROLES, PERMISSIONS, DEFAULT_GRANTS, EMPLOYEE_DEFAULT_PERMISSIONS, effectivePermissions } from "@/lib/core";
 
 /** Wrong passwords allowed per email in the window before sign-in pauses for it. */
 const MAX_FAILED_LOGINS = 8;
@@ -283,18 +283,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.status = dbUser.status;
           token.userType = dbUser.userType ?? "EMPLOYEE";
 
-          if (dbUser.role?.name === "SUPER_ADMIN") {
-            token.permissions = [
-              "timeoff.request", "timeoff.approve", "timeoff.view_records",
-              "sheets.manage",
-              "tickets.view_all",
-              "users.view", "users.manage", "permissions.manage"
-            ];
-          } else {
-            const roleKeys = dbUser.role?.permissions.map((rp) => rp.permission.key) ?? [];
-            const userKeys = dbUser.userPermissions.map((up) => up.permission.key) ?? [];
-            token.permissions = Array.from(new Set([...roleKeys, ...userKeys]));
-          }
+          // Administration's older switches follow admin.access, and Request
+          // leave is always on for full-time people (see effectivePermissions).
+          token.permissions = effectivePermissions({
+            role: dbUser.role?.name ?? "EMPLOYEE",
+            userType: dbUser.userType,
+            employmentType: dbUser.employmentType,
+            roleKeys: dbUser.role?.permissions.map((rp) => rp.permission.key) ?? [],
+            userKeys: dbUser.userPermissions.map((up) => up.permission.key) ?? [],
+          });
         } else {
           // The account no longer exists - strip its authority rather than let
           // the previously-issued token keep working until it expires.

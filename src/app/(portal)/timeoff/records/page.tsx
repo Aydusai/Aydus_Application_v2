@@ -7,7 +7,7 @@ import { LeaveRecordsTable, type RecordRow, type Person } from "./records-client
 /**
  * The full history of decided leave, split out from the main Time Off screen so
  * that page stays about what needs doing now. Reached by the "Leave records"
- * button there, and gated by "View leave records".
+ * button there, and gated by "View team attendance" (timeoff.view_records).
  */
 export default async function LeaveRecordsPage({ searchParams }: { searchParams: Promise<{ legacy?: string }> }) {
   const user = await requireUser();
@@ -16,7 +16,9 @@ export default async function LeaveRecordsPage({ searchParams }: { searchParams:
   const { legacy } = await searchParams;
   if (!(legacy === "1" && isAdminAccess(user))) redirect("/attendance?tab=apply");
   if (!can(user, "timeoff.view_records")) redirect("/?denied=1");
-  const canDecide = can(user, "timeoff.approve");
+  // Editing and deleting old records is record keeping, Administration's job
+  // (already required above); deciding leave is the managers'.
+  const canDecide = isAdminAccess(user);
 
   const [records, staff] = await Promise.all([
     // Approved leave only. A denied request is leave that never happened, so it

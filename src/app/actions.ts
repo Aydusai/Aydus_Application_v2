@@ -47,7 +47,7 @@ import {
   ensureSpaceBoard,
   sendIntakeSubmittedEmail,
 } from "@/lib/core";
-import { isManagerOf, personalBoardLevel } from "@/lib/core";
+import { isManagerOf, personalBoardLevel, canRequestLeaveNow, needsLeaveGrant, VISIBLE_PERMISSIONS } from "@/lib/core";
 import { hashPassword, verifyPassword, generateTempPassword } from "@/lib/password";
 import { findUsableInvite, findUsableOnboardingInvite, hashInviteToken } from "@/lib/invites";
 import { notifyIntakeSubmitted } from "@/lib/access/approvals";
@@ -81,7 +81,7 @@ export async function submitLeaveAction(input: {
   reason?: string;
 }): Promise<SubmitResult> {
   const user = await requireUser();
-  if (!can(user, "timeoff.request")) {
+  if (!(await canRequestLeaveNow(user.id))) {
     return { ok: false, message: "You don't have permission to request leave." };
   }
   const res = await createLeaveRequest(user.id, input);
@@ -94,8 +94,11 @@ export async function decideLeaveAction(
   action: "approve" | "deny"
 ): Promise<DecisionResult> {
   const user = await requireUser();
-  if (!can(user, "timeoff.approve")) {
-    return { ok: false, message: "You don't have permission to approve leave." };
+  // Leave is decided by the requester's manager(s), or the Super Admin.
+  const req = await prisma.leaveRequest.findUnique({ where: { id: requestId }, select: { userId: true } });
+  if (!req) return { ok: false, message: "We couldn't find that leave request." };
+  if (user.role !== "SUPER_ADMIN" && !(await isManagerOf(user.id, req.userId))) {
+    return { ok: false, message: "Only their manager can decide this request." };
   }
   const res = await decideLeaveRequest({
     requestId,
@@ -134,7 +137,7 @@ export async function suggestLeaveSplitAction(
   endDate: string
 ): Promise<{ ok: false; message: string } | { ok: true; workingDays: number; paidDays: number; unpaidDays: number }> {
   const actor = await requireUser();
-  if (!can(actor, "timeoff.approve")) return { ok: false, message: "You can’t record leave." };
+  if (!isAdminAccess(actor)) return { ok: false, message: "You can’t record leave." };
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, message: "Employee not found." };
@@ -193,7 +196,7 @@ export async function suggestLeaveSplitAction(
  */
 export async function addLeaveRecordAction(input: AddLeaveInput): Promise<Result> {
   const actor = await requireUser();
-  if (!can(actor, "timeoff.approve")) return { ok: false, message: "You can’t record leave." };
+  if (!isAdminAccess(actor)) return { ok: false, message: "You can’t record leave." };
 
   const parsed = addLeaveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
@@ -276,7 +279,7 @@ export type LeaveRecordInput = z.infer<typeof leaveRecordSchema>;
  */
 export async function updateLeaveRecordAction(id: string, input: LeaveRecordInput): Promise<Result> {
   const actor = await requireUser();
-  if (!can(actor, "timeoff.approve")) {
+  if (!isAdminAccess(actor)) {
     return { ok: false, message: "You can’t edit leave records." };
   }
   const rec = await prisma.leaveRequest.findUnique({ where: { id }, include: { user: true } });
@@ -332,7 +335,7 @@ export async function updateLeaveRecordAction(id: string, input: LeaveRecordInpu
 /** Permanently delete a decided leave record (admin/approver only). */
 export async function deleteLeaveRecordAction(id: string): Promise<Result> {
   const actor = await requireUser();
-  if (!can(actor, "timeoff.approve")) {
+  if (!isAdminAccess(actor)) {
     return { ok: false, message: "You can’t delete leave records." };
   }
   const rec = await prisma.leaveRequest.findUnique({ where: { id }, include: { user: true } });
@@ -657,10 +660,10 @@ export async function resetPasswordWithTokenAction(rawToken: string, newPassword
 }
 
 /**
- * Who may edit, reset or delete whom. Managing employees ("users.manage") is a
- * smaller grant than handing out permissions ("permissions.manage"), so it must
- * not reach accounts above it: only the Super Admin touches the Super Admin,
- * and only someone who can manage permissions touches an account that can.
+ * Who may edit, reset or delete whom. Both older switches ("users.manage" and
+ * "permissions.manage") resolve through Administration (admin.access) now, but
+ * the rule stays: only the Super Admin touches the Super Admin, and only
+ * someone with Administration touches an account that has it.
  * Otherwise an employee manager could change an admin's email, reset their
  * password and sign in as them. Returns why not, or null when allowed.
  */
@@ -676,8 +679,9 @@ async function guardTargetAccount(actor: { id: string; role: string; permissions
   if (!t) return null;
   if (t.role.name === "SUPER_ADMIN") return "Only the Super Admin can change the Super Admin account.";
   const keys = [...t.role.permissions, ...t.userPermissions].map((x) => x.permission.key);
-  if (keys.includes("permissions.manage") && !actor.permissions.includes("permissions.manage")) {
-    return "Only someone who can toggle permissions can change this admin's account.";
+  // "Administration" (admin.access) replaced Toggle permissions; the older key no longer counts.
+  if (keys.includes("admin.access") && !isAdminAccess(actor)) {
+    return "Only someone with Administration can change this admin's account.";
   }
   return null;
 }
@@ -710,7 +714,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
     if (nextRole.name === "SUPER_ADMIN") {
       return { ok: false, message: "The Super Admin role can’t be assigned." };
     }
-    const nextRoleGrants = await prisma.rolePermission.count({ where: { roleId: nextRole.id, permission: { key: "permissions.manage" } } });
+    const nextRoleGrants = await prisma.rolePermission.count({ where: { roleId: nextRole.id, permission: { key: { in: ["admin.access", "permissions.manage"] } } } });
     if (nextRoleGrants > 0 && actor.role !== "SUPER_ADMIN" && !can(actor, "permissions.manage")) {
       return { ok: false, message: "Only someone who can toggle permissions can give that role." };
     }
@@ -1542,7 +1546,6 @@ export async function setGrant(
 /** Hidden toggles now covered by a visible one: switching that off clears them too. */
 const FOLDED_INTO: Record<string, string[]> = {
   "kanban.view_team": ["weeklygoals.manage", "dashboard.alerts"],
-  "users.manage": ["users.view"],
 };
 
 export async function setUserGrant(
@@ -1565,6 +1568,27 @@ export async function setUserGrant(
   // Only the Super Admin may grant permissions to external logins.
   if (targetUser.userType === "EXTERNAL" && actor.role !== "SUPER_ADMIN") {
     return { ok: false, message: "Only an admin can manage external logins." };
+  }
+  if (enabled) {
+    // Only the switches on the screen can be turned on. The hidden ones (the
+    // older Administration switches, Approve / deny leave, Approve
+    // reimbursements and the rest) can still be turned off.
+    if (!VISIBLE_PERMISSIONS.some((p) => p.key === permissionKey)) {
+      return { ok: false, message: "That permission can't be turned on any more." };
+    }
+    if (permissionKey === "timeoff.request") {
+      if (!needsLeaveGrant(targetUser.employmentType)) {
+        return { ok: false, message: "Full-time people can always request leave." };
+      }
+      // Their requests go to their manager, so they need one first.
+      const managers = await prisma.user.count({ where: { id: targetUser.id, OR: [{ managerId: { not: null } }, { managers: { some: {} } }] } });
+      if (managers === 0) {
+        return { ok: false, message: "Assign a manager first: leave requests go to their manager, and they have none yet." };
+      }
+    }
+    if (permissionKey === "admin.access" && targetUser.status === "REQUESTED") {
+      return { ok: false, message: "Onboard them first, then turn on Administration." };
+    }
   }
 
   if (enabled) {

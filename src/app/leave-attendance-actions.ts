@@ -6,7 +6,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser, audit, notify, isAdminAccess } from "@/lib/core";
+import { requireUser, audit, notify, isAdminAccess, canRequestLeaveNow, canViewTeamAttendance, canEditTeamAttendance, canEditHolidays, managedByWhere } from "@/lib/core";
 import { decideLeaveWfh, emailManagersAboutRequest } from "@/lib/leave-wfh-decide";
 import {
   today,
@@ -49,9 +49,15 @@ function canUseModule(user: { userType: string }): boolean {
   return user.userType !== "EXTERNAL";
 }
 
+/** Administration (admin.access) or the Super Admin: setting people's managers. */
 function isAdmin(user: { role: string; permissions: string[] }): boolean {
   return isAdminAccess(user);
 }
+
+/** Team Records' views (attendance, balances, leave records): "View team attendance", or the Super Admin. */
+const canViewTeam = canViewTeamAttendance;
+/** Changing anything in Team Records: seeing it, plus Administration (the Super Admin always). */
+const canEditTeam = canEditTeamAttendance;
 
 // ==========================================
 // Attendance
@@ -280,6 +286,8 @@ export async function applyLeaveWfhAction(input: {
     return { ok: false, message: "A single request can cover at most three months." };
   }
   if ((input.reason ?? "").length > 2000) return { ok: false, message: "Keep the reason under 2000 characters." };
+  // Full-time people always can; interns and freelancers need "Request leave" switched on.
+  if (!(await canRequestLeaveNow(user.id))) return { ok: false, message: "You can't request leave yet. Ask an admin to turn on Request leave for you." };
 
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true, email: true } });
   const managerIds = await managerIdsOf(user.id);
@@ -360,21 +368,18 @@ export async function myLeaveWfhRequestsAction(): Promise<{ ok: true; rows: Leav
   return { ok: true, rows: rows.map((r) => toRow(r, holidays)) };
 }
 
-/** Requests waiting on the signed-in person as approver (their direct reports). Super Admin sees every pending request, as a safety net. */
+/**
+ * Requests waiting on the signed-in person as approver: those of the people
+ * they manage now (User.managerId or UserManager), the same rule
+ * decideLeaveWfh checks. Super Admin sees every pending request, as a safety net.
+ */
 export async function requestsToApproveAction(): Promise<{ ok: true; rows: LeaveWfhRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
   const isSuper = user.role === "SUPER_ADMIN";
   const rows = await prisma.leaveWfhRequest.findMany({
     where: isSuper
       ? { status: "PENDING" }
-      : {
-          status: "PENDING",
-          OR: [
-            { approverId: user.id },
-            { user: { managerId: user.id } },
-            { user: { managers: { some: { managerId: user.id } } } },
-          ],
-        },
+      : { status: "PENDING", userId: { not: user.id }, user: managedByWhere(user.id) },
     orderBy: { createdAt: "asc" },
     include: { user: { select: { name: true, email: true } } },
   });
@@ -408,7 +413,7 @@ export async function decideLeaveWfhAction(
  */
 export async function deleteLeaveRecordAction(id: string): Promise<Result> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't delete leave records." };
+  if (!canEditTeam(user)) return { ok: false, message: "You can't delete leave records." };
   const req = await prisma.leaveWfhRequest.findUnique({ where: { id } });
   if (!req || req.status === "DELETED") return { ok: false, message: "That record no longer exists." };
 
@@ -428,7 +433,7 @@ export async function deleteLeaveRecordAction(id: string): Promise<Result> {
 /** Admin: email the manager(s) about one pending request again, with one-click Approve / Deny. */
 export async function emailManagerAboutRequestAction(id: string): Promise<Result> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't send these emails." };
+  if (!canEditTeam(user)) return { ok: false, message: "You can't send these emails." };
   const sent = await emailManagersAboutRequest(id);
   await audit({ actorId: user.id, actorEmail: user.email, action: "leavewfh.email_manager", target: id, meta: { emails: sent } });
   return sent > 0
@@ -512,7 +517,7 @@ export async function cancelLeaveWfhAction(requestId: string): Promise<Result> {
 /** Admin: cancel anyone's pending request, any time. Kept on record as cancelled, by whom and when. Approved requests can't be cancelled. */
 export async function adminCancelLeaveRecordAction(id: string): Promise<Result> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't cancel other people's requests." };
+  if (!canEditTeam(user)) return { ok: false, message: "You can't cancel other people's requests." };
   const req = await prisma.leaveWfhRequest.findUnique({ where: { id } });
   if (!req || req.status === "DELETED") return { ok: false, message: "That record no longer exists." };
   if (req.status === "APPROVED") return { ok: false, message: "This request is already approved, so it can't be cancelled." };
@@ -531,7 +536,8 @@ export async function listManagerAssignmentsAction(): Promise<
   { ok: true; rows: ManagedPersonRow[] } | { ok: false; message: string }
 > {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't manage this." };
+  // Also Team Records' people filter, so whoever may view it may read this.
+  if (!isAdmin(user) && !canViewTeam(user)) return { ok: false, message: "You can't manage this." };
 
   const users = await prisma.user.findMany({
     where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
@@ -580,7 +586,7 @@ export async function listExportablePeopleAction(): Promise<
   { ok: true; rows: ExportablePerson[] } | { ok: false; message: string }
 > {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't export attendance." };
+  if (!canViewTeam(user)) return { ok: false, message: "You can't export attendance." };
 
   const users = await prisma.user.findMany({
     where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
@@ -603,7 +609,7 @@ export async function exportAttendanceAction(input: {
   endDate: string;
 }): Promise<{ ok: true; base64: string; fileName: string } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't export attendance." };
+  if (!canViewTeam(user)) return { ok: false, message: "You can't export attendance." };
 
   const start = parseISODate(input.startDate);
   const end = parseISODate(input.endDate);
@@ -626,7 +632,7 @@ export async function browseAttendanceAction(input: {
   endDate: string;
 }): Promise<{ ok: true; rows: AttendanceBrowseRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't view attendance." };
+  if (!canViewTeam(user)) return { ok: false, message: "You can't view attendance." };
 
   const start = parseISODate(input.startDate);
   const end = parseISODate(input.endDate);
@@ -650,7 +656,7 @@ export async function uploadOfficeAttendanceAction(
   | { ok: false; message: string }
 > {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't upload attendance." };
+  if (!canEditTeam(user)) return { ok: false, message: "You can't upload attendance." };
 
   const bytes = Buffer.from(base64, "base64");
   const result = await ingestOfficeAttendance(bytes);
@@ -668,14 +674,14 @@ export async function uploadOfficeAttendanceAction(
 /** Swipes from an uploaded sheet that matched no account, grouped by the name on the sheet, with likely accounts. Admin only. */
 export async function listUnverifiedAttendanceAction(): Promise<{ ok: true; groups: UnverifiedGroup[] } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't view attendance." };
+  if (!canEditTeam(user)) return { ok: false, message: "You can't view attendance." };
   return { ok: true, groups: await listUnverified() };
 }
 
 /** Confirm "this sheet name is this person". Their swipes join the log, and later uploads recognise the name. Admin only. */
 export async function verifyAttendanceNameAction(input: { name: string; email: string; userId: string }): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change attendance." };
   const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { name: true, email: true } });
   if (!person) return { ok: false, message: "That person no longer exists." };
 
@@ -695,7 +701,7 @@ export async function verifyAttendanceNameAction(input: { name: string; email: s
  */
 export async function verifyAttendanceNamesAction(list: { name: string; email: string; userId: string }[]): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change attendance." };
   const items = (Array.isArray(list) ? list : []).filter((x) => x && typeof x.userId === "string" && x.userId && typeof x.name === "string" && typeof x.email === "string").slice(0, 200);
   if (items.length === 0) return { ok: false, message: "Pick who each name is first." };
   const people = await prisma.user.findMany({ where: { id: { in: items.map((x) => x.userId) } }, select: { id: true, name: true, email: true } });
@@ -719,7 +725,7 @@ export async function verifyAttendanceNamesAction(list: { name: string; email: s
 /** Mark a sheet name as not staff. Its swipes are dropped and later uploads skip it. Admin only. */
 export async function ignoreAttendanceNameAction(input: { name: string; email: string }): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change attendance." };
   const res = await ignoreUnverified(input.name, input.email, actor.name?.trim() || actor.email || "Admin");
   await audit({
     actorId: actor.id, actorEmail: actor.email, action: "attendance.ignore_name",
@@ -737,7 +743,7 @@ export async function ignoreAttendanceNameAction(input: { name: string; email: s
  */
 export async function addAttendanceEventAction(input: { userId: string; date: string; time: string }): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change attendance." };
   const at = istInstant(input.date, input.time);
   if (!at) return { ok: false, message: "Enter a valid date and time." };
   const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
@@ -762,7 +768,7 @@ export async function addAttendanceEventAction(input: { userId: string; date: st
 
 export async function updateAttendanceEventAction(input: { id: string; date: string; time: string }): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change attendance." };
   const at = istInstant(input.date, input.time);
   if (!at) return { ok: false, message: "Enter a valid date and time." };
   const current = await prisma.attendanceEvent.findUnique({ where: { id: input.id }, include: { user: { select: { email: true } } } });
@@ -783,7 +789,7 @@ export async function updateAttendanceEventAction(input: { id: string; date: str
 
 export async function deleteAttendanceEventAction(id: string): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change attendance." };
   const current = await prisma.attendanceEvent.findUnique({ where: { id }, include: { user: { select: { email: true } } } });
   if (!current || current.deletedAt) return { ok: true }; // already gone
   // Soft delete: hidden from every view, total and export, kept in the record.
@@ -799,7 +805,7 @@ export async function deleteAttendanceEventAction(id: string): Promise<Result> {
 /** Remove every entry a person has on one day (e.g. a day that was recorded by mistake). Admin only. */
 export async function deleteAttendanceDayAction(input: { userId: string; date: string }): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change attendance." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change attendance." };
   const day = parseISODate(input.date);
   if (!day) return { ok: false, message: "Choose a valid day." };
   const person = await prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } });
@@ -851,7 +857,7 @@ export async function listLeaveBalancesAction(): Promise<
   { ok: true; rows: LeaveBalanceRow[]; skipped: number } | { ok: false; message: string }
 > {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't view leave balances." };
+  if (!canViewTeam(user)) return { ok: false, message: "You can't view leave balances." };
 
   const people = await prisma.user.findMany({
     where: { status: "ACTIVE", userType: "EMPLOYEE", role: { name: { not: "SUPER_ADMIN" } } },
@@ -878,7 +884,7 @@ export async function listLeaveBalancesAction(): Promise<
  */
 export async function fixLeaveBalancesAction(userIds: string[]): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change leave balances." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change leave balances." };
   let fixed = 0;
   for (const id of userIds.slice(0, 500)) {
     const summary = await getLeaveSummary(id);
@@ -915,7 +921,7 @@ export async function adjustLeaveBalanceAction(input: {
   reason: string;
 }): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't change leave balances." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't change leave balances." };
   if (input.type !== "EL" && input.type !== "SL" && input.type !== "ML") return { ok: false, message: "Choose Earned, Sick or Menstrual Leave." };
 
   const days = Math.round(Number(input.days) * 10) / 10;
@@ -978,7 +984,7 @@ export type LeaveAdjustmentRow = { id: string; userId: string; person: string; t
 /** The latest admin adjustments, newest first, so there's a visible trail. */
 export async function listLeaveAdjustmentsAction(): Promise<{ ok: true; rows: LeaveAdjustmentRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't view leave balances." };
+  if (!canViewTeam(user)) return { ok: false, message: "You can't view leave balances." };
   const rows = await prisma.leaveAdjustment.findMany({
     orderBy: { createdAt: "desc" },
     take: 30,
@@ -1009,7 +1015,7 @@ export async function myCreditHistoryAction(): Promise<{ ok: true; rows: CreditH
 /** The same statement for anyone, for an admin looking into someone's balance. */
 export async function creditHistoryForAction(userId: string): Promise<{ ok: true; rows: CreditHistoryRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't view leave balances." };
+  if (!canViewTeam(user)) return { ok: false, message: "You can't view leave balances." };
   const rows = await buildCreditHistory(userId);
   return { ok: true, rows: rows ?? [] };
 }
@@ -1055,7 +1061,7 @@ export async function listLeaveRecordsAction(input: {
   to?: string | null;
 }): Promise<{ ok: true; rows: LeaveRecordRow[]; truncated: boolean } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't view leave records." };
+  if (!canViewTeam(user)) return { ok: false, message: "You can't view leave records." };
 
   const from = input.from ? parseISODate(input.from) : null;
   const to = input.to ? parseISODate(input.to) : null;
@@ -1105,14 +1111,14 @@ export async function listLeaveRecordsAction(input: {
 /** What an import of the old Time Off history would bring in, without doing it. Admin only. */
 export async function previewLegacyLeaveAction(): Promise<{ ok: true; preview: LegacyPreview } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't import leave history." };
+  if (!canEditTeam(user)) return { ok: false, message: "You can't import leave history." };
   return { ok: true, preview: await previewLegacyLeave() };
 }
 
 /** Copy approved leave from the old Time Off module in as history. Safe to run again. Admin only. */
 export async function importLegacyLeaveAction(): Promise<Result> {
   const actor = await requireUser();
-  if (!isAdmin(actor)) return { ok: false, message: "You can't import leave history." };
+  if (!canEditTeam(actor)) return { ok: false, message: "You can't import leave history." };
   const res = await importLegacyLeave();
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "leave.import_legacy", meta: res });
   revalidatePath("/attendance");
@@ -1130,7 +1136,7 @@ const LIVE_HOLIDAY = { deletedAt: null };
 
 export async function listHolidaysAction(): Promise<{ ok: true; rows: HolidayRow[] } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  if (!canEditHolidays(user)) return { ok: false, message: "You can't manage the holiday calendar." };
   const rows = await prisma.publicHoliday.findMany({ where: LIVE_HOLIDAY, orderBy: { date: "asc" } });
   return { ok: true, rows: rows.map((r) => ({ id: r.id, date: toISODate(r.date), label: r.label })) };
 }
@@ -1144,7 +1150,7 @@ export async function holidayCalendarAction(): Promise<{ ok: true; rows: Holiday
 
 export async function addHolidayAction(date: string, label: string): Promise<Result> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  if (!canEditHolidays(user)) return { ok: false, message: "You can't manage the holiday calendar." };
   const d = parseISODate(date);
   if (!d) return { ok: false, message: "Pick a valid date." };
   const cleanLabel = label.trim().slice(0, 80);
@@ -1173,7 +1179,7 @@ export async function addHolidayAction(date: string, label: string): Promise<Res
 /** Rename a holiday or move it to another date. Admin only. */
 export async function updateHolidayAction(input: { id: string; date: string; label: string }): Promise<Result> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  if (!canEditHolidays(user)) return { ok: false, message: "You can't manage the holiday calendar." };
   const d = parseISODate(input.date);
   if (!d) return { ok: false, message: "Pick a valid date." };
   const cleanLabel = input.label.trim().slice(0, 80);
@@ -1213,7 +1219,7 @@ export async function updateHolidayAction(input: { id: string; date: string; lab
 /** Take a holiday off the calendar. Soft: the row stays, marked removed (who and when). */
 export async function removeHolidayAction(id: string): Promise<Result> {
   const user = await requireUser();
-  if (!isAdmin(user)) return { ok: false, message: "You can't manage the holiday calendar." };
+  if (!canEditHolidays(user)) return { ok: false, message: "You can't manage the holiday calendar." };
   const current = await prisma.publicHoliday.findUnique({ where: { id } });
   if (!current || current.deletedAt) return { ok: true }; // already gone
   await prisma.publicHoliday.update({ where: { id }, data: { deletedAt: new Date(), deletedById: user.id } });

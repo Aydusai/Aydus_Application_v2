@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser, can, getBalance, fmtDate, isAdminAccess, type LeaveStatus } from "@/lib/core";
+import { requireUser, can, getBalance, fmtDate, isAdminAccess, managedByWhere, type LeaveStatus } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
 import { LeaveForm, StatusBadge, DecisionButtons, TimeOffNav } from "./timeoff-client";
 import { PersonPhoto } from "../avatar";
@@ -22,7 +22,10 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   // were never worth separating. Approving inherently means seeing everyone's
   // pending requests, so that's one permission too.
   const canOwn = can(sessionUser, "timeoff.request");
-  const canReview = can(sessionUser, "timeoff.approve");
+  // Leave is decided by the requester's manager(s) (or the Super Admin), so the
+  // queue is the requests of the people this person manages.
+  const isSuper = sessionUser.role === "SUPER_ADMIN";
+  const canReview = isSuper || (await prisma.user.count({ where: managedByWhere(sessionUser.id) })) > 0;
   const canViewRecords = can(sessionUser, "timeoff.view_records");
   // Someone who can only read records belongs on that tab, not this one.
   if (!canOwn && !canReview) {
@@ -33,7 +36,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   // Pending queue - only loaded for people who can act on or oversee it.
   const pending = canReview
     ? await prisma.leaveRequest.findMany({
-        where: { status: "PENDING" },
+        where: { status: "PENDING", ...(isSuper ? {} : { user: managedByWhere(sessionUser.id) }) },
         include: { user: true },
         orderBy: { createdAt: "asc" },
       })
