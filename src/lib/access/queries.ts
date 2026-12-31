@@ -4,6 +4,7 @@ import { LIVE_GRANT_STATUSES, onboardBlockers, stageOf, type Stage } from "./pla
 import { levelList, type GrantStatus } from "./types";
 import { effectiveJobRoleId } from "./designation";
 import { buildRoleRows, type RoleRow } from "./role-list";
+import { mergePersonApps } from "./person-apps";
 
 export type AccessPersonRow = {
   id: string; name: string; email: string; jobRole: string | null; stage: Stage;
@@ -72,11 +73,12 @@ export async function getPersonAccess(userId: string): Promise<PersonAccessData 
   // status doesn't linger. Runs in the background: it calls Bitwarden's API,
   // and waiting on it made the employee page take many seconds to open.
   void reconcileBitwardenDrift(u.id).catch(() => {});
-  const [roles, apps, assignments, grants, runs, checkLogs] = await Promise.all([
+  const [roles, apps, roleApps, grants, overrides, runs, checkLogs] = await Promise.all([
     prisma.jobRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, isDefault: true } }),
     prisma.accessApp.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     roleId ? prisma.jobRoleApp.findMany({ where: { jobRoleId: roleId } }) : Promise.resolve([] as { appId: string; level: string }[]),
     prisma.accessGrant.findMany({ where: { userId } }),
+    prisma.userAppOverride.findMany({ where: { userId }, select: { appId: true, include: true, level: true } }),
     prisma.accessRun.findMany({ where: { userId }, orderBy: { startedAt: "desc" }, take: 20 }),
     prisma.auditLog.findMany({ where: { action: "access.check_set", target: u.email }, orderBy: { createdAt: "desc" }, take: 20, select: { actorEmail: true, meta: true } }),
   ]);
@@ -88,7 +90,8 @@ export async function getPersonAccess(userId: string): Promise<PersonAccessData 
     }
     return null;
   };
-  const roleBy = new Map(assignments.map((a) => [a.appId, a.level]));
+  // Their role's apps with this person's own changes (Apps and roles > Edit role).
+  const roleBy = new Map(mergePersonApps(roleApps, overrides).map((a) => [a.appId, a.level]));
   const grantBy = new Map(grants.map((g) => [g.appId, g]));
   // Every enabled app, plus any disabled one still relevant (in their job role or
   // already granted) - so this mirrors the full checklist Onboard offers, not just
@@ -182,6 +185,8 @@ export type AppRow = {
   id: string; key: string; name: string; category: string; tier: string; connector: string; config: string;
   levels: string; ownerEmail: string | null; identity: boolean; enabled: boolean; notes: string | null; sortOrder: number;
   grantCount: number; roleCount: number;
+  /** Website the logo is read from (e.g. slack.com). Null = a letter tile. */
+  domain: string | null;
 };
 
 export async function listApps(): Promise<AppRow[]> {
@@ -192,7 +197,7 @@ export async function listApps(): Promise<AppRow[]> {
   return apps.map((a) => ({
     id: a.id, key: a.key, name: a.name, category: a.category, tier: a.tier, connector: a.connector, config: a.config,
     levels: a.levels, ownerEmail: a.ownerEmail, identity: a.identity, enabled: a.enabled, notes: a.notes, sortOrder: a.sortOrder,
-    grantCount: a._count.grants, roleCount: a._count.roles,
+    grantCount: a._count.grants, roleCount: a._count.roles, domain: a.domain,
   }));
 }
 
@@ -222,8 +227,15 @@ export type AppsAndRolesData = {
   apps: (AppRow & { levelList: string[]; holders: Person[] })[];
   categories: string[];
   roles: RoleRow<Person>[];
-  /** Person-based view: everyone active or joining, their role, and the tools they have now. */
-  persons: { id: string; name: string; designation: string | null; apps: { appId: string; status: string }[] }[];
+  /** Everyone active or joining: their role, department, the tools they have now, and their own app changes. */
+  persons: {
+    id: string; name: string; designation: string | null; apps: { appId: string; status: string }[];
+    departmentId: string | null;
+    /** include = true: an extra app for them; false: a role app taken away from them. */
+    overrides: { appId: string; include: boolean; level: string }[];
+  }[];
+  /** Talent, Content, Finance... in their set order. */
+  departments: { id: string; name: string }[];
 };
 
 /**
@@ -232,7 +244,7 @@ export type AppsAndRolesData = {
  * apps it gets. Each app comes with the people who have access to it now.
  */
 export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
-  const [roleRows, apps, grants, everyone] = await Promise.all([
+  const [roleRows, apps, grants, everyone, departments] = await Promise.all([
     getRoleRows(),
     listApps(),
     prisma.accessGrant.findMany({
@@ -241,9 +253,13 @@ export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
     }),
     prisma.user.findMany({
       where: { userType: "EMPLOYEE", status: { in: ["ACTIVE", "REQUESTED"] }, deletedAt: null, role: { name: { not: "SUPER_ADMIN" } } },
-      select: { id: true, name: true, email: true, designation: true },
+      select: {
+        id: true, name: true, email: true, designation: true, departmentId: true,
+        appOverrides: { select: { appId: true, include: true, level: true } },
+      },
       orderBy: { name: "asc" },
     }),
+    prisma.department.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
   ]);
   const personOf = (u: { id: string; name: string | null; email: string }): Person => ({ id: u.id, name: u.name?.trim() || u.email });
   const holders = new Map<string, Map<string, Person>>();
@@ -262,7 +278,10 @@ export async function getAppsAndRoles(): Promise<AppsAndRolesData> {
     persons: everyone.map((u) => ({
       id: u.id, name: u.name?.trim() || u.email, designation: u.designation?.trim() || null,
       apps: grants.filter((g) => g.user.id === u.id).map((g) => ({ appId: g.appId, status: g.status })),
+      departmentId: u.departmentId,
+      overrides: u.appOverrides,
     })),
+    departments,
   };
 }
 

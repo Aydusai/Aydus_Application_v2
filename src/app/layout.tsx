@@ -16,6 +16,7 @@ import "./styles/rd-ui.css";
 import "./styles/rd-home.css";
 import "./styles/rd-boards.css";
 import "./styles/rd-claims.css";
+import "./styles/rd-roles-team.css";
 
 // Self-hosted from @fontsource-variable (Google's own font files): Google Fonts
 // serves AWS build hosts a response next/font/google can't parse.
