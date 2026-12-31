@@ -63,6 +63,7 @@ import { lookupIfsc, type IfscResult } from "@/lib/ifsc";
 import { googleAddressInUse } from "@/lib/access/connectors/googleAuth";
 import { applyJoiningCredit, computeExitSettlement } from "@/lib/leave-engine";
 import { ensureJobRole } from "@/lib/access/designation";
+import { sendJoiningLinkEmail } from "@/lib/core";
 import {
   fetchEscalationChannels,
   saveEscalationChannels,
@@ -1037,6 +1038,9 @@ const onboardingInviteSchema = z.object({
   signerUserId: z.string().max(40).optional(),
   // The agreement template's custom fields (stipend, notice period...), when it has any.
   agreementValues: z.record(z.string(), z.string().max(500)).optional(),
+  // Sent from Administration › Joining: the Ashby offer it's for. The link is
+  // then emailed to the personal email Ashby gave, and the card moves on.
+  ashbyHireId: z.string().max(40).optional(),
 });
 
 export type OnboardingInviteInput = z.infer<typeof onboardingInviteSchema>;
@@ -1075,8 +1079,17 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
     agreementValues[f.key] = v;
   }
 
+  const hire = parsed.data.ashbyHireId
+    ? await prisma.ashbyHire.findUnique({ where: { id: parsed.data.ashbyHireId } })
+    : null;
+  if (parsed.data.ashbyHireId) {
+    if (!hire) return { ok: false, message: "That joiner wasn't found. Reload the page." };
+    if (hire.status === "CANCELLED") return { ok: false, message: "Their offer was declined or withdrawn in Ashby." };
+    if (!hire.email) return { ok: false, message: "Ashby didn't send their email, so the link can't be emailed. Use Add a person under Employees instead." };
+  }
+
   const rawToken = randomBytes(32).toString("base64url");
-  await prisma.onboardingInvite.create({
+  const madeInvite = await prisma.onboardingInvite.create({
     data: {
       tokenHash: hashInviteToken(rawToken),
       employmentType: parsed.data.employmentType,
@@ -1097,6 +1110,16 @@ export async function createOnboardingInviteAction(input: OnboardingInviteInput)
   const url = `${base}/join?token=${encodeURIComponent(rawToken)}`;
   await audit({ actorId: actor.id, actorEmail: actor.email, action: "user.onboarding_invite", target: url });
   revalidatePath("/admin/employees");
+  if (hire?.email) {
+    // A link sent again replaces the earlier one.
+    if (hire.inviteId) await prisma.onboardingInvite.updateMany({ where: { id: hire.inviteId, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+    await prisma.ashbyHire.update({ where: { id: hire.id }, data: { inviteId: madeInvite.id, status: "LINK_SENT", linkSentAt: new Date(), note: null } });
+    let mailed = true;
+    try { await sendJoiningLinkEmail(hire.email, hire.name, url, ONBOARD_INVITE_DAYS, hire.startDate); } catch (err) { mailed = false; console.error("[joining] link email failed:", err); }
+    await audit({ actorId: actor.id, actorEmail: actor.email, action: "ashby.link_sent", target: hire.name, meta: { to: hire.email, mailed } });
+    revalidatePath("/admin/joining");
+    return { ok: true, url, message: mailed ? `Sent to ${hire.email}.` : `The link was made, but the email didn't go out. Copy the link and send it to ${hire.email} yourself.` };
+  }
   return { ok: true, url, message: "Intake link created." };
 }
 
@@ -1405,6 +1428,7 @@ export async function submitOnboardingIntakeAction(rawToken: string, form: FormD
           mustChangePassword: true,
         },
       });
+      await tx.ashbyHire.updateMany({ where: { inviteId: invite.id }, data: { userId: user.id, status: "SUBMITTED", note: null } });
       if (defaultPerms.length > 0) {
         await tx.userPermission.createMany({
           data: defaultPerms.map((p) => ({ userId: user.id, permissionId: p.id })),

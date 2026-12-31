@@ -37,6 +37,8 @@ export function AdminNav({ userPermissions, accessTabs = false, approvalsTab = f
   const people = accessTabs || admin;
   const items = [
     { href: "/admin/employees", label: "Employees", show: people },
+    // Offers accepted in Ashby, waiting for their joining link.
+    { href: "/admin/joining", label: "Joining", show: people },
     // Roles are Designations; each lists the apps it gets (the catalog is under Manage apps).
     { href: "/admin/apps", label: "Apps and roles", show: accessTabs },
     // What new joiners sign on their joining link (users.manage, like the links themselves).
@@ -407,6 +409,52 @@ export function AddPersonButton({ roles }: { roles: RoleOption[] }) {
   );
 }
 
+/**
+ * Administration › Joining: "Prepare agreement and send" for an offer accepted
+ * in Ashby. The Add a person form, filled in from Ashby: pick the agreement,
+ * fill in its values for this person, choose who signs for Aydus, then Send
+ * emails the joining link to them.
+ */
+export function SendJoiningLinkButton({ prefill, again = false }: { prefill: JoinerPrefill; again?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".ui-pop")) close(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [open]);
+  const foot = (primary: React.ReactNode) => (
+    <div className="adm2-dlg-foot">
+      <button type="button" className="pg-btn" onClick={close}>Close</button>
+      {primary}
+    </div>
+  );
+  return (
+    <>
+      <button type="button" className={`pg-btn${again ? "" : " primary"}`} onClick={() => setOpen(true)}>
+        {again ? "Send again" : "Prepare agreement and send"}
+      </button>
+      {open && createPortal(
+        <div onClick={close} className="ops-scrim">
+          <div role="dialog" aria-modal="true" aria-labelledby="dlg-send-join" onClick={(e) => e.stopPropagation()} className="adm2-dlg">
+            <div className="adm2-dlg-head">
+              <h3 id="dlg-send-join">Joining link for {prefill.name}</h3>
+              <button type="button" className="adm2-x" onClick={close} aria-label="Close">{X_ICON}</button>
+            </div>
+            <div className="adm2-dlg-body">
+              {again && <p style={{ fontSize: 13, color: "#92400E", margin: "0 0 12px" }}>Sending again replaces the earlier link: it stops working.</p>}
+              <IntakeLinkPanel prefill={prefill} footer={(btn) => <FooterPortal>{foot(btn)}</FooterPortal>} />
+            </div>
+            <div id="adm2-add-foot" />
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 /** Moves the form's buttons from the scrolling body into the popup's footer slot. */
 function FooterPortal({ children }: { children: React.ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -649,11 +697,18 @@ export function PendingInvites({ forms, invites, intakeLinks }: {
  * type. The candidate's own submission generates the work email and feeds
  * Access provisioning, which is where Google account creation happens.
  */
-function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => React.ReactNode }) {
+export type JoinerPrefill = { hireId: string; name: string; designation: string; email: string };
+
+function IntakeLinkPanel({ footer, prefill, onSent }: {
+  footer: (primary: React.ReactNode) => React.ReactNode;
+  /** From Administration › Joining: an Ashby offer. The link is emailed to them on Send. */
+  prefill?: JoinerPrefill;
+  onSent?: () => void;
+}) {
   const router = useRouter();
   const [employmentType, setEmploymentType] = useState("");
-  const [name, setName] = useState("");
-  const [designation, setDesignation] = useState("");
+  const [name, setName] = useState(prefill?.name ?? "");
+  const [designation, setDesignation] = useState(prefill?.designation ?? "");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ url: string; message: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -694,9 +749,11 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
         agreementTemplateId: formatId === "none" ? "" : formatId,
         signerUserId: formatId !== "none" && signerId ? signerId : undefined,
         agreementValues: Object.fromEntries(agreementFields.map((f) => [f.key, (agreementValues[f.key] ?? "").trim()])),
+        ashbyHireId: prefill?.hireId,
       });
       if (!res.ok || !res.url) { setError(res.message || "Couldn't create the link."); return; }
       setResult({ url: res.url, message: res.message || "Link created." });
+      onSent?.();
       router.refresh();
     });
   }
@@ -723,7 +780,7 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
           </span>
           <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>This is the only time the link is shown. If it&apos;s lost, create a new one; the old one stops working.</span>
         </label>
-        {footer(<button type="button" className="pg-btn primary" onClick={reset}>Create another</button>)}
+        {!prefill && footer(<button type="button" className="pg-btn primary" onClick={reset}>Create another</button>)}
       </>
     );
   }
@@ -738,6 +795,12 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
         Role
         <RolePicker className="adm2-input" value={designation} onChange={setDesignation} maxLength={80} />
       </label>
+      {prefill && (
+        <Field label="Sent to">
+          <span style={{ fontSize: 14 }}>{prefill.email}</span>
+          <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>Their personal email from Ashby. The link is emailed there when you press Send.</span>
+        </Field>
+      )}
       <Field label="Employment type">
         <EmploymentTypeSelect value={employmentType} onChange={setEmploymentType} />
         <span style={{ fontSize: 12, fontWeight: 400, color: "#64748B" }}>They fill in their own details, KYC and bank details. HR gets an email at talent@aydus.co when they submit.</span>
@@ -786,7 +849,7 @@ function IntakeLinkPanel({ footer }: { footer: (primary: React.ReactNode) => Rea
       {error && <Banner kind="err">{error}</Banner>}
       {footer(
         <button type="button" className="pg-btn primary" onClick={submit} disabled={pending || !ready}>
-          {pending ? "Creating…" : "Create link"}
+          {pending ? (prefill ? "Sending…" : "Creating…") : prefill ? "Send joining link" : "Create link"}
         </button>
       )}
     </>

@@ -1435,6 +1435,25 @@ export async function sendIntakeSubmittedEmail(p: {
   await sendMail({ to: HR_INTAKE_EMAIL, replyTo: p.personalEmail, subject: `New joiner: ${p.name} filled in their joining form`, html });
 }
 
+/**
+ * A new joiner's joining link (sent from Administration › Joining to the
+ * personal email Ashby gave): their details, KYC and bank details, and the
+ * agreement to sign.
+ */
+export async function sendJoiningLinkEmail(to: string, name: string, url: string, days: number, startDate: Date | null) {
+  const first = name.split(" ")[0] || name;
+  const start = startDate ? startDate.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : null;
+  const html = emailShell(
+    `Welcome to ${COMPANY}`,
+    `<p style="${EP}">Hi ${esc(first)},</p>` +
+    `<p style="${EP}">We're glad you're joining ${COMPANY}${start ? ` on ${esc(start)}` : ""}. Use the link below to fill in your details, KYC and bank details, and to sign your agreement. You'll only need to do this once. The link works for ${days} days.</p>` +
+    `${ctaButton(url, "Fill in my details and sign")}` +
+    `<p style="${EP_NOTE}">If you weren't expecting this, you can ignore this email.</p>`,
+    "People",
+  );
+  await sendMail({ to, replyTo: HR_INTAKE_EMAIL, subject: `Your ${COMPANY} joining form and agreement`, html });
+}
+
 /** Invite to join the portal, with a one-time, expiring link. */
 export async function sendInviteEmail(to: string, inviteUrl: string, invitedBy: string, days: number) {
   void invitedBy; // The canvas copy doesn't name who invited them.

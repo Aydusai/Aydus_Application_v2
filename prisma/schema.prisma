@@ -1458,3 +1458,31 @@ model AgreementSignature {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// ─── Ashby: offers accepted in Ashby, waiting for their joining link ─────
+// One row per Ashby application, made by /api/ashby/webhook when an offer is
+// accepted (or the candidate is marked Hired). Administration › Joining lists
+// them; an admin edits the agreement and sends the joining link from there.
+// status: OFFER_ACCEPTED -> LINK_SENT -> SUBMITTED (they filled the link) ->
+// CANCELLED (offer declined, withdrawn, or marked not joining).
+model AshbyHire {
+  id            String    @id @default(cuid())
+  applicationId String    @unique
+  candidateId   String?
+  offerId       String?
+  name          String
+  email         String?
+  phone         String?
+  jobTitle      String?
+  department    String?
+  startDate     DateTime? // UTC midnight, like User.joinDate
+  status        String    @default("OFFER_ACCEPTED")
+  inviteId      String?   // the OnboardingInvite sent from Joining
+  userId        String?   // the person made when they submitted the link
+  linkSentAt    DateTime?
+  note          String?   // latest change worth showing (e.g. "Start date moved")
+  lastEvent     String?
+  lastEventAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}

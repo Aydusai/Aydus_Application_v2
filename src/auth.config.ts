@@ -28,6 +28,8 @@ export const authConfig = {
         pathname.startsWith("/api/cron/") ||
         // RazorpayX payout updates; the route checks Razorpay's signature.
         pathname === "/api/razorpay/webhook" ||
+        // Ashby offer/hire updates; the route checks Ashby's signature.
+        pathname === "/api/ashby/webhook" ||
         pathname.startsWith("/_next") ||
         pathname === "/favicon.ico";
       if (isPublic) return true;
