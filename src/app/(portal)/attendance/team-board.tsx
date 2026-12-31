@@ -148,7 +148,7 @@ export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekC
                   const h = parts(d);
                   const hol = data.holidays[d];
                   return (
-                    <th key={d} scope="col" className={shaded(d) ? "is-shade" : undefined} title={hol ?? undefined}>
+                    <th key={d} scope="col" className={shaded(d) ? "is-shade" : undefined}>
                       <span className="wb-wd">{h.weekday}</span>
                       <span className={`wb-dt${d === data.today ? " is-today" : ""}`}>{h.day}</span>
                       <span className="wb-hl">{hol ? "Holiday" : isSunday(d) ? "Off" : "​"}</span>
@@ -170,7 +170,7 @@ export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekC
                     const tapTip = c.taps ? `. ${c.taps.office ? "Office swipe" : "App entry"}${c.taps.office && c.taps.app ? " and app" : ""} ${c.taps.first}${c.taps.last ? `, last ${c.taps.last}` : ""}` : "";
                     const tip = `${r.name}, ${h.weekday} ${h.day} ${h.month}: ${BOARD_LABEL[c.status].long}${c.note ? ` (${c.note})` : ""}${c.pending ? ", waiting for approval" : ""}${tapTip}`;
                     return (
-                      <td key={day} className={shaded(day) ? "is-shade" : day === data.today ? "is-today" : undefined} title={tip} aria-label={tip}>
+                      <td key={day} className={shaded(day) ? "is-shade" : day === data.today ? "is-today" : undefined} aria-label={tip}>
                         {shaded(day) ? <span className="wb-dash" aria-hidden="true">-</span> : <CellMark c={c} />}
                       </td>
                     );
