@@ -7,7 +7,8 @@ export type PlanApp = {
   id: string; key: string; name: string; connector: string; identity: boolean;
   enabled: boolean; sortOrder: number; ownerEmail: string | null; levels: string;
 };
-export type PlanAssignment = { appId: string; level: string; params: string };
+/** reason: why it is required, when not simply "in job role" (e.g. added for this person). */
+export type PlanAssignment = { appId: string; level: string; params: string; reason?: string };
 export type PlanGrant = { appId: string; status: string; level: string; params: string };
 export type PlannedStep = {
   appId: string; action: StepAction; phase: number; position: number; level: string;
@@ -43,7 +44,7 @@ export function planOnboard(apps: PlanApp[], assignments: PlanAssignment[], gran
       if (g && g.status === "ACTIVE" && g.level === a.level) return;
       steps.push({
         appId: app.id, action: "GRANT", phase: app.identity ? 1 : 2, position: i, level: a.level, params: a.params,
-        taskTitle: null, ownerEmail: app.ownerEmail, reason: g ? `currently ${human(g.status)}` : "in job role", required: true,
+        taskTitle: null, ownerEmail: app.ownerEmail, reason: g ? `currently ${human(g.status)}` : a.reason ?? "in job role", required: true,
       });
     } else {
       if (g && g.status === "ACTIVE") return;

@@ -8,6 +8,7 @@ import type { Prisma } from "@prisma/client";
 import { encryptField, decryptField } from "@/lib/secret-box";
 import { connectorFor } from "./connectors";
 import { effectiveJobRoleId } from "./designation";
+import { mergePersonApps } from "./person-apps";
 import { liveCollectionsFor, collectionIdsFromConfig } from "./connectors/bitwarden";
 import { planOnboard, planOffboard, nextRunnable, deriveRunStatus, onboardBlockers, type PlannedStep } from "./plan";
 import {
@@ -102,15 +103,21 @@ export async function loadPlanInputs(userId: string) {
   if (!user) return null;
   // Their role is their Designation (Administration › Apps and roles).
   const roleId = await effectiveJobRoleId(user);
-  const [apps, assignments, grants] = await Promise.all([
+  const [apps, roleApps, overrides, grants] = await Promise.all([
     prisma.accessApp.findMany({
       select: { id: true, key: true, name: true, connector: true, identity: true, enabled: true, sortOrder: true, ownerEmail: true, levels: true },
     }),
     roleId
       ? prisma.jobRoleApp.findMany({ where: { jobRoleId: roleId }, select: { appId: true, level: true, params: true } })
       : Promise.resolve([] as { appId: string; level: string; params: string }[]),
+    prisma.userAppOverride.findMany({ where: { userId }, select: { appId: true, include: true, level: true } }),
     prisma.accessGrant.findMany({ where: { userId }, select: { appId: true, status: true, level: true, params: true } }),
   ]);
+  // Their role's apps, with the apps added or taken away just for them
+  // (Apps and roles > Edit role).
+  const assignments = mergePersonApps(roleApps, overrides).map((a) => ({
+    appId: a.appId, level: a.level, params: a.params, ...(a.source === "person" ? { reason: "added for this person" } : {}),
+  }));
   return { user, apps, assignments, grants };
 }
 

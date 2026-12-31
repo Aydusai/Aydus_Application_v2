@@ -459,6 +459,102 @@ export async function renameRoleAction(from: string, to: string): Promise<Result
   return { ok: true, message: `Renamed to ${name}. ${userIds.length} ${userIds.length === 1 ? "person" : "people"} moved with it.` };
 }
 
+// ─── Apps and roles: departments and one person's own apps ───────────
+
+/** Put someone in a department (null = not set). */
+export async function setPersonDepartmentAction(userId: string, departmentId: string | null): Promise<Result> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  if (typeof userId !== "string" || !userId) return { ok: false, message: "Person not found." };
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, role: { select: { name: true } } } });
+  if (!user || user.role.name === "SUPER_ADMIN") return { ok: false, message: "Person not found." };
+  let deptName: string | null = null;
+  if (departmentId) {
+    const d = await prisma.department.findUnique({ where: { id: departmentId }, select: { name: true } });
+    if (!d) return { ok: false, message: "That department no longer exists. Reload the page." };
+    deptName = d.name;
+  }
+  await prisma.user.update({ where: { id: userId }, data: { departmentId: departmentId || null } });
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.department_set", target: user.email, meta: { departmentId: departmentId || null, department: deptName } });
+  revalidateAccess();
+  return { ok: true };
+}
+
+/**
+ * Add a department. Names are trimmed and compared without case, so typing
+ * "talent" when Talent exists hands back Talent instead of a second one.
+ */
+export async function createDepartmentAction(name: string): Promise<Result & { department?: { id: string; name: string }; existed?: boolean }> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const clean = String(name ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+  if (!clean) return { ok: false, message: "Name the department." };
+  const all = await prisma.department.findMany({ select: { id: true, name: true, sortOrder: true } });
+  const hit = all.find((d) => d.name.toLowerCase() === clean.toLowerCase());
+  if (hit) return { ok: true, department: { id: hit.id, name: hit.name }, existed: true };
+  const sortOrder = all.reduce((m, d) => Math.max(m, d.sortOrder), 0) + 10;
+  const made = await prisma.department.create({ data: { name: clean, sortOrder }, select: { id: true, name: true } }).catch(() => null);
+  if (!made) {
+    // Someone else added it a moment ago.
+    const again = await prisma.department.findFirst({ where: { name: { equals: clean, mode: "insensitive" } }, select: { id: true, name: true } });
+    return again ? { ok: true, department: again, existed: true } : { ok: false, message: "Couldn't add the department. Try again." };
+  }
+  await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.department_create", target: made.name, meta: { id: made.id } });
+  revalidateAccess();
+  return { ok: true, department: made };
+}
+
+const overridesSchema = z.array(z.object({
+  userId: z.string().min(1),
+  overrides: z.array(z.object({ appId: z.string().min(1), include: z.boolean(), level: z.string().max(40).optional() })).max(200),
+})).max(200);
+
+/**
+ * Set each person's own app changes, replacing what they had: include = true
+ * adds an app just for them, include = false takes one of their role's apps
+ * away from just them. Rows not listed for a person are deleted. Nobody's
+ * current access changes here; it decides what their next onboarding run gives.
+ */
+export async function savePersonOverridesAction(input: z.input<typeof overridesSchema>): Promise<Result> {
+  const actor = await manager();
+  if (!actor) return DENIED;
+  const parsed = overridesSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "That didn't look right. Reload the page and try again." };
+  if (parsed.data.length === 0) return { ok: true };
+  const apps = await prisma.accessApp.findMany({ select: { id: true, levels: true } });
+  const levelsOf = new Map(apps.map((a) => [a.id, levelList(a.levels)]));
+  const users = await prisma.user.findMany({
+    where: { id: { in: parsed.data.map((r) => r.userId) } },
+    select: { id: true, email: true, role: { select: { name: true } } },
+  });
+  const userById = new Map(users.map((u) => [u.id, u]));
+  for (const row of parsed.data) {
+    const u = userById.get(row.userId);
+    if (!u || u.role.name === "SUPER_ADMIN") return { ok: false, message: "One of those people wasn't found. Reload the page." };
+    const seen = new Set<string>();
+    const rows: { appId: string; include: boolean; level: string }[] = [];
+    for (const o of row.overrides) {
+      if (seen.has(o.appId)) continue;
+      seen.add(o.appId);
+      const lv = levelsOf.get(o.appId);
+      if (!lv) return { ok: false, message: "One of those apps no longer exists. Reload the page." };
+      const level = o.level && lv.includes(o.level) ? o.level : lv[0] ?? "member";
+      rows.push({ appId: o.appId, include: o.include, level });
+    }
+    await prisma.$transaction([
+      prisma.userAppOverride.deleteMany({ where: { userId: u.id, appId: { notIn: rows.map((r) => r.appId) } } }),
+      ...rows.map((r) => prisma.userAppOverride.upsert({
+        where: { userId_appId: { userId: u.id, appId: r.appId } },
+        create: { userId: u.id, appId: r.appId, include: r.include, level: r.level },
+        update: { include: r.include, level: r.level },
+      })),
+    ]);
+    await audit({ actorId: actor.id, actorEmail: actor.email, action: "access.person_apps_set", target: u.email, meta: { overrides: rows } });
+  }
+  revalidateAccess();
+  return { ok: true };
+}
+
 /** Checks a pasted Bitwarden collection id against the live organization before an app is linked to it. */
 export async function checkBitwardenCollectionAction(id: string): Promise<{ ok: boolean; found: boolean | null; message?: string }> {
   const actor = await manager();
