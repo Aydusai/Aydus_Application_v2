@@ -257,7 +257,7 @@ async function adminRecipients(): Promise<{ id: string; email: string }[]> {
       status: "ACTIVE", deletedAt: null,
       OR: [
         { role: { name: "SUPER_ADMIN" } },
-        { userPermissions: { some: { permission: { key: { in: ["users.manage", "access.manage", "permissions.manage"] } } } } },
+        { userPermissions: { some: { permission: { key: "admin.access" } } } },
       ],
     },
     select: { id: true, email: true },
