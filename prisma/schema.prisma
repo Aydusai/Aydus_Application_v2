@@ -161,6 +161,12 @@ model User {
   agreementSignedAt DateTime?
   accessGrants      AccessGrant[]
   accessRuns        AccessRun[]
+  // Apps added for this one person on top of their job role, or role apps
+  // taken away from just them (Apps and roles > Edit role).
+  appOverrides      UserAppOverride[]
+  // Talent, Content, Finance, General... (Apps and roles). Null = not set.
+  departmentId      String?
+  department        Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   // KYC from the new-hire intake link (/join). Its own model so these
   // sensitive fields never ride along on ordinary User queries.
   kyc               EmployeeKyc?
@@ -172,6 +178,32 @@ model User {
   @@index([status])
   @@index([managerId])
   @@index([jobRoleId])
+  @@index([departmentId])
+}
+
+// A department a person belongs to. Admins can add more from Edit role.
+model Department {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  sortOrder Int      @default(100)
+  users     User[]
+  createdAt DateTime @default(now())
+}
+
+// One person's change to the apps their job role gives: include = true adds
+// an app just for them, include = false takes a role app away from them.
+model UserAppOverride {
+  userId    String
+  appId     String
+  include   Boolean   @default(true)
+  level     String    @default("member")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app       AccessApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@id([userId, appId])
+  @@index([appId])
 }
 
 // A campaign groups sheets and has its own member list (private to members;
@@ -1207,6 +1239,9 @@ model AccessApp {
   roles      JobRoleApp[]
   grants     AccessGrant[]
   steps      AccessRunStep[]
+  overrides  UserAppOverride[]
+  // Website the logo comes from, e.g. slack.com. Null = letter tile.
+  domain     String?
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
 }
