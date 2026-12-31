@@ -229,3 +229,10 @@ a.adm2-left-pill:hover { background: #FEE4E2; }
 .adm2-note.kyca-note { padding-bottom: 4px; }
 .kyca-ok { color: #067647; font-weight: 500; }
 .kyca-none { margin: 0; font-size: 13px; color: #64748B; }
+
+/* ── My Team: read-only Name / Role / Department; scrolls sideways on phones ── */
+.team-t { min-width: 560px; table-layout: fixed; }
+.team-t td { overflow-wrap: anywhere; }
+.team-muted { color: #94A3B8; }
+/* Why a permission switch can't be turned on yet (e.g. Request leave with no manager). */
+.adm2-wk-note { margin-top: 6px; font-size: 12.5px; color: #B42318; overflow-wrap: anywhere; }

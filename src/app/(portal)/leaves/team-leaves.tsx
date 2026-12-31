@@ -40,7 +40,8 @@ function Cell({ left, accrued, used }: { left: number; accrued: number; used: nu
 }
 
 /** Admin: every full-time employee's leave position, with add/remove days and each person's credit history. */
-export function TeamBalances() {
+/** Everyone's leave balances. `canEdit` (Administration too) adds Fix and Adjust; the server checks both. */
+export function TeamBalances({ canEdit = false }: { canEdit?: boolean }) {
   const [rows, setRows] = useState<LeaveBalanceRow[] | null>(null);
   const [skipped, setSkipped] = useState(0);
   const [recent, setRecent] = useState<LeaveAdjustmentRow[]>([]);
@@ -104,7 +105,7 @@ export function TeamBalances() {
           </label>
         </div>
         {/* Only shown when something's off; nothing to say when every balance adds up. */}
-        {rows && offRows.length > 0 && (
+        {canEdit && rows && offRows.length > 0 && (
           <div className="rda-strip is-err" role="alert">
             <span>{offRows.length} balance{offRows.length === 1 ? " doesn't" : "s don't"} add up ({offRows.map((r) => r.name).join(", ")}). Fix sets left to accrued - used and is logged.</span>
             <button type="button" className="pg-btn" disabled={pending} onClick={fixAll}>Fix</button>
@@ -140,7 +141,7 @@ export function TeamBalances() {
                     <td>
                       <div className="rda-acts">
                         <button type="button" className="rda-lnk" onClick={() => openHistory(r)}>History</button>
-                        <button type="button" className="rda-lnk" onClick={() => { setAdjust(r); setError(null); setOk(null); }}>Adjust</button>
+                        {canEdit && <button type="button" className="rda-lnk" onClick={() => { setAdjust(r); setError(null); setOk(null); }}>Adjust</button>}
                       </div>
                     </td>
                   </tr>
@@ -174,7 +175,7 @@ export function TeamBalances() {
         ))}
       </section>
 
-      {adjust && (
+      {canEdit && adjust && (
         <AdjustModal
           target={adjust}
           pending={pending}
@@ -307,7 +308,8 @@ const ALL_TYPES = TYPE_FILTERS.filter((t): t is LeaveType => t !== "ALL");
 const STATUS_FILTERS: (LeaveStatus | "ALL")[] = ["ALL", "PENDING", "APPROVED", "DENIED", "CANCELLED"];
 
 /** Admin: everyone's leave and WFH requests, past and present, filterable by person, type and status. */
-export function TeamRecords() {
+/** Everyone's leave records. `canEdit` (Administration too) adds Email manager, Cancel and Delete; the server checks both. */
+export function TeamRecords({ canEdit = false }: { canEdit?: boolean }) {
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [personId, setPersonId] = useState<string | null>(null);
   const [types, setTypes] = useState<LeaveType[]>(ALL_TYPES); // every type ticked to start; untick to narrow
@@ -395,7 +397,7 @@ export function TeamRecords() {
         </div>
       </div>
 
-      <LegacyImport onDone={() => setReload((x) => x + 1)} />
+      {canEdit && <LegacyImport onDone={() => setReload((x) => x + 1)} />}
       {error && <p className="pg-empty rda-err-text" role="alert">{error}</p>}
       {notice && <div className="rda-strip is-info" role="status"><span>{notice}</span></div>}
       {deleting && (
@@ -466,9 +468,9 @@ export function TeamRecords() {
                       </td>
                       <td>
                         <div className="rda-acts">
-                          {r.status === "PENDING" && <button type="button" className="rda-lnk" disabled={mailing} onClick={() => emailManager(r.id)}>Email manager</button>}
+                          {canEdit && r.status === "PENDING" && <button type="button" className="rda-lnk" disabled={mailing} onClick={() => emailManager(r.id)}>Email manager</button>}
                           {/* Cancel only while pending: an approved request can't be cancelled by anyone. */}
-                          <RecordMenu name={r.person} canCancel={r.status === "PENDING"} onCancel={() => setCancelling(r)} onDelete={() => setDeleting(r)} />
+                          {canEdit && <RecordMenu name={r.person} canCancel={r.status === "PENDING"} onCancel={() => setCancelling(r)} onDelete={() => setDeleting(r)} />}
                         </div>
                       </td>
                     </tr>

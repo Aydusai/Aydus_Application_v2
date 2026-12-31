@@ -85,16 +85,25 @@ export const PERMISSIONS = [
   // Seeing your own history and balance isn't a separate decision from being
   // able to request leave - it's part of it. There was a "timeoff.view_own"
   // toggle; it only ever created the chance to grant one without the other.
+  // Full-time people can always request leave: the switch is shown (and only
+  // counts) for interns and freelancers, who need it turned on for them one by
+  // one - see effectivePermissions and LEAVE_GRANT_EMPLOYMENT_TYPES.
   { key: "timeoff.request", label: "Request leave", category: "Time Off", description: "Submit leave requests, and see their own history and balance." },
   // Approving inherently means seeing everyone's pending requests, so there's no
   // separate "view all" - it was a toggle you could switch off without taking
   // anything away.
-  { key: "timeoff.approve", label: "Approve / deny leave", category: "Time Off", description: "See every pending request and decide on it." },
-  { key: "timeoff.view_records", label: "View leave records", category: "Time Off", description: "Open the Leave records tab - the history of decided leave for everyone." },
+  // Leave approval is the requester's manager(s) only now (and the Super
+  // Admin), so this switch decides nothing. Hidden but kept so existing grants stay.
+  { key: "timeoff.approve", label: "Approve / deny leave", category: "Time Off", description: "See every pending request and decide on it.", hidden: true },
+  { key: "timeoff.view_records", label: "View team attendance", category: "Time Off", description: "See team records in Attendance." },
+  // Holidays used to be editable by anyone who read as admin.
+  { key: "holidays.edit", label: "Edit Holidays", category: "Time Off", description: "Add, edit and remove holidays in Attendance." },
 
   // Reimbursements - deciding claims moves money, so it's its own switch (was
   // "anyone with Admin access" before the Admin preset went away).
-  { key: "claims.approve", label: "Approve reimbursements", category: "Reimbursements", description: "Approve or reject reimbursement claims and mark them paid. They also get an email for each new claim." },
+  // Hidden from the permissions screen (31 Dec 2026) but still in force: the
+  // people who already hold it keep deciding claims.
+  { key: "claims.approve", label: "Approve reimbursements", category: "Reimbursements", description: "Approve or reject reimbursement claims and mark them paid. They also get an email for each new claim.", hidden: true },
 
   // Kanban - boards are private by default: a personal board belongs to its
   // owner alone, and a shared board is visible only to the people added to it.
@@ -138,11 +147,14 @@ export const PERMISSIONS = [
   // "Assign roles" and "View audit log" were dropped: Employee is the only
   // assignable role now that Super Admin is off the table, and the audit trail
   // has no screen to read it from - both toggles governed nothing.
-  // Folded into "Employees" (users.manage); hidden but kept so grants stay.
+  // One switch for the whole page (31 Dec 2026). The four older switches below
+  // are hidden and kept (so their rows stay), but they no longer grant anything
+  // by themselves: they resolve through admin.access (see ADMIN_ACCESS_KEYS).
+  { key: "admin.access", label: "Administration", category: "Administration", description: "See and edit the whole Administration page." },
   { key: "users.view", label: "View employees and external", category: "Administration", description: "Read the employee and external login lists. Can't add, edit or reset anyone.", hidden: true },
-  { key: "users.manage", label: "Employees", category: "Administration", description: "See the employee and external login lists, add, edit and deactivate people, and set join date and leave entitlement." },
-  { key: "access.manage", label: "Access provisioning", category: "Administration", description: "Set job roles and tool access, and onboard or offboard people's tools in one click." },
-  { key: "permissions.manage", label: "Toggle permissions", category: "Administration", description: "Control what each person can do (this screen)." },
+  { key: "users.manage", label: "Employees", category: "Administration", description: "See the employee and external login lists, add, edit and deactivate people, and set join date and leave entitlement.", hidden: true },
+  { key: "access.manage", label: "Access provisioning", category: "Administration", description: "Set job roles and tool access, and onboard or offboard people's tools in one click.", hidden: true },
+  { key: "permissions.manage", label: "Toggle permissions", category: "Administration", description: "Control what each person can do (this screen).", hidden: true },
 
   // Integrations - the escalation ladder lists internal email addresses and
   // decides who hears about client messages, so it's gated like the rest of
@@ -162,11 +174,98 @@ export const VISIBLE_PERMISSIONS = PERMISSIONS
 // just the switches turned on for them on the permissions screen.
 
 /**
- * Who sees Administration: anyone with an Administration permission switched
- * on (Employees or Toggle permissions).
+ * The older Administration switches. Each now means exactly "holds
+ * Administration" (admin.access): granted with it, gone without it, whatever
+ * rows are stored for them.
  */
+export const ADMIN_ACCESS_KEYS = ["users.view", "users.manage", "access.manage", "permissions.manage"] as const;
+
+/** Who sees Administration: the Super Admin and whoever holds "Administration" (admin.access). */
 export function isAdminAccess(user: { role: string; permissions: string[] }): boolean {
-  return user.role === "SUPER_ADMIN" || user.permissions.includes("users.manage") || user.permissions.includes("permissions.manage");
+  return user.role === "SUPER_ADMIN" || user.permissions.includes("admin.access");
+}
+
+/** Employment types that need "Request leave" switched on for them; everyone else (full time, or not set) always has it. */
+export const LEAVE_GRANT_EMPLOYMENT_TYPES = ["INTERNSHIP", "FREELANCE"] as const;
+export function needsLeaveGrant(employmentType: string | null | undefined): boolean {
+  return (LEAVE_GRANT_EMPLOYMENT_TYPES as readonly string[]).includes(employmentType ?? "");
+}
+
+/** Every key the Super Admin's session carries (they pass every check by role as well). */
+export const SUPER_ADMIN_SESSION_KEYS = [
+  "timeoff.request", "timeoff.view_records", "holidays.edit",
+  "sheets.manage",
+  "tickets.view_all",
+  "admin.access", ...ADMIN_ACCESS_KEYS,
+];
+
+/**
+ * What someone's session can do, from their stored grants (pure, so it can be
+ * tested). Applied when the session's permissions are read:
+ *  - Administration: the older switches follow admin.access, added with it and
+ *    removed without it.
+ *  - Request leave: always on for full-time people (and an unset employment
+ *    type); interns and freelancers need their own per-person grant, so a role
+ *    default never gives it to them. External logins keep what is stored.
+ */
+export function effectivePermissions(u: {
+  role: string;
+  userType?: string | null;
+  employmentType?: string | null;
+  roleKeys: string[];
+  userKeys: string[];
+}): string[] {
+  if (u.role === "SUPER_ADMIN") return [...SUPER_ADMIN_SESSION_KEYS];
+  const keys = new Set([...u.roleKeys, ...u.userKeys]);
+  for (const k of ADMIN_ACCESS_KEYS) keys.delete(k);
+  if (keys.has("admin.access")) for (const k of ADMIN_ACCESS_KEYS) keys.add(k);
+  if (u.userType !== "EXTERNAL") {
+    if (!needsLeaveGrant(u.employmentType)) keys.add("timeoff.request");
+    else if (!u.userKeys.includes("timeoff.request")) keys.delete("timeoff.request");
+  }
+  return [...keys];
+}
+
+/**
+ * Whether someone may request leave right now, read from the database rather
+ * than a session that may be up to a minute old. Server actions use this.
+ */
+export async function canRequestLeaveNow(userId: string): Promise<boolean> {
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      employmentType: true, userType: true,
+      role: { select: { name: true, permissions: { select: { permission: { select: { key: true } } } } } },
+      userPermissions: { select: { permission: { select: { key: true } } } },
+    },
+  });
+  if (!u) return false;
+  return effectivePermissions({
+    role: u.role?.name ?? "EMPLOYEE",
+    userType: u.userType,
+    employmentType: u.employmentType,
+    roleKeys: u.role?.permissions.map((p) => p.permission.key) ?? [],
+    userKeys: u.userPermissions.map((p) => p.permission.key),
+  }).includes("timeoff.request");
+}
+
+/** Team views on the Attendance page (Team Records, everyone's Who's in): "View team attendance", or the Super Admin. */
+export function canViewTeamAttendance(user: { role: string; permissions: string[] }): boolean {
+  return user.role === "SUPER_ADMIN" || user.permissions.includes("timeoff.view_records");
+}
+
+/**
+ * Changing things inside Team Records (attendance entries, balances, deleting
+ * or cancelling records): seeing them, plus Administration. The Super Admin
+ * always can.
+ */
+export function canEditTeamAttendance(user: { role: string; permissions: string[] }): boolean {
+  return canViewTeamAttendance(user) && isAdminAccess(user);
+}
+
+/** Adding, editing and removing holidays: "Edit Holidays", or the Super Admin. */
+export function canEditHolidays(user: { role: string; permissions: string[] }): boolean {
+  return user.role === "SUPER_ADMIN" || user.permissions.includes("holidays.edit");
 }
 
 /** Holds team-board access by permission: "All team boards" (or the older "Team Weekly Goals access" folded into it). */
@@ -269,8 +368,9 @@ export const DEFAULT_GRANTS: Record<RoleName, PermissionKey[]> = {
  * flagging something that needs attention. Everything else is granted
  * deliberately. External logins get none of it - see createEmployee.
  */
+// "timeoff.request" is no longer handed out here: full-time people always
+// have it, and interns and freelancers get it switched on one by one.
 export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = [
-  "timeoff.request",
   "sheets.manage",
 ];
 
@@ -278,7 +378,7 @@ export const EMPLOYEE_DEFAULT_PERMISSIONS: PermissionKey[] = [
  * Permissions that must ALWAYS belong to SUPER_ADMIN and can never be toggled
  * off (prevents locking yourself out of the permission screen).
  */
-export const LOCKED_FOR_SUPER_ADMIN: PermissionKey[] = ["permissions.manage"];
+export const LOCKED_FOR_SUPER_ADMIN: PermissionKey[] = ["permissions.manage", "admin.access"];
 
 // -- Kanban board naming & bootstrap --
 
@@ -315,6 +415,8 @@ export const RESERVED_SLUGS = [
   "attendance", "leaves",
   // Everyone's tasks and goals on one page.
   "team-boards",
+  // My Team: the read-only list of who's on the team.
+  "team",
 ];
 
 export async function uniqueBoardSlug(base: string): Promise<string> {
@@ -766,7 +868,12 @@ export async function requireUser(): Promise<SessionUser> {
 
 /** Permission check helper (pure). */
 export function can(user: SessionUser | null, key: PermissionKey): boolean {
-  return !!user?.permissions?.includes(key);
+  if (!user) return false;
+  // The older Administration switches resolve through admin.access, so a
+  // session issued before the change can't use a leftover grant.
+  if ((ADMIN_ACCESS_KEYS as readonly string[]).includes(key)) return isAdminAccess(user);
+  if (user.role === "SUPER_ADMIN" && (key === "admin.access" || key === "holidays.edit" || key === "timeoff.view_records")) return true;
+  return !!user.permissions?.includes(key);
 }
 
 /** Knowledge Base access: its own toggle, implied by Create documents. Never for external logins. */
@@ -823,11 +930,9 @@ export async function audit(entry: {
 const COMPANY = process.env.COMPANY_NAME || "Aydus";
 const HR_EMAIL = process.env.HR_EMAIL || "";
 const BASE_URL = process.env.AUTH_URL || "http://localhost:3000";
-// An optional extra recipient for leave-request emails (with Approve/Deny
-// buttons), on top of whoever holds `timeoff.approve` in-app. Left unset it is
-// simply skipped - never hardcode a personal address here, since those buttons
-// approve real leave without requiring a login.
-const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL || "";
+// FOUNDER_EMAIL used to be an extra recipient of leave-request emails (with
+// Approve/Deny buttons). Leave is decided by the requester's managers only now,
+// so it is no longer read.
 
 let cached: Transporter | null = null;
 function transport(): Transporter | null {
@@ -1172,6 +1277,7 @@ export async function createLeaveRequest(
 
   // Notify approvers (email with in-app link + one-click buttons).
   await notifyApprovers({
+    userId: user.id,
     reqId: req.id, token, name: user.name || user.email, email: user.email,
     startDate: input.startDate, endDate: input.endDate, workingDays,
     paidDays, unpaidDays, reason: input.reason?.trim() || "",
@@ -1741,14 +1847,19 @@ export async function sendTicketReopenedEmail(opts: {
 }
 
 async function notifyApprovers(r: {
+  userId: string;
   reqId: string; token: string; name: string; email: string;
   startDate: string; endDate: string; workingDays: number;
   paidDays: number; unpaidDays: number; reason: string;
 }) {
-  // Everyone who can approve - via role or a per-user toggle - plus the optional
-  // FOUNDER_EMAIL extra recipient.
-  const approvers = await usersWithPermission("timeoff.approve");
-  const recipients = recipientList([FOUNDER_EMAIL, ...approvers.map((a) => a.email)]);
+  // Leave is approved by the requester's manager(s) only (31 Dec 2026), so the
+  // email with its one-click buttons goes to them alone - no longer to the
+  // "Approve / deny leave" holders or the FOUNDER_EMAIL extra recipient.
+  const approvers = await prisma.user.findMany({
+    where: { status: "ACTIVE", deletedAt: null, id: { not: r.userId }, OR: [{ directReports: { some: { id: r.userId } } }, { managees: { some: { userId: r.userId } } }] },
+    select: { email: true },
+  });
+  const recipients = recipientList(approvers.map((a) => a.email));
   if (recipients.length === 0) return;
 
   const approveUrl = `${BASE_URL}/api/timeoff/decision?id=${encodeURIComponent(r.reqId)}&token=${encodeURIComponent(r.token)}&action=approve`;

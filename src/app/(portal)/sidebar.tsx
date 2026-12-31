@@ -267,7 +267,7 @@ const TOP_LEVEL_PAGES = new Set([
   "dashboard", "kanban", "weekly-goals", "sheets", "spaces", "projects", "campaigns", "divisions", "tickets", "timeoff",
   "knowledge", "escalation", "admin", "change-password", "login", "reset-password", "invite", "access", "join", "reimbursements",
   // New Attendance & Leave/WFH module.
-  "attendance", "leaves", "team-boards",
+  "attendance", "leaves", "team-boards", "team",
 ]);
 
 
@@ -557,12 +557,13 @@ export function SidebarNav({
   // The Knowledge Base is out of the menu for now. Its documents and grants
   // are kept; /knowledge still opens for anyone who had access.
   const canDocs = false;
-  // Administration: Admin access, or an Administration permission on its own.
-  // Tool access folded into Administration, so access admins (and managers with an
-  // approval waiting) see it too, limited there to the sections they may use.
-  const canAdminPeople = user.role === "SUPER_ADMIN" || can(user, "users.manage") || can(user, "permissions.manage");
-  const canAdmin = canAdminPeople || !!toolAccess;
-  const adminHref = canAdminPeople || toolAccess?.manage ? "/admin/employees" : (toolAccess?.href ?? "/admin/employees");
+  // Administration: the "Administration" switch (admin.access) or the Super
+  // Admin. Everyone else gets "My Team" in the same spot: a read-only list of
+  // who's on the team. (Managers with a tool-access approval waiting open it
+  // from its notification or email; it isn't a reason to show Administration.)
+  const canAdmin = user.role === "SUPER_ADMIN" || can(user, "admin.access");
+  const canMyTeam = !canAdmin && user.userType !== "EXTERNAL";
+  const adminHref = "/admin/employees";
   const approvalsWaiting = toolAccess?.pending ?? 0;
   // Its own sidebar link, not a tab under Administration - the people who
   // manage it aren't necessarily the people who manage employees or
@@ -633,6 +634,7 @@ export function SidebarNav({
     ...kanban.teamBoards.map((b) => ({ key: `team-${b.id}`, label: b.name, sub: "Team board", href: b.slug ? `/${b.slug}` : boardHref(b), icon: <IconBoard /> })),
     ...visibleStandalone.map((i) => ({ key: i.key, label: i.label, href: i.href, icon: i.icon })),
     ...(canAdmin ? [{ key: "admin", label: "Administration", href: adminHref, icon: <IconAdmin /> }] : []),
+    ...(canMyTeam ? [{ key: "my-team", label: "My Team", href: "/team", icon: <IconTeam /> }] : []),
   ];
   const globalMatches = globalSearch.trim()
     ? rankBy(searchIndex, (h) => h.label, globalSearch).slice(0, 12)
@@ -970,6 +972,14 @@ export function SidebarNav({
           </div>
         ))}
       </div>
+      {canMyTeam && (
+        <div className="rdm-bottom">
+          <Link href="/team" className={`sidebar-link ${isLinkActive("/team", true) ? "active" : ""}`}>
+            <IconTeam />
+            <span>My Team</span>
+          </Link>
+        </div>
+      )}
       {canAdmin && (
         <div className="rdm-bottom">
           <Link href={adminHref} className={`sidebar-link ${isLinkActive("/admin") ? "active" : ""}`}>
@@ -1044,6 +1054,13 @@ export function SidebarNav({
           </Link>
         ))}
       </div>
+      {canMyTeam && (
+        <div className="rdm-bottom">
+          <Link href="/team" title="My Team" aria-label="My Team" className={`sidebar-link icon-only ${isLinkActive("/team", true) ? "active" : ""}`} style={{ position: "relative" }}>
+            <IconTeam />
+          </Link>
+        </div>
+      )}
       {canAdmin && (
         <div className="rdm-bottom">
           <Link href={adminHref} title="Administration" aria-label="Administration" className={`sidebar-link icon-only ${isLinkActive("/admin") ? "active" : ""}`} style={{ position: "relative" }}>

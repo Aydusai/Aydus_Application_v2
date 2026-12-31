@@ -32,13 +32,15 @@ export function AdminNav({ userPermissions, accessTabs = false, approvalsTab = f
   approvalsPending?: number;
 }) {
   const pathname = usePathname();
-  const people = accessTabs || userPermissions.includes("users.manage") || userPermissions.includes("users.view") || userPermissions.includes("permissions.manage");
+  // Administration (admin.access) covers the whole page; the older switches resolve through it.
+  const admin = userPermissions.includes("admin.access");
+  const people = accessTabs || admin;
   const items = [
     { href: "/admin/employees", label: "Employees", show: people },
     // Roles are Designations; each lists the apps it gets (the catalog is under Manage apps).
     { href: "/admin/apps", label: "Apps and roles", show: accessTabs },
     // What new joiners sign on their joining link (users.manage, like the links themselves).
-    { href: "/admin/agreements", label: "Agreements", show: userPermissions.includes("users.manage") },
+    { href: "/admin/agreements", label: "Agreements", show: admin },
     // Team boards (private boards, give access) is hidden: each person shares
     // their own board from the menu now. The page redirects here.
     { href: "/admin/boards", label: "Team boards", show: false },
@@ -921,12 +923,15 @@ export function PermissionMatrix({
   permissions,
   grants,
   single = false,
+  blockedOn,
 }: {
   employees: MatrixEmployee[];
   permissions: MatrixPerm[];
   grants: Record<string, string[]>; // userId -> array of permission keys
   /** One person's page: just their switches, no people list or name card. */
   single?: boolean;
+  /** Switches that can't be turned on yet, with why (shown under the switch). The server refuses them too. */
+  blockedOn?: Record<string, string>;
 }) {
   const [state, setState] = useState<Record<string, Set<string>>>(() => {
     const s: Record<string, Set<string>> = {};
@@ -935,6 +940,8 @@ export function PermissionMatrix({
   });
   const [pending, startT] = useTransition();
   const [error, setError] = useState("");
+  // An inline note under one switch: why it can't be turned on, or why saving it failed.
+  const [rowNote, setRowNote] = useState<{ key: string; text: string } | null>(null);
   const [selectedId, setSelectedId] = useState(employees[0]?.id ?? "");
   const [query, setQuery] = useState("");
   const selected = employees.find((e) => e.id === selectedId) ?? employees[0];
@@ -958,6 +965,11 @@ export function PermissionMatrix({
     if (pending) return;
     const enabled = !has(userId, key);
     setError("");
+    setRowNote(null);
+    if (enabled && blockedOn?.[key]) {
+      setRowNote({ key, text: blockedOn[key] });
+      return;
+    }
 
     setState((prev) => {
       const next = { ...prev, [userId]: new Set(prev[userId]) };
@@ -975,7 +987,8 @@ export function PermissionMatrix({
           else next[userId].add(key);
           return next;
         });
-        setError(res.message || "Couldn't save that change.");
+        if (single) setRowNote({ key, text: res.message || "Couldn't save that change." });
+        else setError(res.message || "Couldn't save that change.");
       }
     });
   }
@@ -998,13 +1011,16 @@ export function PermissionMatrix({
         {error && <p className="adm2-err" role="alert">{error}</p>}
         {permissions.map((p) => {
           const on = has(selected.id, p.key);
+          const note = rowNote?.key === p.key ? rowNote.text : null;
+          const noteId = `perm-note-${p.key.replace(/\W/g, "-")}`;
           return (
             <div key={p.key} className="adm2-wk">
               <span className="adm2-wk-main">
                 <span className="adm2-wk-title">{p.label}</span>
                 {p.description && <span className="adm2-wk-sub">{p.description}</span>}
+                {note && <span id={noteId} className="adm2-wk-note" role="alert">{note}</span>}
               </span>
-              <button type="button" role="switch" aria-checked={on} aria-label={p.label}
+              <button type="button" role="switch" aria-checked={on} aria-label={p.label} aria-describedby={note ? noteId : undefined}
                 className={`adm2-sw${on ? " on" : ""}`} onClick={() => toggle(selected.id, p.key)} />
             </div>
           );

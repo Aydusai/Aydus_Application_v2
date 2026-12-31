@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireUser, isAdminAccess } from "@/lib/core";
+import { requireUser, isAdminAccess, canViewTeamAttendance } from "@/lib/core";
 import { parseISODate, toISODate } from "@/lib/attendance-leave";
 import { boardDays, cellFor, withTapsCell, type BoardCell, type BoardTaps } from "@/lib/team-board";
 
@@ -18,7 +18,8 @@ export type BoardData = { days: string[]; today: string; holidays: Record<string
  */
 export async function teamBoardAction(start: string, count = 14): Promise<{ ok: true; data: BoardData } | { ok: false; message: string }> {
   const user = await requireUser();
-  if (user.userType === "EXTERNAL" || !isAdminAccess(user)) return { ok: false, message: "Only admins can see the team board." };
+  // Admins (Home's Who's in) and whoever may view team attendance (Team Records > Attendance).
+  if (user.userType === "EXTERNAL" || !(isAdminAccess(user) || canViewTeamAttendance(user))) return { ok: false, message: "Only admins can see the team board." };
   return buildBoard(start, count, null);
 }
 

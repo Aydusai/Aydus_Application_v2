@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { requireUser, can, isAdminAccess, toISODate, fmtDate, VISIBLE_PERMISSIONS } from "@/lib/core";
+import { requireUser, can, isAdminAccess, toISODate, fmtDate, VISIBLE_PERMISSIONS, needsLeaveGrant } from "@/lib/core";
+import { managerIdsOf } from "@/lib/attendance-leave";
 import { prisma } from "@/lib/prisma";
 import { EmployeeForm, DeleteEmployeeButton, ResetPasswordButton, PermissionMatrix, AdminHead } from "../../admin-client";
 import Link from "next/link";
@@ -59,17 +60,24 @@ export default async function EditEmployeePage({ params, searchParams }: {
       shownRun = { snapshot, mayDecide, latest: snapshot.id === latest?.id };
     }
   }
-  // Whoever can toggle permissions can also hand out Access provisioning, even before they have it
-  // themselves (otherwise only the Super Admin could ever switch it on for the first person). It sits
-  // in the Permissions list now; a joining request doesn't get it until they're onboarded.
+  // Administration (admin.access) holders set everyone's switches, Administration included; a
+  // joining request doesn't get it until they're onboarded.
   // External logins' permissions are the Super Admin's to set, as on the old Permissions page.
   const showPermissions = canPermissions && employee.role.name !== "SUPER_ADMIN" && (user.role === "SUPER_ADMIN" || employee.userType !== "EXTERNAL");
+  // Request leave is only a switch for interns and freelancers (full-time
+  // people always have it), and only their own grant counts, never a role's.
+  const leaveSwitch = needsLeaveGrant(employee.employmentType);
+  const hasManager = leaveSwitch ? (await managerIdsOf(employee.id)).length > 0 : true;
   const grants = {
     [employee.id]: Array.from(new Set([
-      ...employee.role.permissions.map((rp) => rp.permission.key),
+      ...employee.role.permissions.map((rp) => rp.permission.key).filter((k) => k !== "timeoff.request"),
       ...employee.userPermissions.map((up) => up.permission.key),
     ])),
   };
+  const shownPermissions = VISIBLE_PERMISSIONS
+    .filter((p) => !(p.key === "timeoff.request" && !leaveSwitch))
+    // A joining request isn't on the team yet: Administration waits until they're onboarded.
+    .filter((p) => !(isRequest && p.key === "admin.access"));
 
   // Deletable only if it's not the current user and not the Super Admin account.
   const canDelete = employee.id !== user.id && employee.role.name !== "SUPER_ADMIN";
@@ -179,8 +187,9 @@ export default async function EditEmployeePage({ params, searchParams }: {
           <PermissionMatrix
             single
             employees={[{ id: employee.id, name: employee.name, email: employee.email }]}
-            permissions={VISIBLE_PERMISSIONS.filter((p) => !(isRequest && p.key === "access.manage")).map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
+            permissions={shownPermissions.map((p) => ({ key: p.key, label: p.label, description: p.description, category: p.category }))}
             grants={grants}
+            blockedOn={hasManager ? undefined : { "timeoff.request": `${first === "they" ? "This person has" : `${first} has`} no manager yet, and leave requests go to their manager. Assign a manager first (Employees list, Managers column), then turn this on.` }}
           />
         </section>
       )}
