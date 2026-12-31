@@ -1,3 +1,4 @@
+import { isSharedLogin } from "@/lib/shared-login";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/core";
 import { prisma } from "@/lib/prisma";
@@ -33,6 +34,7 @@ export default async function MyTeamPage() {
     },
   });
   const rows = people
+    .filter((p) => !isSharedLogin(p))
     .map((p) => ({
       id: p.id,
       name: p.name?.trim() || p.email,

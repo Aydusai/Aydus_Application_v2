@@ -1,5 +1,6 @@
 "use server";
 
+import { isSharedLogin } from "@/lib/shared-login";
 import { prisma } from "@/lib/prisma";
 import { requireUser, isAdminAccess, canViewTeamAttendance } from "@/lib/core";
 import { parseISODate, toISODate } from "@/lib/attendance-leave";
@@ -96,7 +97,7 @@ async function buildBoard(start: string, count: number, onlyUserId: string | nul
     ok: true,
     data: {
       days, today, holidays: holidayOn,
-      rows: people.map((p) => ({
+      rows: people.filter((p) => onlyUserId || !isSharedLogin(p)).map((p) => ({
         id: p.id,
         name: p.name?.trim() || p.email,
         designation: p.designation,

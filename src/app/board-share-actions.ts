@@ -6,6 +6,7 @@
 // Admin can change it. Managers, "All team boards"
 // and admins are fixed (they come from elsewhere and can't be removed here).
 // Grants reuse BoardMember on the personal board, with its level.
+import { isSharedLogin } from "@/lib/shared-login";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser, ensureDefaultBoard, audit, boardLevelOf, personalBoardLevel, isManagerOf, can, type BoardLevel } from "@/lib/core";
@@ -136,7 +137,7 @@ export async function listMyBoardAccessAction(boardId?: string): Promise<BoardAc
     .sort((a, b) => nameOf(a.user).localeCompare(nameOf(b.user)));
   for (const g of given) add(g.user, "Given access", boardLevelOf(g.level), false);
 
-  const people = !canManage ? [] : staff.filter((u) => !seen.has(u.id)).map((u) => ({ id: u.id, name: nameOf(u), title: titleOf(u) }));
+  const people = !canManage ? [] : staff.filter((u) => !seen.has(u.id) && !isSharedLogin(u)).map((u) => ({ id: u.id, name: nameOf(u), title: titleOf(u) }));
   const owner = { id: ownerId, name: self ? nameOf(self) : "Owner", title: self ? titleOf(self) : null };
   return { ok: true, owner, rows, people, isPrivate: board.isPrivate, canManage, mine };
 }
