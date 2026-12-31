@@ -190,7 +190,7 @@ tr.clm-flash td { background: #FFFBEB !important; transition: background .6s eas
 .wb-t thead th { padding: 0 0 12px; font-weight: 500; vertical-align: bottom; }
 .wb-t tbody tr:last-child th, .wb-t tbody tr:last-child td { border-bottom: 0; }
 .wb-t td { height: 54px; }
-.wb-t .is-shade { background: #FAFAFA; }
+.wb-t .is-shade { background: transparent; }
 .wb-t td.is-today { background: #FCFCFC; }
 .wb-wd { display: block; font-size: 12px; color: #737373; }
 .wb-dt { display: inline-block; min-width: 28px; margin-top: 4px; padding: 2px 0; border-radius: 999px; font-size: 15px; font-weight: 500; color: #0A0A0A; }
@@ -426,4 +426,4 @@ tr.clm-flash td { background: #FFFBEB !important; transition: background .6s eas
 /* Who's in on Home: capped at 10 people, the rest scroll inside the card. */
 .wb-scroll.wb-capped { overflow-y: auto; overscroll-behavior: contain; }
 .wb-capped .wb-t thead th { position: sticky; top: 0; z-index: 2; background: #fff; }
-.wb-capped .wb-t thead th.is-shade { background: #FAFAFA; }
+.wb-capped .wb-t thead th.is-shade { background: #fff; }
