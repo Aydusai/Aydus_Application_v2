@@ -375,21 +375,26 @@ export default async function DashboardPage() {
         {/* Who's in: the same weekly table as Team Records > Attendance. Admins only. */}
         {showWhosIn && <TeamBoard maxRows={10} />}
 
-        <div className="hm2-cols">
-          <section aria-label="Action items" className="hm2-main">
-            <ActionTimeline items={actionItems} todayISO={todayISO} team={team} />
-          </section>
-          <div className="hm2-side">
-            {needs.length > 0 && <NeedsYou items={needs} admin={isAdminAccess(user)} />}
-            <section aria-label="Notices">
-              <Notices monthLabel={MONTHS_FULL[istNow.getUTCMonth()]} items={notices} />
+        {SHOW_ACTIONS_AND_NOTICES ? (
+          <div className="hm2-cols">
+            <section aria-label="Action items" className="hm2-main">
+              <ActionTimeline items={actionItems} todayISO={todayISO} team={team} />
             </section>
+            <div className="hm2-side">
+              {needs.length > 0 && <NeedsYou items={needs} admin={isAdminAccess(user)} />}
+              <section aria-label="Notices">
+                <Notices monthLabel={MONTHS_FULL[istNow.getUTCMonth()]} items={notices} />
+              </section>
+            </div>
           </div>
-        </div>
+        ) : needs.length > 0 && <NeedsYou items={needs} admin={isAdminAccess(user)} />}
       </div>
     </div>
   );
 }
+
+// Action items and Notices are hidden for now (client, 2026-12-31); set true to bring them back.
+const SHOW_ACTIONS_AND_NOTICES = false;
 
 const DOW_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
