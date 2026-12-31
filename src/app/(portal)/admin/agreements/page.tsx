@@ -7,6 +7,8 @@ import { adminTabsFor } from "../tabs";
 import { DEFAULT_TEMPLATES, EMPLOYMENT_TYPES, parseCustomFields, type EmploymentType } from "@/lib/agreements";
 import { formatName } from "@/lib/agreement-formats";
 import { AgreementEditor, type Initial } from "./agreements-client";
+import { FormatsTable, type FormatRow } from "./formats-table";
+import { editedAgo } from "@/lib/relative-time";
 import { Signatures } from "./signatures-client";
 import { istLabel } from "@/lib/agreement-formats";
 
@@ -18,6 +20,7 @@ const BLANK_BODY = "This agreement is made on {{agreement_date}} between {{compa
 /**
  * Agreement formats new joiners sign on their joining link. Make as many as
  * you need; whoever sends a link picks which one (or none) that person signs.
+ *   (nothing)     the list of formats
  *   ?id=<format>  edit a format
  *   ?new=blank | draft:<TYPE> | copy:<id>  start a new one
  */
@@ -110,29 +113,60 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   }
 
   const formats = await prisma.agreementTemplate.findMany({ where: { archived: false }, orderBy: { createdAt: "asc" } });
-  const list = formats.map((f) => ({ id: f.id, name: formatName(f) }));
+  const typeOf = (f: { formatType: string | null; employmentType: string | null }) => {
+    const t = (f.formatType ?? f.employmentType) as EmploymentType | null;
+    return t && EMPLOYMENT_TYPES.includes(t) ? t : null;
+  };
+
+  // The list: no format picked and nothing new being made.
+  const current = sp.new ? null : formats.find((f) => f.id === sp.id) ?? null;
+  if (!sp.new && !current) {
+    const editorIds = [...new Set(formats.map((f) => f.updatedById).filter((id): id is string => !!id))];
+    const [editors, versions] = await Promise.all([
+      editorIds.length ? prisma.user.findMany({ where: { id: { in: editorIds } }, select: { id: true, name: true, email: true } }) : [],
+      // Who saved each one last, for formats saved before updatedById was kept.
+      prisma.agreementTemplateVersion.findMany({
+        where: { templateId: { in: formats.map((f) => f.id) }, savedByName: { not: null } },
+        orderBy: { version: "desc" }, distinct: ["templateId"], select: { templateId: true, savedByName: true },
+      }),
+    ]);
+    const editorName = new Map(editors.map((u) => [u.id, u.name?.trim() || u.email]));
+    const savedBy = new Map(versions.map((v) => [v.templateId, v.savedByName]));
+    const rows: FormatRow[] = formats.map((f) => ({
+      id: f.id, name: formatName(f), type: typeOf(f), version: f.version,
+      edited: editedAgo(f.updatedAt), editedBy: (f.updatedById && editorName.get(f.updatedById)) || savedBy.get(f.id) || null,
+    }));
+    return (
+      <div className="pg">
+        {head}
+        <div className="pg-body">
+          {tabs2}
+          <FormatsTable rows={rows} />
+        </div>
+      </div>
+    );
+  }
 
   let editor: Initial;
-  const current = sp.new ? null : formats.find((f) => f.id === sp.id) ?? formats[0] ?? null;
   if (current) {
     editor = {
-      id: current.id, name: formatName(current), version: current.version, title: current.title, body: current.body,
+      id: current.id, name: formatName(current), version: current.version, title: current.title, body: current.body, type: typeOf(current),
       customFields: parseCustomFields(current.customFields), signatoryName: current.signatoryName, signatoryTitle: current.signatoryTitle,
     };
   } else {
-    const src = sp.new ?? "draft:FULL_TIME";
+    const src = sp.new ?? "blank";
     const copy = src.startsWith("copy:") ? formats.find((f) => f.id === src.slice(5)) : undefined;
     const type = src.slice(6) as EmploymentType;
     const draft = src.startsWith("draft:") && EMPLOYMENT_TYPES.includes(type) ? DEFAULT_TEMPLATES[type] : undefined;
     const sign = formats[0] ?? DEFAULT_TEMPLATES.FULL_TIME;
     editor = copy ? {
-      id: null, name: `${formatName(copy)} (copy)`, version: 0, title: copy.title, body: copy.body,
+      id: null, name: `${formatName(copy)} (copy)`, version: 0, title: copy.title, body: copy.body, type: typeOf(copy),
       customFields: parseCustomFields(copy.customFields), signatoryName: copy.signatoryName, signatoryTitle: copy.signatoryTitle,
     } : draft ? {
-      id: null, name: STARTER_NAME[type], version: 0, title: draft.title, body: draft.body, customFields: draft.customFields,
+      id: null, name: STARTER_NAME[type], version: 0, title: draft.title, body: draft.body, customFields: draft.customFields, type,
       signatoryName: draft.signatoryName ?? sign.signatoryName ?? "", signatoryTitle: draft.signatoryTitle ?? sign.signatoryTitle ?? "",
     } : {
-      id: null, name: "", version: 0, title: "Agreement", body: BLANK_BODY, customFields: [],
+      id: null, name: "", version: 0, title: "Agreement", body: BLANK_BODY, customFields: [], type: null,
       signatoryName: sign.signatoryName ?? "", signatoryTitle: sign.signatoryTitle ?? "",
     };
   }
@@ -151,7 +185,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
       {head}
       <div className="pg-body">
         {tabs2}
-        <AgreementEditor key={`${editor.id ?? sp.new}-${editor.version}`} initial={editor} formats={list} />
+        <AgreementEditor key={`${editor.id ?? sp.new}-${editor.version}`} initial={editor} />
 
         {current && (
           <section className="pg-card" aria-labelledby="signed-h">

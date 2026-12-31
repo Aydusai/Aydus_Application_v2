@@ -221,8 +221,6 @@ tr.clm-flash td { background: #FFFBEB !important; transition: background .6s eas
 .agx { margin-bottom: 20px; }
 .agx-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .agx-crumb { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.agx-type { height: 36px; padding: 0 30px 0 12px; border: 1px solid transparent; border-radius: 8px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; appearance: none; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--c-ink); cursor: pointer; }
-.agx-type:hover, .agx-type:focus-visible { border-color: #E5E5E5; background-color: #fff; outline: none; }
 .agx-state { font-size: 12.5px; color: var(--c-soft); white-space: nowrap; }
 .agx-state.is-on::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #16A34A; vertical-align: 1px; }
 .agx-dirty { padding: 2px 8px; border-radius: 99px; background: #FEF3C7; font-size: 11.5px; font-weight: 500; color: #92400E; white-space: nowrap; }
@@ -427,3 +425,34 @@ tr.clm-flash td { background: #FFFBEB !important; transition: background .6s eas
 .wb-scroll.wb-capped { overflow-y: auto; overscroll-behavior: contain; }
 .wb-capped .wb-t thead th { position: sticky; top: 0; z-index: 2; background: #fff; }
 .wb-capped .wb-t thead th.is-shade { background: #fff; }
+
+/* Agreements › Formats: the list of formats */
+.agf-t { min-width: 620px; }
+.agf-row { cursor: pointer; }
+.agf-name { text-decoration: none; }
+.agf-name:hover { text-decoration: underline; }
+.agf-any, .agf-by { color: var(--c-soft); }
+@media (max-width: 640px) {
+  /* Phones: each format is a small card (name, then type, version and edit) instead of a wide table. */
+  .agf-t { min-width: 0; }
+  .agf-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .agf-t tbody tr { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; column-gap: 10px; padding: 12px 16px; border-bottom: 1px solid #F1F5F9; }
+  .agf-t tbody tr:last-child { border-bottom: 0; }
+  .agf-t tbody td { padding: 0; border: 0; font-size: 13px; color: var(--c-soft); }
+  .agf-t tbody tr:hover td { background: none; }
+  .agf-t tbody td:first-child { grid-column: 1 / 4; grid-row: 1; font-size: 14px; color: var(--c-ink); margin-bottom: 4px; }
+  .agf-t tbody td:nth-child(4) { white-space: normal; }
+  .agf-t tbody td.clm-acts { grid-column: 4; grid-row: 1 / 3; }
+}
+
+/* Editor: back to the list, and the format's type */
+.agx-back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 0; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--c-soft); text-decoration: none; cursor: pointer; }
+.agx-back:hover { color: var(--c-ink); }
+.agx-name { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--c-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agx-seg { display: flex; gap: 2px; padding: 3px; margin-bottom: 6px; border-radius: 10px; background: #F5F5F5; }
+.agx-seg button { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: var(--c-soft); cursor: pointer; white-space: nowrap; }
+.agx-seg button:hover { color: var(--c-ink); }
+.agx-seg button[aria-checked="true"] { background: #fff; color: var(--c-ink); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.agx-seg button:focus-visible { outline: 2px solid #A855F7; outline-offset: 1px; }
+a.agx-add { display: inline-block; margin: 18px 18px 0 0; text-decoration: none; }
+a.agx-add:hover { text-decoration: underline; }

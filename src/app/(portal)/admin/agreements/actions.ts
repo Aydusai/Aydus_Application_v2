@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser, can, isAdminAccess, audit } from "@/lib/core";
-import { parseCustomFields, fieldKey, type CustomField } from "@/lib/agreements";
+import { parseCustomFields, fieldKey, EMPLOYMENT_TYPES, type CustomField, type EmploymentType } from "@/lib/agreements";
 import { formatName } from "@/lib/agreement-formats";
 
 type Result = { ok: boolean; message?: string };
@@ -21,6 +21,8 @@ async function requireAgreementsAdmin() {
  */
 export async function saveAgreementTemplateAction(input: {
   id?: string; name: string; title: string; body: string; customFields: CustomField[]; signatoryName: string; signatoryTitle: string;
+  /** Full time / Internship / Freelance, for the Formats list. Left out keeps the saved one. */
+  type?: EmploymentType | null;
 }): Promise<Result & { version?: number; id?: string }> {
   const actor = await requireAgreementsAdmin();
   if (!actor) return { ok: false, message: "Only admins who manage employees can edit agreements." };
@@ -34,6 +36,7 @@ export async function saveAgreementTemplateAction(input: {
   const signatoryName = input.signatoryName.trim().slice(0, 80);
   const signatoryTitle = input.signatoryTitle.trim().slice(0, 80);
   if (!signatoryName) return { ok: false, message: "Enter who signs for Aydus." };
+  if (input.type != null && !EMPLOYMENT_TYPES.includes(input.type)) return { ok: false, message: "Choose Full time, Internship or Freelance." };
 
   const others = await prisma.agreementTemplate.findMany({ where: { archived: false, ...(input.id ? { id: { not: input.id } } : {}) }, select: { name: true, title: true } });
   if (others.some((o) => formatName(o).toLowerCase() === name.toLowerCase())) return { ok: false, message: `There's already a format called ${name}.` };
@@ -42,7 +45,10 @@ export async function saveAgreementTemplateAction(input: {
   if (input.id && !existing) return { ok: false, message: "This format was deleted. Reload the page." };
   const changed = !existing || existing.title !== title || existing.body !== body;
   const version = existing ? existing.version + (changed ? 1 : 0) : 1;
-  const data = { name, title, body, version, customFields: JSON.stringify(customFields), signatoryName, signatoryTitle, updatedById: actor.id };
+  const data = {
+    name, title, body, version, customFields: JSON.stringify(customFields), signatoryName, signatoryTitle, updatedById: actor.id,
+    ...(input.type !== undefined ? { formatType: input.type } : {}),
+  };
   const row = existing
     ? await prisma.agreementTemplate.update({ where: { id: existing.id }, data })
     : await prisma.agreementTemplate.create({ data });

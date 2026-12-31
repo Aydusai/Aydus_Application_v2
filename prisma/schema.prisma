@@ -1381,6 +1381,10 @@ model AgreementTemplate {
   // per joining link. Set only on formats saved before that (one per type),
   // which links sent back then still use.
   employmentType String?
+  // What kind of agreement this is, for the Formats list: "FULL_TIME" |
+  // "INTERNSHIP" | "FREELANCE", or null. Only a label: links never look it up
+  // (unlike employmentType above), so changing it can't move an old link.
+  formatType     String?
   // The format's own name, e.g. "Full time - sales". Shown when picking one.
   name           String   @default("")
   // Deleted formats are kept so links already sent with them still work.
