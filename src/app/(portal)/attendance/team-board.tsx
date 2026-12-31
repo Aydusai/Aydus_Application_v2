@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { teamBoardAction, myBoardAction, type BoardData } from "@/app/team-board-actions";
 import { BOARD_LABEL, boardDays, isSunday, mondayOf, type BoardCell } from "@/lib/team-board";
 
@@ -52,7 +52,7 @@ function StatusMark({ c }: { c: BoardCell }) {
  * Only leave gets a colour. Holidays and Sundays are shaded columns with a
  * grey "-" in every cell.
  */
-export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekChange }: {
+export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekChange, maxRows }: {
   /** Only the signed-in person's own row (any employee). */
   mine?: boolean;
   /** Card heading; "Who's in" for the team, "Your week" for `mine`. */
@@ -63,6 +63,8 @@ export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekC
   reloadKey?: number;
   /** Told the Monday of the week shown, whenever it changes. */
   onWeekChange?: (monday: string) => void;
+  /** Show at most this many people, and scroll inside the card for the rest. */
+  maxRows?: number;
 } = {}) {
   // The Monday of the week shown.
   const [week, setWeek] = useState(() => mondayOf(todayIST()));
@@ -73,6 +75,8 @@ export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekC
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState("");
   const [pending, startT] = useTransition();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [capHeight, setCapHeight] = useState<number | null>(null);
 
   useEffect(() => {
     startT(async () => {
@@ -85,6 +89,24 @@ export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekC
     });
   }, [start, count, mine, reloadKey]);
   useEffect(() => { onWeekChange?.(week); }, [week]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Cap the table at maxRows people: measure the header and the first rows, so
+  // rows of any height fit exactly, and measure again when the width changes.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!maxRows || !el || !data || data.rows.length <= maxRows) { setCapHeight(null); return; }
+    const measure = () => {
+      const head = el.querySelector("thead");
+      const rows = el.querySelectorAll("tbody > tr");
+      let h = head ? head.getBoundingClientRect().height : 0;
+      rows.forEach((r, i) => { if (i < maxRows) h += r.getBoundingClientRect().height; });
+      setCapHeight(Math.ceil(h));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [maxRows, data]);
 
   // A week earlier or later (dates are UTC calendar days, so no time-zone drift).
   const shift = (weeks: number) => {
@@ -117,7 +139,7 @@ export function TeamBoard({ mine = false, title, actions, reloadKey = 0, onWeekC
       ) : data.rows.length === 0 ? (
         <p className="pg-empty">{mine ? "Nothing to show for this week." : "Nobody on the team yet."}</p>
       ) : (
-        <div className="wb-scroll" aria-busy={pending}>
+        <div ref={scrollRef} className={`wb-scroll${capHeight ? " wb-capped" : ""}`} style={capHeight ? { maxHeight: capHeight } : undefined} aria-busy={pending}>
           <table className="wb-t">
             <thead>
               <tr>

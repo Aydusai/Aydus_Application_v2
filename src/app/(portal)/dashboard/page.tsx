@@ -373,7 +373,7 @@ export default async function DashboardPage() {
         </section>
 
         {/* Who's in: the same weekly table as Team Records > Attendance. Admins only. */}
-        {showWhosIn && <TeamBoard />}
+        {showWhosIn && <TeamBoard maxRows={10} />}
 
         <div className="hm2-cols">
           <section aria-label="Action items" className="hm2-main">
