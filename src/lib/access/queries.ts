@@ -68,9 +68,10 @@ export async function getPersonAccess(userId: string): Promise<PersonAccessData 
   });
   if (!u || u.role.name === "SUPER_ADMIN") return null;
   const roleId = await effectiveJobRoleId(u);
-  // Catches anything removed by hand directly in Bitwarden before we read grants below,
-  // so a stale ACTIVE status never lingers just because nobody revoked it through here.
-  await reconcileBitwardenDrift(u.id).catch(() => {});
+  // Catches anything removed by hand directly in Bitwarden, so a stale ACTIVE
+  // status doesn't linger. Runs in the background: it calls Bitwarden's API,
+  // and waiting on it made the employee page take many seconds to open.
+  void reconcileBitwardenDrift(u.id).catch(() => {});
   const [roles, apps, assignments, grants, runs, checkLogs] = await Promise.all([
     prisma.jobRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, isDefault: true } }),
     prisma.accessApp.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
